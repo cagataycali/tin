@@ -32,6 +32,8 @@ jobs:
       - run: npm --prefix editors/tree-sitter-tin ci --no-audit --no-fund   # the pinned tree-sitter CLI, so tests/tree-sitter.test.ts runs instead of skipping
       - run: sh scripts/install-native.sh   # wabt (wasm2c) + Mbed TLS into ~/.tin, checksum-pinned, for tests/native*.test.ts (tin build --native)
       - run: sh bootstrap.sh   # build/tin and build/tinc.wasm from the committed seed with cc alone
+      - run: sh scripts/gen-check.sh   # the Tin generator must reproduce the committed compiler sources
+      - run: sh tests/golden.sh --filter tests/expected/01-hello.out   # require the installed launcher to run a program
       - run: sh tests/golden.sh --jobs 4   # the tests that need no Node: examples, learn chapters, safety programs, approval
         timeout-minutes: 20
         continue-on-error: true   # recorded and run on macOS only so far: remove this line after a green run on Linux
@@ -39,6 +41,6 @@ jobs:
         timeout-minutes: 30
       - run: npm run site:build   # the tin.ad landing (site/)
       - run: node cloud/build.mjs   # the tin.ad Worker's generated runtime + console CSS
-      - run: npm run docs:install
+      - run: npm --prefix docs ci --no-audit --no-fund
       - run: cd docs && npx playwright install --with-deps chromium   # browser checks in docs:build (check-ui.mjs)
-      - run: npm run docs:build
+      - run: npm --prefix docs run build

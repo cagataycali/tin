@@ -21,7 +21,7 @@
 #   flags     the rest of the command line, space separated, or - ; a --replay path is from the repo root
 # Each case runs in a new folder holding a copy of the program's folder, so a program that writes files
 # leaves the repo alone and paths in messages do not depend on where the repo is.
-set -u
+set -efu
 # the strands fabric's endpoints of this shell too (the rest of the mesh isolation is further down)
 unset TIN_MESH_STRANDS_CONNECT TIN_MESH_STRANDS_LISTEN
 
@@ -47,18 +47,17 @@ EOF
   # test programs kept as .src (so tools that walk every .tin file leave them alone) are run under their .tin name
   case "$base" in *.src) cp "$d/w/$base" "$d/w/${base%.src}.tin"; base="${base%.src}.tin" ;; esac
   [ "$stdin" = - ] && in=/dev/null || in="$root/$stdin"
-  args=
+  set --
   if [ "$flags" != - ]; then
     prev=
     for a in $flags; do
       if [ "$prev" = --replay ]; then a="$root/$a"; fi
-      args="$args $a"; prev=$a
+      set -- "$@" "$a"; prev=$a
     done
   fi
-  [ "$mode" = wasm ] && args="$args -o $d/out.wasm"
-  # shellcheck disable=SC2086
-  (cd "$d/w" && PWD="$d/w" && export PWD && "$TIN" "$cmd" "$base" $args <"$in" >"$d/stdout" 2>"$d/stderr")
-  status=$?
+  if [ "$mode" = wasm ]; then set -- "$@" -o "$d/out.wasm"; fi
+  status=0
+  (cd "$d/w" && PWD="$d/w" && export PWD && "$TIN" "$cmd" "$base" "$@" <"$in" >"$d/stdout" 2>"$d/stderr") || status=$?
   case "$mode" in
     out) cp "$d/stdout" "$d/got"; [ "$status" = 0 ] || printf '[exit %s]\n' "$status" >>"$d/got" ;;
     wasm) if [ "$status" = 0 ]; then sha "$d/out.wasm" >"$d/got"; else cat "$d/stderr" >"$d/got"; fi ;;
@@ -67,12 +66,12 @@ EOF
   gap=$(awk -F'\t' -v e="$expected" '$1 == e { print $2 }' "$root/tests/golden/native-gaps.tsv" 2>/dev/null)
   if cmp -s "$d/got" "$root/$expected"; then
     [ -z "$gap" ] || [ -n "${CASES_ORACLE:-}" ] || printf 'FAIL %s %s passes now: take its line out of tests/golden/native-gaps.tsv\n' "$cmd" "$file"
-  elif [ -n "$gap" ] && [ "$UPDATE" != 1 ]; then printf 'gap %s %s: %s\n' "$cmd" "$file" "$gap"
+  elif [ -n "$gap" ] && [ -z "${CASES_ORACLE:-}" ] && [ "$UPDATE" != 1 ] && [ -f "$root/$expected" ]; then printf 'gap %s %s: %s\n' "$cmd" "$file" "$gap"
   elif [ "$UPDATE" = 1 ] && [ "${expected#tests/golden/}" != "$expected" ]; then
     mkdir -p "$(dirname "$root/$expected")"; cp "$d/got" "$root/$expected"; printf 'updated %s\n' "$expected"
   else
     printf 'FAIL %s %s %s (expected %s)\n' "$cmd" "$file" "$flags" "$expected"
-    { diff "$root/$expected" "$d/got" 2>&1; [ "$status" = 0 ] || cat "$d/stderr"; } | head -12 | sed 's/^/    /'
+    { diff "$root/$expected" "$d/got" 2>&1 || :; [ "$status" = 0 ] || cat "$d/stderr"; } | head -12 | sed 's/^/    /'
   fi
   rm -rf "$d"
 }
@@ -90,6 +89,7 @@ while [ $# -gt 0 ]; do
     *) echo "usage: sh tests/golden.sh [--tin path] [--filter text] [--jobs n] [--update]" >&2; exit 2 ;;
   esac
 done
+case "$jobs" in ''|*[!0-9]*|0*) echo 'golden: --jobs needs a positive integer' >&2; exit 2 ;; esac
 case "$TIN" in /*) ;; *) TIN="$PWD/$TIN" ;; esac
 [ -x "$TIN" ] || { echo "golden: no tin at $TIN (sh bootstrap.sh builds build/tin)" >&2; exit 2; }
 [ -f "$cases" ] || { echo "golden: $cases is missing" >&2; exit 2; }
@@ -103,11 +103,15 @@ TIN_MESH_SCOUTING=off; export TIN_MESH_SCOUTING
 
 # the lines to run: not blank, not a comment, matching the filter
 list=$(awk -v f="$filter" '$0 !~ /^(#|$)/ && (f == "" || index($0, f)) { print NR }' "$cases")
-total=$(printf '%s\n' "$list" | grep -c .)
-[ "$total" -gt 0 ] || { echo "golden: no case matches '$filter'" >&2; exit 2; }
-printf '%s\n' "$list" | xargs -P "$jobs" -I{} sh "$root/tests/golden.sh" --one {} >"$WORK/report"
-grep -v '^gap ' "$WORK/report"
-failed=$(grep -c '^FAIL' "$WORK/report")
-gaps=$(grep -c '^gap ' "$WORK/report")
+[ -n "$list" ] || { echo "golden: no case matches '$filter'" >&2; exit 2; }
+total=$(printf '%s\n' "$list" | wc -l | tr -d ' ')
+if ! printf '%s\n' "$list" | xargs -P "$jobs" -I{} sh "$root/tests/golden.sh" --one {} >"$WORK/report"; then
+  cat "$WORK/report" >&2
+  echo 'golden: could not run all cases' >&2
+  exit 1
+fi
+sed '/^gap /d' "$WORK/report"
+failed=$(awk '/^FAIL/ { n++ } END { print n+0 }' "$WORK/report")
+gaps=$(awk '/^gap / { n++ } END { print n+0 }' "$WORK/report")
 printf 'golden: %s cases, %s failed, %s known native gaps not checked (tests/golden/native-gaps.tsv)\n' "$total" "$failed" "$gaps"
 [ "$failed" = 0 ]

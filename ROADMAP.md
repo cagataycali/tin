@@ -14,16 +14,16 @@ What Tin does not do yet, said plainly. Each item says what is true today.
 
 ## The mesh
 - **Today:** `std/mesh` runs under `tin run` and in native executables (tested on macOS arm64). A native `server`
-  cannot use it. Robots meet the mesh both ways under `tin run`: a strands-robots device as a typed robot
+  shares one mesh session across its workers. Robots meet the mesh both ways under `tin run`: a strands-robots device as a typed robot
   (`world: mesh`), and a Tin robot served as a device (`mesh: "tenant/id"`), both tested against strands-robots itself.
   Native executables do both too, with no MuJoCo linked for robots that are all on the mesh.
-- **Not yet:** WASI, the browser, native servers; `lerobot("zenoh://…")` policies outside `world: py`.
+- **Not yet:** WASI, the browser and `lerobot("zenoh://…")` policies outside `world: py`.
 
 ## Native tin and the Node tin
 - **Today:** the native `tin` (the installer's, or `sh bootstrap.sh`) builds, runs, tests, serves, formats, deploys to
   tin.ad and manages packages without Node. Its programs call MCP servers and Python, and JavaScript through `node`
-  on the PATH.
-- **Not yet:** voice, `code: true` agents, robot camera images, deploys to other clouds and
+  on the PATH. Voice agents run natively with `mock` and `openai-realtime:`.
+- **Not yet:** voice agents on `gemini-live:` and `bedrock-sonic:`, `code: true` agents, robot camera images, deploys to other clouds and
   `tin requests`, `traces`, `metrics`, `robots`, `register` need the Node tin. `tin help` and `src/nojs-info.ts` have the
   full lists.
 

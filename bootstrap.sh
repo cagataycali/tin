@@ -24,8 +24,8 @@ case "$mode" in build|seed|verify-seed) ;; *) die "usage: sh bootstrap.sh [seed 
 root=$(cd "$(dirname "$0")" && pwd)
 cd "$root"
 PWD=$root; export PWD
-B=${TIN_BUILD:-build}
-case "$B" in /*) ;; *) B="$root/$B" ;; esac
+out=${TIN_BUILD:-build}
+case "$out" in /*) ;; *) out="$root/$out" ;; esac
 CC=${CC:-cc}; export CC
 
 for t in "${CC%% *}" gzip uname mktemp cmp sed; do command -v "$t" >/dev/null 2>&1 || die "needs $t (a C compiler: macOS xcode-select --install; Debian/Ubuntu apt-get install build-essential)"; done
@@ -35,7 +35,19 @@ else die "needs sha256sum or shasum"; fi
 os=$(uname -s)
 case "$os" in Darwin) gc="-Wl,-dead_strip" ;; Linux) gc="" ;; *) die "tin builds on macOS and Linux; this is $os" ;; esac
 
-rm -rf "$B"
+# TIN_BUILD can name a directory with other work in it. Only clean up our own
+# scratch space, and leave a working compiler in place until the new one passes.
+mkdir -p "$out"
+for d in bin w2c w2c/bin w2c/wasm2c; do
+  [ ! -L "$out/$d" ] || die "refusing to build through a link: $out/$d"
+done
+if [ -e "$out/tin" ] || [ -e "$out/tinc.wasm" ] || [ -e "$out/bin/tinc" ] || [ -e "$out/w2c" ]; then
+  [ -f "$out/tin" ] && [ ! -L "$out/tin" ] && grep -qx '# the native tin built by bootstrap.sh' "$out/tin" ||
+    die "unrecognized build output in $out; set TIN_BUILD to an empty directory"
+fi
+B=$(mktemp -d "$out/.bootstrap.XXXXXX")
+trap 'rm -rf "$B"' EXIT
+trap 'exit 1' HUP INT TERM
 mkdir -p "$B/w2c/bin" "$B/w2c/wasm2c" "$B/stage0" "$B/stage1"
 
 say "w2c: compiling bootstrap/w2c.c"
@@ -92,8 +104,8 @@ say "fixpoint: stage$n reproduces itself byte for byte (module sha256 $sum)"
 # a smoke test of the thing just built: a program is built and run, and an unsafe one is refused
 t="$B/smoke"; mkdir -p "$t"
 printf 'fn main() { print("hello {6 * 7}") }\n' > "$t/hello.tin"
-out=$(TIN_WASM2C="$W2C" "$final/tinc" build "$t/hello.tin" --native -o "$t/hello" >/dev/null && "$t/hello")
-[ "$out" = "hello 42" ] || die "smoke test: hello printed '$out'"
+greeting=$(TIN_WASM2C="$W2C" "$final/tinc" build "$t/hello.tin" --native -o "$t/hello" >/dev/null && "$t/hello")
+[ "$greeting" = "hello 42" ] || die "smoke test: hello printed '$greeting'"
 printf '/// Delete everything.\nguarded tool fn wipe() => print("gone")\nfn main() { wipe() }\n' > "$t/unsafe.tin"
 if "$final/tinc" check "$t/unsafe.tin" >"$t/unsafe.out" 2>&1; then die "smoke test: a guarded call without approve was accepted"; fi
 grep -q 'approve' "$t/unsafe.out" || die "smoke test: the unsafe program failed for another reason: $(cat "$t/unsafe.out")"
@@ -106,11 +118,13 @@ mkdir -p "$B/web/compiler"
 cp compiler/*.tin "$B/web/compiler/"
 sh bootstrap/web-stubs.sh "$B/web/compiler"
 (cd "$B/web" && PWD="$B/web" && export PWD && "$final/tinc" build compiler/tinc.tin -o "$B/tinc.wasm" --export tinWarm --export tinWarmRun >/dev/null) || die "could not write $B/tinc.wasm"
-# `tin`: that compiler under the name tin. It builds programs with the translator made here unless another is named.
+# Keep the absolute path so the launcher also works through a symlink. Quote it as shell data.
+quoted=$(printf '%s' "$out" | sed "s/'/'\\\\''/g")
 cat > "$B/tin" <<LAUNCH
 #!/bin/sh
 # the native tin built by bootstrap.sh
-TIN_WASM2C=\${TIN_WASM2C:-"$W2C"} TINC_AS=tin exec "$B/bin/tinc" "\$@"
+dir='$quoted'
+TIN_WASM2C=\${TIN_WASM2C:-"\$dir/w2c/bin/wasm2c"} TINC_AS=tin exec "\$dir/bin/tinc" "\$@"
 LAUNCH
 chmod 755 "$B/tin"
 
@@ -129,4 +143,10 @@ case "$mode" in
   *)
     [ "$sum" = "$seedsum" ] || say "note: the seed is older than these sources (it still builds them)" ;;
 esac
-say "done: $B/tin"
+mkdir -p "$out/bin" "$out/w2c/bin" "$out/w2c/wasm2c"
+for file in "$B"/w2c/wasm2c/* "$B/w2c/bin/wasm2c" "$B/bin/tinc" "$B/tinc.wasm" "$B/tin"; do
+  dest="$out/${file#"$B"/}"
+  [ ! -d "$dest" ] || die "cannot replace a directory: $dest"
+  mv -f "$file" "$dest"
+done
+say "done: $out/tin"

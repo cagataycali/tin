@@ -13,7 +13,8 @@
 // generation → model. Raw `body:` fields and `toolFields` types that can add such a tool count as both (rawToolCaps).
 // Their results come back inside the model's reply, so they carry the same taint as any model output.
 
-import type { AgentOpt, Expr, Span } from './ast.ts'
+import type { AgentOpt, Expr } from './ast.ts'
+import type { Span } from './errors.ts'
 import type { J, V } from './agent-opts.ts'
 import type * as Opts from './agent-opts.ts'
 

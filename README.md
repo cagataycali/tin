@@ -2,7 +2,8 @@
 
 Tin is a programming language for agents and the robots they move.
 
-An agent is part of the code. The compiler checks what it can touch before the program runs. Tin is early (0.1.0).
+An agent is part of the code. The compiler checks what it can touch before the program runs.
+Tin is at 0.1.0. The language can still change. See the [roadmap](ROADMAP.md) and [known limits](SECURITY.md#known-gaps).
 
 ## Install
 
@@ -12,12 +13,33 @@ For macOS or Linux, with a C compiler. `tin` is one native binary.
 curl -fsSL https://tin.ad/install.sh | bash
 ```
 
-Or from this repository, with `cc` and `gzip` only:
+To build from a checkout, you need a C compiler, `gzip` and either `sha256sum` or `shasum`.
+The build checks that the compiler can reproduce itself byte for byte.
 
 ```sh
 sh bootstrap.sh
-build/tin run examples/01-hello.tin
+export PATH="$PWD/build:$PATH"
+tin run examples/01-hello.tin
 ```
+
+For HTTPS in the source build, run `sh scripts/install-native.sh tls` before bootstrapping.
+See [how to verify the compiler seed](CONTRIBUTING.md#the-seed).
+
+## Start a project
+
+The default project uses a mock model. You can run it offline without an API key.
+
+```sh
+tin new welcome
+cd welcome
+tin check main.tin
+tin test main.tin
+tin caps main.tin
+tin run main.tin
+```
+
+The project lists tasks and asks to close one. Press Enter to decline. To start with a plain
+program, use `tin new hello --template plain`.
 
 ## One program
 
@@ -45,7 +67,8 @@ mock: not approved, nothing was done
 ```
 <!-- /gen:hero -->
 
-`"mock"` is a pretend model that works offline. Nobody said yes to `deleteFile`, so it did not run.
+Save this example as `hello-agent.tin` and run it with `tin run hello-agent.tin`. Decline the prompt to get
+the output above. The example only returns a message, so even an approved call leaves your files alone.
 
 ## Robots
 
@@ -91,7 +114,7 @@ Code that skips the person does not compile:
 
 ## Links
 
-[Start](https://tin.ad/docs/start/) · [Learn](https://tin.ad/docs/learn/) · [Reference](https://tin.ad/docs/ref/) · [Playground](https://tin.ad/docs/play/) · [Design](DESIGN.md) · [Contributing](CONTRIBUTING.md)
+[Start](https://tin.ad/docs/start/) · [Learn](https://tin.ad/docs/learn/) · [Reference](https://tin.ad/docs/ref/) · [Playground](https://tin.ad/docs/play/) · [Specification](docs/spec/00-index.md) · [Design](DESIGN.md) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
 
 ## License
 

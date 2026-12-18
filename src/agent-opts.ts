@@ -13,8 +13,8 @@
 //   serviceTier     "auto" | "standard_only"      speed "standard" | "fast"     inferenceGeo string
 //   verbosity       "low" | "medium" | "high"      reasoningSummary "auto" | "concise" | "detailed"   (OpenAI)
 
-import type { AgentOpt, Expr, OptValue, Span } from './ast.ts'
-import { TinError } from './errors.ts'
+import type { AgentOpt, Expr, OptValue } from './ast.ts'
+import { TinError, type Span } from './errors.ts'
 import { SERVER_OPTS, lowerServerOpts, rawToolCaps } from './server-tools.ts'
 import { ANTHROPIC_MODELS, type ModelLimits } from './anthropic-models.ts'
 

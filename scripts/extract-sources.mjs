@@ -12,7 +12,10 @@ import { ROBOT_PRELUDE, ROBOT_WORLD_PRELUDE, ROBOT_KIN_ONLY_PRELUDE, POLICY_HOST
 import { agentsTail, FIELDS_HELPER, I64_HELPER, JSOBJ_HELPERS, NUMTEXT_HELPER } from '../src/wasi-agents.ts'
 import { otelSource } from '../src/wasi-otel.ts'
 import { SERVE_TEXT, WS_FNS } from '../src/wasi-serve.ts'
-import { ENDPOINT_FNS, MCP_TEXT, PROTOCOL_VERSIONS } from '../src/wasi-endpoints.ts'
+import { ASK_FNS, ASK_STUB, ENDPOINT_FNS, MCP_FNS, PROTOCOL_VERSIONS } from '../src/wasi-endpoints.ts'
+import { MCP_CLIENT_CORE, MCP_CLIENT_HTTP, MCP_CLIENT_NO_HTTP, MCP_CLIENT_NO_STDIO, MCP_CLIENT_STDIO } from '../src/wasi-mcp.ts'
+import { INTEROP_CLIENT, JS_BRIDGE, PY_BRIDGE } from '../src/wasi-interop.ts'
+import { VOICE_CORE, VOICE_DEVICES, VOICE_NO_OPENAI, VOICE_OPENAI, VOICE_SOCKET } from '../src/wasi-voice.ts'
 import { scaffoldFiles, TEMPLATES } from '../src/scaffold.ts'
 
 const out = process.argv[2]
@@ -30,9 +33,13 @@ for (const [name, text] of Object.entries(preludes)) put(`prelude/${name}.tin`, 
 const nojs = {
   'agents-providers': agentsTail(true), agents: agentsTail(false), 'otel-http': otelSource(true), otel: otelSource(false),
   'otel-server': otelSource(true, 'tin-server'), jsobj: JSOBJ_HELPERS, i64: I64_HELPER, fields: FIELDS_HELPER, numtext: NUMTEXT_HELPER,
-  endpoint: ENDPOINT_FNS, ws: WS_FNS,
+  endpoint: ENDPOINT_FNS, ask: ASK_FNS, 'ask-stub': ASK_STUB, ws: WS_FNS, mcp: MCP_FNS,
   ...Object.fromEntries(SERVE_TEXT.map((t, i) => [`serve-${i}`, t])),
-  ...Object.fromEntries(MCP_TEXT.map((t, i) => [`mcp-${i}`, t])),
+  'mcp-core': MCP_CLIENT_CORE, 'mcp-stdio': MCP_CLIENT_STDIO, 'mcp-no-stdio': MCP_CLIENT_NO_STDIO,
+  'mcp-http': MCP_CLIENT_HTTP, 'mcp-no-http': MCP_CLIENT_NO_HTTP,
+  interop: INTEROP_CLIENT, 'py-bridge': PY_BRIDGE, 'js-bridge': JS_BRIDGE,
+  'voice-core': VOICE_CORE, 'voice-devices': VOICE_DEVICES, 'voice-socket': VOICE_SOCKET,
+  'voice-openai': VOICE_OPENAI, 'voice-no-openai': VOICE_NO_OPENAI,
 }
 for (const [name, text] of Object.entries(nojs)) put(`nojs/${name}.tin`, text)
 put('nojs/mcp-versions.txt', PROTOCOL_VERSIONS.join('\n') + '\n')

@@ -4,19 +4,26 @@ Bug reports, fixes and small features are welcome. For a larger change, open an 
 
 ## Set up
 
-You need a C compiler (`cc`), `gzip` and Node 24 or newer (CI uses 26). macOS or Linux.
+On macOS or Linux you need a C compiler (`cc`), `gzip`, `sha256sum` or `shasum`, and Node 24 or newer
+for the full suite (CI uses 26). Install Mbed TLS before building so the native compiler has HTTPS.
 
 ```sh
-sh bootstrap.sh               # build/tin, the compiler written in Tin, from the committed seed
 sh scripts/install-native.sh  # wabt and Mbed TLS into ~/.tin: some tests of native builds fail without them
+sh bootstrap.sh               # build/tin, the compiler written in Tin, from the committed seed
 npm ci
 ./bin/tin run examples/01-hello.tin   # the TypeScript tin
+build/tin run examples/01-hello.tin   # the native tin
+sh scripts/gen-check.sh       # compare the Tin generator's output with the checked-in compiler sources
 npm test                      # no keys, no model calls, no real mesh; builds build/tin first if it is missing
 sh tests/golden.sh            # the tests that need no Node
 ```
 
 Some tests are skipped until their tools are installed: `wasmtime` for WASI and
 `npm --prefix editors/tree-sitter-tin ci` for the tree-sitter grammar.
+
+For a quick check after bootstrapping, run `sh tests/golden.sh --filter 01-hello`.
+The full runner lists expected native differences separately. Each one has a reason in
+[`tests/golden/native-gaps.tsv`](tests/golden/native-gaps.tsv).
 
 ## The seed
 
