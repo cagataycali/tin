@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -261,9 +261,10 @@ test('native tin run: model: "mock" in a comment or a string does not leave the 
 
 // A linker normally creates the output before it is executable. Model an interrupted
 // link deterministically, so this test needs neither a race nor a particular linker.
-test('native tin run never exposes a partial executable, and retries a failed link', { skip }, async () => {
+test('native tin run never exposes a partial executable, and retries a failed link', { skip }, async (testCase) => {
   const t = nativeTinc()
   const cwd = mkdtempSync(join(tmpdir(), 'tin-run-cache-'))
+  testCase.after(() => rmSync(cwd, { recursive: true, force: true }))
   const cache = join(cwd, 'cache')
   const cc = join(cwd, 'cc-wrapper')
   const env = { ...t.env, PWD: cwd, CC: cc, TIN_CACHE: cache }

@@ -31,7 +31,7 @@ const REVIEWED: Record<string, 'NEW' | 'ARRAY' | 'COUNT' | 'HELD'> = {
   '__str_concat': 'NEW',
   '__copy_str': 'NEW',
   '__make_str': 'NEW',
-  '__copy_bytes': 'NEW', // only to the block its caller (__make_str, __str_concat) just allocated
+  '__copy_bytes': 'NEW', // only to the block its caller just allocated
   '__raw_str_append_i64': 'NEW', // only to the block __raw_str_append_bytes just gave it (new, or held by no one else)
   // an interpolation: the block __raw_str_room allocated, then appended in place where __unheld says it is o's alone
   '__raw_str_room': 'NEW',
@@ -73,6 +73,10 @@ const REVIEWED: Record<string, 'NEW' | 'ARRAY' | 'COUNT' | 'HELD'> = {
   '__char_to_str': 'NEW',
   'fromChars': 'NEW',
   '__map_bytes': 'NEW',
+  // Both return the input untouched on a full range. Otherwise they write the length
+  // and copy the selected bytes into a fresh __alloc(4 + len) block.
+  'string.slice': 'NEW',
+  'string.trim': 'NEW',
   'string.repeat': 'NEW',
   'string.replace': 'NEW',
   'encodeUri': 'NEW',
