@@ -5966,6 +5966,8 @@ fn __mesh_devices(tenant: string, limit: Duration): Result<string, string> => __
 fn __mesh_rpc(tenant: string, device: string, name: string, args: string, limit: Duration): Result<string, string> => __mesh_reply(__host_mesh_rpc(tenant, device, name, args, limit))
 fn __mesh_act(tenant: string, device: string, args: string, limit: Duration): Result<string, string> => __mesh_reply(__host_mesh_act(tenant, device, args, limit))
 fn __mesh_answer(h: int, turn: string, text: string, ok: bool): Result<string, string> => __mesh_reply(__host_mesh_answer(h, turn, text, if ok { 1 } else { 0 }))
+// mesh_answer mode 2 appends answer text without closing the question.
+fn __mesh_part(h: int, turn: string, text: string): Result<string, string> => __mesh_reply(__host_mesh_answer(h, turn, text, 2))
 /// Answer asks from the mesh with this agent, as peer \`name\`: signed asks only, as mesh.serve(name) does (this machine
 /// needs a mesh identity: tin mesh cert NAME). Each ask is a question of its own, and its answer goes back. It runs until
 /// the program stops; a question that fails ends it, as a.ask does. Needs \`mesh.serve\`.

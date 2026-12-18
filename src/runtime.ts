@@ -2737,6 +2737,7 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
         mesh_take: suspending('mesh_take', async (h: number, ms: number) => newStr(await call(async (m) => (await m.take!(h, ms)) ?? ''))),
         mesh_answer: suspending('mesh_answer', async (h: number, t: number, x: number, ok: number) => {
           const turn = readStr(t), text = readStr(x)
+          if (ok === 2) return newStr(await call(async (m) => String(await m.replyPart?.(h, turn, text) ?? false)))
           return newStr(await call(async (m) => (await m.answer!(h, turn, text, !!ok), 'null')))
         }),
         // a robot served as a device: an e-stop latches its world here before the program hears of it; a resume the

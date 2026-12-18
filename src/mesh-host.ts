@@ -49,6 +49,8 @@ export interface MeshHost {
   serve?(name: string, open: boolean): Promise<number>
   /** The next admitted agent message as MeshAsk JSON, or null on timeout. Bluetooth tells have an empty turn. */
   take?(handle: number, timeoutMs: number): Promise<string | null>
+  /** Append answer text on a served handle (including Bluetooth). Never completes the turn. */
+  replyPart?(handle: number, turn: string, text: string): Promise<boolean>
   /** Answer (ok) or refuse (!ok) the ask with this turn. */
   answer?(handle: number, turn: string, text: string, ok: boolean): Promise<void>
   /** strands-robots devices of a tenant: [{id, kind}] as JSON. */

@@ -348,6 +348,8 @@ const SERVED = `fn main() {
       Ok(Some(a)) => {
         print("ask {a.turn} {a.from} {a.hop} [{a.by}] {a.text.len}")
         if a.text == "bye" {
+          assert(s.replyPart(a, "by").unwrap())
+          assert(s.replyPart(a, "e").unwrap())
           s.reply(a, "bye").unwrap()
           return
         }
@@ -427,7 +429,7 @@ test('admission, native and tin run alike: hops, repeats, bad ids, one turn once
     'tiny h5 w5': ['error busy: 4 asks are already being answered'],
     'tiny h6 w1': ['error a turn with this id is already being answered'],
     'tiny h7 w7': late, 'tiny h8 n1': late,
-    'tiny u3 z1': ['ack', 'stream bye', 'turn_end bye'],
+    'tiny u3 z1': ['ack', 'stream by', 'stream e', 'turn_end bye'],
   }, a.out)
   assert.match(a.out, /^ask a1 u1 1 \[\] 2$/m)
   assert.match(a.out, /^ask l1 u2 1 \[\] 64002$/m) // 63999 and U+FFFD for the half of the pair at the cut

@@ -139,7 +139,7 @@ typedef struct {
 
 /** An admitted ask: waiting for the program (queued), or taken and not yet answered. */
 typedef struct {
-  int used, queued, ns;
+  int used, queued, ns, chunks;
   uint64_t seq;
   char turn[ID_MAX + 1], from[ID_MAX + 1];
   char by[65];  // the signer's name, "" when serving open
@@ -460,7 +460,7 @@ static int64_t after(int64_t from, double ms) {
 }
 
 /** One reply to an asker: {"type":type, …} with `field` set to the text, on the namespace the ask came by. */
-static void reply_message(MjBuf* m, const char* type, const char* turn, const char* field, const char* p, size_t n) {
+static void numbered_reply(MjBuf* m, const char* type, const char* turn, const char* field, const char* p, size_t n, int chunks) {
   mj_text(m, "{\"type\":\"");
   mj_text(m, type);
   mj_text(m, "\",\"responder_id\":");
@@ -473,11 +473,15 @@ static void reply_message(MjBuf* m, const char* type, const char* turn, const ch
     mj_text(m, "\":");
     mj_quote(m, p, n);
   }
-  if (!strcmp(type, "stream")) mj_text(m, ",\"chunk_type\":\"text\",\"chunk_num\":1");
-  if (!strcmp(type, "turn_end")) mj_text(m, ",\"chunks_sent\":1");
+  if (!strcmp(type, "stream")) { mj_text(m, ",\"chunk_type\":\"text\",\"chunk_num\":"); mj_number(m, chunks); }
+  if (!strcmp(type, "turn_end")) { mj_text(m, ",\"chunks_sent\":"); mj_number(m, chunks); }
   char num[48];
   snprintf(num, sizeof num, ",\"timestamp\":%.3f}", wall_s());
   mj_text(m, num);
+}
+
+static void reply_message(MjBuf* m, const char* type, const char* turn, const char* field, const char* p, size_t n) {
+  numbered_reply(m, type, turn, field, p, n, 0);
 }
 
 /** Send a reply built by reply_message; 0 or < 0. Not under the lock. */
@@ -1189,23 +1193,30 @@ static void answer(Op* o, int handle, const char* turn, size_t tn, const char* t
   char from[ID_MAX + 1], t[ID_MAX + 1];
   strcpy(from, a->from);
   strcpy(t, a->turn);
-  close_ask(a);
+  int partial = ok == 2, send_chunk = partial || (ok && !a->chunks);
+  if (send_chunk) a->chunks++;
+  int chunks = a->chunks;
+  if (!partial) close_ask(a);
   MjBuf clean = {0}, first = {0}, last = {0};
   mj_utf8(&clean, (const unsigned char*)text, n);
   const char* p = clean.p ? clean.p : "";
-  if (ok) {
-    reply_message(&first, "stream", t, "data", p, clean.n);
-    reply_message(&last, "turn_end", t, "result", p, clean.n);
-  } else reply_message(&last, "error", t, "error", p, clean.n);
+  if (send_chunk) numbered_reply(&first, "stream", t, "data", p, clean.n, chunks);
+  if (!partial) {
+    if (ok) numbered_reply(&last, "turn_end", t, "result", p, clean.n, chunks);
+    else reply_message(&last, "error", t, "error", p, clean.n);
+  }
   int bad = clean.bad;
   pthread_mutex_unlock(&lock);
   int r = 0;
-  if (ok) r = respond(ns, from, t, &first);
-  if (r >= 0) r = respond(ns, from, t, &last);
-  else mj_drop(&last);
+  if (send_chunk) r = respond(ns, from, t, &first);
+  if (!partial) {
+    if (r >= 0) r = respond(ns, from, t, &last);
+    else mj_drop(&last);
+  }
   mj_drop(&clean);
   pthread_mutex_lock(&lock);
   if (bad || r < 0) fail_with(o, "mesh: the answer did not go out");
+  else if (partial) finish(o, 0, "true", 4);
   else finish(o, 0, "null", 4);
 }
 
@@ -1228,8 +1239,11 @@ int th_mesh_start(int op, int handle, const char* a, size_t an, const char* b, s
   } else if ((op == OP_TAKE || op == OP_ANSWER) && handle == BT_HANDLE) {
     if (!bt_gate) fail_with(o, "mesh: not serving over Bluetooth");
     else if (op == OP_TAKE) o->deadline = after(now_ns(), ms);
-    else bt_answer(o, a, an, b, bn, ms != 0);
+    else bt_answer(o, a, an, b, bn, ms);
 #endif
+  } else if (op == OP_ANSWER && ms == 2 && mount_of(handle)) {
+    // A partial reply can never finish a device RPC.
+    finish(o, 0, "false", 5);
   } else if (op == OP_PEERS) {
     pthread_mutex_unlock(&lock);
     int opened = ensure_open();
@@ -1272,7 +1286,7 @@ int th_mesh_start(int op, int handle, const char* a, size_t an, const char* b, s
     else o->deadline = after(now_ns(), ms);
   } else if (op == OP_ANSWER) {
     if (mount_of(handle)) mount_answer(o, mount_of(handle), a, an, b, bn, ms != 0);
-    else answer(o, handle, a, an, b, bn, ms != 0);
+    else answer(o, handle, a, an, b, bn, ms == 2 ? 2 : ms != 0);
   } else if (op == OP_ESTOP) {
     estop(o, (Str){a, an}, (Str){b, bn});
   } else if (op == OP_DEVICES || op == OP_RPC || op == OP_ACT) {

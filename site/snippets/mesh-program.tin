@@ -1,0 +1,28 @@
+import "std/mesh"
+
+fn answer(box: mesh.Served, q: mesh.Ask) {
+  let helper = agent {
+    system: "Answer the visitor’s question briefly."
+    on text(part) => {
+      box.replyPart(q, part).or(false)
+    }
+  }
+  let reply = helper(q.text)
+  box.reply(q, reply).unwrap()
+}
+
+fn main() {
+  let radio = mesh.bluetooth("Lab").unwrap()
+  let box = radio.serve().unwrap()
+  print(radio.id)
+  while true {
+    match box.next(60s).unwrap() {
+      None => {},
+      Some(q) => if q.isTell() {
+        print(q.text)
+      } else {
+        answer(box, q)
+      }
+    }
+  }
+}

@@ -28,7 +28,7 @@ static void send_next(const btm_id* peer) {
   }
   int id = sequence > 1 ? sequence - 1 : sequence;
   int n = snprintf(payload, sizeof payload,
-    "{\"v\":1,\"type\":\"%s\",\"id\":\"%016x\",\"path\":[\"%s\"],\"text\":\"job %d\"}",
+    "{\"v\":1,\"stream\":true,\"type\":\"%s\",\"id\":\"%016x\",\"path\":[\"%s\"],\"text\":\"job %d\"}",
     id ? "tell" : "ask", id, me, id);
   assert(!btm_send(node, peer, BTM_DATA, "application/x-btm-agent+json", "", (const uint8_t*)payload, n, 5000, &outgoing));
 }

@@ -3,7 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import type { Duplex } from 'node:stream'
@@ -150,6 +151,7 @@ const pair = `fn main() {
     let a = s.next(10s).unwrap().unwrap()
     print(a.from == msg.from)
     print(a.by == "")
+    assert(!s.replyPart(a, "unrequested").unwrap())
     s.reply(a, "reply " + a.text).unwrap()
     let denied = s.next(6s).unwrap().unwrap()
     s.refuse(denied, "local detail").unwrap()
@@ -219,7 +221,7 @@ test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn
     p.stderr.on('data', (s) => { err += s })
     const link = p.stdio[3] as Duplex
     link.on('error', (e: NodeJS.ErrnoException) => { if (e.code !== 'ECONNRESET' && e.code !== 'EPIPE') throw e })
-    return { link, done: new Promise<{ code: number | null; out: string; err: string }>((resolve) => p.on('close', (code) => resolve({ code, out, err }))) }
+    return { link, output: () => out, done: new Promise<{ code: number | null; out: string; err: string }>((resolve) => p.on('close', (code) => resolve({ code, out, err }))) }
   }
   const receiver = {
     TEST_RADIO: 'b', TIN_MESH_BLUETOOTH_ALLOW: alice, TIN_MESH_UNSIGNED_PER_MIN: '240', TIN_MESH_PER_PEER_PER_MIN: '240',
@@ -243,6 +245,47 @@ test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn
   assert.equal(c.out, alice + (lan ? '\n0\ntiny\npong' : '\n0') + '\nbluetooth\nErr("mesh: Bluetooth peer did not answer in time")\ntrue\ntrue\n'
     + `Err("mesh: ${bob}: failed")\nErr("mesh: ${bob}: busy")\n`)
 
+  await t.test('a private chat and a program question stream through two relays in series', async (t) => {
+    const phone = join(dir, 'phone')
+    execFileSync('cc', ['-I' + join(sim, 'include'), join(root, 'tests/fixtures/mesh-bluetooth-stream.c'),
+      join(sim, 'lib/libbtm.a'), '-o', phone])
+    // Run the documented program for exactly two turns. A local model fixture speaks
+    // Ollama's protocol. It will not finish a response until the phone sees the pieces.
+    const src = readFileSync(join(root, 'site/snippets/mesh-program.tin'), 'utf8')
+      .replace('import "std/mesh"', '').replace('while true {', 'for i in 0..2 {')
+    const program = build('stream', src, sim)
+    const client = peer('phone', env, phone)
+    let streamed = 0
+    const model = createServer(async (req, res) => {
+      req.resume()
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+      const row = (content: string, done: boolean) => JSON.stringify({ model: 'offline', message: { role: 'assistant', content }, done }) + '\n'
+      for (const token of ['Hi', ' there', '!']) {
+        res.write(row(token, false))
+        for (let i = 0; i < 200 && !res.destroyed; i++) {
+          if ((client.output().match(/^[012]:Hi/gm) ?? []).length > streamed) { streamed++; break }
+          await new Promise((resolve) => setTimeout(resolve, 10))
+        }
+      }
+      res.end(row('', true))
+    })
+    t.after(() => { model.close(); model.closeAllConnections() })
+    await new Promise<void>((ready) => model.listen(0, '127.0.0.1', ready))
+    const port = (model.address() as { port: number }).port
+    const server = peer('server', isolated(await freePort(), undefined, {
+      ...receiver, TIN_MESH_BLUETOOTH_CHAT: '1', TIN_MODEL: 'ollama:offline', OLLAMA_HOST: 'http://127.0.0.1:' + port,
+    }), program)
+    client.link.pipe(server.link).pipe(client.link)
+    const [run, app] = await Promise.all([server.done, client.done])
+    assert.deepEqual([run.code, app.code], [0, 0], JSON.stringify({ run, app }))
+    assert.equal(streamed, 6, 'each model fragment reached the phone before completion')
+    const rows = app.out.trim().split('\n')
+    const updates = ['0:Hi', '1:Hi there', '2:Hi there!']
+    assert.deepEqual(rows.slice(0, -1), [...updates, 'Hi there!', ...updates])
+    const response = JSON.parse(rows.at(-1)!)
+    assert.deepEqual([response.id, response.type, response.text], ['000000000000cdef', 'answer', 'Hi there!'])
+  })
+
   await t.test('agent tells wait behind an active ask, arrive once in order and never take a reply slot', async () => {
     const agent = join(dir, 'agent')
     execFileSync('cc', ['-I' + join(sim, 'include'), '-I' + join(root, 'src/native'),
@@ -253,6 +296,7 @@ test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn
       b.send("${alice}", "start", 8s).unwrap()
       let question = s.next(6s).unwrap().unwrap()
       assert(!question.isTell() && question.text == "job 0")
+      assert(s.replyPart(question, "an").unwrap())
       b.send(question.from, "taken", 6s).unwrap()
       assert(b.receive(6s).unwrap().unwrap().text == "done")
       print(s.next(20ms).unwrap())
@@ -261,6 +305,7 @@ test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn
         let note = s.next(1s).unwrap().unwrap()
         assert(note.isTell() && note.text == "job {i}")
         assert(note.from == question.from && note.by == "" && note.hop == 1)
+        assert(!s.replyPart(note, "no preview").unwrap())
         assert(!s.reply(note, "no reply").unwrap())
         assert(!s.refuse(note, "no refusal").unwrap())
       }
@@ -274,8 +319,10 @@ test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn
     assert.deepEqual([serverResult.code, agentResult.code], [0, 0], JSON.stringify({ serverResult, agentResult }))
     assert.equal(serverResult.out, 'None\nNone\nNone\n')
     const replies = agentResult.out.trim().split('\n').map((line) => JSON.parse(line))
+    assert.equal(replies.find((m) => m.type === 'progress')?.seq, 1)
     assert.deepEqual(replies.map(({ type, id, text }) => [type, id, text]).sort(), [
       ['answer', '0000000000000000', 'answer'], ['error', '0000000000000009', 'busy'],
+      ['progress', '0000000000000000', 'an'],
     ])
   })
 })

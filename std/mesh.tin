@@ -100,6 +100,14 @@ fn Served.next(s: Served, limit: Duration): Result<Option<Ask>, string> {
   Ok(Some(a))
 }
 
+/// Append a piece of the answer on Zenoh or a streaming Bluetooth question. Returns true if a preview was queued.
+/// Call reply with the complete answer at the end. Older Bluetooth clients and tells get no previews.
+fn Served.replyPart(s: Served, a: Ask, text: string): Result<bool, string> {
+  if a.isTell() || text.len == 0 { return Ok(false) }
+  let queued = __mesh_part(s.handle, a.turn, text)?
+  Ok(queued == "true")
+}
+
 /// Send the answer. A tell returns Ok(false) without sending anything.
 fn Served.reply(s: Served, a: Ask, text: string): Result<bool, string> {
   if a.isTell() { return Ok(false) }

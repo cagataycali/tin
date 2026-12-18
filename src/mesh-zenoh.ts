@@ -587,6 +587,14 @@ export function zenohMesh(o: ZenohMeshOptions = {}): MeshHost & { rpcRaw(t: stri
       const a = sv.queue.shift()
       return a ? JSON.stringify(a) : null
     },
+    async replyPart(handle, turn, text) {
+      if (mounted.has(handle)) return false
+      const s = await tinySession()
+      const t = served.get(handle)?.turns.get(turn)
+      if (!t) throw new Error(`mesh: no open ask ${turn}`)
+      await put(s, `${t.ns}/response/${t.from}/${turn}`, sealed({ type: 'stream', chunk_type: 'text', responder_id: id, turn_id: turn, chunk_num: ++t.chunk, data: text, timestamp: Date.now() / 1000 }))
+      return true
+    },
     async answer(handle, turn, text, ok) {
       const md = mounted.get(handle)
       if (md) return md.dev.answer(turn, text, ok)
@@ -598,8 +606,8 @@ export function zenohMesh(o: ZenohMeshOptions = {}): MeshHost & { rpcRaw(t: stri
       sv.gate.done()
       const s = await tinySession()
       if (ok) {
-        await put(s, `${t.ns}/response/${t.from}/${turn}`, sealed({ type: 'stream', chunk_type: 'text', responder_id: id, turn_id: turn, chunk_num: 1, data: text, timestamp: Date.now() / 1000 }))
-        await put(s, `${t.ns}/response/${t.from}/${turn}`, sealed({ type: 'turn_end', responder_id: id, turn_id: turn, result: text, chunks_sent: 1, timestamp: Date.now() / 1000 }))
+        if (!t.chunk) await put(s, `${t.ns}/response/${t.from}/${turn}`, sealed({ type: 'stream', chunk_type: 'text', responder_id: id, turn_id: turn, chunk_num: 1, data: text, timestamp: Date.now() / 1000 }))
+        await put(s, `${t.ns}/response/${t.from}/${turn}`, sealed({ type: 'turn_end', responder_id: id, turn_id: turn, result: text, chunks_sent: t.chunk || 1, timestamp: Date.now() / 1000 }))
       } else await put(s, `${t.ns}/response/${t.from}/${turn}`, sealed({ type: 'error', responder_id: id, turn_id: turn, error: text, timestamp: Date.now() / 1000 }))
     },
     close() {

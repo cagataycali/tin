@@ -25,6 +25,9 @@ static int bt_waiting;
 static struct {
   int used, position;  // 1-based position in bt_jobs, or zero once taken
   char from[33], turn[17];
+  int streaming, live, plain, sequence;
+  int64_t next_preview;
+  MjBuf preview;
   int64_t due;
 } bt_ask;
 static Sub bt_inbox;
@@ -35,7 +38,7 @@ static int bt_cursor;
 typedef struct {
   uint32_t xfer;
   btm_id peer;
-  int ticket;
+  int ticket, preview;
   MjBuf data; // btm_send borrows until delivery, failure or cancellation
 } BtTx;
 static BtTx bt_tx[BTM_MAX_TX];
@@ -175,7 +178,12 @@ static const char* bt_send(Op* o, const char* hex, const char* type, const char*
     mj_text(m, turn);
     mj_text(m, "\",\"path\":[\"");
     mj_text(m, bt_id);
-    mj_text(m, "\"],\"text\":");
+    mj_text(m, "\"]");
+    if (!strcmp(type, "progress")) {
+      mj_text(m, ",\"seq\":");
+      mj_number(m, ++bt_ask.sequence);
+    }
+    mj_text(m, ",\"text\":");
     mj_quote(m, text, n);
     mj_text(m, "}");
   } else mj_put(m, text, n);
@@ -193,6 +201,7 @@ static const char* bt_send(Op* o, const char* hex, const char* type, const char*
   }
   tx->peer = dest;
   tx->ticket = o ? o->ticket : 0;
+  tx->preview = type && !strcmp(type, "progress");
   return NULL;
 }
 
@@ -237,6 +246,7 @@ static void bt_remove_job(int index) {
 static void bt_end_ask(void) {
   // A deadline can expire while the ask is still behind one or more tells.
   if (bt_ask.position) bt_remove_job(bt_ask.position - 1);
+  mj_drop(&bt_ask.preview);
   bt_ask.used = bt_ask.position = 0;
   mg_done(bt_gate);
   if (bt_waiting) wake();
@@ -262,7 +272,7 @@ static int bt_admit(const char* hex, const char* turn, int hops, double now) {
   return admitted;
 }
 
-static void bt_agent_message(const char* hex, MjDoc* d) {
+static void bt_agent_message(const char* hex, MjDoc* d, int plain) {
   int v = mj_get(d, 0, "v"), id = mj_get(d, 0, "id"), type = mj_get(d, 0, "type");
   int path = mj_get(d, 0, "path"), text = mj_get(d, 0, "text");
   if (v < 0 || d->nodes[v].kind != MJ_NUMBER || mg_number(d->nodes[v].str, d->nodes[v].str_len) != 1 ||
@@ -294,7 +304,7 @@ static void bt_agent_message(const char* hex, MjDoc* d) {
   }
   int tell = is_text(d, type, "tell");
   if ((!tell && !is_text(d, type, "ask")) || !bt_gate || !bt_allowed(hex)) return;
-  bt_mark(hex);
+  if (!plain) bt_mark(hex);
   double now = now_ms();
   if (mg_repeat(bt_gate, hex, turn, now)) return;
   const char* reason = loop || hops > 4 ? "loop" : NULL;
@@ -306,7 +316,7 @@ static void bt_agent_message(const char* hex, MjDoc* d) {
       if (ops[i] && ops[i]->kind == OP_BT_ASK && !ops[i]->done && ops[i]->deadline > now_ns()) reason = "busy";
   }
   if (!reason && !bt_admit(hex, turn, hops, now)) reason = "busy";
-  if (reason) { bt_send(NULL, hex, "error", turn, reason, strlen(reason)); return; }
+  if (reason) { if (!plain) bt_send(NULL, hex, "error", turn, reason, strlen(reason)); return; }
 
   // The wire ID still counts for duplicate suppression. An empty local turn has no reply.
   MjBuf* msg = &bt_jobs[bt_waiting];
@@ -322,13 +332,19 @@ static void bt_agent_message(const char* hex, MjDoc* d) {
   if (msg->bad) {
     mj_drop(msg);
     mg_done(bt_gate);
-    bt_send(NULL, hex, "error", turn, "failed", 6);
+    if (!plain) bt_send(NULL, hex, "error", turn, "failed", 6);
     return;
   }
   bt_waiting++;
   if (tell) {
     mg_done(bt_gate);
   } else {
+    int stream = mj_get(d, 0, "stream");
+    bt_ask.streaming = stream >= 0 && d->nodes[stream].kind == MJ_TRUE;
+    bt_ask.plain = plain;
+    bt_ask.live = plain || is_text(d, mj_get(d, 0, "live"), "text-v1");
+    bt_ask.sequence = 0;
+    bt_ask.next_preview = 0;
     bt_ask.used = 1;
     bt_ask.position = bt_waiting;
     bt_ask.due = after(now_ns(), mg_answer_ms());
@@ -345,9 +361,26 @@ static void bt_message(const char* hex, const btm_event* e, const uint8_t* data,
   if (e->kind == BTM_DATA) {
     MjDoc doc;
     if (!mj_parse_json(&doc, text.p ? text.p : "", n)) {
-      bt_agent_message(hex, &doc);
+      bt_agent_message(hex, &doc, 0);
       mj_free(&doc);
     }
+  } else if (bt_gate && bt_allowed(hex) && bt_agent(hex) < 0 &&
+             getenv("TIN_MESH_BLUETOOTH_CHAT") && !strcmp(getenv("TIN_MESH_BLUETOOTH_CHAT"), "1")) {
+    // A private chat is an ask only on explicit opt-in. Reuse the same admission and
+    // duplicate checks. Ignore plain text from known agents to avoid reply loops.
+    char header[160];
+    snprintf(header, sizeof header,
+      "{\"v\":1,\"type\":\"ask\",\"stream\":true,\"id\":\"%016x\",\"path\":[\"%s\"],\"text\":", e->xfer, hex);
+    MjBuf request = {0};
+    mj_text(&request, header);
+    mj_quote(&request, text.p ? text.p : "", n);
+    mj_text(&request, "}");
+    MjDoc doc;
+    if (!request.bad && !mj_parse_json(&doc, request.p, request.n)) {
+      bt_agent_message(hex, &doc, 1);
+      mj_free(&doc);
+    }
+    mj_drop(&request);
   } else {
     MjBuf msg = {0};
     mj_text(&msg, "{\"from\":\"btm:");
@@ -460,7 +493,7 @@ uint32_t tin_bt_tick(void) {
     bt_announce = now + 300000000000ll;
   }
   if (bt_ask.used && now >= bt_ask.due) {
-    bt_send(NULL, bt_ask.from, "error", bt_ask.turn, "failed", 6);
+    if (!bt_ask.plain) bt_send(NULL, bt_ask.from, "error", bt_ask.turn, "failed", 6);
     bt_end_ask();
   }
   uint32_t close = bt_closing;
@@ -488,6 +521,7 @@ static void bt_shutdown(void) {
   for (int i = 0; i < BTM_MAX_RX; i++) free(bt_rx[i].data);
   for (int i = 0; i < bt_inbox.count; i++) free(bt_inbox.q[(bt_inbox.head + i) % QUEUE_MAX].p);
   for (int i = 0; i < bt_waiting; i++) mj_drop(&bt_jobs[i]);
+  mj_drop(&bt_ask.preview);
   mg_free(bt_gate);
 }
 
@@ -597,17 +631,74 @@ static void bt_start(Op* o, const char* a, size_t an, const char* b, size_t bn) 
   if (error) fail_with(o, error);
 }
 
-static void bt_answer(Op* o, const char* turn, size_t tn, const char* text, size_t n, int ok) {
+// Live data is an encrypted unicast, never a topic. Each fragment repeats as much
+// recent UTF-8 as fits. A full radio queue drops the preview, never the final answer.
+static int bt_live(MjBuf* m) {
+  // Plain chat clients already understand ordinary live typing. Program clients
+  // request an additional header with the full turn and the UTF-8 window offset.
+  const size_t header = bt_ask.plain ? 0 : 22;
+  size_t start = m->n > BTM_STREAM_MAX - header ? m->n - (BTM_STREAM_MAX - header) : 0;
+  while (start < m->n && ((unsigned char)m->p[start] & 0xc0) == 0x80) start++;
+  uint8_t data[BTM_STREAM_MAX], wire[BTM_STREAM_HEADER + BTM_STREAM_MAX];
+  if (header) snprintf((char*)data, sizeof data, "%s:%04x:", bt_ask.turn, (unsigned)start);
+  memcpy(data + header, m->p + start, m->n - start);
+  uint16_t seq = (uint16_t)bt_ask.sequence++;
+  btm_stream_packet packet = {BTM_CODEC_TEXT, seq ? 0 : BTM_STREAM_START,
+    (uint16_t)strtoul(bt_ask.turn + 12, NULL, 16), seq, data, (uint32_t)(header + m->n - start)};
+  int len = btm_stream_encode(&packet, wire);
+  btm_id dest;
+  return len > 0 && !btm_id_parse(bt_ask.from, &dest) &&
+         !btm_datagram(bt_node, &dest, wire, (size_t)len, 1);
+}
+
+static int bt_preview(const char* text, size_t n) {
+  if (!bt_ask.streaming || !n) return 0;
+  MjBuf* m = &bt_ask.preview;
+  if (n > BT_MAX - m->n) { bt_ask.streaming = 0; return 0; }
+  mj_put(m, text, n);
+  if (m->bad) { bt_ask.streaming = 0; return 0; }
+  int live = bt_ask.live && bt_live(m);
+  // For long answers a periodic full snapshot can also fill gaps larger than
+  // the overlap window. Older streaming clients receive only these snapshots.
+  if (bt_ask.plain || (bt_ask.live && m->n <= BTM_STREAM_MAX - 22)) return live;
+  int64_t now = now_ns();
+  if (now < bt_ask.next_preview) return live;
+  int free_slots = 0;
+  for (int i = 0; i < BTM_MAX_TX; i++) {
+    if (!bt_tx[i].xfer) free_slots++;
+    else if (bt_tx[i].preview) return live;
+  }
+  if (free_slots < 2) return live;
+  bt_ask.next_preview = now + (bt_ask.live ? 2000000000ll : 250000000ll);
+  return !bt_send(NULL, bt_ask.from, "progress", bt_ask.turn, m->p, m->n) || live;
+}
+
+static void bt_answer(Op* o, const char* turn, size_t tn, const char* text, size_t n, double mode) {
   if (!bt_ask.used || bt_ask.position || now_ns() >= bt_ask.due || tn != 16 || memcmp(turn, bt_ask.turn, tn)) {
     fail_with(o, "mesh: no such open Bluetooth ask");
     return;
   }
+  if (mode == 2) {
+    if (bt_preview(text, n)) finish(o, 0, "true", 4);
+    else finish(o, 0, "false", 5);
+    return;
+  }
+  if (bt_ask.plain && bt_ask.sequence) {
+    btm_id dest;
+    uint8_t wire[BTM_STREAM_HEADER];
+    btm_stream_packet end = {BTM_CODEC_TEXT, BTM_STREAM_END, (uint16_t)strtoul(bt_ask.turn + 12, NULL, 16),
+      (uint16_t)bt_ask.sequence, NULL, 0};
+    int len = btm_stream_encode(&end, wire);
+    if (len > 0 && !btm_id_parse(bt_ask.from, &dest))
+      for (int i = 0; i < 3; i++) btm_datagram(bt_node, &dest, wire, (size_t)len, 1);
+  }
+  int ok = mode != 0;
   o->kind = OP_BT_ANSWER;
   o->deadline = bt_ask.due;
   // Bluetooth Messaging errors use only the protocol's public error texts.
-  const char* error = bt_send(o, bt_ask.from, ok ? "answer" : "error", bt_ask.turn, ok ? text : "failed", ok ? n : 6);
+  const char* error = bt_send(o, bt_ask.from, bt_ask.plain ? NULL : (ok ? "answer" : "error"), bt_ask.turn, ok ? text : "failed", ok ? n : 6);
   if (error) {
-    bt_send(NULL, bt_ask.from, "error", bt_ask.turn, "too long", 8);
+    if (!bt_ask.plain) bt_send(NULL, bt_ask.from, "error", bt_ask.turn, "too long", 8);
     fail_with(o, error);
   }
   bt_end_ask();
