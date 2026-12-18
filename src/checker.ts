@@ -6518,6 +6518,8 @@ export class Checker {
       // the arguments were copied for this task alone: free them once the call is done
       ...(this.ctx.raw ? [] : args.filter((a) => isOwnedT(a.t)).map((a) => this.dropVal(a))),
       ...(this.ctx.raw || node.k !== 'calli' ? [] : [this.dropVal(as(args[1], closure))]),
+      // Tell JSPI the result is ready before the promise of the export resolves. The runtime joins children.
+      this.host('task_done', [tp]),
       // and the environment is the task's alone: nothing reads it once the call has returned
       ...(this.ctx.raw ? [] : [{ k: 'free', p: env, t: VOID } as IR]),
     ])

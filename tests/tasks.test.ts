@@ -246,3 +246,19 @@ test('the program still ends when everything is done, and still fails on a panic
   const bad = await runTin(main('let t = spawn boom()\nprint(t.within(1s))', 'fn boom(): int {\n  sleep(4ms)\n  panic("task blew up")\n}'))
   assert.equal(bad.error, 'task blew up')
 })
+
+test('a synchronous child finishes inside spawn and its result survives stop', async () => {
+  const src = `
+fn echo(n: int): int => n
+fn main() {
+  for n in 0..200 {
+    let t = spawn echo(n)
+    assert(t.done())
+    t.stop()
+    assert(!t.stopped())
+    assert(await t == n)
+  }
+  print("ok")
+}`
+  assert.deepEqual(await lines(src), ['ok'])
+})

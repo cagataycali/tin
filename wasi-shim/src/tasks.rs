@@ -645,7 +645,8 @@ pub extern "C" fn tin_task_wait(rec: i32, ms: f64) -> i32 {
 }
 
 #[no_mangle]
-pub extern "C" fn tin_task_done() {}
+// JSPI uses this to signal a synchronous completion. Here step() already sees the return.
+pub extern "C" fn tin_task_done(_rec: i32) {}
 
 #[no_mangle]
 pub extern "C" fn tin_task_stop(rec: i32) {

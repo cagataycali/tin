@@ -14261,7 +14261,10 @@ fn checkSpawn(ck: inout Ck, call: Expr): Result<int, Diag> {
       }
       _ => {}
     }
-    // and the environment is the task's alone: nothing reads it once the call has returned
+  }
+  // The runtime can finish a synchronous call here once its children have finished too.
+  body.push(host(&ck, "task_done", [tp]))
+  if !ckRaw(ck) {
     body.push(node(&ck.ir, IFree { p: env, t: tVoid() }))
   }
   ck.ir.funcs[thunk].body = iSeq(&ck.ir, body, tVoid())

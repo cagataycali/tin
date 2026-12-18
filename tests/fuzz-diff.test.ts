@@ -31,10 +31,9 @@ test('a literal inside a conversion keeps the type of the other operand', async 
   assert.deepEqual(await lines(main('let v = 3\nprint(i64((1 + 2 - v) * 2))\nprint(float(2 * (32 - v)))\nprint(float(if v > 0 { 1 } else { v }))\nprint(float(if v < 0 { v } else { 1 }))\nprint(i64(100000 * 100000))\nlet x: float = 2 * 3\nprint(x)')), ['0', '58.0', '1.0', '1.0', '10000000000', '6.0'])
 })
 
-// FUZZ finding 2 (tools/fuzz/findings/2-await-finished-task.tin): awaiting a task that already finished yields
-// under tin run but not on --native / WASI / tinc, so two sibling tasks print in a different order. Pinned to the
-// native/WASI order (spawn runs a task until it blocks; a finished task does not block) until the runtimes agree.
-test('await on a finished task does not let a sibling run first', { todo: 'runtime: tin run yields on await of a finished task (FUZZ finding 2)' }, async () => {
+// FUZZ finding 2 (tools/fuzz/findings/2-await-finished-task.tin). A synchronous child finishes inside
+// spawn. Awaiting it must leave siblings in the same order as native and WASI.
+test('await on a finished task does not let a sibling run first', async () => {
   const src = 'fn leaf(): int => 1\nfn waits(): int {\n  let h = spawn leaf()\n  let x = await h\n  print("waits done")\n  x\n}\nfn plain(): int {\n  print("plain done")\n  2\n}\nfn parent(): int {\n  spawn waits()\n  spawn plain()\n  0\n}\nfn main() {\n  print(await spawn parent())\n}\n'
   assert.deepEqual(await lines(src), ['waits done', 'plain done', '0'])
 })

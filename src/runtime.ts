@@ -1241,6 +1241,8 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
     let result = 0
     try {
       result = await callIn(task, name, ...args)
+      // task_done may already have released this record. Its address may even have been reused.
+      if (task.finished) return result
     } catch (e) {
       if (!(e instanceof Stopped) && task.state !== 'stopped') {
         // a tool or handler run as its own task (callScoped) that panicked after it waited: it is over, so its parent's
@@ -2592,7 +2594,13 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
       list.push(resolve)
       waiters.set(task, list)
     })),
-    task_done: () => {},
+    // An export wrapped in WebAssembly.promising always resolves on a later microtask, even
+    // when spawn ran it to completion. Publish its result before the spawning code continues.
+    // Leave stopped tasks and parents with live children to runTask's normal cleanup.
+    task_done: (ptr: number) => {
+      const task = current()
+      if (ptr === task.id && ptr > 0 && task.state === 'running' && !task.children.size) settle(task, 'done')
+    },
     fetch: suspending('fetch', async (p: number) => {
       const url = readStr(p)
       const task = current()
