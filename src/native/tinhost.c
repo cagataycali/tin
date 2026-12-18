@@ -2759,6 +2759,10 @@ static void dev_check(int s) {
   uint64_t now = dev_signature();
   if (now == seen) return;
   poll(NULL, 0, 50);  // an editor may still be writing
+  // Remember the files the compiler is about to read. On failure a save can arrive between
+  // the diagnostic and waitpid returning. The next check must still see that save.
+  // On success the new supervisor reads the updated import list in dev_start.
+  seen = dev_signature();
   const char* tin = getenv("TIN_SERVE_RELOAD");
   const char* state = getenv("TIN_SERVE_STATE");
   fflush(NULL);
@@ -2772,7 +2776,6 @@ static void dev_check(int s) {
   int st = 1;
   while (pid > 0 && waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
   signal(SIGCHLD, chld);
-  seen = dev_signature();  // the rebuild wrote the list again: imports may have changed
   if (pid <= 0 || !WIFEXITED(st) || WEXITSTATUS(st) != 0) return;
   char exe[4096] = {0}, path[4200];
   snprintf(path, sizeof path, "%s.exe", state);
