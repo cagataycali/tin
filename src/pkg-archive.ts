@@ -75,7 +75,7 @@ function splitPath(p: string): [string, string] {
 }
 
 /** The archive of these files: sorted, deterministic bytes. */
-export function pack(files: ArchiveFile[]): Uint8Array {
+export function pack(files: ArchiveFile[]): Uint8Array<ArrayBuffer> {
   const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   checkSet(sorted.map((f) => ({ path: f.path, size: f.data.length })))
   const blocks: Uint8Array[] = []

@@ -166,8 +166,8 @@ export function analyzePackage(files: Record<string, string>, pkg: string, deps:
     const capList = [...all].sort()
     return { caps: capList, targets: targetsOf(importNames(r.wasm), capList), api, docs, errors }
   } catch (e) {
-    if (e instanceof CompileError) return { caps: [], api, docs, errors: e.diagnostics.map((d) => `${d.file}:${d.line}:${d.col}: ${d.message}`) }
-    return { caps: [], api, docs, errors: [String((e as Error)?.message ?? e)] }
+    if (e instanceof CompileError) return { caps: [], targets: {}, api, docs, errors: e.diagnostics.map((d) => `${d.file}:${d.line}:${d.col}: ${d.message}`) }
+    return { caps: [], targets: {}, api, docs, errors: [String((e as Error)?.message ?? e)] }
   }
 }
 

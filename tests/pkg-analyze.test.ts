@@ -29,7 +29,9 @@ test('caps come from what the code calls, through other files of the package', (
 })
 
 test('a package that does not compile reports file:line errors', () => {
-  assert.deepEqual(analyzePackage({ 'lib.tin': 'fn a(): int => b()\n' }, 'x').errors, ["lib.tin:1:16: unknown function 'b'"])
+  const invalid = analyzePackage({ 'lib.tin': 'fn a(): int => b()\n' }, 'x')
+  assert.deepEqual(invalid.errors, ["lib.tin:1:16: unknown function 'b'"])
+  assert.deepEqual(invalid.targets, {})
   assert.match(analyzePackage({ 'lib.tin': 'import "../up.tin"\n' }, 'x').errors[0], /leaves the package/)
   assert.match(analyzePackage({ 'lib.tin': 'import "json_kit/x"\n' }, 'x').errors[0], /json_kit is not in \[dependencies\]/)
 })
