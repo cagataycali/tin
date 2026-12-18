@@ -328,7 +328,7 @@ test('the demo without JavaScript says so and shows the recorded run', () => {
 
 /** The sections, in the order the page gives them: a docs page for the heading, and the program shown under it. */
 const SECTIONS: [id: string, doc?: string, snippet?: string][] = [
-  ['checked', '/docs/learn/tools/#guarded', 'pay'], ['box', '/docs/ref/stdlib/', 'box-http'], ['senses', '/docs/ref/agents/#parts', 'hear'], ['speed', '/docs/learn/ships/'], ['robots', '/docs/ref/robot/#gate', 'arm-reply'], ['try'], ['anywhere', '/docs/learn/ships/'], ['mesh', '/docs/learn/talks/'], ['proof'], ['start'],
+  ['checked', '/docs/learn/tools/#guarded', 'pay'], ['box', '/docs/ref/stdlib/', 'box-http'], ['senses', '/docs/ref/agents/#parts', 'hear'], ['speed', '/docs/bench/'], ['robots', '/docs/ref/robot/#gate', 'arm-reply'], ['try'], ['anywhere', '/docs/learn/ships/'], ['mesh', '/docs/learn/talks/'], ['proof'], ['start'],
 ]
 
 test('the page goes: the claim, the check, what comes in the box, agents that hear, watch, talk and draw, the runtime, the arm’s gate, the running agent, where it runs, the mesh, the proof', async () => {
@@ -596,7 +596,7 @@ test('hear, watch, talk and draw: every number on the page is the recording’s,
   const { out } = await build()
   const page = home(out)
   assert.match(CSP, /media-src 'self';/)
-  // the measurements under "Where the time goes"
+  // the measurements under "Speed, size and memory"
   const tiles = text(/<ul class="tiles">[\s\S]*?<\/ul>/.exec(page)![0])
   for (const [what, v] of [['hear.own', msec(scene.hear.own)], ['hear.wall', sec(scene.hear.wall)], ['hear.instant', msec(scene.hear.instant.wall)], ['talk.exe', mb(scene.talk.exe)], ['talk.cpu', msec(scene.talk.cpu)], ['talk.wall', sec(scene.talk.wall)]]) {
     assert.equal(perf(what), v, what)
@@ -666,7 +666,11 @@ test('the benchmark numbers on the page are the committed result files’ own', 
   const http = json('bench/results/' + readdirSync(join(root, 'bench/results')).filter((f) => /^http-.*\.json$/.test(f)).sort().at(-1))
   assert.equal(bench('hello'), http.lanes['tin-native'].rps.toLocaleString('en-US'))
   for (const k of ['vsc', 'vsgo', 'hello', 'hellomb', 'app', 'pkgs', 'machine', 'date']) assert.ok(page.includes(bench(k)), `${k}: ${bench(k)} is on the page`)
-  assert.ok(Number(bench('pkgs')) > 0 && /^\d+\.\d MB$/.test(bench('app')))
+  const doors = readdirSync(join(root, 'bench/features/results')).filter(d => existsSync(join(root, 'bench/features/results', d, 'doors.json'))).sort().at(-1)
+  const bytes = json(`bench/features/results/${doors}/doors.json`).sizes['app-tin (native executable)']
+  assert.equal(bench('app'), (bytes / 1048576).toFixed(1) + ' MiB')
+  assert.equal(bench('hellomb'), http.lanes['tin-native'].rssMB + ' MiB')
+  assert.ok(Number(bench('pkgs')) > 0)
 })
 
 test('the setup prompt for a coding agent names commands and addresses that exist', async () => {

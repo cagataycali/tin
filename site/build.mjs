@@ -199,13 +199,13 @@ export function bench(what) {
     return `${Math.exp(xs.reduce((a, x) => a + Math.log(x), 0) / xs.length).toFixed(2)}×`
   }
   const http = json(`bench/results/${newest('bench/results', /^http-.*\.json$/)}`)
-  const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`
+  const mib = (bytes) => `${(bytes / 1048576).toFixed(1)} MiB`
   switch (what) {
     case 'vsc': return geo('tin-native')
     case 'vsgo': return geo('go')
     case 'hello': return http.lanes['tin-native'].rps.toLocaleString('en-US')
-    case 'hellomb': return `${http.lanes['tin-native'].rssMB} MB`
-    case 'app': return mb(Object.values(json(featureFile('doors.json')).sizes)[0])
+    case 'hellomb': return `${http.lanes['tin-native'].rssMB} MiB`
+    case 'app': return mib(json(featureFile('doors.json')).sizes['app-tin (native executable)'])
     case 'pkgs': return String(json(featureFile('footprint.json')).install.npm.all.packages)
     case 'machine': return `${lang.machine.cpu}, ${lang.machine.os}`
     case 'date': return lang.date.slice(0, 10)
