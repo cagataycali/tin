@@ -6782,7 +6782,13 @@ static int td_hw = -1;
 #endif
 
 #if TD_ARM
-#if defined(__ARM_FEATURE_SHA2) && defined(__ARM_FEATURE_SHA512)
+#if defined(__GNUC__) && !defined(__clang__)
+// GCC's arm_neon.h declares these always_inline intrinsics with these targets.
+// GCC 11 rejects the narrower +sha2 and +sha3 even when the CPU has both.
+// Scope the targets to these functions only. td_features still gates each call.
+#define TD_SHA2 __attribute__((target("+crypto")))
+#define TD_SHA3 __attribute__((target("arch=armv8.2-a+sha3")))
+#elif defined(__ARM_FEATURE_SHA2) && defined(__ARM_FEATURE_SHA512)
 #define TD_SHA2 // every one of these functions can use them
 #define TD_SHA3
 #else
