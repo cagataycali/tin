@@ -3,7 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { agentRows, cell, columns, notesFor, programs, results, table, filePrograms, sizeColumns } from '../docs/src/lib/bench.ts'
+import { agentRows, cell, columns, notesFor, programs, results, table, filePrograms, sizeColumns, smallerFiles } from '../docs/src/lib/bench.ts'
+import { footprint } from '../bench/footprint.mjs'
+import { fileURLToPath } from 'node:url'
 import type { Program } from '../docs/src/lib/bench.ts'
 
 const prog = (name: string, times: Record<string, number>, noisy?: boolean): Program => ({
@@ -104,4 +106,27 @@ test('memory and file size keep every row and compare only native files for the 
   assert.deepEqual(table([sample], 'fileBytes')[0].cells.filter(c => c.best).map(c => c.id), ['c'])
   assert.deepEqual(table([sample], 'rssMB')[0].cells.filter(c => c.best).map(c => c.id), ['tin-native'])
   assert.ok(table([prog('x', {})], 'rssMB')[0].cells.every(c => !c.best && c.text === '—'))
+})
+
+test('file sizes belong to the same outputs and hardware as the time and memory views', () => {
+  const dir = fileURLToPath(new URL('../bench/results/', import.meta.url))
+  const release = JSON.parse(readFileSync(new URL('../bench/results/2026-12-15T0420Z-darwin-m5-pro.json', import.meta.url), 'utf8'))
+  const builds = footprint(release, dir)
+  assert.equal(footprint(builds, dir), builds)
+  const changed = structuredClone(release)
+  changed.programs[0].output += 'different'
+  assert.throws(() => footprint(changed, dir), /rebuild/)
+  changed.programs = release.programs
+  changed.machine.arch = 'other'
+  assert.throws(() => footprint(changed, dir), /rebuild/)
+})
+
+test('the file comparison counts ties and losses in the denominator, and skips absent builds', () => {
+  const list = ['a', 'b', 'agent', 'd'].map(name => prog(name, { 'tin-native': 0, c: 0, tin: 0 }))
+  list.forEach((p, i) => {
+    p.run['tin-native'].fileBytes = 20
+    p.run.tin.fileBytes = 1
+    p.run.c.fileBytes = [10, 20, 30][i]
+  })
+  assert.deepEqual(smallerFiles(list), [{ name: 'C', smaller: 1, total: 3 }])
 })

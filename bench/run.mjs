@@ -191,7 +191,7 @@ for (const name of programs) {
   for (const [lang, r] of Object.entries(run)) {
     if (lang === 'noisy') continue
     if (artifacts[lang]) r.fileBytes = statSync(artifacts[lang]).size
-    process.stderr.write(`${name.padEnd(11)} ${lang.padEnd(7)} median ${String(r.median).padStart(8)} ms  rss ${r.rssMB} MB  spread ${(r.spread * 100).toFixed(0)}%\n`)
+    process.stderr.write(`${name.padEnd(11)} ${lang.padEnd(7)} median ${String(r.median).padStart(8)} ms  rss ${r.rssMB} MiB  spread ${(r.spread * 100).toFixed(0)}%\n`)
   }
   const distinct = new Set(Object.values(outputs))
   if (distinct.size !== 1) {

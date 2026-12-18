@@ -144,43 +144,64 @@ The means cover only programs with a C version, so these are in none of them: ag
 | trees ⚠ noisy | 126 ms<br><sub>126 ms–133 ms</sub> | **96 ms<br><sub>95 ms–111 ms</sub>** | 748 ms<br><sub>746 ms–757 ms</sub> | 277 ms<br><sub>274 ms–294 ms</sub> | 1.3× slower | 5.9× faster | 2.2× faster |
 | words | 66 ms<br><sub>65 ms–66 ms</sub> | 146 ms<br><sub>146 ms–149 ms</sub> | 297 ms<br><sub>290 ms–305 ms</sub> | **46 ms<br><sub>44 ms–47 ms</sub>** | 2.2× faster | 4.5× faster | 1.4× slower |
 
-**Peak memory** (max RSS over the runs, MB; lower is better)
+**Peak memory** (max RSS over the runs in MiB, lower is better)
 
 | program | Tin | JavaScript | Python | Rust |
 |---|--:|--:|--:|--:|
-| hello | 68 | 53 | 18 | 2 |
-| agent | 216 | 71 | 20 | 2 |
-| fannkuch | 71 | 58 | 19 | 2 |
-| fib | 70 | 57 | 18 | 2 |
-| json | 166 | 213 | 104 | — |
-| mandelbrot | 71 | 60 | 18 | 2 |
-| nbody | 71 | 60 | 19 | 2 |
-| regex | 87 | 95 | 27 | — |
-| sieve | 80 | 134 | 95 | 12 |
-| sort | 110 | 139 | 124 | 27 |
-| sortby | 110 | 139 | 154 | 27 |
-| spectral | 71 | 60 | 19 | 2 |
-| trees | 79 | 286 | 26 | 10 |
-| words | 155 | 211 | 134 | 49 |
+| hello | 67.6 | 52.8 | 18.3 | 1.9 |
+| agent | 215.8 | 70.7 | 19.5 | 2.4 |
+| fannkuch | 70.6 | 57.8 | 18.5 | 1.9 |
+| fib | 70.3 | 56.6 | 18.3 | 1.9 |
+| json | 165.5 | 212.6 | 104.3 | — |
+| mandelbrot | 70.7 | 59.6 | 18.4 | 1.9 |
+| nbody | 70.5 | 60.4 | 18.8 | 1.9 |
+| regex | 86.5 | 95.0 | 27.3 | — |
+| sieve | 80.2 | 133.8 | 94.6 | 11.5 |
+| sort | 109.8 | 139.2 | 123.7 | 27.0 |
+| sortby | 109.8 | 139.2 | 154.2 | 27.0 |
+| spectral | 70.6 | 59.9 | 18.6 | 2.0 |
+| trees | 79.2 | 285.9 | 26.2 | 10.1 |
+| words | 154.7 | 211.3 | 134.2 | 48.6 |
 
 **Tin without Node** (whole process, startup included, median; peak RSS below; wasmtime 50.0.1 (c307ec81d 2026-10-29) compiles the module on every run; — = the target refuses the program)
 
 | program | Tin on Node | Tin WASI (wasmtime) | Tin native | JavaScript | Rust | native vs JS | native vs Rust |
 |---|--:|--:|--:|--:|--:|--:|--:|
-| hello | 30 ms<br><sub>68 MB</sub> | 6.1 ms<br><sub>13 MB</sub> | **3.1 ms**<br><sub>2 MB</sub> | 24 ms<br><sub>53 MB</sub> | 3.4 ms<br><sub>2 MB</sub> | 7.6× faster | 1.1× faster |
-| agent | 242 ms<br><sub>216 MB</sub> | 245 ms<br><sub>14 MB</sub> | 159 ms<br><sub>2 MB</sub> | 72 ms<br><sub>71 MB</sub> | **31 ms**<br><sub>2 MB</sub> | 2.2× slower | 5.2× slower |
-| fannkuch | 178 ms<br><sub>71 MB</sub> | 174 ms<br><sub>13 MB</sub> | 141 ms<br><sub>2 MB</sub> | 162 ms<br><sub>58 MB</sub> | **130 ms**<br><sub>2 MB</sub> | 1.2× faster | 1.1× slower |
-| fib | 61 ms<br><sub>70 MB</sub> | 77 ms<br><sub>13 MB</sub> | 41 ms<br><sub>2 MB</sub> | 99 ms<br><sub>57 MB</sub> | **25 ms**<br><sub>2 MB</sub> | 2.4× faster | 1.7× slower |
-| json | 92 ms<br><sub>166 MB</sub> | 81 ms<br><sub>105 MB</sub> | **50 ms**<br><sub>94 MB</sub> | 76 ms<br><sub>213 MB</sub> | — | 1.5× faster | — |
-| mandelbrot | 75 ms<br><sub>71 MB</sub> | 53 ms<br><sub>13 MB</sub> | **44 ms**<br><sub>2 MB</sub> | 69 ms<br><sub>60 MB</sub> | 45 ms<br><sub>2 MB</sub> | 1.6× faster | 1.0× faster |
-| nbody | 51 ms<br><sub>71 MB</sub> | 39 ms<br><sub>13 MB</sub> | 21 ms<br><sub>2 MB</sub> | 46 ms<br><sub>60 MB</sub> | **14 ms**<br><sub>2 MB</sub> | 2.2× faster | 1.5× slower |
-| regex | 66 ms<br><sub>87 MB</sub> | 39 ms<br><sub>27 MB</sub> | **27 ms**<br><sub>16 MB</sub> | 40 ms<br><sub>95 MB</sub> | — | 1.5× faster | — |
-| sieve | 89 ms<br><sub>80 MB</sub> | 47 ms<br><sub>22 MB</sub> | 24 ms<br><sub>11 MB</sub> | 93 ms<br><sub>134 MB</sub> | **20 ms**<br><sub>12 MB</sub> | 3.9× faster | 1.2× slower |
-| sort | 69 ms<br><sub>110 MB</sub> | 40 ms<br><sub>51 MB</sub> | **27 ms**<br><sub>41 MB</sub> | 365 ms<br><sub>139 MB</sub> | 35 ms<br><sub>27 MB</sub> | 13× faster | 1.3× faster |
-| sortby | 229 ms<br><sub>110 MB</sub> | 236 ms<br><sub>51 MB</sub> | 161 ms<br><sub>41 MB</sub> | 365 ms<br><sub>139 MB</sub> | **35 ms**<br><sub>27 MB</sub> | 2.3× faster | 4.7× slower |
-| spectral | 61 ms<br><sub>71 MB</sub> | 51 ms<br><sub>13 MB</sub> | 24 ms<br><sub>2 MB</sub> | 47 ms<br><sub>60 MB</sub> | **18 ms**<br><sub>2 MB</sub> | 1.9× faster | 1.4× slower |
-| trees | 154 ms<br><sub>79 MB</sub> | 189 ms<br><sub>21 MB</sub> | **120 ms**<br><sub>10 MB</sub> | 123 ms<br><sub>286 MB</sub> | 277 ms<br><sub>10 MB</sub> | 1.0× faster | 2.3× faster |
-| words | 94 ms<br><sub>155 MB</sub> | 79 ms<br><sub>96 MB</sub> | 50 ms<br><sub>85 MB</sub> | 174 ms<br><sub>211 MB</sub> | **46 ms**<br><sub>49 MB</sub> | 3.5× faster | 1.1× slower |
+| hello | 30 ms<br><sub>67.6 MiB</sub> | 6.1 ms<br><sub>12.5 MiB</sub> | **3.1 ms**<br><sub>1.8 MiB</sub> | 24 ms<br><sub>52.8 MiB</sub> | 3.4 ms<br><sub>1.9 MiB</sub> | 7.6× faster | 1.1× faster |
+| agent | 242 ms<br><sub>215.8 MiB</sub> | 245 ms<br><sub>13.5 MiB</sub> | 159 ms<br><sub>2.2 MiB</sub> | 72 ms<br><sub>70.7 MiB</sub> | **31 ms**<br><sub>2.4 MiB</sub> | 2.2× slower | 5.2× slower |
+| fannkuch | 178 ms<br><sub>70.6 MiB</sub> | 174 ms<br><sub>12.5 MiB</sub> | 141 ms<br><sub>1.9 MiB</sub> | 162 ms<br><sub>57.8 MiB</sub> | **130 ms**<br><sub>1.9 MiB</sub> | 1.2× faster | 1.1× slower |
+| fib | 61 ms<br><sub>70.3 MiB</sub> | 77 ms<br><sub>12.5 MiB</sub> | 41 ms<br><sub>1.9 MiB</sub> | 99 ms<br><sub>56.6 MiB</sub> | **25 ms**<br><sub>1.9 MiB</sub> | 2.4× faster | 1.7× slower |
+| json | 92 ms<br><sub>165.5 MiB</sub> | 81 ms<br><sub>104.8 MiB</sub> | **50 ms**<br><sub>93.9 MiB</sub> | 76 ms<br><sub>212.6 MiB</sub> | — | 1.5× faster | — |
+| mandelbrot | 75 ms<br><sub>70.7 MiB</sub> | 53 ms<br><sub>12.5 MiB</sub> | **44 ms**<br><sub>1.9 MiB</sub> | 69 ms<br><sub>59.6 MiB</sub> | 45 ms<br><sub>1.9 MiB</sub> | 1.6× faster | 1.0× faster |
+| nbody | 51 ms<br><sub>70.5 MiB</sub> | 39 ms<br><sub>12.5 MiB</sub> | 21 ms<br><sub>1.9 MiB</sub> | 46 ms<br><sub>60.4 MiB</sub> | **14 ms**<br><sub>1.9 MiB</sub> | 2.2× faster | 1.5× slower |
+| regex | 66 ms<br><sub>86.5 MiB</sub> | 39 ms<br><sub>26.9 MiB</sub> | **27 ms**<br><sub>15.7 MiB</sub> | 40 ms<br><sub>95.0 MiB</sub> | — | 1.5× faster | — |
+| sieve | 89 ms<br><sub>80.2 MiB</sub> | 47 ms<br><sub>22.1 MiB</sub> | 24 ms<br><sub>11.4 MiB</sub> | 93 ms<br><sub>133.8 MiB</sub> | **20 ms**<br><sub>11.5 MiB</sub> | 3.9× faster | 1.2× slower |
+| sort | 69 ms<br><sub>109.8 MiB</sub> | 40 ms<br><sub>51.4 MiB</sub> | **27 ms**<br><sub>40.8 MiB</sub> | 365 ms<br><sub>139.2 MiB</sub> | 35 ms<br><sub>27.0 MiB</sub> | 13× faster | 1.3× faster |
+| sortby | 229 ms<br><sub>109.8 MiB</sub> | 236 ms<br><sub>51.4 MiB</sub> | 161 ms<br><sub>40.8 MiB</sub> | 365 ms<br><sub>139.2 MiB</sub> | **35 ms**<br><sub>27.0 MiB</sub> | 2.3× faster | 4.7× slower |
+| spectral | 61 ms<br><sub>70.6 MiB</sub> | 51 ms<br><sub>12.5 MiB</sub> | 24 ms<br><sub>1.9 MiB</sub> | 47 ms<br><sub>59.9 MiB</sub> | **18 ms**<br><sub>2.0 MiB</sub> | 1.9× faster | 1.4× slower |
+| trees | 154 ms<br><sub>79.2 MiB</sub> | 189 ms<br><sub>20.5 MiB</sub> | **120 ms**<br><sub>9.9 MiB</sub> | 123 ms<br><sub>285.9 MiB</sub> | 277 ms<br><sub>10.1 MiB</sub> | 1.0× faster | 2.3× faster |
+| words | 94 ms<br><sub>154.7 MiB</sub> | 79 ms<br><sub>96.1 MiB</sub> | 50 ms<br><sub>85.3 MiB</sub> | 174 ms<br><sub>211.3 MiB</sub> | **46 ms**<br><sub>48.6 MiB</sub> | 3.5× faster | 1.1× slower |
+
+**File size in KiB** (built 2026-12-18, Tin 0.1.0 (cb9c71b5))
+
+The first five columns are native executables. The Tin modules in the last two need a separate host. No extra stripping or compression. Shared libraries and hosts are excluded. A dash means no comparable file was built.
+
+| program | Tin | C | Rust | Zig | Go | Tin Wasm | Tin WASI |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| hello | 105.3 | 32.6 | 460.7 | 387.4 | 2372.8 | 1.1 | 106.1 |
+| agent | 406.4 | — | 522.4 | — | — | 7.5 | 217.1 |
+| fannkuch | 122.3 | 32.9 | 461.0 | 387.6 | 2372.9 | 7.8 | 114.1 |
+| fib | 122.2 | 32.7 | 460.7 | 387.6 | 2373.0 | 4.9 | 110.2 |
+| json | 172.7 | — | — | 462.9 | 3679.1 | 41.5 | 147.2 |
+| mandelbrot | 122.2 | 32.7 | 460.7 | 387.7 | 2373.0 | 5.6 | 110.7 |
+| nbody | 139.2 | 48.8 | 497.7 | 403.8 | 2374.3 | 10.0 | 116.7 |
+| regex | 271.3 | 33.3 | — | — | 2784.6 | 75.6 | 195.9 |
+| sieve | 122.3 | 32.7 | 460.7 | 387.4 | 2372.9 | 6.0 | 111.0 |
+| sort | 122.6 | 33.0 | 477.9 | 404.2 | 2390.7 | 9.4 | 114.8 |
+| sortby | 122.6 | 33.0 | 478.1 | 404.2 | 2390.6 | 8.7 | 114.1 |
+| spectral | 123.1 | 32.8 | 497.6 | 403.7 | 2373.0 | 7.8 | 113.5 |
+| trees | 122.4 | 32.8 | 461.1 | 387.9 | 2373.0 | 6.2 | 112.1 |
+| words | 139.7 | 49.3 | 482.2 | 404.7 | 2423.6 | 16.7 | 122.6 |
 
 **Compile time** (median wall time; Python and JavaScript have no separate compile step)
 
@@ -395,12 +416,12 @@ Measured 2026-12-15 02:17 UTC on Apple M5 Pro (15 cores), macOS 27.2, load avera
 
 | server | requests/s | vs best | p50 | p99 | peak RSS | non-200 / errors |
 |---|--:|--:|--:|--:|--:|--:|
-| Deno.serve | 190,924 | 1.00× | 0.332 ms | 0.389 ms | 46.8 MB | 0 / 0 |
-| Bun.serve | 189,635 | 0.99× | 0.288 ms | 0.626 ms | 42.3 MB | 0 / 0 |
-| Tin native | 161,812 | 0.85× | 0.392 ms | 0.483 ms | 9.4 MB | 0 / 0 |
-| Node node:http | 141,580 | 0.74× | 0.389 ms | 0.85 ms | 91.9 MB | 0 / 0 |
-| Go net/http | 127,610 | 0.67× | 0.485 ms | 1.173 ms | 24.1 MB | 0 / 0 |
-| tin serve (Node) | 50,757 | 0.27× | 1.107 ms | 2.399 ms | 1068.2 MB | 0 / 0 |
-| Tin WASI (wasmtime serve) | 38,135 | 0.20× | 1.669 ms | 2.972 ms | 52.7 MB | 0 / 0 |
-| Python http.server | 33,268 | 0.17× | 1.641 ms | 6.433 ms | 31.7 MB | 0 / 0 |
+| Deno.serve | 190,924 | 1.00× | 0.332 ms | 0.389 ms | 46.8 MiB | 0 / 0 |
+| Bun.serve | 189,635 | 0.99× | 0.288 ms | 0.626 ms | 42.3 MiB | 0 / 0 |
+| Tin native | 161,812 | 0.85× | 0.392 ms | 0.483 ms | 9.4 MiB | 0 / 0 |
+| Node node:http | 141,580 | 0.74× | 0.389 ms | 0.85 ms | 91.9 MiB | 0 / 0 |
+| Go net/http | 127,610 | 0.67× | 0.485 ms | 1.173 ms | 24.1 MiB | 0 / 0 |
+| tin serve (Node) | 50,757 | 0.27× | 1.107 ms | 2.399 ms | 1068.2 MiB | 0 / 0 |
+| Tin WASI (wasmtime serve) | 38,135 | 0.20× | 1.669 ms | 2.972 ms | 52.7 MiB | 0 / 0 |
+| Python http.server | 33,268 | 0.17× | 1.641 ms | 6.433 ms | 31.7 MiB | 0 / 0 |
 <!-- BENCH:HTTP:END -->

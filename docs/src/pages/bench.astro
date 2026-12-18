@@ -2,7 +2,7 @@
 // All three views are real tables. Radio buttons change the comparison without loading a script.
 import Base from '../layouts/Base.astro'
 import Style from '../components/Style.astro'
-import { columns, sizeColumns, table, notesFor, agentRows, m, when, results, programs, filePrograms, built } from '../lib/bench'
+import { columns, sizeColumns, smallerFiles, table, notesFor, agentRows, m, when, results, programs, filePrograms, built } from '../lib/bench'
 const views = [
   { id: 'time', label: 'Whole process time in milliseconds', columns, rows: table() },
   { id: 'memory', label: 'Peak resident memory in MiB', columns, rows: table(programs, 'rssMB') },
@@ -12,6 +12,7 @@ const agent = agentRows()
 const memory = agentRows(programs, 'rssMB')
 const sizes = new Map(agentRows(filePrograms, 'fileBytes').map(row => [row.id, row] as const))
 const notes = notesFor()
+const comparisons = new Intl.ListFormat('en-US').format(smallerFiles().map(r => `${r.smaller} of ${r.total} against ${r.name}`))
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 ---
 <Base title="Benchmarks" description="Compare runtime, peak memory and compiled file sizes for the same programs in Tin, C, Rust, Zig, Go, JavaScript and Python.">
@@ -19,12 +20,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '')
   <div class="bench-board">
     <div class="bench-intro">
       <div>
-        <p class="label">{m.cpu} · {m.os} · <time datetime={when}>{when}</time></p>
+        <p class="label">{m.cpu} · {m.os}</p>
         <h1>Benchmarks</h1>
       </div>
       <a class="try-race" href={`${base}/bench/race/`}>Race it in your browser <span aria-hidden="true">→</span></a>
     </div>
-    <p class="lede">The same programs, checked for identical output. Compare how long they take, how much memory they use and the size of the files you ship.</p>
+    <p class="lede">Each implementation has to produce the same output. Compare time, memory and file size, or jump to the <a href="#agent">agent loop</a>.</p>
     <fieldset class="bench-controls">
       <legend>Compare by</legend>
       <label><input type="radio" name="metric" id="by-time" checked />Time</label>
@@ -32,10 +33,14 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '')
       <label><input type="radio" name="metric" id="by-size" />File size</label>
     </fieldset>
     {views.map((view) => <div class={`bench-view ${view.id}`}>
-      {view.id === 'time' ? <p><strong>Milliseconds.</strong> Median of {results.method.runs} runs, including startup. The fastest time in each row is bold.</p>
+      {view.id === 'time' ? <p><strong>Milliseconds.</strong> Median of {results.method.runs} runs on <time datetime={when}>{when}</time>, including startup. The fastest time in each row is bold.</p>
         : view.id === 'memory'
-        ? <p><strong>Peak memory in MiB.</strong> Highest resident memory across all runs, including the language runtime. The lowest peak is bold.</p>
-        : <p><strong>File size in KiB.</strong> Built {built}. The smallest native executable is bold. Wasm and WASI are Tin modules and need a separate host. Shared libraries and hosts are excluded.</p>}
+        ? <p><strong>Peak memory in MiB.</strong> Highest resident memory across all runs on <time datetime={when}>{when}</time>, including the runtime. The lowest peak is bold.</p>
+        : <p><strong>File size in KiB.</strong> Built <time datetime={built}>{built}</time>. The smallest native executable is bold. Wasm and WASI are Tin modules and need a separate host. Shared libraries and hosts are excluded.</p>}
+      {view.id === 'size' && comparisons && <details class="file-comparison">
+        <summary>How often was the Tin executable smaller?</summary>
+        <p>Counting only programs that built in both languages, including the agent loop, Tin was smaller in {comparisons}. We used the files as built, without extra stripping or compression. Build flags and linked libraries affect these numbers.</p>
+      </details>}
       <table class={view.id === 'time' ? 'bench' : undefined} role="table" aria-label={view.label}>
         <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Program</th>{view.columns.map((c) => <th scope="col" role="columnheader">{c.name}</th>)}</tr></thead>
         <tbody role="rowgroup">{view.rows.map((r) => (
@@ -51,7 +56,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '')
         <h2 id="agent">Agent loop</h2>
         <p>Rust, Python and JavaScript have no agent construct. Each uses a handwritten loop around an offline stand-in model. Node, Bun and Deno run the same JavaScript.</p>
         <p>Native Tin is slower than all of them but Python. Tin also checks tool inputs against their types, reports bad inputs and panics to the model, and counts tokens against a budget.</p>
-        <p class="notes">Times include startup. File sizes come from the {built} build. Tin on Node loads the Wasm module.</p>
+        <p class="notes">Time and memory measured {when}, including startup. Files built {built}. Tin on Node loads the Wasm module.</p>
       </div>
       <table class="agent-bench">
         <thead><tr><th scope="col">Run on</th><th scope="col">ms</th><th scope="col">MiB</th><th scope="col">KiB</th></tr></thead>

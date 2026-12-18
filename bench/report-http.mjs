@@ -16,7 +16,7 @@ export function table(r) {
   rows.push('')
   rows.push('| server | requests/s | vs best | p50 | p99 | peak RSS | non-200 / errors |')
   rows.push('|---|--:|--:|--:|--:|--:|--:|')
-  for (const [k, l] of lanes) rows.push(`| ${NAMES[k] ?? k} | ${l.rps.toLocaleString('en-US')} | ${(l.rps / top).toFixed(2)}× | ${l.p50} ms | ${l.p99} ms | ${l.rssMB} MB | ${l.non200} / ${l.errors} |`)
+  for (const [k, l] of lanes) rows.push(`| ${NAMES[k] ?? k} | ${l.rps.toLocaleString('en-US')} | ${(l.rps / top).toFixed(2)}× | ${l.p50} ms | ${l.p99} ms | ${l.rssMB} MiB | ${l.non200} / ${l.errors} |`)
   return rows.join('\n')
 }
 

@@ -262,6 +262,16 @@ await check('benchmarks: every recorded program, the agent loop in its own table
       expect(await view.locator('tbody td').first().textContent() === text, 'wrong Tin value in ' + id)
       expect(await view.evaluate(el => document.documentElement.scrollWidth <= innerWidth && el.scrollWidth <= el.clientWidth), id + ' overflow at ' + width)
     }
+    await p.locator('#by-size').check()
+    await p.locator('.file-comparison summary').click()
+    const counts = await p.locator('.file-comparison p').innerText()
+    for (const [id, name] of [['c', 'C'], ['rust', 'Rust'], ['zig', 'Zig'], ['go', 'Go']]) {
+      const both = files.programs.filter(p => p.bytes['tin-native'] && p.bytes[id])
+      const n = both.filter(p => p.bytes['tin-native'] < p.bytes[id]).length
+      if (both.length) expect(counts.includes(`${n} of ${both.length} against ${name}`), 'wrong file comparison for ' + name)
+    }
+    await p.locator('a[href="#agent"]').first().click()
+    expect(p.url().endsWith('#agent'), 'agent loop link')
     for (const f of ['method.txt', 'results.json']) expect((await p.request.get(new URL(f, p.url()).href)).ok(), f + ' does not open')
     await p.context().close()
   }

@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { footprint } from './footprint.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const src = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : join(here, 'results', 'latest.json')
@@ -131,15 +132,15 @@ if (r.programs.some((p) => p.run.tin.inProcess)) {
   }
 }
 rows.push('')
-rows.push('**Peak memory** (max RSS over the runs, MB; lower is better)')
+rows.push('**Peak memory** (max RSS over the runs in MiB, lower is better)')
 rows.push('')
 rows.push(`| program | ${LANGS.map(([, l]) => l).join(' | ')} |`)
 rows.push(`|---|${LANGS.map(() => '--:').join('|')}|`)
-for (const p of r.programs) rows.push(`| ${p.name} | ${LANGS.map(([k]) => (p.run[k]?.rssMB == null ? '—' : p.run[k].rssMB.toFixed(0))).join(' | ')} |`)
+for (const p of r.programs) rows.push(`| ${p.name} | ${LANGS.map(([k]) => (p.run[k]?.rssMB == null ? '—' : p.run[k].rssMB.toFixed(1))).join(' | ')} |`)
 if (r.programs.some((p) => p.run['tin-wasi'] || p.run['tin-native'])) {
   // Tin without Node: tin build --target wasi under wasmtime, and tin build --native (wasm2c + cc)
   const cols = [['tin', 'Tin on Node'], ['tin-wasi', 'Tin WASI (wasmtime)'], ['tin-native', 'Tin native'], ['js', 'JavaScript'], ['rust', 'Rust']]
-  const cell = (s, best) => (s ? (s.median === best ? `**${fmt(s.median)}**` : fmt(s.median)) + (s.rssMB != null ? `<br><sub>${s.rssMB.toFixed(0)} MB</sub>` : '') : '—')
+  const cell = (s, best) => (s ? (s.median === best ? `**${fmt(s.median)}**` : fmt(s.median)) + (s.rssMB != null ? `<br><sub>${s.rssMB.toFixed(1)} MiB</sub>` : '') : '—')
   rows.push('')
   rows.push(`**Tin without Node** (whole process, startup included, median; peak RSS below; wasmtime${r.versions.wasmtime ? ' ' + r.versions.wasmtime : ''} compiles the module on every run; — = the target refuses the program)`)
   rows.push('')
@@ -153,6 +154,21 @@ if (r.programs.some((p) => p.run['tin-wasi'] || p.run['tin-native'])) {
   }
 }
 rows.push('')
+// When rendering an old report on request, only include sizes it recorded itself.
+const builds = src === join(here, 'results', 'latest.json') ? footprint(r, join(here, 'results')) : r
+if (builds.method.size) {
+  rows.push(`**File size in KiB** (built ${builds.date.slice(0, 10)}, Tin ${builds.versions.tin})`)
+  rows.push('')
+  rows.push('The first five columns are native executables. The Tin modules in the last two need a separate host. No extra stripping or compression. Shared libraries and hosts are excluded. A dash means no comparable file was built.')
+  rows.push('')
+  rows.push('| program | Tin | C | Rust | Zig | Go | Tin Wasm | Tin WASI |')
+  rows.push('|---|--:|--:|--:|--:|--:|--:|--:|')
+  for (const p of builds.programs) {
+    const sizes = ['tin-native', 'c', 'rust', 'zig', 'go', 'tin', 'tin-wasi'].map(k => p.run[k]?.fileBytes)
+    rows.push(`| ${p.name} | ${sizes.map(n => n == null ? '—' : (n / 1024).toFixed(1)).join(' | ')} |`)
+  }
+  rows.push('')
+}
 rows.push('**Compile time** (median wall time; Python and JavaScript have no separate compile step)')
 rows.push('')
 const CC = [['tin', '`tin build`'], ['rust', '`rustc -C opt-level=3`'], ['c', '`cc -O2`'], ['go', '`go build`'], ['zig', '`zig build-exe -O ReleaseFast`']].filter(([k]) => r.programs.some((p) => p.compile[k]))

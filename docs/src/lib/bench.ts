@@ -4,6 +4,7 @@
 // Time is the whole process. Peak memory includes the runtime. File size counts only the
 // built file. The agent loop has its own table because the other implementations are handwritten.
 import { existsSync, readFileSync } from 'node:fs'
+import { footprint } from '../../../bench/footprint.mjs'
 import { fileURLToPath } from 'node:url'
 
 // the repo root: from this file in a test, from docs/ in the build (where import.meta.url points into the bundle)
@@ -15,12 +16,9 @@ export const results = JSON.parse(resultsText)
 export interface Stat { median: number; min: number; max: number; runs: number[]; rssMB?: number | null; fileBytes?: number; spread?: number }
 export interface Program { name: string; title: string; baseline?: boolean; noisy?: boolean; output: string; run: Record<string, Stat>; compile: Record<string, Stat> }
 export const programs: Program[] = results.programs
-export const builds = results.method.size ? results : JSON.parse(readFileSync(root + 'bench/results/footprint-2026-12-18-darwin-m5-pro.json', 'utf8'))
+export const builds = footprint(results, root + 'bench/results')
 export const filePrograms: Program[] = builds.programs
 export const built = builds.date.slice(0, 10)
-// The names, order and outputs must agree. A new or changed program needs a fresh run.
-if (programs.length !== filePrograms.length || programs.some((p, i) => p.name !== filePrograms[i].name || p.output !== filePrograms[i].output))
-  throw new Error('docs: rebuild the file size comparison for the current programs')
 
 /** the columns of the table, Tin first */
 export const columns = [
@@ -54,6 +52,16 @@ export type Metric = 'median' | 'rssMB' | 'fileBytes'
 export const sizeColumns = [
   ...columns.filter(c => ['tin-native', 'c', 'rust', 'zig', 'go'].includes(c.id)), { id: 'tin', name: 'Wasm' }, { id: 'tin-wasi', name: 'WASI' },
 ]
+
+/** Compare the files as built, including the agent loop when both have a build.
+ * Missing runners and Wasm modules never enter the denominator. */
+export function smallerFiles(list: Program[] = filePrograms) {
+  return columns.filter(c => ['c', 'rust', 'zig', 'go'].includes(c.id)).flatMap(c => {
+    const both = list.filter(p => p.run['tin-native']?.fileBytes != null && p.run[c.id]?.fileBytes != null)
+    const smaller = both.filter(p => p.run['tin-native'].fileBytes! < p.run[c.id].fileBytes!).length
+    return both.length ? [{ name: c.name, smaller, total: both.length }] : []
+  })
+}
 
 /** RSS is recorded in MiB. File sizes are byte counts. Missing measurements stay blank,
  * including when an entire metric is missing. Never mark a dash as a winner. */
