@@ -5,9 +5,10 @@
 // Select before to repeat the original suite, whose smaller module can change native inlining.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { arch, cpus, loadavg, platform, release, tmpdir } from 'node:os'
+import { arch, cpus, platform, release, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { checkedResults } from './check.mjs'
+import { measure } from './measure.mjs'
 import { machineLabel } from '../machine.mjs'
 
 const [base, count = '5', out, workload = 'after', fileName = 'main.tin'] = process.argv.slice(2)
@@ -37,26 +38,8 @@ try {
       lanes.push(['control', () => run(cwd, copy, [])])
     }
   }
-  const date = new Date().toISOString()
-  const load = []
-  const outputs = []
-  for (let i = 0; i < rounds; i++) {
-    load.push(loadavg()[0])
-    for (const [key, measure] of i % 2 ? [...lanes].reverse() : lanes) outputs.push([key + i, measure()])
-    console.error(`round ${i + 1}/${rounds}, load ${load[i].toFixed(1)}`)
-  }
-  const results = {}
-  const round = (x) => Number(x.toFixed(3))
-  for (const [name, row] of Object.entries(checkedResults(outputs))) {
-    const times = {}
-    for (const [key] of lanes) {
-      const runs = Array.from({ length: rounds }, (_, i) => row[key + i].ns)
-      times[key] = { median: [...runs].sort((a, b) => a - b)[rounds >> 1], min: Math.min(...runs), max: Math.max(...runs), runs }
-    }
-    const native = round(times.before.median / times.after.median)
-    const tinRun = round(times.beforeRun.median / times.afterRun.median)
-    const control = round(times.control.median / times.after.median)
-    results[name] = { check: row.before0.check, native, tinRun, control, times }
+  const { date, load, results } = measure(lanes, rounds)
+  for (const [name, {native, tinRun, control}] of Object.entries(results)) {
     console.log(`${name}\t${native}x native\t${tinRun}x tin run\t${control}x control`)
   }
   // macOS reports process-wide hardware counters with time -l. Isolate the JSON and map
