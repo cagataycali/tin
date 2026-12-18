@@ -2645,22 +2645,67 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
           if (!opts.mesh) return '-' + NO_MESH
           try { return '+' + (await live(opts.mesh)) } catch (e: any) { return '-' + (e?.message ?? String(e)) }
         })
+      const bluetooth = (m: MeshHost, peer?: string) => {
+        if (!m.bluetooth) throw new Error('mesh: Bluetooth Messaging needs a native Bluetooth build or RuntimeOptions.mesh.bluetooth')
+        if (peer !== undefined && !/^btm:[a-f0-9]{32}$/.test(peer)) throw new Error('mesh: expected btm: and 32 lowercase hex digits')
+        return m.bluetooth
+      }
+      const topicError = (key: string, publish: boolean) => {
+        const bad = publish ? checkPublishKey(key) : checkSubscribeKey(key)
+        if (bad) return bad
+        if (key.split('/')[0] === 'agents') return 'mesh: agents/… belongs to Bluetooth Messaging'
+        if (key.length > 63) return 'mesh: Bluetooth topics take at most 63 bytes'
+      }
       return {
+        mesh_bt_open: suspending('mesh_bt_open', async (p: number) => {
+          const name = readStr(p)
+          return newStr(await call((m) => {
+            if (!name || enc.encode(name).length > 32 || name.includes('\0')) throw new Error('mesh: Bluetooth names take 1 to 32 UTF-8 bytes without NUL')
+            return bluetooth(m).open(name)
+          }))
+        }),
+        mesh_bt_peers: suspending('mesh_bt_peers', async () => newStr(await call(async (m) => JSON.stringify(await bluetooth(m).peers())))),
+        mesh_bt_send: suspending('mesh_bt_send', async (p: number, t: number, ms: number) => {
+          const peer = readStr(p), text = readStr(t)
+          return newStr(await call(async (m) => {
+            if (servingOpen) throw new Error(NO_RELAY)
+            if (enc.encode(text).length > 16384) throw new Error('mesh: Bluetooth messages take at most 16384 bytes including the agent envelope')
+            await bluetooth(m, peer).send(peer, text, ms)
+            return 'null'
+          }))
+        }),
+        mesh_bt_receive: suspending('mesh_bt_receive', async (ms: number) => newStr(await call(async (m) => {
+          const msg = await bluetooth(m).receive(ms)
+          return msg ? JSON.stringify(msg) : ''
+        }))),
+        mesh_bt_serve: suspending('mesh_bt_serve', async () => newStr(await call(async (m) => String(await bluetooth(m).serve())))),
         mesh_peers: suspending('mesh_peers', async () => newStr(await call(async (m) => JSON.stringify(await m.peers())))),
         mesh_ask: suspending('mesh_ask', async (p: number, t: number, ms: number) => {
           const peer = readStr(p), text = readStr(t)
-          return newStr(await call((m) => { if (servingOpen) throw new Error(NO_RELAY); return m.ask(peer, text, ms) }))
+          return newStr(await call((m) => {
+            if (servingOpen) throw new Error(NO_RELAY)
+            return (peer.startsWith('btm:') ? bluetooth(m, peer) : m).ask(peer, text, ms)
+          }))
         }),
         mesh_put: suspending('mesh_put', async (k: number, j: number) => {
           const key = readStr(k), json = readStr(j)
           // checked here, not in each host: no backend may let publish() write a fabric's own keys
+          if (key.startsWith('btm://')) return newStr(await call(async (m) => {
+            const topic = key.slice(6), bad = topicError(topic, true)
+            if (bad) throw new Error(bad)
+            if (servingOpen) throw new Error(NO_RELAY)
+            if (enc.encode(json).length > 320) throw new Error('mesh: Bluetooth publications take at most 320 bytes')
+            await bluetooth(m).put(topic, json)
+            return 'null'
+          }))
           const bad = checkPublishKey(key)
           return newStr(await call(async (m) => { if (bad) throw new Error(bad); if (servingOpen) throw new Error(NO_RELAY); await m.put(key, json); return 'null' }))
         }),
         mesh_sub: suspending('mesh_sub', async (k: number) => {
           const key = readStr(k)
-          const bad = checkSubscribeKey(key)
-          const r = await call(async (m) => { if (bad) throw new Error(bad); return String(await m.subscribe(key)) })
+          const bt = key.startsWith('btm://'), topic = bt ? key.slice(6) : key
+          const bad = bt ? topicError(topic, false) : checkSubscribeKey(key)
+          const r = await call(async (m) => { if (bad) throw new Error(bad); return String(await (bt ? bluetooth(m) : m).subscribe(topic)) })
           return r[0] === '+' ? Number(r.slice(1)) : (meshErr = r.slice(1), 0)
         }),
         mesh_events: suspending('mesh_events', async (t: number, d: number) => {

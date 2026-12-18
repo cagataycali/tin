@@ -116,3 +116,26 @@ pub extern "C" fn tin_mesh_emit(handle: i32, name: i32, json: i32) -> i32 {
     let (n, j) = unsafe { (text(name), text(json)) };
     call(13, handle, [n, j, b"", b""], 0.0)
 }
+
+// Bluetooth Messaging shares the native ticket table. Topics and directed asks use the normal operations.
+#[no_mangle]
+pub extern "C" fn tin_mesh_bt_open(name: i32) -> i32 {
+    call(14, 0, [unsafe { text(name) }, b"", b"", b""], 0.0)
+}
+#[no_mangle]
+pub extern "C" fn tin_mesh_bt_peers() -> i32 {
+    call(15, 0, [b"", b"", b"", b""], 0.0)
+}
+#[no_mangle]
+pub extern "C" fn tin_mesh_bt_send(peer: i32, message: i32, ms: f64) -> i32 {
+    let (p, t) = unsafe { (text(peer), text(message)) };
+    call(16, 0, [p, t, b"", b""], ms)
+}
+#[no_mangle]
+pub extern "C" fn tin_mesh_bt_receive(ms: f64) -> i32 {
+    call(17, 0, [b"", b"", b"", b""], ms)
+}
+#[no_mangle]
+pub extern "C" fn tin_mesh_bt_serve() -> i32 {
+    call(18, 0, [b"", b"", b"", b""], 0.0)
+}

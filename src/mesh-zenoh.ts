@@ -186,7 +186,7 @@ export function zenohMesh(o: ZenohMeshOptions = {}): MeshHost & { rpcRaw(t: stri
     const d = JSON.parse(text)
     const pid = d?.instance_id
     // a peer's id becomes a key segment (tiny/cmd/{id}): only ids that are one segment
-    if (typeof pid !== 'string' || !MESH_ID.test(pid)) return
+    if (typeof pid !== 'string' || !MESH_ID.test(pid) || pid.startsWith('btm:')) return
     // our own id from another program (not our own heartbeat: a different start time) is a collision
     if (pid === id) { if (d.started !== started) collided = true; return }
     const prev = peers.get(pid)
@@ -534,7 +534,7 @@ export function zenohMesh(o: ZenohMeshOptions = {}): MeshHost & { rpcRaw(t: stri
         const d = JSON.parse(text)
         const from = d?.sender_id, turn = d?.turn_id, command = d?.command
         // the sender's id and turn become key segments of our reply (tiny/response/{from}/{turn}): one segment each
-        if (typeof from !== 'string' || !MESH_ID.test(from) || from === id || typeof turn !== 'string' || !MESH_ID.test(turn) || typeof command !== 'string') return
+        if (typeof from !== 'string' || !MESH_ID.test(from) || from.startsWith('btm:') || from === id || typeof turn !== 'string' || !MESH_ID.test(turn) || typeof command !== 'string') return
         if (sv.gate.repeat(from, turn)) return
         let by = ''
         if (!open) {

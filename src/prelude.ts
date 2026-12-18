@@ -5948,6 +5948,11 @@ fn __mesh_reply(reply: string): Result<string, string> {
   let body = reply.slice(1, reply.len)
   if reply.byteAt(0) == 43 { Ok(body) } else { Err(body) }
 }
+fn __mesh_bt_open(name: string): Result<string, string> => __mesh_reply(__host_mesh_bt_open(name))
+fn __mesh_bt_peers(): Result<string, string> => __mesh_reply(__host_mesh_bt_peers())
+fn __mesh_bt_send(peer: string, text: string, limit: Duration): Result<string, string> => __mesh_reply(__host_mesh_bt_send(peer, text, limit))
+fn __mesh_bt_receive(limit: Duration): Result<string, string> => __mesh_reply(__host_mesh_bt_receive(limit))
+fn __mesh_bt_serve(): Result<string, string> => __mesh_reply(__host_mesh_bt_serve())
 fn __mesh_peers(): Result<string, string> => __mesh_reply(__host_mesh_peers())
 fn __mesh_ask(peer: string, text: string, limit: Duration): Result<string, string> => __mesh_reply(__host_mesh_ask(peer, text, limit))
 fn __mesh_put(key: string, json: string): Result<string, string> => __mesh_reply(__host_mesh_put(key, json))

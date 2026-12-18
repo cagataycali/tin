@@ -12,6 +12,7 @@
 # Re-running is safe: finished steps are skipped. Needs curl, tar and a C compiler (cc); Mbed TLS (tls, all) also needs
 # bzip2 and make. Missing tools are named before anything is downloaded.
 #   sh scripts/install-native.sh sqlite     # SQLite for `import "std/sqlite"` (not part of `all`)
+#   sh scripts/install-native.sh bluetooth  # Bluetooth Messaging on macOS (in a Tin checkout, after zenoh and tls)
 #   sh scripts/install-native.sh zenoh      # zenoh-c for `import "std/mesh"` (not part of `all`; `tls` too)
 #   TIN_ZENOH_TARGET=linux-x64-musl sh scripts/install-native.sh zenoh   # for `tin build --native --cross linux-x64`
 #   sh scripts/install-native.sh mujoco     # MuJoCo for `robot R = id { world: mujoco }` (not part of `all`)
@@ -26,6 +27,7 @@ MBEDTLS=3.6.7
 MBEDTLS_SHA=a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6
 CC="${CC:-cc}"
 what="${1:-all}"
+if [ "$what" = bluetooth ]; then exec sh "$(dirname "$0")/install-bluetooth.sh"; fi
 
 os=$(uname -s | tr 'A-Z' 'a-z'); arch=$(uname -m)
 case "$os" in darwin) wos=macos ;; linux) wos=linux ;; *) echo "unsupported OS $os" >&2; exit 1 ;; esac

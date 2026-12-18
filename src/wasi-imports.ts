@@ -15,7 +15,7 @@ export type ShimFlavor = 'wasi' | 'p2' | 'p2http' | 'p2serve' | 'abi' | 'abiserv
 export const ROBOT = ['robot_open', 'robot_error', 'robot_set', 'robot_step', 'robot_q', 'robot_qd', 'robot_time', 'robot_base', 'robot_close', 'robot_cmd']
 export const POLICY = ['policy_open', 'policy_error', 'policy_set', 'policy_act', 'policy_out', 'policy_name', 'policy_close']
 /** std/mesh's host imports (src/mesh-host.ts). A native program answers them all (src/native/mesh.c), and so does a native server, through its one mesh process (src/native/mesh_ipc.c). */
-export const MESH = ['mesh_peers', 'mesh_ask', 'mesh_put', 'mesh_sub', 'mesh_next', 'mesh_estop', 'mesh_serve', 'mesh_take', 'mesh_answer', 'mesh_devices', 'mesh_rpc', 'mesh_act', 'mesh_events', 'mesh_mount', 'mesh_emit']
+export const MESH = ['mesh_peers', 'mesh_ask', 'mesh_put', 'mesh_sub', 'mesh_next', 'mesh_estop', 'mesh_serve', 'mesh_take', 'mesh_answer', 'mesh_devices', 'mesh_rpc', 'mesh_act', 'mesh_events', 'mesh_mount', 'mesh_emit', 'mesh_bt_open', 'mesh_bt_peers', 'mesh_bt_send', 'mesh_bt_receive', 'mesh_bt_serve']
 export const HTTP = ['http_start', 'http_head', 'http_headers', 'http_read', 'http_error', 'http_close']
 /** std/sqlite: the Host ABI shim forwards it (--native links SQLite); WASI builds do not have it yet */
 export const SQLITE = ['sqlite_open', 'sqlite_answer', 'sqlite_run', 'sqlite_close']

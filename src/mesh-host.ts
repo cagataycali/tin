@@ -1,13 +1,13 @@
 // The mesh behind std/mesh: one interface, several transports.
 //
-// A Tin program reaches other agents and robots through six host imports (src/host.ts mesh_*). The runtime
+// A Tin program reaches other agents and robots through host imports (src/host.ts mesh_*). The runtime
 // answers them through a MeshHost given in RuntimeOptions.mesh, so the language never depends on one Zenoh
 // binding (docs/design/mesh.md §7):
 //   - memMesh(fabric)  in-process, deterministic: tests, tapes, two programs in one process
 //   - the zenoh hosts (tiny/devduck/strands keys over a Zenoh session) live in their own files and are loaded
 //     only when a program uses the mesh.
-// Everything a MeshHost returns comes from outside the program: src/taint.ts treats mesh_peers, mesh_ask and
-// mesh_next as sources, like a model's reply.
+// Bluetooth Messaging uses a separate radio and address space. Both transports' peers, messages,
+// samples and agent turns are untrusted input (src/taint.ts).
 
 /** A peer as std/mesh sees it. Every field is the peer's own claim. */
 export interface MeshPeer {
@@ -15,11 +15,25 @@ export interface MeshPeer {
   host: string
   model: string
   tools: string[]
-  /** which wire it was seen on: "tiny", "devduck", "strands", "tin", "mem" */
+  /** which wire it was seen on: "tiny", "devduck", "strands", "tin", "mem", "bluetooth" */
   fabric: string
 }
 
+/** The Bluetooth Messaging part of a mesh host. Handles share next/take/answer with the LAN.
+ * An embedding that offers this includes the joined peers in peers(), with fabric "bluetooth". */
+export interface BluetoothHost {
+  open(name: string): Promise<string>
+  peers(): Promise<{ id: string; name: string; hops: number; agent: boolean }[]>
+  send(peer: string, text: string, timeoutMs: number): Promise<void>
+  receive(timeoutMs: number): Promise<{ from: string; text: string } | null>
+  serve(): Promise<number>
+  ask(peer: string, text: string, timeoutMs: number): Promise<string>
+  put(topic: string, json: string): Promise<void>
+  subscribe(topic: string): Promise<number>
+}
+
 export interface MeshHost {
+  bluetooth?: BluetoothHost
   peers(): Promise<MeshPeer[]>
   /** One text turn on another agent; resolves with its answer, rejects with the reason. */
   ask(peer: string, text: string, timeoutMs: number): Promise<string>

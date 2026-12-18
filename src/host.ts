@@ -316,6 +316,12 @@ export const HOST: Record<string, HostFn> = {
   audio_silence: { params: ['duration'], ret: 'int' },
   audio_level: { params: ['int'], ret: 'float' },
   // the mesh (std/mesh, src/mesh-host.ts): every reply is '+' + JSON on success or '-' + the error text
+  // Bluetooth Messaging uses the same mesh waits and subscriptions
+  mesh_bt_open: { params: ['string'], ret: 'string', suspends: true },
+  mesh_bt_peers: { params: [], ret: 'string', suspends: true },
+  mesh_bt_send: { params: ['string', 'string', 'duration'], ret: 'string', suspends: true },
+  mesh_bt_receive: { params: ['duration'], ret: 'string', suspends: true },
+  mesh_bt_serve: { params: [], ret: 'string', suspends: true },
   mesh_peers: { params: [], ret: 'string', suspends: true },
   mesh_ask: { params: ['string', 'string', 'duration'], ret: 'string', suspends: true },
   mesh_put: { params: ['string', 'string'], ret: 'string', suspends: true },

@@ -4,6 +4,8 @@
 // Its parts: mesh_json.c (JSON off the network), mesh_gate.c (who is admitted), mesh_identity.c (who signed), mesh_nd.c
 // (a robot's arrays) and mesh_strands.c (e-stop, devices, rpc: included below).
 //
+// -DTIN_BTM adds Bluetooth Messaging (mesh_bluetooth.c), joined only by mesh.bluetooth(). Its node shares the
+// mesh lock and wake pipe. btm: addresses and btm:// topics never go to Zenoh, even in a build without a radio.
 // Without -DTIN_MESH (a program that does not use the mesh) this is stubs and zenoh is not linked.
 //
 // In a server (-DTIN_SERVE) these operations run in the server's one mesh process, and its requests reach them through
@@ -75,6 +77,13 @@ void th_mesh_shutdown(void) {}
 
 enum { OP_PEERS = 1, OP_ASK = 2, OP_PUT = 3, OP_NEXT = 4, OP_SERVE = 5, OP_TAKE = 6, OP_ANSWER = 7, OP_ESTOP = 8, OP_DEVICES = 9, OP_RPC = 10, OP_ACT = 11 };
 
+enum { OP_BT_OPEN = 14, OP_BT_PEERS, OP_BT_SEND, OP_BT_RECEIVE, OP_BT_SERVE, OP_BT_ASK, OP_BT_ANSWER };
+#ifndef TIN_BTM
+static const char BT_MISSING[] = "mesh: Bluetooth Messaging needs a native build with TIN_MESH_BLUETOOTH=1";
+#endif
+static int bt_topic(const char* key, size_t n) { return n >= 6 && !memcmp(key, "btm://", 6); }
+static int bt_address(const char* id, size_t n) { return n >= 4 && !memcmp(id, "btm:", 4); }
+
 #define HEARTBEAT_MS 5000
 #define PEER_STALE_NS 30000000000ll
 #define PEERS_MAX 1024
@@ -110,6 +119,7 @@ typedef struct {
   int head, count;
   size_t bytes;
   int warned;
+  char bt_pattern[64];  // non-empty only for Bluetooth subscriptions
   z_owned_subscriber_t sub;
 } Sub;
 
@@ -124,7 +134,7 @@ typedef struct {
   char peer[ID_MAX + 1];
   MjBuf text, out;  // ask: what to send; its answer (or why it failed)
   MjBuf chunks;
-  char turn[9];
+  char turn[17];
 } Op;
 
 /** An admitted ask: waiting for the program (queued), or taken and not yet answered. */
@@ -395,6 +405,7 @@ static void on_presence(int ns, const MjDoc* d) {
   char id[ID_MAX + 1];
   memcpy(id, d->nodes[v].str, d->nodes[v].str_len);
   id[d->nodes[v].str_len] = 0;
+  if (bt_address(id, strlen(id))) return;  // a LAN heartbeat cannot announce a Bluetooth ID
   pthread_mutex_lock(&lock);
   // our own id from another program (not our own heartbeat: a different start time) is a collision
   if (!strcmp(id, my_id) && !is_text(d, mj_get(d, 0, "started"), started)) collided = 1;
@@ -507,6 +518,7 @@ static void on_cmd(int ns, const MjDoc* d) {
   int f = mj_get(d, 0, "sender_id"), t = mj_get(d, 0, "turn_id"), c = mj_get(d, 0, "command");
   // the sender's id and turn become key segments of the reply: one segment each
   if (f < 0 || d->nodes[f].kind != MJ_STRING || !mesh_id(d->nodes[f].str, d->nodes[f].str_len)) return;
+  if (bt_address(d->nodes[f].str, d->nodes[f].str_len)) return;
   if (t < 0 || d->nodes[t].kind != MJ_STRING || !mesh_id(d->nodes[t].str, d->nodes[t].str_len)) return;
   if (c < 0 || d->nodes[c].kind != MJ_STRING) return;
   char from[ID_MAX + 1] = {0}, turn[ID_MAX + 1] = {0};
@@ -716,6 +728,24 @@ static int payload_text(const z_loaned_bytes_t* body, MjBuf* out) {
   return !out->bad;
 }
 
+/** Move a sample onto a bounded queue. Lock held. */
+static void queue_sample(Sub* q, MjBuf* text) {
+  // oldest first out when the program does not keep up
+  while (q->count && (q->count == QUEUE_MAX || q->bytes + text->n > QUEUE_BYTES)) {
+    if (!q->warned) q->warned = 1, fprintf(stderr, "mesh: a subscription is full; dropping its oldest samples\n");
+    q->bytes -= q->q[q->head].n;
+    free(q->q[q->head].p);
+    q->head = (q->head + 1) % QUEUE_MAX;
+    q->count--;
+  }
+  Sample* x = &q->q[(q->head + q->count) % QUEUE_MAX];
+  x->p = text->p;
+  x->n = text->n;
+  q->count++;
+  q->bytes += text->n;
+  text->p = NULL;
+}
+
 // context: 0, 1 = presence of that namespace; 2 = a response; 3, 4 = an ask by that namespace; 16 + sub_context(i) =
 // subscription i
 static void on_sample(z_loaned_sample_t* s, void* context) {
@@ -726,22 +756,7 @@ static void on_sample(z_loaned_sample_t* s, void* context) {
     pthread_mutex_lock(&lock);
     int i = sub_of(what - 16);
     Sub* q = i >= 0 ? subs[i] : NULL;
-    if (q) {
-      // oldest first out when the program does not keep up
-      while (q->count && (q->count == QUEUE_MAX || q->bytes + text.n > QUEUE_BYTES)) {
-        if (!q->warned) q->warned = 1, fprintf(stderr, "mesh: a subscription is full; dropping its oldest samples\n");
-        q->bytes -= q->q[q->head].n;
-        free(q->q[q->head].p);
-        q->head = (q->head + 1) % QUEUE_MAX;
-        q->count--;
-      }
-      Sample* x = &q->q[(q->head + q->count) % QUEUE_MAX];
-      x->p = text.p;
-      x->n = text.n;
-      q->count++;
-      q->bytes += text.n;
-      text.p = NULL;
-    }
+    if (q) queue_sample(q, &text);
     pthread_mutex_unlock(&lock);
     wake();
   } else {
@@ -844,7 +859,7 @@ static int make_names(void) {
   gmtime_r(&secs, &tm);
   size_t sn = strftime(started, sizeof started, "%Y-%m-%dT%H:%M:%S", &tm);
   snprintf(started + sn, sizeof started - sn, ".%03dZ", (int)(tv.tv_usec / 1000));
-  if (make_pipe(&wake_r, &wake_w) || make_pipe(&stop_r, &stop_w)) { mj_text(&names_error, "mesh: could not make a pipe"); return -1; }
+  if ((wake_r < 0 && make_pipe(&wake_r, &wake_w)) || make_pipe(&stop_r, &stop_w)) { mj_text(&names_error, "mesh: could not make a pipe"); return -1; }
   named = 1;
   return 0;
 }
@@ -924,11 +939,18 @@ static int ensure_strands(void) {
   return 0;
 }
 
+#ifdef TIN_BTM
+#include "mesh_bluetooth.c"
+#endif
+
 /** At the end of the program: stop the heartbeat and close the sessions, which sends what is still queued. */
 void th_mesh_shutdown(void) {
   static int done;
   if (done) return;
   done = 1;
+#ifdef TIN_BTM
+  bt_shutdown();
+#endif
   if (state == 1) {
     if (beating) {
       char x = 'q';
@@ -952,6 +974,9 @@ static void ipc_latch(int mount, int world, int on);  // an e-stop for a robot a
 #include "mesh_strands.c"
 
 static void free_op(int i) {
+#ifdef TIN_BTM
+  bt_cancel(ops[i]->ticket);
+#endif
   mj_drop(&ops[i]->text);
   mj_drop(&ops[i]->out);
   mj_drop(&ops[i]->chunks);
@@ -1193,7 +1218,19 @@ int th_mesh_start(int op, int handle, const char* a, size_t an, const char* b, s
   if (!o) { pthread_mutex_unlock(&lock); return TH_TOO_BIG; }
   o->ms = ms;
   o->sub = handle;
-  if (op == OP_PEERS) {
+  if ((op >= OP_BT_OPEN && op <= OP_BT_SERVE) || (op == OP_ASK && bt_address(a, an)) || (op == OP_PUT && bt_topic(a, an))) {
+#ifdef TIN_BTM
+    bt_start(o, a, an, b, bn);
+#else
+    fail_with(o, BT_MISSING);
+#endif
+#ifdef TIN_BTM
+  } else if ((op == OP_TAKE || op == OP_ANSWER) && handle == BT_HANDLE) {
+    if (!bt_gate) fail_with(o, "mesh: not serving over Bluetooth");
+    else if (op == OP_TAKE) o->deadline = after(now_ns(), ms);
+    else bt_answer(o, a, an, b, bn, ms != 0);
+#endif
+  } else if (op == OP_PEERS) {
     pthread_mutex_unlock(&lock);
     int opened = ensure_open();
     pthread_mutex_lock(&lock);
@@ -1276,6 +1313,9 @@ static void list_peers(Op* o, int64_t now) {
     mj_text(&m, NAMESPACES[p->fabric]);
     mj_text(&m, "\"}");
   }
+#ifdef TIN_BTM
+  if (bt_node) bt_list(&m, n, 0);
+#endif
   mj_text(&m, "]");
   if (m.bad) fail_with(o, "mesh: out of memory");
   else finish(o, 0, m.p, m.n);
@@ -1370,6 +1410,10 @@ int th_mesh_try(int ticket) {
   }
   int64_t now = now_ns();
   if (!o->done) {
+#ifdef TIN_BTM
+    if (o->kind >= OP_BT_OPEN || (o->kind == OP_TAKE && o->sub == BT_HANDLE)) bt_step(o, now);
+    else
+#endif
     if (o->kind == OP_PEERS) {
       if (now >= o->deadline) list_peers(o, now);
     } else if (o->kind == OP_SERVE) {
@@ -1422,7 +1466,15 @@ int th_mesh_try(int ticket) {
 int th_mesh_sub(const char* key, size_t n) {
   MjBuf why = {0};
   int handle = 0;
-  if (!bad_key(key, n, 0, &why)) {
+  if (bt_topic(key, n)) {
+#ifdef TIN_BTM
+    pthread_mutex_lock(&lock);
+    handle = bt_subscribe(key + 6, n - 6, &why);
+    pthread_mutex_unlock(&lock);
+#else
+    mj_text(&why, BT_MISSING);
+#endif
+  } else if (!bad_key(key, n, 0, &why)) {
     if (ensure_open()) mj_text(&why, open_error);
     else {
       pthread_mutex_lock(&lock);

@@ -1,0 +1,37 @@
+// macOS, from a Tin checkout. Install the native tools, zenoh and bluetooth first.
+// TIN_MESH_BLUETOOTH=1 ./bin/tin build examples/mesh/bluetooth.tin --native -o nearby
+// Run ./nearby to see both fabrics. Run ./nearby btm:<id> "hello" to send private text.
+
+import "std/mesh"
+
+fn main() {
+  let words = args()
+  if words.len != 0 && words.len != 2 {
+    print("usage: ./nearby [btm:<device ID> \"message\"]")
+    return
+  }
+  match mesh.bluetooth("Tin") {
+    Err(e) => print(e)
+    Ok(radio) => nearby(radio, words)
+  }
+}
+
+fn nearby(radio: mesh.Bluetooth, words: string[]) {
+  print("My address is {radio.id}")
+  if words.len == 2 {
+    match radio.send(words[0], words[1], 30s) {
+      Ok(_) => print("Device confirmed delivery")
+      Err(e) => print(e)
+    }
+    return
+  }
+  match mesh.peers() {
+    Ok(peers) => for p in peers { print("{p.fabric}  {p.id}  {p.host}") }
+    Err(e) => print(e)
+  }
+  match radio.receive(30s) {
+    Ok(Some(m)) => print("{m.from} sent {m.text}")
+    Ok(None) => print("No private text in 30 seconds")
+    Err(e) => print(e)
+  }
+}

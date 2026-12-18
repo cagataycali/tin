@@ -5945,6 +5945,11 @@ fn __mesh_reply(reply: string): Result<string, string> {
   let body = reply.slice(1, reply.len)
   if reply.byteAt(0) == 43 { Ok(body) } else { Err(body) }
 }
+fn __mesh_bt_open(name: string): Result<string, string> => __mesh_reply(__host_mesh_bt_open(name))
+fn __mesh_bt_peers(): Result<string, string> => __mesh_reply(__host_mesh_bt_peers())
+fn __mesh_bt_send(peer: string, text: string, limit: Duration): Result<string, string> => __mesh_reply(__host_mesh_bt_send(peer, text, limit))
+fn __mesh_bt_receive(limit: Duration): Result<string, string> => __mesh_reply(__host_mesh_bt_receive(limit))
+fn __mesh_bt_serve(): Result<string, string> => __mesh_reply(__host_mesh_bt_serve())
 fn __mesh_peers(): Result<string, string> => __mesh_reply(__host_mesh_peers())
 fn __mesh_ask(peer: string, text: string, limit: Duration): Result<string, string> => __mesh_reply(__host_mesh_ask(peer, text, limit))
 fn __mesh_put(key: string, json: string): Result<string, string> => __mesh_reply(__host_mesh_put(key, json))
@@ -12617,7 +12622,7 @@ fn geminiImagesOf(text: string, model: string): Result<Image[], string> {
 /// Another agent or device on the mesh, as it describes itself.
 type Peer = { id: string, host: string, model: string, tools: string[], fabric: string }
 
-/// The agents on the mesh now (tiny, devduck, Tin). Devices are listed by devices(tenant), and both by discover(). Err when this host has no mesh.
+/// The LAN agents and, after bluetooth(), reachable Bluetooth peers. Devices are listed by devices(tenant), and both by discover(). Err when this host has no mesh.
 fn peers(): Result<Peer[], string> {
   let text = __mesh_peers()?
   fromJson(text)
@@ -12717,6 +12722,61 @@ fn Served.reply(s: Served, a: Ask, text: string): Result<bool, string> {
 fn Served.refuse(s: Served, a: Ask, why: string): Result<bool, string> {
   __mesh_answer(s.handle, a.turn, why, false)?
   Ok(true)
+}
+
+// Bluetooth Messaging 0.2, alongside Zenoh. An address is btm: and 32 hex digits, as on a device's QR code.
+
+/// The local Bluetooth node. Its ID is the address another device can send to.
+type Bluetooth = { id: string }
+
+/// Start Bluetooth on a native host. One node per process, with a display name of 1 to 32 UTF-8 bytes.
+fn bluetooth(name: string): Result<Bluetooth, string> {
+  let id = __mesh_bt_open(name)?
+  Ok(Bluetooth { id })
+}
+
+/// A reachable Bluetooth device. hops counts relays, and agent means it announced itself on agents/<id>.
+type BluetoothPeer = { id: string, name: string, hops: int, agent: bool }
+
+/// A snapshot of Bluetooth peers without opening a LAN connection.
+fn Bluetooth.peers(b: Bluetooth): Result<BluetoothPeer[], string> {
+  let text = __mesh_bt_peers()?
+  fromJson(text)
+}
+
+/// Send private text and wait for the device's receipt. A timeout leaves delivery uncertain.
+fn Bluetooth.send(b: Bluetooth, peer: string, text: string, limit: Duration): Result<bool, string> {
+  __mesh_bt_send(peer, text, limit)?
+  Ok(true)
+}
+
+/// Private text from a Bluetooth device. The sender is a device ID, independent of its display name.
+type BluetoothMessage = { from: string, text: string }
+
+/// Take one private text, or None on timeout. Agent requests have a separate inbox.
+fn Bluetooth.receive(b: Bluetooth, limit: Duration): Result<Option<BluetoothMessage>, string> {
+  let text = __mesh_bt_receive(limit)?
+  if text.len == 0 { return Ok(None) }
+  let msg: BluetoothMessage = fromJson(text)?
+  Ok(Some(msg))
+}
+
+/// Publish up to 320 bytes of JSON on a public Bluetooth topic.
+fn Bluetooth.publish(b: Bluetooth, topic: string, value: Json): Result<bool, string> {
+  __mesh_put("btm://{topic}", value.stringify())?
+  Ok(true)
+}
+
+/// Read JSON from a Bluetooth topic expression. Each topic or pattern fits 63 bytes.
+fn Bluetooth.subscribe(b: Bluetooth, topic: string): Sub => Sub { handle: __mesh_sub("btm://{topic}") }
+
+/// Take Bluetooth agent asks only from IDs in TIN_MESH_BLUETOOTH_ALLOW. Use Served.next and Served.reply.
+fn Bluetooth.serve(b: Bluetooth): Result<Served, string> {
+  let h = __mesh_bt_serve()?
+  match parseInt(h) {
+    Some(n) => Ok(Served { handle: n })
+    None => Err("mesh: bad Bluetooth serve handle")
+  }
 }
 
 // ── robots: strands-robots devices on the mesh (strands/{tenant}/…, the v1 envelope) ──

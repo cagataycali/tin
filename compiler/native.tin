@@ -149,6 +149,16 @@ fn findZenoh(cross: string): string {
   if nvOkZenoh(d) { d } else { "" }
 }
 
+// The optional Bluetooth Messaging radio (src/native.ts findBluetooth).
+fn findBluetooth(): string {
+  let e = nvEnv("TIN_BTM")
+  if e != "" { return e }
+  if nvEnv("TIN_MESH_BLUETOOTH") != "1" { return "" }
+  nvJoin(nvHome(), ".tin/btm-0.2.0/macos-" + nvPlatform().1)
+}
+
+fn bluetoothLibs(d: string): string[] => [nvJoin(d, "lib/libtinradio.a"), nvJoin(d, "lib/libbtm.a"), "-framework", "CoreBluetooth", "-Wl,-L/usr/lib/swift", "-Wl,-sectcreate,__TEXT,__info_plist," + nvJoin(d, "bluetooth.plist")]
+
 fn MUJOCO(): string => "4.0.1"
 fn mujocoLibs(): string[] => ["ccd", "qhullstatic_r", "tinyobjloader", "tinyxml2", "miniz"]
 
@@ -290,6 +300,12 @@ fn buildNative(linked: int[], out: string, opts: NativeOpts): Result<bool, strin
     return Err("this program uses std/sqlite, so --native links SQLite {SQLITE()} statically, which was not found{forT}.\ninstall it with: curl -fsSL https://tin.ad/cli/install-native.sh | sh -s sqlite   (in a Tin checkout: sh scripts/install-native.sh sqlite; about 30 seconds, into ~/.tin)\nor point TIN_SQLITE at a directory with include/sqlite3.h and lib/libsqlite3.a")
   }
   // std/mesh: zenoh-c, linked statically
+  let bt = if o.mesh { findBluetooth() } else { "" }
+  if bt != "" {
+    for f in ["include/btm.h", "lib/libbtm.a", "lib/libtinradio.a", "bluetooth.plist"] {
+      if !darwin || !exists(nvJoin(bt, f)) { return Err("Bluetooth Messaging needs macOS and the native library: sh scripts/install-native.sh bluetooth") }
+    }
+  }
   let zenoh = if o.mesh { findZenoh(o.cross) } else { "" }
   if o.mesh && zenoh == "" {
     let forT = if o.cross != "" { " for {o.cross}" } else { "" }
@@ -346,6 +362,12 @@ fn buildNativeIn(dir: string, wasm2c: string, rt: (string, string), cc: string, 
     for a in ["-DTIN_MESH", "-I" + nvJoin(zenoh, "include"), nvJoin(host, "mesh_json.c"), nvJoin(host, "mesh_gate.c"), nvJoin(host, "mesh_identity.c"), nvJoin(host, "mesh_nd.c"), nvJoin(zenoh, "lib/libzenohc.a")] { args.push(a) }
     let libs = if darwin { ["-framework", "Foundation", "-framework", "Security"] } else if o.cross != "" { ["-lunwind"] } else { ["-lgcc_s", "-lutil", "-lrt", "-ldl"] }
     for a in libs { args.push(a) }
+    let bt = findBluetooth()
+    if bt != "" {
+      args.push("-DTIN_BTM")
+      args.push("-I" + nvJoin(bt, "include"))
+      for a in bluetoothLibs(bt) { args.push(a) }
+    }
   }
   if sqlite != "" {
     for a in ["-DTIN_SQLITE", "-I" + nvJoin(sqlite, "include"), nvJoin(host, "tinsql.c"), nvJoin(sqlite, "lib/libsqlite3.a")] { args.push(a) }
@@ -482,6 +504,12 @@ fn buildRunIn(dir: string, wasm2c: string, rt: (string, string), cc: string, lin
     for f in ["mesh_json.c", "mesh_gate.c", "mesh_identity.c", "mesh_nd.c"] { fixed.push(nvJoin(host, f)) }
     libs.push(nvJoin(zenoh, "lib/libzenohc.a"))
     for a in if darwin { ["-framework", "Foundation", "-framework", "Security"] } else { ["-lgcc_s", "-lutil", "-lrt", "-ldl"] } { libs.push(a) }
+    let bt = findBluetooth()
+    if bt != "" {
+      flags.push("-DTIN_BTM")
+      flags.push("-I" + nvJoin(bt, "include"))
+      for a in bluetoothLibs(bt) { libs.push(a) }
+    }
   }
   if sqlite != "" {
     for a in ["-DTIN_SQLITE", "-I" + nvJoin(sqlite, "include")] { flags.push(a) }

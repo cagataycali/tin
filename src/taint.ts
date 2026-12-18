@@ -45,7 +45,7 @@ let SOURCES = MODEL_SOURCES
  * the request rules, one pass per kind of sink: no extern fn or program to run, no URL of a fetch (only encodeUri or
  * parsing cleans it), no file path, no key of a mesh publish (only parsing cleans those) and no robot pose.
  */
-const MESH_SOURCES = new Set(['mesh_peers', 'mesh_ask', 'mesh_next', 'mesh_take', 'mesh_devices', 'mesh_rpc'])
+const MESH_SOURCES = new Set(['mesh_bt_peers', 'mesh_bt_receive', 'mesh_peers', 'mesh_ask', 'mesh_next', 'mesh_take', 'mesh_devices', 'mesh_rpc'])
 let SINKS = new Set(['js_call'])
 /** File calls: a model's reply may not choose the path written (fs_write); a request's input may not choose any path. */
 const FS_PATH = new Set(['fs_read', 'fs_write', 'fs_list', 'fs_stat', 'fs_info', 'fs_mkdir', 'fs_remove', 'fs_rename', 'fs_append', 'sqlite_open'])

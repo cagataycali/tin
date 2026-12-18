@@ -410,7 +410,7 @@ static void mesh_unsub(int h) {
   }
   pthread_mutex_unlock(&lock);
   if (!q) return;
-  z_drop(z_move(q->sub));
+  if (!*q->bt_pattern) z_drop(z_move(q->sub));
   for (int i = 0; i < q->count; i++) free(q->q[(q->head + i) % QUEUE_MAX].p);
   free(q);
   free(e);
@@ -438,7 +438,7 @@ static void keeper_end(int c, uint32_t upto) {
   for (size_t i = 0; i < nwaits;) {
     Wait* w = &waits[i];
     // a serve in progress finishes (the name is the server's, as under tin serve); the rest waits for nothing now
-    int takes = w->op == OP_PEERS || w->op == OP_ASK || w->op == OP_NEXT || w->op == OP_TAKE || w->op == OP_DEVICES || w->op == OP_RPC || w->op == OP_ACT;
+    int takes = w->op == OP_BT_RECEIVE || w->op == OP_BT_SEND || w->op == OP_PEERS || w->op == OP_ASK || w->op == OP_NEXT || w->op == OP_TAKE || w->op == OP_DEVICES || w->op == OP_RPC || w->op == OP_ACT;
     if (w->client == c && w->gen == x->gen && w->epoch < x->ended && takes) {
       mesh_forget(w->ticket);
       waits[i] = waits[--nwaits];
