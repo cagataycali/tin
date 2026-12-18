@@ -4601,7 +4601,7 @@ fn __csv_rows(text: string, err: inout string[]): string[][] {
       if i < n {
         let e = __load8(p + i)
         if e != 44 && e != 10 && !(e == 13 && i + 1 < n && __load8(p + i + 1) == 10) {
-          err.push("{__csv_pos(text, i)}: '{text.slice(i, i + 1)}' after a closing quote (a field ends at the quote)")
+          err.push("{__csv_pos(text, i)}: '{text.charAt(i)}' after a closing quote (a field ends at the quote)")
           return rows
         }
       }
@@ -20777,7 +20777,7 @@ fn parse(text: string): Result<Url, string> {
     if host.len == 0 && scheme != "file" { return Err("'{s}': no host after //") }
     for k in 0..host.len {
       let c = host.byteAt(k)
-      if !(unreserved(c) || c == 37 || c == 58 || c == 91 || c == 93 || c == 33 || c == 36 || (c >= 38 && c <= 44) || c == 59 || c == 61) { return Err("'{s}': '{host.slice(k, k + 1)}' in the host") }
+      if !(unreserved(c) || c == 37 || c == 58 || c == 91 || c == 93 || c == 33 || c == 36 || (c >= 38 && c <= 44) || c == 59 || c == 61) { return Err("'{s}': '{host.charAt(k)}' in the host") }
     }
     if path.len == 0 && special(scheme) { path = "/" }
   } else if special(scheme) { return Err("'{s}': a {scheme} URL needs // and a host") }
