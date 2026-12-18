@@ -967,17 +967,23 @@ fn string.byteAt(s: string, i: int): int {
   __load8(__ptr(s) + 4 + i)
 }
 
-fn __is_cont(b: int): bool => b >= 128 && b < 192
-
 /// The bytes from \`from\` up to \`to\` (clamped to the string). A cut inside a character outside
 /// ASCII panics, so a string is always valid UTF-8: positions count bytes; s.chars() walks characters.
 fn string.slice(s: string, from: int, to: int): string {
-  let a = max(0, min(from, s.len))
-  let b = max(a, min(to, s.len))
-  if a == 0 && b == s.len { return s }
-  if a < s.len && __is_cont(__load8(__ptr(s) + 4 + a)) { panic("slice({from}, {to}): byte {a} is inside a character; positions count bytes, use s.chars() to walk characters") }
-  if b < s.len && __is_cont(__load8(__ptr(s) + 4 + b)) { panic("slice({from}, {to}): byte {b} is inside a character; positions count bytes, use s.chars() to walk characters") }
-  __make_str(__ptr(s) + 4 + a, b - a)
+  let n = s.len
+  let a = max(0, min(from, n))
+  let b = max(a, min(to, n))
+  if a == 0 && b == n { return s }
+  let p = __ptr(s) + 4
+  // A UTF-8 continuation starts with 10. Keep both checks and the small copy here so that
+  // a split native build needs no call to classify a byte or construct the result.
+  if a < n && (__load8(p + a) & 192) == 128 { panic("slice({from}, {to}): byte {a} is inside a character; positions count bytes, use s.chars() to walk characters") }
+  if b < n && (__load8(p + b) & 192) == 128 { panic("slice({from}, {to}): byte {b} is inside a character; positions count bytes, use s.chars() to walk characters") }
+  let len = b - a
+  let out = __alloc(4 + len)
+  __store32(out, len)
+  __copy_bytes(out + 4, p + a, len)
+  __str(out)
 }
 
 /// The character that starts at byte i, as a string ("" past the end). A position inside a
@@ -1213,16 +1219,28 @@ fn string.split(s: string, sep: string): string[] {
 }
 
 fn string.trim(s: string): string {
-  // every index read is below s.len: the bytes are read in place
+  // Inline __is_space on both ends. Every index read is below s.len.
   let p = __ptr(s) + 4
   var a = 0
   var b = s.len
-  while a < b && __is_space(__load8(p + a)) { a += 1 }
-  while b > a && __is_space(__load8(p + b - 1)) { b -= 1 }
+  while a < b {
+    let c = __load8(p + a)
+    if c != 32 && c != 10 && c != 9 && c != 13 { break }
+    a += 1
+  }
+  while a < b {
+    let c = __load8(p + b - 1)
+    if c != 32 && c != 10 && c != 9 && c != 13 { break }
+    b -= 1
+  }
   // nothing to trim: s itself (shared, not copied)
   if a == 0 && b == s.len { return s }
   // spaces are ASCII, so a and b are where characters start or end: no slice checks needed
-  __make_str(p + a, b - a)
+  let len = b - a
+  let out = __alloc(4 + len)
+  __store32(out, len)
+  __copy_bytes(out + 4, p + a, len)
+  __str(out)
 }
 
 fn __is_space(c: int): bool => c == 32 || c == 10 || c == 9 || c == 13
@@ -1416,30 +1434,31 @@ fn join(parts: string[], sep: string): string {
 /// Percent-encode text for one part of a URL (a path segment or a query value): everything but
 /// letters, digits and - . _ ~ becomes %XX. The result is clean for a URL: request input or a tool's parameter may reach fetch through it.
 fn encodeUri(s: string): string {
-  let hex = "0123456789ABCDEF"
+  let hex = __ptr("0123456789ABCDEF") + 4
+  // ASCII digits for output width, indexed by input byte. Only A-Z, a-z, 0-9 and -._~ pass
+  // through. tests/string-boundaries.test.ts derives and checks all 256 entries.
+  let widths = __ptr("3333333333333333333333333333333333333333333331131111111111333333311111111111111111111111111333313111111111111111111111111113331333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333") + 4
   let q = __ptr(s) + 4
-  // its length first, then every byte written once
   var n = 0
-  for i in 0..s.len { n += if __uri_plain(__load8(q + i)) { 1 } else { 3 } }
+  for i in 0..s.len { n += __load8(widths + __load8(q + i)) - 48 }
+  if n == s.len { return s }
   let p = __alloc(4 + n)
   __store32(p, n)
   var at = p + 4
   for i in 0..s.len {
     let b = __load8(q + i)
-    if __uri_plain(b) {
+    if __load8(widths + b) == 49 {
       __store8(at, b)
       at += 1
     } else {
       __store8(at, 37)
-      __store8(at + 1, hex.byteAt(b / 16))
-      __store8(at + 2, hex.byteAt(b % 16))
+      __store8(at + 1, __load8(hex + __shr_u(b, 4)))
+      __store8(at + 2, __load8(hex + (b & 15)))
       at += 3
     }
   }
   __str(p)
 }
-
-fn __uri_plain(b: int): bool => (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 45 || b == 46 || b == 95 || b == 126
 
 /// Escape text for HTML: & < > " ' become entities. The result is clean.
 fn escapeHtml(s: string): string {
