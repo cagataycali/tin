@@ -24,6 +24,94 @@ The original results are in `results/2026-12-15T0420Z-darwin-m5-pro.json` (progr
 - Done means: a bench row shows the gain, a test fails without the change, `npm test`, the selfhost tests and
   `sh bootstrap.sh` pass, and the results go in with the code.
 
+## Round 6 on macOS and Linux
+
+These are development measurements. The previous integration was `00a06b69`.
+The new checkout was `95fdbd90`. Both compilers built the same workload. Each cell shows the native median before and
+after in **nanoseconds per operation**. Seven rounds alternate the order, each process
+reports its best of three and a second copy of the new binary measures variation.
+The Mac used Apple Clang. Thor ran native Linux ARM64 binaries built with Zig 0.17.1.
+The same checks passed for all 51 workloads on both machines.
+
+[Apple M5 Pro](results/round6-std-2026-12-18-darwin-m5-pro.json) ·
+[Jetson AGX Thor](results/round6-std-2026-12-18-linux-thor.json) ·
+[Thor repeat on one CPU](results/round6-std-pinned-2026-12-18-linux-thor.json)
+
+| Workload | M5 Pro | Thor |
+|---|---:|---:|
+| map.int | 5.4 → 1.8 | 14.6 → 4.2 |
+| encodeUri | 2049.1 → 949.8 | 2712.8 → 2175.7 |
+| string.lower | 5674.5 → 2437.9 | 12368.9 → 7974.6 |
+| string.slice | 7.5 → 5.0 | 13.1 → 10.1 |
+| string.trim | 7.6 → 5.3 | 12.8 → 10.6 |
+| string.replace | 5097.9 → 4195.7 | 8272.1 → 7103.5 |
+| string.replace.equal | 3395.7 → 2280.9 | 4862.4 → 4589.6 |
+
+The Mac's load average ranged from 3.3 to 3.9. The two copies differed by about 4%
+on lowercasing and equal-width replacement. Keep small differences in perspective.
+Native `parseFloat` took 10.3 ns against 9.7 ns. Under `tin run`, slicing took 5.2 ns
+against 4.7 ns. The raw reports contain all the timings, including losses.
+
+[The original 34 workloads](results/round6-original-2026-12-18-darwin-m5-pro.json)
+compare directly with `9ea2a696` on the same Mac. Integer updates went from 3.2 to 1.8 ns,
+URI encoding from 1290 to 949 ns, trimming from 6.1 to 5.2 ns and slicing from 5.3 to
+4.9 ns. Lowercasing took 2.50 µs against 4.89 µs, with 5% variation between copies.
+Replacement took 4.36 µs against 4.90 µs. Array sum, sortBy and chars took about
+6%, 4% and 4% longer. The two workload files affect native inlining differently.
+
+The integer update row writes consecutive keys. From eight such keys on, one word
+stores the first key. The position follows from the distance to that key. A gap
+switches to a hash table. [For 50,000 keys](results/map-memory-2026-12-18-darwin-m5-pro.json),
+WebAssembly linear memory fell from 7 to 2.5 MiB. Strided and shuffled keys still used
+7 MiB. This is the size of the instance's linear memory at the end of the program.
+It excludes the host. The Linux executable for the full benchmark grew from 479,584
+to 481,672 bytes.
+
+### What changes with the input
+
+[Eight extra workloads](std/variants.tin) keep the main benchmark's module size unchanged.
+They count events by ID, encode short names and lowercase headers and Unicode labels.
+[Mac](results/round6-variants-2026-12-18-darwin-m5-pro.json) ·
+[Thor](results/round6-variants-2026-12-18-linux-thor.json) ·
+[Thor repeat](results/round6-variants-pinned-2026-12-18-linux-thor.json)
+
+On the Mac the native event counter took 2.9 ns per consecutive key against 8.2 ns,
+7.0 ns per strided key against 8.1 ns and 7.1 ns per shuffled key against 7.9 ns.
+Under `tin run`, consecutive keys improved from 8.7 to 3.3 ns, but strided keys rose
+from 8.6 to 9.5 ns and shuffled keys from 8.7 to 9.4 ns. Next, profile these two
+cases in V8. Native short URI components went from 14.6 to 5.1 ns for plain ASCII
+and 22.6 to 15.1 ns for UTF-8. Lowercasing short Unicode labels took 26.6 ns against 25.5 ns.
+
+Thor's first run showed a slowdown in append and interpolation. Individual samples
+fell into two groups, including samples of the identical binary. With the runner
+bound to CPU 13, neither slowdown repeated and the two copies still differed by
+43% on interpolation. Treat both rows as inconclusive. Both runs showed slower
+event counting when a gap appeared after 45,000 consecutive keys (5–8% longer).
+That case pays to build the whole index partway through. Short UTF-8 URI components
+were practically unchanged on Thor.
+
+### How to repeat
+
+Use another checkout at `00a06b69` as `../tin-before`. For the original 34 workloads
+use `9ea2a696` as `../tin-original`. The first command uses the original workload file.
+
+```sh
+node bench/std/compare.mjs ../tin-original 7 original.json before
+node bench/std/compare.mjs ../tin-before 7 expanded.json after
+node bench/std/compare.mjs ../tin-before 7 variants.json after variants.tin
+../tin-before/bin/tin build bench/std/main.tin --native --cross linux-arm64 -o before
+bin/tin build bench/std/main.tin --native --cross linux-arm64 -o after
+```
+
+Copy the two executables with `bench/std/{compare-built,measure,check}.mjs` to the Linux
+host. With Node installed, run the following in that directory, substituting the two
+revisions and the Zig version used to build the binaries. For the extra workloads use
+`variants.tin` throughout.
+
+```sh
+node compare-built.mjs before after 00a06b69 95fdbd90 0.17.1 main.tin > linux.json
+```
+
 ## 0. Round 5 on the integration branch
 
 The six changes are together in `f2c2306f`. The follow-up in `f96d595c` checks nearby matches
@@ -58,7 +146,7 @@ Under `tin run`, parseFloat went from 90.5 to 11.2 ns (8.08×). Native process c
 showed 27% fewer cycles for JSON parse, 44% fewer for stringify and 38% fewer instructions
 for the string map workload. These counters include setup and all iterations.
 
-**Native regressions to address.** Integer map operations took 5.4 ns against 3.2 ns,
+**Native regressions found in round 5.** Integer map operations took 5.4 ns against 3.2 ns,
 encodeUri 2.02 µs against 1.29 µs, string.trim 7.4 ns against 6.0 ns and string.slice
 5.9 ns against 5.3 ns. The raw results include all smaller losses too.
 
@@ -116,7 +204,7 @@ Equal-width replacements were 1.88× faster and split.join was 1.20× faster. In
 
 In the expanded suite the largest remaining native slowdown was `string.replace`.
 It took 5.22 µs against 4.93 µs, about 6% longer. Under `tin run` the same workload improved
-from 7.60 to 6.84 µs. Next, profile the counting pass when replacements change the byte length.
+from 7.60 to 6.84 µs. Round 6 measured the new counting pass on this workload.
 
 ## 1. Standard library (`bench/std`)
 
@@ -236,6 +324,7 @@ The JSON contains the other languages, individual samples, peak memory and compi
 
 - `tests/ws-fanout.test.ts` fails its flat-memory check under full-suite load and passes alone; `agent-exits`,
   `ws-fanout-native` and `mesh-native-server` failed at load 170. Make them load-tolerant or mark them heavy.
-- Every number is from one Apple M5 Pro. Run `bench/std`, `bench/http.mjs` and the language suite on Linux x64 and arm64
-  (the `--cross` builds) before saying anything about Linux.
+- Native standard-library runs now cover an Apple M5 Pro and Linux ARM64 on a Jetson AGX Thor.
+  Measure Linux x64 as well, and run the language and HTTP suites on both Linux architectures.
+  Repeat the Thor measurements on an idle device, particularly append, interpolation and the late gap.
 - The Strands lane of the agent-loop bench is skipped without a Python virtualenv in the checkout.

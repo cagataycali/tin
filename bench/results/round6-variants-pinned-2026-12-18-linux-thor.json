@@ -1,0 +1,435 @@
+{
+  "date": "2026-12-18T05:59:49.791Z",
+  "machine": {
+    "os": "linux",
+    "release": "6.8.12-tegra",
+    "arch": "arm64",
+    "cores": 14,
+    "model": "NVIDIA Jetson AGX Thor Developer Kit"
+  },
+  "versions": {
+    "before": "00a06b690e14b0814c32e9965d86a85a1d16249f",
+    "after": "95fdbd90af48d50c01ee6c1bee22dcec880e9106",
+    "zig": "0.17.1",
+    "node": "v26.13.1"
+  },
+  "rounds": 7,
+  "method": "Native cross-builds of the same bench/std/variants.tin. Medians of 7 alternating rounds, best of three per process in ns/op. Native is before divided by after. Control is a copy of after divided by after. The host was shared. The runner and its child processes were bound to logical CPU 13 with taskset -c 13.",
+  "load": [
+    5.54,
+    5.54,
+    5.54,
+    5.54,
+    5.54,
+    5.5,
+    5.5
+  ],
+  "executables": {
+    "before": {
+      "bytes": 143176,
+      "sha256": "5aa422cde263fdc92a7f443c2465d73d867859b19f8278a3e976182f9241fc7f"
+    },
+    "after": {
+      "bytes": 144600,
+      "sha256": "90024b9e3d9bac790de0677c55c797cec0c7b108ea26d97c9404702cc867175e"
+    },
+    "control": {
+      "bytes": 144600,
+      "sha256": "90024b9e3d9bac790de0677c55c797cec0c7b108ea26d97c9404702cc867175e"
+    }
+  },
+  "results": {
+    "events.consecutive": {
+      "check": "1050000",
+      "native": 3.571,
+      "control": 1.016,
+      "times": {
+        "before": {
+          "median": 22.5,
+          "min": 18.2,
+          "max": 23.4,
+          "runs": [
+            18.2,
+            18.5,
+            22.5,
+            23.4,
+            23.2,
+            22.7,
+            18.2
+          ]
+        },
+        "after": {
+          "median": 6.3,
+          "min": 6.2,
+          "max": 14.9,
+          "runs": [
+            6.3,
+            6.2,
+            14.9,
+            6.2,
+            6.2,
+            6.3,
+            6.3
+          ]
+        },
+        "control": {
+          "median": 6.4,
+          "min": 6.2,
+          "max": 15.4,
+          "runs": [
+            6.4,
+            7.4,
+            6.2,
+            15.4,
+            6.4,
+            7.6,
+            6.4
+          ]
+        }
+      }
+    },
+    "events.strided": {
+      "check": "1050000",
+      "native": 1.082,
+      "control": 1.058,
+      "times": {
+        "before": {
+          "median": 18.5,
+          "min": 18.3,
+          "max": 18.7,
+          "runs": [
+            18.4,
+            18.5,
+            18.3,
+            18.7,
+            18.6,
+            18.4,
+            18.5
+          ]
+        },
+        "after": {
+          "median": 17.1,
+          "min": 16.9,
+          "max": 18,
+          "runs": [
+            17,
+            17.1,
+            18,
+            17.1,
+            16.9,
+            17,
+            17.1
+          ]
+        },
+        "control": {
+          "median": 18.1,
+          "min": 16.8,
+          "max": 18.5,
+          "runs": [
+            18.1,
+            16.8,
+            17,
+            18.2,
+            18.3,
+            16.9,
+            18.5
+          ]
+        }
+      }
+    },
+    "events.shuffled": {
+      "check": "1050000",
+      "native": 1.07,
+      "control": 0.994,
+      "times": {
+        "before": {
+          "median": 18.3,
+          "min": 18.1,
+          "max": 18.7,
+          "runs": [
+            18.3,
+            18.4,
+            18.7,
+            18.6,
+            18.1,
+            18.3,
+            18.3
+          ]
+        },
+        "after": {
+          "median": 17.1,
+          "min": 17,
+          "max": 17.2,
+          "runs": [
+            17.1,
+            17.1,
+            17.2,
+            17,
+            17,
+            17,
+            17.2
+          ]
+        },
+        "control": {
+          "median": 17,
+          "min": 16.8,
+          "max": 18.9,
+          "runs": [
+            17.1,
+            16.9,
+            17,
+            17,
+            18.9,
+            16.8,
+            17.2
+          ]
+        }
+      }
+    },
+    "events.gap": {
+      "check": "1050000",
+      "native": 0.948,
+      "control": 1,
+      "times": {
+        "before": {
+          "median": 18.4,
+          "min": 18.2,
+          "max": 18.8,
+          "runs": [
+            18.2,
+            18.5,
+            18.4,
+            18.8,
+            18.3,
+            18.4,
+            18.5
+          ]
+        },
+        "after": {
+          "median": 19.4,
+          "min": 19.1,
+          "max": 19.5,
+          "runs": [
+            19.5,
+            19.3,
+            19.1,
+            19.5,
+            19.2,
+            19.4,
+            19.4
+          ]
+        },
+        "control": {
+          "median": 19.4,
+          "min": 19.2,
+          "max": 19.5,
+          "runs": [
+            19.3,
+            19.5,
+            19.4,
+            19.4,
+            19.2,
+            19.2,
+            19.5
+          ]
+        }
+      }
+    },
+    "uri.plain": {
+      "check": "10459978",
+      "native": 1.734,
+      "control": 1,
+      "times": {
+        "before": {
+          "median": 30.7,
+          "min": 30.6,
+          "max": 32.7,
+          "runs": [
+            30.6,
+            31.2,
+            32.7,
+            30.6,
+            30.7,
+            30.7,
+            30.6
+          ]
+        },
+        "after": {
+          "median": 17.7,
+          "min": 17.6,
+          "max": 17.8,
+          "runs": [
+            17.6,
+            17.6,
+            17.7,
+            17.7,
+            17.8,
+            17.8,
+            17.7
+          ]
+        },
+        "control": {
+          "median": 17.7,
+          "min": 17.6,
+          "max": 17.8,
+          "runs": [
+            17.7,
+            17.6,
+            17.7,
+            17.8,
+            17.8,
+            17.7,
+            17.8
+          ]
+        }
+      }
+    },
+    "uri.utf8": {
+      "check": "7993337",
+      "native": 0.987,
+      "control": 1,
+      "times": {
+        "before": {
+          "median": 47,
+          "min": 46.7,
+          "max": 49.3,
+          "runs": [
+            49.3,
+            47.1,
+            46.7,
+            46.9,
+            46.9,
+            47,
+            47
+          ]
+        },
+        "after": {
+          "median": 47.6,
+          "min": 47.4,
+          "max": 47.7,
+          "runs": [
+            47.5,
+            47.6,
+            47.6,
+            47.4,
+            47.6,
+            47.6,
+            47.7
+          ]
+        },
+        "control": {
+          "median": 47.6,
+          "min": 47.2,
+          "max": 47.7,
+          "runs": [
+            47.6,
+            47.7,
+            47.2,
+            47.6,
+            47.6,
+            47.2,
+            47.5
+          ]
+        }
+      }
+    },
+    "lower.headers": {
+      "check": "48200004",
+      "native": 1.127,
+      "control": 0.993,
+      "times": {
+        "before": {
+          "median": 16.9,
+          "min": 16.9,
+          "max": 16.9,
+          "runs": [
+            16.9,
+            16.9,
+            16.9,
+            16.9,
+            16.9,
+            16.9,
+            16.9
+          ]
+        },
+        "after": {
+          "median": 15,
+          "min": 14.9,
+          "max": 15.1,
+          "runs": [
+            14.9,
+            15,
+            15,
+            14.9,
+            15,
+            14.9,
+            15.1
+          ]
+        },
+        "control": {
+          "median": 14.9,
+          "min": 14.9,
+          "max": 15.2,
+          "runs": [
+            14.9,
+            14.9,
+            14.9,
+            15,
+            14.9,
+            15.2,
+            14.9
+          ]
+        }
+      }
+    },
+    "lower.labels": {
+      "check": "14616667",
+      "native": 1.002,
+      "control": 0.998,
+      "times": {
+        "before": {
+          "median": 66.7,
+          "min": 66.1,
+          "max": 67.2,
+          "runs": [
+            66.2,
+            67.2,
+            66.1,
+            66.7,
+            67,
+            66.4,
+            66.7
+          ]
+        },
+        "after": {
+          "median": 66.6,
+          "min": 66.3,
+          "max": 66.6,
+          "runs": [
+            66.6,
+            66.3,
+            66.6,
+            66.5,
+            66.6,
+            66.4,
+            66.6
+          ]
+        },
+        "control": {
+          "median": 66.5,
+          "min": 66.2,
+          "max": 66.6,
+          "runs": [
+            66.3,
+            66.6,
+            66.2,
+            66.5,
+            66.4,
+            66.5,
+            66.5
+          ]
+        }
+      }
+    }
+  }
+}

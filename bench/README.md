@@ -66,7 +66,10 @@ number in that row.
 - **7 runs** per program and language after one warm-up run that is not counted. The tables show the
   median, and the fastest and slowest run under it.
 - **Memory** is peak resident set size from `/usr/bin/time` (`-l` on macOS, `-v` on Linux), the largest over
-  the runs. For Tin and JavaScript it includes Node itself (about 50 MB before any work).
+  the runs, in MiB. Tin on Node and JavaScript on Node include Node itself.
+- **File sizes** come from [a separate build](results/footprint-2026-12-18-darwin-m5-pro.json)
+  on the same machine with the same program outputs. Ten programs had variable timings in that
+  run. Only file lengths are used here. Time and peak memory still come from `latest.json`.
 - **Python** is the newest `python3.N` on the PATH (or `~/.local/bin`, where `uv python install 3.15` puts it),
   else `python3`; `PYTHON=/path/to/python` overrides. The version is in the table header. Use a current
   CPython: 3.11 and later are much faster at loops and calls than the 3.9 that macOS ships.
@@ -338,6 +341,10 @@ shows numbers for code that is not on `main`, or old numbers for new code.
 - `std/`: the standard library workload by workload, Tin and JavaScript (`std/run.mjs`)
 
 ## The standard library
+
+[Round 6 on macOS and Linux](BACKLOG.md#round-6-on-macos-and-linux) measures integer maps,
+URI encoding and string operations. It includes a separate test of consecutive, sparse and
+shuffled event IDs and instructions for running prebuilt binaries on Linux.
 
 [Round 5 comparisons](BACKLOG.md#0-round-5-on-the-integration-branch) cover both the original
 34 workloads and the expanded 51. The linked measurements include regressions and the effect
