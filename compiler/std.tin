@@ -1292,6 +1292,15 @@ fn __map_bytes(s: string, lo: int, hi: int): string {
     __store64(p + 4 + i, w ^ mask.ushr(2))
     i += 8
   }
+  // A final word may overlap the previous one. Always read the original
+  // input, so mapping the same byte twice gives the same result.
+  if i < n && n >= 8 {
+    let end = n - 8
+    let w = __load64(q + end)
+    let mask = (__add_wrap64(w, from) ^ __add_wrap64(w, past)) & top
+    __store64(p + 4 + end, w ^ mask.ushr(2))
+    return __str(p)
+  }
   while i < n {
     let c = __load8(q + i)
     __store8(p + 4 + i, if c >= lo && c <= hi { c ^ 32 } else { c })
@@ -1321,6 +1330,7 @@ fn __ascii_only(s: string): bool {
     if (__load64(p + i) & -9187201950435737472) != 0 { return false }
     i += 8
   }
+  if i < n && n >= 8 { return (__load64(p + (n - 8)) & -9187201950435737472) == 0 }
   while i < n {
     if __load8(p + i) >= 128 { return false }
     i += 1
@@ -2052,23 +2062,29 @@ fn __mix(x: int): int {
   b ^ __shr_u(b, 16)
 }
 
+// For int, __hash_val is the key itself. Every step of __mix is invertible on 32 bits:
+// multiplication by an odd number and XOR with a right shift. A full hash match therefore
+// proves integer equality. Other key types always compare the key too.
+
 /// The hash a Map's index keeps for a key.
 fn __key_hash<K>(key: K): int => __mix(__hash_val(key))
 
-/// The entry position of key, or -1. A key found becomes the index's hint.
-fn __map_find<K, V>(m: Map<K, V>, key: K): int {
-  let n = m.__index.len
+fn __map_unhashed_find<K, V>(m: Map<K, V>, key: K, n: int): int {
   if __int_keys(m.__keys) && n == 1 {
     // Unsigned distance modulo 2^32 also handles a range crossing the signed boundary.
     let at = __sub_wrap(__hash_val(key), m.__index[0])
     return if at >= 0 && at < m.__keys.len { at } else { -1 }
   }
-  if n == 0 {
-    for i in 0..m.__keys.len {
-      if m.__keys[i] == key { return i }
-    }
-    return -1
+  for i in 0..m.__keys.len {
+    if m.__keys[i] == key { return i }
   }
+  return -1
+}
+
+/// The entry position of key, or -1. A key found becomes the index's hint.
+fn __map_find<K, V>(m: Map<K, V>, key: K): int {
+  let n = m.__index.len
+  if n <= 1 { return __map_unhashed_find(m, key, n) }
   let h = __mix(__hash_val(key))
   let d = __load32(__ptr(m.__index) + 8)
   let mask = __shr_u(n, 1) - 2
@@ -2076,7 +2092,7 @@ fn __map_find<K, V>(m: Map<K, V>, key: K): int {
   while true {
     let e = __load32(d + __mul_wrap(j, 8) + 12)
     if e == 0 { return -1 }
-    if __load32(d + __mul_wrap(j, 8) + 8) == h && m.__keys[e - 1] == key {
+    if __load32(d + __mul_wrap(j, 8) + 8) == h && (__int_keys(m.__keys) || m.__keys[e - 1] == key) {
       // the hint is the index's own: writing it changes nothing a program can see (arrays are never shared)
       __store32(d, e)
       return e - 1
@@ -2102,7 +2118,7 @@ fn __map_slot<K, V>(m: Map<K, V>, key: K, h: int): int {
   while true {
     let e = __load32(d + __mul_wrap(j, 8) + 12)
     if e == 0 { return j }
-    if __load32(d + __mul_wrap(j, 8) + 8) == h && m.__keys[e - 1] == key { return j }
+    if __load32(d + __mul_wrap(j, 8) + 8) == h && (__int_keys(m.__keys) || m.__keys[e - 1] == key) { return j }
     j = (j + 1) & mask
   }
   -1
@@ -2150,8 +2166,7 @@ fn __map_reindex<K, V>(m: inout Map<K, V>, h: int) {
   m.__index = idx
 }
 
-fn Map.set<K, V>(m: inout Map<K, V>, key: K, value: V) {
-  let size = m.__index.len
+fn __map_unhashed_set<K, V>(m: inout Map<K, V>, key: K, value: V, size: int) {
   if __int_keys(m.__keys) && size == 1 {
     let at = __sub_wrap(__hash_val(key), m.__index[0])
     let n = m.__keys.len
@@ -2164,16 +2179,21 @@ fn Map.set<K, V>(m: inout Map<K, V>, key: K, value: V) {
     if at != n { __map_reindex(&m, 0) }
     return
   }
-  if size == 0 {
-    // a small map without an index is scanned; from 8 entries on it gets one
-    let at = __map_find(m, key)
-    if at >= 0 {
-      m.__vals[at] = value
-      return
-    }
-    m.__keys.push(key)
-    m.__vals.push(value)
-    if m.__keys.len >= 8 { __map_reindex(&m, 0) }
+  // a small map without an index is scanned; from 8 entries on it gets one
+  let at = __map_unhashed_find(m, key, size)
+  if at >= 0 {
+    m.__vals[at] = value
+    return
+  }
+  m.__keys.push(key)
+  m.__vals.push(value)
+  if m.__keys.len >= 8 { __map_reindex(&m, 0) }
+}
+
+fn Map.set<K, V>(m: inout Map<K, V>, key: K, value: V) {
+  let size = m.__index.len
+  if size <= 1 {
+    __map_unhashed_set(&m, key, value, size)
     return
   }
   // a map that had an index keeps it (also one that shrank through remove), so a new key goes into it
@@ -2194,7 +2214,7 @@ fn Map.set<K, V>(m: inout Map<K, V>, key: K, value: V) {
   while true {
     let e = __load32(d + __mul_wrap(j, 8) + 12)
     if e == 0 { break }
-    if __load32(d + __mul_wrap(j, 8) + 8) == h && m.__keys[e - 1] == key {
+    if __load32(d + __mul_wrap(j, 8) + 8) == h && (__int_keys(m.__keys) || m.__keys[e - 1] == key) {
       m.__vals[e - 1] = value
       return
     }
