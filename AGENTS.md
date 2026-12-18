@@ -301,7 +301,8 @@ live in `docs/public/m.css`; read it before changing a colour, a face or a compo
 
 `site/` (tin.ad itself, `npm run site:build`): `site/build.mjs`, `site/site.css`, `site/brand.mjs` (the mark, the lock-up
 and the icons, shared with the docs, /pkg and the README art; the logo files in `assets/logo/` are drawn from it),
-`site/canny.mjs` (Canny, the mascot: inline SVG pictures in nine poses; both held by `tests/brand.test.ts`), `site/chrome.mjs` (the one header +
+`site/canny.mjs` (Canny, the mascot: inline SVG pictures in ten poses; both held by `tests/brand.test.ts`),
+`site/copy.js` (copy commands, prompts and examples), `site/chrome.mjs` (the one header +
 footer of tin.ad, /docs, /pkg and /console, the theme switch last in the footer; its CSS is the "chrome" block of `docs/public/m.css`),
 `site/theme.mjs` (dark by default, light by choice: the one theme script every surface serves from its own origin, and
 `themed()`, how the browser checks choose a theme), `site/og.mjs` (share
