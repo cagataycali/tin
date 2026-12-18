@@ -51,6 +51,9 @@ test('format: quoted delimiters stay inside the expression and the first top-lev
     "[  }] [:::12] ['''12]",
     'say "}" or ":" end\\',
     '3 [🌐İpek🌐]',
+    "Line: Name: O'Brien",
+    'The symbol: quote: "',
+    '[* Zoë :12*]',
   ])
 })
 

@@ -205,16 +205,38 @@ export function tokenize(src: string, from = 0, to = src.length): Token[] {
           let depth = 1
           let brackets = 0
           let colon = -1
+          // A string in a hole may have holes of its own. Save the containing expression's
+          // brace and bracket counts when entering one, then resume the string at its end.
+          const parents: number[] = []
+          let quoted = false
           let k = j + 1
           while (k < to && depth > 0) {
             const b = src[k]
-            if (b === '}') depth--
-            else if (colon < 0) {
+            if (quoted) {
+              if (b === '\\') k++
+              else if (b === '"') quoted = false
+              else if (b === '{') {
+                parents.push(depth, brackets)
+                depth = 1
+                brackets = 0
+                quoted = false
+              }
+            } else if (b === '}') {
+              depth--
+              if (depth === 0 && parents.length) {
+                brackets = parents.pop()!
+                depth = parents.pop()!
+                colon = -1
+                quoted = true
+              }
+            } else if (colon < 0) {
               if (b === 'r' && (src[k + 1] === '"' || (src[k + 1] === '#' && src[k + 2] === '"'))) {
                 const hash = src[k + 1] === '#'
                 const close = src.indexOf(hash ? '"#' : '"', k + (hash ? 3 : 2))
                 k = close < 0 ? to : close + (hash ? 1 : 0)
-              } else if (b === '"' || b === "'") {
+              } else if (b === '"') {
+                quoted = true
+              } else if (b === "'") {
                 k++
                 while (k < to && src[k] !== b) k += src[k] === '\\' ? 2 : 1
               } else if (b === '/' && src[k + 1] === '*') {
