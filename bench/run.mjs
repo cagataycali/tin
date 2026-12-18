@@ -5,13 +5,13 @@
 //   1. compile Tin (tin build) and Rust (rustc -C opt-level=3); compile time is measured on its own
 //   2. run each language once to warm the file cache (not counted), then N times (default 7)
 //   3. check that all four print exactly the same thing
-//   4. record wall time (median, min, max, every run) and peak RSS from /usr/bin/time
+//   4. record wall time, peak RSS and the size of each executable or Wasm module
 // Writes bench/results/<date>T<hhmm>Z-<host>.json and bench/results/latest.json, then regenerates
 // the table in bench/README.md.
 //
 // flags: --n=7  --only=fib,sieve  --no-readme  --out=<file> (skip latest.json; for experiments)
 import { spawnSync, execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync, copyFileSync, chmodSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, existsSync, copyFileSync, chmodSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { tmpdir, homedir, cpus, totalmem, platform, release, arch, loadavg } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -143,6 +143,9 @@ for (const name of programs) {
     langs['tin-native'] = [nativeExe, []]
     if (MAX_LOAD) { copyFileSync(nativeExe, `${nativeExe}-aa`); chmodSync(`${nativeExe}-aa`, 0o755); langs.aa = [`${nativeExe}-aa`, []] }
   }
+  // Only report the actual compiled artifacts that ran. JS and Python scripts rely on
+  // a separately installed interpreter and do not produce a comparable executable.
+  const artifacts = { tin: wasm, 'tin-wasi': wasiFile, 'tin-native': nativeExe, rust: exe, 'rust-checked': rsck, c: cExe, go: goExe, zig: zigExe }
   // Interleaved: run 1 of every language, then run 2 of every language, ... so a
   // burst of load on the machine hits all languages alike. A program whose runs spread more than
   // SPREAD (max/min of the timed value) in any language is measured again, up to RETRIES times;
@@ -187,6 +190,7 @@ for (const name of programs) {
   }
   for (const [lang, r] of Object.entries(run)) {
     if (lang === 'noisy') continue
+    if (artifacts[lang]) r.fileBytes = statSync(artifacts[lang]).size
     process.stderr.write(`${name.padEnd(11)} ${lang.padEnd(7)} median ${String(r.median).padStart(8)} ms  rss ${r.rssMB} MB  spread ${(r.spread * 100).toFixed(0)}%\n`)
   }
   const distinct = new Set(Object.values(outputs))
@@ -227,6 +231,7 @@ const report = {
     order: 'interleaved: run i of every language, then run i + 1 of every language',
     spread: `a program whose runs spread more than ${SPREAD * 100}% (max / min) in any language is measured again, up to ${RETRIES} times; if still noisy it is marked noisy`,
     timing: 'wall time of the whole process (startup included), measured by the harness around each spawn; inProcess: the same run timed inside the process by bench/tin-run.mjs, js-run.mjs, py-run.py (load + compile + run, no interpreter startup)',
+    size: 'File length in bytes of the executable or Wasm module as built, without extra stripping or compression. Excludes shared libraries, interpreters and Wasm hosts.',
     memory: hasTime ? `peak RSS from /usr/bin/time ${timeFlag}, max over runs` : 'not measured (/usr/bin/time missing)',
     tin: 'compiled once with `tin build`; timed runs execute the .wasm with bench/tin-run.mjs on Node',
     rust: 'rustc -C opt-level=3, standard library only',
