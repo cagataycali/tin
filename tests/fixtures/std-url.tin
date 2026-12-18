@@ -24,7 +24,7 @@ fn mainUrl() {
     "file:///etc/hosts", "ftp://u:p@h:21/d?q#f", "https://h:65535/", "https://h:65536/", "https://h:12a/", "https://h:/x", "http://", "http:x", ":x", "1http://a",
     "a+b-c.d://x", "https://a|b", "https://h/p?#", "https://h/p#?x", "https://h?x#y", "https://h#y?x", "https://us@er@h/", "https://h@/x", "https://Ab%20C.example/",
     "https://h_x/", "https://h!x/", "https://h:8080:9090/", "data:text/plain,hi", "HTTP://USER@HOST.COM/PATH?Q#F", "", "https://", "wss://", "https://h/ü", "https://üser@h/",
-    "https://İx.com/", "https://h:8İ/"] {
+    "https://İx.com/", "https://h:8İ/", "https://café.example/", "https://例.example/", "https://user@a🌐:443/"] {
     match url.parse(x) {
       Ok(u) => print("{u.scheme}|{u.user}|{u.host}|{u.port}|{u.path}|{u.query}|{u.fragment}"),
       Err(e) => print("E " + e),

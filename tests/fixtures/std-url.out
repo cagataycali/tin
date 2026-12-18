@@ -53,6 +53,9 @@ https||h|None|/ü||
 https|üser|h|None|/||
 https||ix.com|None|/||
 E 'https://h:8İ/': the port '8İ' is not a number from 0 to 65535
+E 'https://café.example/': 'é' in the host
+E 'https://例.example/': '例' in the host
+E 'https://user@a🌐:443/': '🌐' in the host
 Ok([Ev { kind: "a", n: 1 }, Ev { kind: "b", n: 2 }])
 Err("$[1].n: expected an integer, got \"2\"")
 Err("JSON Lines: line 1: JSON: the text ends where ',' or '}' should be")

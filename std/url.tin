@@ -144,7 +144,7 @@ fn parse(text: string): Result<Url, string> {
     if host.len == 0 && scheme != "file" { return Err("'{s}': no host after //") }
     for k in 0..host.len {
       let c = host.byteAt(k)
-      if !(unreserved(c) || c == 37 || c == 58 || c == 91 || c == 93 || c == 33 || c == 36 || (c >= 38 && c <= 44) || c == 59 || c == 61) { return Err("'{s}': '{host.slice(k, k + 1)}' in the host") }
+      if !(unreserved(c) || c == 37 || c == 58 || c == 91 || c == 93 || c == 33 || c == 36 || (c >= 38 && c <= 44) || c == 59 || c == 61) { return Err("'{s}': '{host.charAt(k)}' in the host") }
     }
     if path.len == 0 && special(scheme) { path = "/" }
   } else if special(scheme) { return Err("'{s}': a {scheme} URL needs // and a host") }
