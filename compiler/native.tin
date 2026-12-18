@@ -544,10 +544,23 @@ fn buildRunIn(dir: string, wasm2c: string, rt: (string, string), cc: string, lin
     jobs.push(shLine(cc, args) + " && " + shLine("mv", ["-f", part, obj]) + " || \{ " + shLine("rm", ["-f", part]) + "; false; }")
   }
   together(cc, jobs)?
-  var link = ["-o", nvAbs(out)]
+  // Another tin run can see a cache hit as soon as the file exists. Link beside
+  // the target, then publish the complete executable in one rename. Concurrent
+  // builders can finish in either order, even while an earlier result is running.
+  let target = nvAbs(out)
+  let part = target + ".part-" + randomBytes(8).hex()
+  var link = ["-o", part]
   for x in objects { link.push(x) }
   for a in libs { link.push(a) }
-  let l = exec(cc, link)?
-  if l.status != 0 { return Err("{cc} failed:\n" + nvFirstLines(l.stderr, 20)) }
-  Ok(true)
+  let result: Result<string, string> = match exec(cc, link) {
+    Err(e) => Err(e)
+    Ok(l) => if l.status != 0 { Err("{cc} failed:\n" + nvFirstLines(l.stderr, 20)) } else { rename(part, target) }
+  }
+  match result {
+    Ok(_) => Ok(true)
+    Err(e) => {
+      remove(part).or("")
+      Err(e)
+    }
+  }
 }

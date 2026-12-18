@@ -258,3 +258,36 @@ test('native tin run: model: "mock" in a comment or a string does not leave the 
   assert.doesNotMatch(native.stdout + native.stderr, /no model provider/, native.stdout + native.stderr)
   assert.deepEqual([native.status, native.stdout], [node.status, node.stdout])
 })
+
+// A linker normally creates the output before it is executable. Model an interrupted
+// link deterministically, so this test needs neither a race nor a particular linker.
+test('native tin run never exposes a partial executable, and retries a failed link', { skip }, async () => {
+  const t = nativeTinc()
+  const cwd = mkdtempSync(join(tmpdir(), 'tin-run-cache-'))
+  const cache = join(cwd, 'cache')
+  const cc = join(cwd, 'cc-wrapper')
+  const env = { ...t.env, PWD: cwd, CC: cc, TIN_CACHE: cache }
+  writeFileSync(join(cwd, 'hello.tin'), 'fn main() { print("linked") }\n')
+  writeFileSync(cc, `#!/bin/sh
+if [ "$1" = -o ] && [ "$BREAK_LINK" = yes ]; then
+  echo unfinished > "$2"
+  echo "test link interrupted" >&2
+  exit 1
+fi
+exec cc "$@"
+`, { mode: 0o755 })
+  const args = ['run', 'hello.tin']
+  const failed = await sh(t.exe, args, cwd, { ...env, BREAK_LINK: 'yes' })
+  assert.equal(failed.status, 1, failed.stderr)
+  assert.match(failed.stderr, /test link interrupted/)
+  assert.deepEqual(readdirSync(join(cache, 'run')), [], 'failed link left an executable in the cache')
+  const runs = await Promise.all([sh(t.exe, args, cwd, env), sh(t.exe, args, cwd, env)])
+  for (const run of runs) {
+    assert.equal(run.status, 0, run.stderr)
+    assert.equal(run.stdout, 'linked\n')
+  }
+  assert.equal(readdirSync(join(cache, 'run')).length, 1)
+  const hit = await sh(t.exe, args, cwd, { ...env, BREAK_LINK: 'yes' })
+  assert.equal(hit.status, 0, hit.stderr)
+  assert.equal(hit.stdout, 'linked\n')
+})

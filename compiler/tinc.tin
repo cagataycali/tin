@@ -1433,7 +1433,7 @@ fn emitBuild(file: string, out: string, wasm: int[], flavor: string, native: boo
   var target = out
   var warm = false
   if out == RUN_OUT() {
-    var inputs = "{http} {cross} {robots} {sqlite} {mesh} {serveBuildOf(ck)} {VERSION} run-1"
+    var inputs = "{http} {cross} {robots} {sqlite} {mesh} {serveBuildOf(ck)} {VERSION} run-2"
     for f in nativeSrcNames() { inputs += nativeSrc(f) }
     let key = sha256(bytesOf(linked).concat(inputs.bytes())).hex()
     let cache = runCacheDir()
