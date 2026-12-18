@@ -237,6 +237,8 @@ function realtime(tls?: { key: Buffer; cert: Buffer }) {
   server.on('upgrade', (req: { url?: string; headers: Record<string, string | string[] | undefined> }, sock: Socket) => {
     sock.on('error', () => {})
     const url = req.url ?? ''
+    // End the probe even if it never receives the expected interruption.
+    if (url.startsWith('/barge/')) sock.setTimeout(15_000, () => sock.destroy())
     seen.urls.push(url)
     seen.auth.push(String(req.headers.authorization ?? ''))
     seen.protocols.push(String(req.headers['sec-websocket-protocol'] ?? ''))
@@ -323,7 +325,8 @@ voice agent Concierge {
 ${SHOW}
 fn main() {
   let s = Concierge.open()
-  if args().len > 0 && args()[0] == "speak" {
+  let interrupt = args().len > 0 && args()[0] == "speak"
+  if interrupt {
     // a second of speech, then quiet: the server hears it; then more while the reply plays (a barge-in, in /barge/)
     for i in 0..10 { s.send(tone(300Hz, 100ms)) }
     for i in 0..3 { s.send(silence(100ms)) }
@@ -339,11 +342,13 @@ fn main() {
     match e {
       Speech(_) => {
         spoke += 1
-        if spoke == 1 && args().len > 0 && args()[0] == "speak" { for i in 0..3 { s.send(tone(300Hz, 100ms)) } }
+        if spoke == 1 && interrupt { for i in 0..3 { s.send(tone(300Hz, 100ms)) } }
       }
       Said(_) => said += 1
       BargedIn => s.stop()
-      TurnDone => if said > 0 { s.stop() }
+      // The server can finish generating audio while it still plays. Wait for the
+      // interruption even if speech_started arrives in a separate socket read.
+      TurnDone => if said > 0 && !interrupt { s.stop() }
       HungUp(_) => break
       _ => {}
     }
