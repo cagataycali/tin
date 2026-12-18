@@ -32,6 +32,7 @@ async function serveNative(example: string, env: Record<string, string> = {}) {
   assert.equal(b.status, 0, b.stderr)
   const port = await freePort()
   const child = spawn(exe, ['--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } })
+  const closed = new Promise<void>((resolve) => child.once('close', () => resolve()))
   let out = ''
   child.stdout.on('data', (d) => (out += d))
   child.stderr.on('data', (d) => (out += d))
@@ -41,8 +42,27 @@ async function serveNative(example: string, env: Record<string, string> = {}) {
   assert.match(out, /listening/, `the server did not start: ${out}`)
   // every process of the server (the hub, retired hubs): the test must not leave any behind
   const killAll = () => { child.kill(); spawnSync('pkill', ['-f', exe]) }
-  return { port, exe, pid: child.pid!, out: () => out, kill: killAll }
+  return { port, exe, pid: child.pid!, out: () => out, kill: killAll, closed }
 }
+
+test('an idle WebSocket hub exits when the server disappears', { skip }, async () => {
+  const s = await serveNative('examples/net/echo-ws.tin')
+  try {
+    // Exercise the hub and leave no connections or timers that could wake its poll.
+    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/echo`)
+    await within(new Promise<void>((resolve, reject) => {
+      ws.onopen = () => ws.close()
+      ws.onerror = () => reject(new Error('connection failed'))
+      ws.onclose = () => resolve()
+    }), 30_000, 'open and close')
+    await sleep(300)
+    process.kill(s.pid, 'SIGKILL')
+    // Unlike exit, close waits for every child which inherited the server's pipes.
+    await within(s.closed, 5000, 'idle hub shutdown')
+  } finally {
+    s.kill()
+  }
+})
 
 test('native chat (examples/net/chat.tin): rooms, per-connection nick, HTTP announce from a request child, close announced', { skip, timeout: 120_000 }, async () => {
   const s = await serveNative('examples/net/chat.tin')

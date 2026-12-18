@@ -5050,6 +5050,9 @@ int th_hub_wait(int64_t deadline_ns) {
     int64_t left = next - th_clock_mono_ns();
     timeout = left <= 0 ? 0 : (int)((left + 999999) / 1000000);
   }
+  // The listening socket belongs to the hub. Losing the supervisor does not wake an idle poll,
+  // so recheck its parent at least once a second even without clients or task deadlines.
+  if (hub_is_hub && (timeout < 0 || timeout > 1000)) timeout = 1000;
   // a request's tasks wait: a multiplexing worker's idle connections go to other workers if it lasts (th_wait_poll)
   int r = hub_is_hub ? poll(q, (nfds_t)m, timeout) : th_wait_poll(q, (nfds_t)m, timeout);
   int out = 0;
@@ -5249,7 +5252,7 @@ void th_hub_panicked(int64_t mem) {
     fprintf(stderr, "ws: hub retired after %s; new connections get a fresh one\n", hub_panics >= HUB_PANIC_BUDGET ? "64 handler panics" : "growing past 64 MiB");
     // still taking hand-offs for a while: request children forked before the parent switched know only this hub
     hub_last_take = th_clock_mono_ns();
-    kill(getppid(), SIGUSR1);
+    if (getppid() == hub_parent) kill(hub_parent, SIGUSR1);
   }
 }
 /** The module's memory when the hub took its first connection (the base of the memory budget). */
@@ -5290,6 +5293,7 @@ static int hub_fork(int client_fd) {
   // request children know the path from the parent's memory (fork): not in the environment, so programs a handler
   // runs (exec) do not inherit a way into the hub
   snprintf(hub_path, sizeof hub_path, "%s", path);
+  pid_t parent = getpid();  // the supervisor may be gone before the child first runs
   pid_t pid = fork();
   if (pid == 0) {
     if (hub_listen_fd >= 0) close(hub_listen_fd);
@@ -5300,7 +5304,7 @@ static int hub_fork(int client_fd) {
     signal(SIGUSR1, SIG_DFL);
     signal(SIGUSR2, hub_on_usr2);
     hub_is_hub = 1;
-    hub_parent = getppid();
+    hub_parent = parent;
     hub_ndraining = 0;
     hub_watch_fd = l;
     hub_main_fn();
