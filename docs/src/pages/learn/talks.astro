@@ -50,8 +50,14 @@ const identity = readFileSync(resolve(REPO, 'examples/learn/36-mesh/identity.out
 <p>The native <code>tin</code> runs it after these two, with a C compiler.</p>
 <pre tabindex="0"><code>{`curl -fsSL https://tin.ad/cli/install-native.sh | sh
 curl -fsSL https://tin.ad/cli/install-native.sh | sh -s zenoh`}</code></pre>
-<p>On macOS, the same program can also reach nearby devices over Bluetooth.
-Follow the <a href="../../ref/mesh/#bluetooth">two-device example</a> to send a private message
-and wait for a receipt. The <a href="../../ref/mesh/#api">mesh reference</a> lists all the calls.</p>
+<h2 id="bluetooth">Talk over Bluetooth</h2>
+<p>On macOS, a native program can also reach nearby devices over Bluetooth. The
+<a href="../../ref/mesh/#bluetooth">two-device example</a> sends private text and waits for
+the other device to confirm delivery.</p>
+<p>For an agent, try the <a href="../../ref/mesh/#inbox">lab inbox</a>. Ask “Is the lab open?”
+and it replies. Send “Parts arrived.” as a one-way note and it prints the message.
+The sender chooses which kind of message to send. The receiver checks <code>isTell()</code>
+to tell them apart.</p>
+<p>The <a href="../../ref/mesh/#api">mesh reference</a> lists all the calls.</p>
 
 </LearnPage>

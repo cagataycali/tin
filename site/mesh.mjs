@@ -6,7 +6,8 @@
 // identity from your authority; a program answers asks only after serve(); an ask without your identity is refused before
 // the program sees it; messages are signed, not secret; the arm is simulated and picks among moves it wrote. Every answer
 // shown is what site/snippets/mesh-*.tin said on the real mesh code (site/data/mesh-scene.json, from site/mesh-run.mjs;
-// tests/site.test.ts holds both). No script, style attribute or outside file.
+// tests/site.test.ts holds both). The separate Bluetooth inbox runs in the test with an offline host.
+// No script, style attribute or outside file.
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 export const STEPS = [
@@ -106,9 +107,20 @@ export function meshHtml(said, code, source) {
 <p class="fine under">Requests and answers are signed, not secret: others on the network can read them.</p>
 <div class="steps">${[OVERVIEW, ...STEPS].map(panel).join('')}</div>
 <div class="ctl" role="group" aria-label="Mesh story"><button type="button" data-act="prev" aria-label="Previous step">‹</button><button type="button" data-act="play">Pause</button><button type="button" data-act="next" aria-label="Next step">›</button><span class="dots">${STEPS.map((s, i) => `<button type="button" data-go="${i + 1}" aria-label="Step ${i + 1}: ${esc(s.name)}" aria-current="false">${i + 1}</button>`).join('')}</span></div>
+<div class="mesh-examples">
 <details class="tin"><summary>How it looks in Tin</summary>
 <div class="files"><figure><figcaption>Invite each program once, then run</figcaption><pre class="code wrapped" aria-label="commands"><code>${esc(COMMANDS)}</code></pre></figure>${out('laptop.tin prints', said.laptop)}${file('sensor')}${file('arm')}${file('laptop')}${out('A stranger who asks gets', said.stranger)}</div>
 </details>
+<details class="tin"><summary>Bluetooth inbox on macOS</summary>
+<div class="files">
+<div><h3>Is the lab open?</h3>
+<p>A nearby agent can ask a question or leave a note. This program answers questions and prints notes. It stops after a minute of silence.</p>
+<p>Build it with Bluetooth enabled and choose which devices may write to the inbox. The same program can still use Zenoh on your network.</p>
+<p><a href="/docs/ref/mesh/#inbox">Build and try the inbox</a></p></div>
+${file('inbox')}
+</div>
+</details>
+</div>
 </div>`
 }
 

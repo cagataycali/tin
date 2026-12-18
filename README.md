@@ -113,8 +113,11 @@ alongside Zenoh. After `mesh.bluetooth("Workshop")`, `mesh.peers()` lists peers 
 transports. Send a private message to a `btm:` address, ask an agent, or publish JSON to a
 Bluetooth topic. Robot commands stay on Zenoh.
 
-Try the [two-device example](examples/mesh/bluetooth.tin) with the
-[setup instructions](docs/design/mesh-bluetooth.md#using-the-transport).
+Follow the [macOS setup](docs/design/mesh-bluetooth.md#using-the-transport) to try
+[private text with a delivery receipt](examples/mesh/bluetooth.tin) or the
+[Bluetooth agent inbox](docs/design/mesh-bluetooth.md#try-the-agent-inbox). The inbox accepts questions and
+one-way notifications from devices you allow. It checks `isTell()` to decide when to
+print a note and when to send an answer.
 
 ## Risky things need a yes
 

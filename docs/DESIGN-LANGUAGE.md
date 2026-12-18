@@ -289,7 +289,9 @@ the words beside it say the same. The page names no colour and defines no custom
   `--fg`); the stranger is dashed tomato with a tomato band and no shadow. Messages are capsules with their own hard
   shadow: a question on `--panel`, an answer `--mint`, a refused ask `--heat` (`--on-heat` words); the lines are
   `--ink-line` strings, a refusal a dashed tomato line and a tomato cross. The controls are small keys. The current
-  step uses `--mint` and the matching number is a mint disc. “How it looks in Tin” is a quiet pill.
+  step uses `--mint` and the matching number is a mint disc. Two quiet disclosures sit side by side and
+  wrap on phones. The first holds the workshop programs. The second pairs a Bluetooth inbox with its setup
+  link. Keep the radio example separate from the recorded local network exchange.
 - **Scripts**. Put the theme script in the head. Defer the media replay and mesh controls, bundling copy
   buttons with the latter.
 - **404**: Canny `empty` on a halftone spot beside "This can is empty.", the lede, and Home (the sun button), Docs,

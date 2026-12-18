@@ -267,6 +267,8 @@ figure pre { margin: 0; }
 .step .num { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 4px; border: var(--edge); border-radius: 50%; background: var(--mint); color: var(--on-fill); font-size: var(--s1); letter-spacing: 0; vertical-align: 2px; }
 .step p { margin: 0; }
 .mesh .under { margin: 16px 0 0; }
+.mesh-examples { display: flex; flex-wrap: wrap; column-gap: 12px; }
+.mesh-examples details[open] { width: 100%; }
 .tin summary { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 8px; padding: 0 16px; border: 2px solid var(--rule); border-radius: 999px; background: var(--panel); cursor: pointer; font-size: var(--s1); font-weight: 700; list-style: none; }
 .tin summary::-webkit-details-marker { display: none; }
 .tin summary::before { content: ""; border: 5px solid transparent; border-left: 8px solid currentColor; border-right: 0; }

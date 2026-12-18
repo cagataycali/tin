@@ -1,0 +1,17 @@
+import "std/mesh"
+
+fn main() {
+  let radio = mesh.bluetooth("Lab").unwrap()
+  let inbox = radio.serve().unwrap()
+  print(radio.id)
+  while true {
+    match inbox.next(60s).unwrap() {
+      None => break,
+      Some(m) => if m.isTell() {
+        print(m.text)
+      } else {
+        inbox.reply(m, "Open.").unwrap()
+      }
+    }
+  }
+}

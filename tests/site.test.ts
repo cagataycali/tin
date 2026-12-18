@@ -456,6 +456,38 @@ test('the mesh story is in plain words, true to what its programs say on the rea
   assert.match(readFileSync(join(root, 'site/mesh.js'), 'utf8'), /prefers-reduced-motion: reduce[\s\S]*IntersectionObserver/)
 })
 
+test('the Bluetooth inbox on the home page prints a tell and answers only the ask', async () => {
+  const { out } = await build()
+  const section = /<section class="meshes"[\s\S]*?<\/section>/.exec(home(out))![0]
+  const ref = readFileSync(join(root, 'docs/src/pages/ref/mesh.astro'), 'utf8')
+  assert.match(text(section), /On macOS.*over Bluetooth/)
+  for (const id of ['bluetooth', 'inbox']) {
+    assert.ok(section.includes(`href="/docs/ref/mesh/#${id}"`))
+    assert.ok(ref.includes(`id="${id}"`))
+  }
+  assert.ok(text(section).includes(snippet('mesh-inbox').trimEnd()))
+
+  const mesh = memMesh()
+  const id = 'btm:' + 'a'.repeat(32), from = 'btm:' + 'b'.repeat(32)
+  const unused = async () => assert.fail('the inbox only needs open and serve')
+  mesh.bluetooth = {
+    open: async () => id, serve: async () => 7,
+    peers: unused, ask: unused, send: unused, receive: unused, put: unused, subscribe: unused,
+  }
+  const messages = [{ turn: '', text: 'Parts arrived.' }, { turn: '0123456789abcdef', text: 'Is the lab open?' }]
+  mesh.take = async (handle, ms) => {
+    assert.deepEqual([handle, ms], [7, 60_000])
+    return messages.length ? JSON.stringify({ from, by: '', hop: 1, ...messages.shift() }) : null
+  }
+  const answers: unknown[] = []
+  mesh.answer = async (...args) => { answers.push(args) }
+  let output = ''
+  const { wasm } = program('mesh-inbox')
+  await (await instantiate(wasm, { mesh, write: (s) => { output += s } })).run()
+  assert.equal(output, id + '\nParts arrived.\n')
+  assert.deepEqual(answers, [[7, '0123456789abcdef', 'Open.', true]])
+})
+
 test('the page lists nothing that is missing, and links to no status page', async () => {
   const { out } = await build()
   for (const f of files(out).filter((f) => f.endsWith('.html'))) {

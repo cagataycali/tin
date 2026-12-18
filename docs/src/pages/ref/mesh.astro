@@ -32,9 +32,11 @@ const first = (d: string) => {
   return d.replace(/`/g, '')
 }
 const sections: [string, string][] = [
-  ['install', 'Install'], ['example', 'Serve and ask'], ['bluetooth', 'Bluetooth'], ['server', 'In a server'], ['api', 'All calls'], ['refused', 'Refused'], ['trust', 'Who is asking'],
+  ['install', 'Install'], ['example', 'Serve and ask'], ['bluetooth', 'Bluetooth'], ['inbox', 'Bluetooth inbox'],
+  ['server', 'In a server'], ['api', 'All calls'], ['refused', 'Refused'], ['trust', 'Who is asking'],
 ]
 const read = (f: string) => readFileSync(resolve(process.cwd(), '..', 'examples/learn', f + '.tin'), 'utf8')
+const inbox = readFileSync(resolve(process.cwd(), '../site/snippets/mesh-inbox.tin'), 'utf8')
 ---
 <Ref slug="mesh" sections={sections}>
 
@@ -52,7 +54,8 @@ curl -fsSL https://tin.ad/cli/install-native.sh | sh -s zenoh`}</code></pre>
 <LearnMesh part="asker" />
 
 <h2 id="bluetooth">Bluetooth</h2>
-<p>A native program can use Bluetooth Messaging and Zenoh together. To try it on two Macs,
+<p>A native program can use Bluetooth Messaging and Zenoh together. Nearby Bluetooth devices
+can exchange messages without joining the same local network. To try it on two Macs,
 use macOS 13 or later with Xcode and Git. Run these commands in a Tin checkout on each Mac.
 Skip the first two installs if you already installed the native libraries above.</p>
 <pre tabindex="0"><code>{`sh scripts/install-native.sh
@@ -88,36 +91,50 @@ reading to that subscription. The equivalent call is <code>mesh.publish("btm://l
 Publications take up to 320 bytes of JSON. Private messages take up to 16 KiB, including any agent
 envelope. Bluetooth addresses and topics never fall back to Zenoh. Robot commands stay on Zenoh.</p>
 
-<h3>Receive agent messages</h3>
-<p>Use <code>radio.send</code> and <code>radio.receive</code> for private text.
-To wait for an agent reply, use <code>mesh.askWithin</code> with the recipient's full Bluetooth ID.
-The inbox returned by <code>radio.serve()</code> also accepts one-way messages from
-<code>tell_agent</code>. Check <code>q.isTell()</code> to handle those without replying.</p>
-<Tin program check code={`
-import "std/mesh"
-
-fn main() {
-  let radio = mesh.bluetooth("Workshop").unwrap()
-  print(radio.id)
-  let inbox = radio.serve().unwrap()
-  match inbox.next(60s) {
-    Ok(Some(q)) => if q.isTell() {
-      print("Notification from {q.from}")
-    } else {
-      print(inbox.reply(q, "Workshop is online"))
-    }
-    Ok(None) => print("No request in 60 seconds")
-    Err(e) => print(e)
-  }
-}
-`} />
-<p>Before starting the receiver, set <code>TIN_MESH_BLUETOOTH_ALLOW</code> to a comma-separated
-list of verified caller IDs. Each run gets a fresh ID unless you set
-<code>TIN_MESH_BLUETOOTH_KEYCHAIN</code> to a stable name for that program.
-The caller's Bluetooth ID is in <code>q.from</code>. The Zenoh certificate field <code>q.by</code> is empty.
-For a tell, <code>reply</code> and <code>refuse</code> return <code>Ok(false)</code> without sending anything.</p>
 <p>Set <code>TIN_MESH_BLUETOOTH_RELAY=1</code> to forward Bluetooth packets for other devices.
 Set <code>TIN_MESH_SCOUTING=off</code> to disable the radio. The Node CLI and playground have no radio driver.</p>
+
+<h2 id="inbox">Bluetooth inbox</h2>
+<p>Suppose an agent wants to know whether the lab is open. It can ask and wait for an answer.
+If it just wants to leave a note, it can send a one-way message called a <em>tell</em>.
+Both reach the inbox that <code>radio.serve()</code> opens.</p>
+<table>
+  <thead><tr><th>Send</th><th>Read in Tin</th><th>Sender waits for</th></tr></thead>
+  <tbody>
+    <tr><td><code>radio.send</code> or <code>send_text</code></td><td><code>radio.receive</code></td><td>Device receipt</td></tr>
+    <tr><td><code>mesh.askWithin</code> or <code>ask_agent</code></td><td><code>inbox.next</code></td><td>Agent reply</td></tr>
+    <tr><td><code>tell_agent</code></td><td><code>inbox.next</code> with <code>m.isTell()</code> true</td><td>Device receipt</td></tr>
+  </tbody>
+</table>
+<p><code>send_text</code>, <code>ask_agent</code> and <code>tell_agent</code> are tools of the
+<a href="https://github.com/cagataycali/bluetooth-messaging/blob/ada650054fe304f6c38c41190cc441c518764b25/docs/MCP.md#use-bluetooth">Bluetooth Messaging MCP server</a>.
+A receipt confirms delivery to the device. The program may still be waiting to read the message.</p>
+<p>This program prints its address, answers questions and prints each note. It exits after
+60 seconds without a message.</p>
+<Tin program check code={inbox} />
+
+<h3>Try it from a nearby device</h3>
+<p>After the <a href="#bluetooth">macOS setup</a>, build the example in the Tin checkout.</p>
+<pre tabindex="0"><code>TIN_MESH_BLUETOOTH=1 ./build/tin build site/snippets/mesh-inbox.tin --native -o inbox</code></pre>
+<ol>
+  <li>On the sending device, start the MCP server in Bluetooth mode and call <code>mesh_status</code>.
+  Verify its device ID and replace the example ID below with it. For several callers, separate
+  their IDs with commas and no spaces.</li>
+  <li>On the receiving Mac, run the inbox. The Keychain name keeps its address stable across
+  runs. Omit that setting for a fresh address on each run.
+  <pre tabindex="0"><code>{`TIN_MESH_BLUETOOTH_ALLOW=btm:0123456789abcdef0123456789abcdef \\
+TIN_MESH_BLUETOOTH_KEYCHAIN=lab-inbox ./inbox`}</code></pre></li>
+  <li>Verify the address printed by the inbox. Tin uses the full <code>btm:</code> address.
+  Give the MCP server just the 32 hex digits after the prefix for <code>--allow</code> and
+  the <code>to</code> field. Restart the server and wait for <code>list_peers</code> to show
+  the lab as an allowed agent. If the inbox has timed out, start it again.</li>
+  <li>Use <code>tell_agent</code> to send “Parts arrived.” The Mac prints the note.
+  Use <code>ask_agent</code> to ask “Is the lab open?” The sender gets “Open.”</li>
+</ol>
+<p>Inside the loop, <code>m.from</code> holds the caller’s Bluetooth address and <code>m.by</code>
+is empty. Taking a tell completes it. Calling <code>reply</code> or <code>refuse</code> on it
+returns <code>Ok(false)</code> without sending anything. Answer or refuse a question before
+taking the next message. Up to eight messages can wait in arrival order.</p>
 
 <h2 id="server">In a server</h2>
 <p>A server is one peer: every request shares its session, its id and the name it serves, under <code>tin serve</code> and natively. A request that serves holds that name until the server stops.</p>
@@ -146,6 +163,8 @@ server Api grants [net.listen(8080), mesh, model] {
 <Tin fails program code={read('36-mesh/pose.fails')} />
 
 <h2 id="trust">Who is asking</h2>
+<p>On Zenoh, <code>mesh.serve</code> checks a certificate. The <a href="#inbox">Bluetooth inbox</a>
+checks the sender’s device ID against <code>TIN_MESH_BLUETOOTH_ALLOW</code>.</p>
 <Mesh />
 <pre tabindex="0"><code>{`tin mesh ca
 tin mesh cert NAME`}</code></pre>

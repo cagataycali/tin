@@ -90,3 +90,26 @@ take a few seconds to appear.
 * `TIN_MESH_SCOUTING=off` disables the real radio, including Keychain access.
   `tests/mesh-bluetooth.test.ts` replaces only the radio with a private stream
   for tests of the real protocol. The production driver has no simulated mode.
+
+## Try the agent inbox
+
+The [lab inbox](../../site/snippets/mesh-inbox.tin) answers questions and prints one-way
+notes. After the macOS setup above, build it and run it with a verified caller ID in place
+of the example. The Keychain name lets the lab keep its address when you restart it.
+
+```sh
+TIN_MESH_BLUETOOTH=1 ./build/tin build site/snippets/mesh-inbox.tin --native -o inbox
+TIN_MESH_BLUETOOTH_ALLOW=btm:0123456789abcdef0123456789abcdef \
+TIN_MESH_BLUETOOTH_KEYCHAIN=lab-inbox ./inbox
+```
+
+With the [Bluetooth Messaging MCP server](https://github.com/cagataycali/bluetooth-messaging/blob/ada650054fe304f6c38c41190cc441c518764b25/docs/MCP.md#use-bluetooth)
+in Bluetooth mode, get the caller ID from `mesh_status`. Verify the lab’s printed address and
+use the 32 hex digits after `btm:` for the server’s `--allow` and the tools’ `to` argument.
+Wait for `list_peers` to show the allowed agent. The inbox exits after 60 idle seconds.
+
+| Tool | Message | What happens |
+|---|---|---|
+| `tell_agent` | Parts arrived. | The lab prints the note. The sender gets a device receipt. |
+| `ask_agent` | Is the lab open? | The lab replies “Open.” |
+| `send_text` | Hello | The text goes to `radio.receive`, which the [private text example](../../examples/mesh/bluetooth.tin) reads. |

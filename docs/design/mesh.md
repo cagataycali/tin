@@ -6,7 +6,8 @@ https://tin.ad/docs/ref/mesh.
 
 ## 0. Goals
 
-1. A Tin agent is a mesh peer that tiny-tech and devduck agents can find and ask, using their wire.
+1. A Tin agent is a mesh peer that tiny-tech and devduck agents can find and ask over Zenoh.
+   On macOS it can also receive questions and one-way notifications over Bluetooth Messaging.
 2. Tin can drive strands-robots devices (observe, act, e-stop) with their v1 envelope, signed or not, as typed robots
    (`world: mesh`), and a Tin robot is a strands-robots device (`mesh: "tenant/id"`) their own client drives.
 3. Mesh input is untrusted by construction.
@@ -44,13 +45,16 @@ Mesh calls need `mesh`; serving needs `mesh.serve`; `mesh.act` needs `robot.move
 
 ## 3. Taint
 
-Peer lists, answers, samples, incoming asks and device observations come from other machines. Without `approve` they
+Peer lists, answers, samples, private texts, agent messages and device observations come from other machines. Without `approve` they
 cannot choose an extern call, a program to run, a fetch URL, a file path, a publish key or a robot pose. A model's reply
 or a tool parameter cannot choose a `mesh.act` pose either. The TypeScript compiler and `tinc` give the same
 diagnostics (`examples/mesh/*.fails.tin`).
 
 ## 4. Trust
 
+- **`radio.serve()` checks device IDs.** The [Bluetooth inbox](mesh-bluetooth.md) takes questions
+  and one-way notifications from IDs in `TIN_MESH_BLUETOOTH_ALLOW`. The caller's address is
+  `from`. The certificate field `by` stays empty. A device receipt alone says nothing about admission.
 - **`serve(name)` answers signed asks only.** Identities are in strands-robots' format: an X.509 certificate from a mesh
   CA (CN = name), ECDSA P-256 over canonical JSON, in `~/.tin/mesh/identity`. `tin mesh ca`, `tin mesh cert NAME` and
   `tin mesh whoami` manage them. A signer owns only the ids `tin-<cert name>.…`. Replies are signed, and a caller drops

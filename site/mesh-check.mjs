@@ -65,6 +65,16 @@ const crowded = (p) => p.evaluate(() => {
 })
 const problems = []
 const watch = (page) => { page.on('pageerror', (e) => problems.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()) }) }
+const checkInbox = async (page, tag) => {
+  const summary = page.getByText('Bluetooth inbox on macOS', { exact: true })
+  await summary.press('Enter')
+  const code = page.locator('.mesh pre[aria-label="inbox.tin"]')
+  assert.ok(await code.isVisible(), `${tag}: open the Bluetooth example by keyboard`)
+  assert.ok(await code.evaluate((p) => p.scrollWidth <= p.clientWidth && document.documentElement.scrollWidth <= innerWidth), `${tag}: the inbox fits`)
+  assert.ok(await page.locator('.mesh a[href="/docs/ref/mesh/#inbox"]').isVisible(), `${tag}: inbox setup link`)
+  await summary.press('Enter')
+  assert.ok(await code.isHidden())
+}
 
 for (const [name, width, height] of [['desktop', 1280, 900], ['phone', 390, 844], ['small', 320, 700], ['tablet', 768, 900]]) for (const scheme of ['light', 'dark']) {
   const tag = `${name}-${scheme}`
@@ -98,6 +108,7 @@ for (const [name, width, height] of [['desktop', 1280, 900], ['phone', 390, 844]
   await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(300)
   assert.equal(await page.$eval('.mesh', (m) => m.classList.contains('paused')), true, `${tag}: paused off screen again`)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `${tag}: no sideways scroll`)
+  await checkInbox(page, tag)
   console.log(`ok ${tag}`)
   await ctx.close()
 }
@@ -115,6 +126,7 @@ for (const [tag, options] of [['reduced', { reducedMotion: 'reduce' }], ['nojs',
   assert.equal(await page.isVisible('.mesh .step.p0'), true)
   if (shots) await (await page.$('.mesh')).screenshot({ path: join(shots, `${name}-${tag}.png`) })
   if (tag === 'reduced') { await page.click('.mesh [data-go="4"]'); await page.waitForTimeout(700); assert.deepEqual(await crowded(page), [], 'reduced step 4') }
+  await checkInbox(page, `${tag} ${name}`)
   console.log(`ok ${tag} ${name}`)
   await ctx.close()
 }

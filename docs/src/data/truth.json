@@ -1040,6 +1040,26 @@
   "limit": "native: tested on macOS arm64 only (Linux builds link, not run); in a server, a robot served from a request stays on the mesh after that request ends, as under tin serve, so it is served once per server run"
  },
  {
+  "id": "bluetooth-messaging",
+  "status": "works",
+  "name": "Bluetooth Messaging",
+  "short": "Native macOS programs can use Bluetooth and Zenoh together.",
+  "what": "In std/mesh, mesh.bluetooth starts discovery. Private text has a device receipt. JSON topics are public. The Bluetooth agent inbox accepts questions and one-way notifications from allowed IDs. isTell() distinguishes a notification from a question. Robot commands stay on Zenoh.",
+  "date": "2026-12-18",
+  "evidence": "The native tests run the Bluetooth Messaging protocol over a simulated link alongside loopback Zenoh. The home page test runs the inbox with a notification and a question.",
+  "refs": [
+   "tests/mesh-bluetooth.test.ts",
+   "tests/site.test.ts"
+  ],
+  "links": [
+   [
+    "Bluetooth inbox",
+    "/ref/mesh/#inbox"
+   ]
+  ],
+  "limit": "The radio requires a native macOS build with TIN_MESH_BLUETOOTH=1. Automated tests use no physical radio."
+ },
+ {
   "id": "regular-expressions-with-linear-time-search",
   "status": "partial",
   "name": "Regular expressions with linear-time search",
