@@ -8,6 +8,7 @@ fn main() {
   print(csv.parse("\"open").mapErr(e => "ERR " + e))
   print(csv.parse("\"a\"b").mapErr(e => "ERR " + e))
   print(csv.parse("a\"b").mapErr(e => "ERR " + e))
+  print(csv.parse("name\n\"Zoë\"🌐").mapErr(e => "ERR " + e))
   let t = csv.table("name,age\nada,36\nbob,7\n").unwrap()
   print(t.column("age"))
   print(csv.table("a,b\n1\n").mapErr(e => "ERR " + e))

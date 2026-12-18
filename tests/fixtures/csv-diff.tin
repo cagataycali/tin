@@ -1,7 +1,7 @@
 import "std/csv"
 
 // reads lines of hex (the UTF-8 bytes of a CSV text); prints csv.parse's rows (or its Err) and | the same from the
-// reader csv.parse had before it read 8 bytes a step (below, as it was)
+// reader csv.parse had before it read 8 bytes a step (with the same UTF-8 fix for its error message)
 fn main() {
   while true {
     match readLine() {
@@ -69,7 +69,7 @@ fn before(text: string): Result<string[][], string> {
       if i < n {
         let e = text.byteAt(i)
         if e != 44 && e != 10 && !(e == 13 && i + 1 < n && text.byteAt(i + 1) == 10) {
-          return Err("line {line}, column {col}: '{text.slice(i, i + 1)}' after a closing quote (a field ends at the quote)")
+          return Err("line {line}, column {col}: '{text.charAt(i)}' after a closing quote (a field ends at the quote)")
         }
       }
       continue

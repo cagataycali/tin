@@ -4604,7 +4604,7 @@ fn __csv_rows(text: string, err: inout string[]): string[][] {
       if i < n {
         let e = __load8(p + i)
         if e != 44 && e != 10 && !(e == 13 && i + 1 < n && __load8(p + i + 1) == 10) {
-          err.push("{__csv_pos(text, i)}: '{text.slice(i, i + 1)}' after a closing quote (a field ends at the quote)")
+          err.push("{__csv_pos(text, i)}: '{text.charAt(i)}' after a closing quote (a field ends at the quote)")
           return rows
         }
       }

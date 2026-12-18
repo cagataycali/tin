@@ -139,8 +139,6 @@ test('std/csv: parse gives the rows and the errors the byte-at-a-time reader gav
         if (q < rows - 1 || r() < 0.5) t += pick(['\n', '\r\n'])
       }
     }
-    // (a closing quote before a character of more than one byte stops both with the same panic: its slice of one byte)
-    if (/"[^\x00-\x7f]/.test(t)) continue
     cases.push(t)
   }
   const out = spawnSync(tin, ['run', fixture('csv-diff.tin')], { input: cases.map((t) => Buffer.from(t).toString('hex')).join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 26 })

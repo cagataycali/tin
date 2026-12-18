@@ -6,6 +6,7 @@
 Err("ERR line 1, column 1: a quoted field is not closed")
 Err("ERR line 1, column 4: 'b' after a closing quote (a field ends at the quote)")
 Err("ERR line 1, column 2: a quote inside an unquoted field (quote the whole field and write it as \"\")")
+Err("ERR line 2, column 7: '🌐' after a closing quote (a field ends at the quote)")
 Some(["36", "7"])
 Err("ERR row 1: 1 fields, the header has 2")
 a,"b,c"|"he said ""x"""," pad","line
