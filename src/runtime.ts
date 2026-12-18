@@ -178,6 +178,8 @@ interface TaskRecord {
   span?: Span
   /** The budget of the question whose agent-written code is behind this task (inherited, as span is). */
   code?: CodeBudget
+  /** The agent question this work is part of (inherited from the parent task). */
+  frame?: Frame
   /** Aborted when the task is stopped, made when something first asks for it (signalOf): model requests give up on it. */
   abort?: AbortController
   /** A call from outside (Instance.callTool / askAgent): who asked, handed to `approve` as context.via (inherited). */
@@ -200,8 +202,6 @@ interface CodeBudget {
    *  program's next tool call is refused. undefined while there is room, and when this question's own replies did it
    *  alone (their calls run, as any tool call does) */
   overspent(): number | undefined
-  /** The agent question this work is part of (inherited from the parent task). */
-  frame?: Frame
 }
 
 /** One question being answered, as the work done for it sees it. */
@@ -937,7 +937,7 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
   let strict = false
   const fromJS = (val: any, id: number, path: string): any => {
     const t = types[id]
-    const bad = (want: string): never => {
+    function bad(want: string): never {
       throw new Error(val === undefined ? `${path} is missing (expected ${want})` : `${path}: expected ${want}, got ${JSON.stringify(val)}`)
     }
     const writeFields = (p: number, fields: { name: string; off: number; type: number }[], obj: any) => {
@@ -1434,7 +1434,8 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
     const keep = (v: NonNullable<Tape[K]>[number]) => {
       // bytes is optional on a tape: made on the first randomBytes, so tapes without one stay as they were
       if ((kind === 'bytes' || kind === 'wall' || kind === 'mesh') && opts.record && !opts.record[kind]) opts.record[kind] = []
-      ;(opts.record?.[kind] as (string | number)[] | undefined)?.push(v)
+      const values: NonNullable<Tape[K]>[number][] | undefined = opts.record?.[kind]
+      values?.push(v)
       return v
     }
     const v = live()
@@ -2474,7 +2475,7 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
   // ── imports ────────────────────────────────────────────────────────────
   const tank = typeof opts.fuel === 'object' ? opts.fuel : { left: opts.fuel ?? Infinity }
   let parseOk = false
-  const imports: Record<string, any> = {
+  const imports: Record<string, WebAssembly.ImportValue | LazySuspending> = {
     print: (p: number) => write(readStr(p) + '\n'),
     write: (p: number) => write(readStr(p)),
     eprint: (p: number) => (opts.writeErr ?? write)(readStr(p) + '\n'),
@@ -2610,9 +2611,14 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
         try {
           // the calling task's span goes out as the W3C traceparent (telemetry only)
           const span = task.span
-          const trace = span ? { headers: span.ctx.traceState ? { traceparent: span.traceparent(), tracestate: span.ctx.traceState } : { traceparent: span.traceparent() } } : undefined
+          const init: RequestInit = { signal: ctl.signal }
+          if (span) {
+            const headers: Record<string, string> = { traceparent: span.traceparent() }
+            if (span.ctx.traceState) headers.tracestate = span.ctx.traceState
+            init.headers = headers
+          }
           fetching.add(ctl)
-          const res = await (opts.fetch ?? globalThis.fetch)(url, { ...trace, signal: ctl.signal })
+          const res = await (opts.fetch ?? globalThis.fetch)(url, init)
           const body = await res.text()
           // no reason phrase: HTTP/2 has none, so it would differ between hosts
           return res.ok ? '+' + body : `-HTTP ${res.status}`
@@ -3626,7 +3632,7 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
     imports[name] = HOST[name].suspends ? suspending(name.startsWith('audio') ? 'audio' : 'a voice agent', g) : g
   }
 
-  const given: Record<string, unknown> = {}
+  const given: WebAssembly.ModuleImports = {}
   for (const name of wanted.names) {
     const v = imports[name]
     given[name] = v instanceof LazySuspending ? suspendingNow(v.what, v.f) : v

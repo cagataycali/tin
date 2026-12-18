@@ -139,7 +139,7 @@ const jsonKind = (meta: Meta, id: number): string | undefined => {
 async function mcpModule(spec: string, meta: Meta, file: string, options: ImportOptions): Promise<Record<string, any>> {
   const { McpClient } = await import('./mcp.ts')
   const command = spec.slice(4)
-  let client: InstanceType<typeof McpClient>
+  let client: import('./mcp.ts').McpClient
   try {
     client = await McpClient.start(command, dirname(resolve(file)), options)
   } catch (e) {

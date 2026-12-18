@@ -123,7 +123,7 @@ export async function serveMcp(opts: ServeOptions): Promise<void> {
     },
     { askTimeoutMs: opts.askTimeoutMs, pausedTtlMs: opts.askTimeoutMs, pageSize: opts.pageSize },
   )
-  const send = (msg: Rpc) => opts.output.write(JSON.stringify(msg) + '\n')
+  const send = (msg: Rpc) => { opts.output.write(JSON.stringify(msg) + '\n') }
   const session = server.session()
   const out: McpOut = { send, signal: new AbortController().signal, canAsk: true }
   let queue: Promise<void> = Promise.resolve()

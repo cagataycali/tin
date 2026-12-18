@@ -37,7 +37,7 @@ export function tinBuild(size: string, env: Env): string {
 export const tinLocalUrl = (env: Env): string => (env('TIN_LOCAL_URL') || TIN_LOCAL_URL).replace(/\/+$/, '')
 
 /** A Chat for the local server. Thinking stays off, as the model was trained. */
-export function tinLocalChat(env: Env, fetch?: typeof fetch): Chat {
+export function tinLocalChat(env: Env, fetch?: typeof globalThis.fetch): Chat {
   // no output limit is sent: the server tin starts is given the model's own (src/local-model-node.ts --max-tokens)
   return openaiChat({
     apiKey: '',

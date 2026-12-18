@@ -395,7 +395,8 @@ export class NovaSonicModel implements BidiModel {
           this.push({ type: 'transcript_start', contentId: this.transcript.id, role: this.transcript.role })
         }
       } else if (role === 'assistant' && cs.type === 'AUDIO' && !this.audioId) {
-        this.audioId = cs.contentId ?? uid()
+        const id: unknown = cs.contentId
+        this.audioId = typeof id === 'string' && id ? id : uid()
         this.push({ type: 'audio_start', contentId: this.audioId })
       }
       return

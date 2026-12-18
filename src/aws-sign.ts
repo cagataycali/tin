@@ -10,9 +10,14 @@ export interface Credentials {
 
 const enc = new TextEncoder()
 const hex = (b: ArrayBuffer | Uint8Array): string => Array.from(b instanceof Uint8Array ? b : new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('')
-const sha256 = async (data: string | Uint8Array): Promise<string> => hex(await crypto.subtle.digest('SHA-256', typeof data === 'string' ? enc.encode(data) : data))
+/** WebCrypto needs an ordinary ArrayBuffer. Keep the original byte range and copy only shared inputs. */
+function cryptoBytes(data: string | Uint8Array): Uint8Array<ArrayBuffer> {
+  if (typeof data === 'string') return enc.encode(data)
+  return data.buffer instanceof ArrayBuffer ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data)
+}
+const sha256 = async (data: string | Uint8Array): Promise<string> => hex(await crypto.subtle.digest('SHA-256', cryptoBytes(data)))
 async function hmac(key: Uint8Array | string, data: string): Promise<Uint8Array> {
-  const k = await crypto.subtle.importKey('raw', typeof key === 'string' ? enc.encode(key) : key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const k = await crypto.subtle.importKey('raw', cryptoBytes(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   return new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(data)))
 }
 

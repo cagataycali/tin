@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { NovaSonicModel } from '../src/nova-sonic.ts'
 import type { DuplexStream } from '../src/nova-sonic.ts'
 import { eventSigner } from '../src/aws-event-sign.ts'
-import { signV4 } from '../src/aws-sign.ts'
+import { hmacBytes, sha256Hex, signV4 } from '../src/aws-sign.ts'
 import { decodeMessage, encodeMessage } from '../src/event-stream.ts'
 import { BidiSession, pcmToBase64, tone } from '../src/bidi.ts'
 import type { VoiceEvent } from '../src/bidi.ts'
@@ -15,6 +15,30 @@ import type { ToolSpec } from '../src/models.ts'
 
 const creds = { accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY' }
 const weather: ToolSpec = { name: 'weather', description: 'Weather for a city.', schema: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'], additionalProperties: false } }
+
+test('sonic signing: only the requested byte range is used, including views on shared memory', async () => {
+  for (const backing of [new ArrayBuffer(5), new SharedArrayBuffer(5)]) {
+    new Uint8Array(backing).set([0, 97, 98, 99, 0])
+    const bytes = new Uint8Array(backing, 1, 3)
+    assert.equal(await sha256Hex(bytes), await sha256Hex('abc'))
+    assert.deepEqual(await hmacBytes(bytes, 'event'), await hmacBytes('abc', 'event'))
+  }
+})
+
+test('sonic: an empty audio id gets one stable replacement for the whole clip', async () => {
+  const model = new NovaSonicModel({ model: 'm' })
+  model.onEvent({ contentStart: { type: 'AUDIO', role: 'ASSISTANT', contentId: '' } })
+  model.onEvent({ audioOutput: { content: 'AQA=' } })
+  model.onEvent({ contentEnd: { type: 'AUDIO', stopReason: 'END_TURN' } })
+  const clip = []
+  for await (const e of model.receive()) {
+    if (e.type === 'response_stop') break
+    if ('contentId' in e) clip.push([e.type, e.contentId])
+  }
+  const id = clip[0][1]
+  assert.ok(id)
+  assert.deepEqual(clip, [['audio_start', id], ['audio_delta', id], ['audio_stop', id]])
+})
 
 test('sonic signing: the request and each event match the AWS SDK signer (vectors from @smithy/signature-v4)', async () => {
   const url = 'https://bedrock-runtime.us-east-1.amazonaws.com/model/amazon.nova-sonic-v1:0/invoke-with-bidirectional-stream'

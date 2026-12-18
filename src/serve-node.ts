@@ -144,7 +144,7 @@ export function nodeSocket(sock: Duplex, opts: { maxMessage?: number; idleMs?: n
       sock.once('drain', () => ((heldByClient = false), hold()))
     }
   }
-  let buf = Buffer.alloc(0)
+  let buf: Buffer = Buffer.alloc(0)
   let parts: Buffer[] = []
   let partLen = 0
   let partOp = 0 // 0: no fragmented message open

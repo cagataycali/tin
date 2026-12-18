@@ -115,7 +115,7 @@ export function tinChat(provider: TinProvider, options: Record<string, unknown> 
     const slot = idle.pop() ?? (await (async () => {
       const sink: Sink = {}
       // the provider's http() calls carry the chat span's trace context (RuntimeOptions.traceContext)
-      return { sink, instance: await instantiate(await bridgeModule(), { write: (t) => sink.onText?.(t), fetch: opts.fetch, traceContext: () => sink.ctx, approve: () => true }) }
+      return { sink, instance: await instantiate(await bridgeModule(), { write: (t) => sink.onText?.(t), fetch: opts.fetch, traceContext: () => sink.ctx, approve: async () => true }) }
     })())
     if (signal?.aborted) throw givenUp()
     slot.sink.onText = req.onText
