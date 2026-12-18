@@ -22,6 +22,7 @@
   },
   "scripts": {
     "test": "node scripts/test.mjs",
+    "typecheck": "tsc --noEmit",
     "docs:install": "npm --prefix docs install --no-audit --no-fund",
     "docs": "npm run docs:install && npm --prefix docs run dev",
     "docs:build": "npm run docs:install && npm --prefix docs run build",
@@ -58,6 +59,8 @@
     "onnxruntime-node": "1.31.1"
   },
   "devDependencies": {
-    "onnxruntime-web": "1.31.1"
+    "@types/node": "26.6.6",
+    "onnxruntime-web": "1.31.1",
+    "typescript": "5.9.3"
   }
 }

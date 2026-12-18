@@ -23,6 +23,7 @@ jobs:
         with:
           node-version: 26   # the repo is developed on Node 26; Node 24 treats `node --test tests/` as one module
       - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
       - name: wasmtime (pinned, checksum-checked)   # tests/wasi.test.ts runs tin build --target wasi under wasmtime
         run: |
           v=50.0.1; f=wasmtime-v$v-x86_64-linux

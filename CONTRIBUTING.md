@@ -11,6 +11,7 @@ for the full suite (CI uses 26). Install Mbed TLS before building so the native 
 sh scripts/install-native.sh  # wabt and Mbed TLS into ~/.tin: some tests of native builds fail without them
 sh bootstrap.sh               # build/tin, the compiler written in Tin, from the committed seed
 npm ci
+npm run typecheck             # strict check of the TypeScript compiler and runtime in src/
 ./bin/tin run examples/01-hello.tin   # the TypeScript tin
 build/tin run examples/01-hello.tin   # the native tin
 sh scripts/gen-check.sh       # compare the Tin generator's output with the checked-in compiler sources
