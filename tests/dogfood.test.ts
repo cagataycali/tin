@@ -116,14 +116,20 @@ test('D8: x = x + s and x += s on a string var append in place: same text as bef
 })
 
 test('D9: indexOf / contains / split / replace agree with JavaScript on random haystacks and needles (word-at-a-time search)', async () => {
-  // __find skips 4 bytes at a time when none is the needle's first byte; check it against JS on
+  // __find probes 8 bytes at a time and skips long runs 32 bytes at a time. Check it against JS on
   // repetitive text (overlaps like "aa" in "aaaa"), needles at every alignment, at the very end, and UTF-8
   let seed = 12345
   const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n)
   const alpha = ['a', 'b', 'a', 'c', 'é', ',', 'a']
   const word = (n: number) => Array.from({ length: n }, () => alpha[rnd(alpha.length)]).join('')
   const cases: [string, string][] = [['', 'a'], ['a', 'a'], ['aaaa', 'aa'], ['abcabcabcd', 'abcd'], ['xxxxxxxxy', 'y'], ['é', 'é'], ['aéb', 'éb']]
-  for (let i = 0; i < 150; i++) cases.push([word(rnd(40)), word(1 + rnd(4))])
+  // p ^ q is 1. A match on p can falsely mark a following q through the subtraction's borrow.
+  for (let i = 0; i < 96; i++) {
+    const prefix = 'x'.repeat(i)
+    cases.push([prefix + 'pqp!pq!p!pq!', 'pq!'], [prefix + 'pq💡é💡pq💡é💡', '💡é💡'])
+    cases.push([prefix + 'pq' + 'x'.repeat(32) + 'pq', 'pq'], [prefix + 'pq' + 'x'.repeat(32), 'pp'])
+  }
+  for (let i = 0; i < 150; i++) cases.push([word(rnd(110)), word(1 + rnd(9))])
   const q = (s: string) => JSON.stringify(s)
   const body = cases.map(([h, n]) => `  check(${q(h)}, ${q(n)})`).join('\n')
   const decls = 'fn check(h: string, n: string) {\n  print("{h.indexOf(n)}|{h.contains(n)}|{h.split(n).join("/")}|{h.replace(n, "<>")}")\n}\n'

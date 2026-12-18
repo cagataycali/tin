@@ -884,7 +884,7 @@ fn __match_at(s: string, sub: string, at: int): bool {
   __bytes_eq(__ptr(s) + 4 + at, __ptr(sub) + 4, m)
 }
 
-// The m bytes at pa and pb are the same: four at a time, then one at a time.
+// Compare m bytes at pa and pb, eight at a time, then four and single bytes.
 fn __bytes_eq(pa: int, pb: int, m: int): bool {
   var i = 0
   while i + 8 <= m {
@@ -902,9 +902,9 @@ fn __bytes_eq(pa: int, pb: int, m: int): bool {
   true
 }
 
-// The first byte index at or after from where sub starts in s, or -1. Positions that cannot hold
-// sub's first byte are skipped four at a time (a word with no byte equal to it: the has-zero-byte
-// test on the word xor that byte repeated), then the rest of sub is compared word by word.
+// Find sub's first byte starting at from. In a little-endian word the lowest marked byte
+// is the first equal byte. A borrow can mark later bytes, so check only that first candidate.
+// Test nearby words first for split and replace, then skip long runs 32 bytes at a time.
 fn __find(s: string, sub: string, from: int): int {
   let n = s.len
   let m = sub.len
@@ -912,20 +912,16 @@ fn __find(s: string, sub: string, from: int): int {
   let ps = __ptr(s) + 4
   let pb = __ptr(sub) + 4
   let first = __load8(pb)
-  let rep = __mul_wrap(first, 16843009)
   let rep8 = __mul_wrap64(i64(first), 72340172838076673)
   let last = n - m
   var i = from
   while i <= last {
-    // eight bytes at a time while neither word holds sub's first byte (a zero byte of v ^ rep: v - 0x01.. sets the
-    // top bit of a byte that was 0, and ~v keeps it only where that byte's own top bit was clear)
     if i + 7 <= last {
-      let v = __load32(ps + i) ^ rep
-      let w = __load32(ps + i + 4) ^ rep
-      if ((__sub_wrap(v, 16843009) & (v ^ -1)) | (__sub_wrap(w, 16843009) & (w ^ -1))) & -2139062144 == 0 {
+      let x = __load64(ps + i) ^ rep8
+      let hit = __add_wrap64(x, -72340172838076673) & (x ^ -1) & -9187201950435737472
+      if hit == 0 {
         i += 8
-        // a clean run: thirty-two bytes a step from here, four 64-bit words tested together, then sixteen (not
-        // before: a separator a few bytes ahead, as split and replace find, is found sooner without)
+        if i - from < 32 { continue }
         while i + 31 <= last {
           let x0 = __load64(ps + i) ^ rep8
           let x1 = __load64(ps + i + 8) ^ rep8
@@ -938,36 +934,21 @@ fn __find(s: string, sub: string, from: int): int {
           if (h0 | h1 | h2 | h3) & -9187201950435737472 != 0 { break }
           i += 32
         }
-        while i + 15 <= last {
-          let x = __load64(ps + i) ^ rep8
-          let hx = __add_wrap64(x, -72340172838076673) & (x ^ -1) & -9187201950435737472
-          // a hit: the lowest marked byte is the first that equals sub's first byte (the marks above it can be wrong)
-          if hx != 0 {
-            i += __ctz64(hx).ushr(3)
-            break
-          }
-          let y = __load64(ps + i + 8) ^ rep8
-          let hy = __add_wrap64(y, -72340172838076673) & (y ^ -1) & -9187201950435737472
-          if hy != 0 {
-            i += 8 + __ctz64(hy).ushr(3)
-            break
-          }
-          i += 16
-        }
-        if i > last { break }
-        if __load8(ps + i) == first && __bytes_eq(ps + i + 1, pb + 1, m - 1) { return i }
-        i += 1
         continue
       }
+      i += __ctz64(hit).ushr(3)
+    } else if __load8(ps + i) != first {
+      i += 1
+      continue
     }
-    if i + 3 <= last {
-      let v = __load32(ps + i) ^ rep
-      if (__sub_wrap(v, 16843009) & (v ^ -1) & -2139062144) == 0 {
-        i += 4
-        continue
+    // Compare a short prefix here. Most separators fit without the word comparison.
+    if m == 1 { return i }
+    if __load8(ps + i + 1) == __load8(pb + 1) {
+      if m == 2 { return i }
+      if __load8(ps + i + 2) == __load8(pb + 2) {
+        if m == 3 || __bytes_eq(ps + i + 3, pb + 3, m - 3) { return i }
       }
     }
-    if __load8(ps + i) == first && __bytes_eq(ps + i + 1, pb + 1, m - 1) { return i }
     i += 1
   }
   -1
@@ -1372,20 +1353,24 @@ fn string.repeat(s: string, times: int): string {
 fn string.replace(s: string, from: string, to: string): string {
   let m = from.len
   if m == 0 { return join(s.split(from), to) }
-  // the occurrences counted, then the result written once at its length (no piece of s is its own string)
-  var count = 0
-  var i = __find(s, from, 0)
-  while i >= 0 {
-    count += 1
-    i = __find(s, from, i + m)
+  // Reuse the first match. Only a change in byte length needs a counting pass.
+  let first = __find(s, from, 0)
+  if first < 0 { return s }
+  var n = s.len
+  if to.len != m {
+    var count = 1
+    var next = __find(s, from, first + m)
+    while next >= 0 {
+      count += 1
+      next = __find(s, from, next + m)
+    }
+    n += count * (to.len - m)
   }
-  if count == 0 { return s }
-  let n = s.len + count * (to.len - m)
   let p = __alloc(4 + n)
   __store32(p, n)
   var at = p + 4
   var start = 0
-  i = __find(s, from, 0)
+  var i = first
   while i >= 0 {
     __copy(at, __ptr(s) + 4 + start, i - start)
     at += i - start
