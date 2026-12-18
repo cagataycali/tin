@@ -38,6 +38,8 @@ const quote = (s: string) => JSON.stringify(s)
 export function tinFiles(dir = root): string[] {
   const out: string[] = []
   for (const name of readdirSync(dir)) {
+    // Older bootstraps left copies of compiler/*.tin and smoke tests in the root build directory.
+    if (dir === root && name === 'build') continue
     if (name === 'node_modules' || name === '.git' || name === 'dist' || name === 'target' || name.startsWith('.')) continue
     const p = join(dir, name)
     if (statSync(p).isDirectory()) out.push(...tinFiles(p))
