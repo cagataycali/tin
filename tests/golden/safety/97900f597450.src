@@ -1,0 +1,5 @@
+agent W { model: "mock" }
+fn main() {
+  let t = W.ask("x")
+  print(command("sh", []).stdin(t).run())
+}

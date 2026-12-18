@@ -1,0 +1,6 @@
+/// Answers support questions.
+agent Support { model: "mock" }
+
+server Api grants [net.listen(8080)] {
+  post "/ask" (req) => Support(req.body)
+}

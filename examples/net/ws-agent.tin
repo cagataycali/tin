@@ -1,0 +1,8 @@
+// A text agent over a WebSocket: each message is a question.
+//   tin serve examples/net/ws-agent.tin   →   ws://localhost:8080/chat
+
+agent Support { model: "mock" }
+
+server Chat grants [net.listen(8080), model] {
+  ws "/chat" = Support
+}

@@ -1,0 +1,10 @@
+fn fetchScore(name: string, delay: Duration): int {
+  sleep(delay)                 // stands in for a slow network call
+  name.len * 10
+}
+
+fn main() {
+  let a = spawn fetchScore("ada", 1s)      // starts now, returns a Task<int>
+  let b = spawn fetchScore("grace", 1s)
+  print(await a + await b)                   // wait for both results
+}

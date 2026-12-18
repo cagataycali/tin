@@ -1,0 +1,1460 @@
+// tin.ad from the native tin: deploy (no --target), ls, logs, rm, secrets, login, logout, whoami, as src/cloud-cli.ts
+// does them (same flags, requests, output and exit codes; tests/tinc-cloud.test.ts runs both against one platform).
+// Imported by compiler/tinc.tin, whose bundle / check / generate it uses for the build. Names here start with `cl`.
+//
+// Decisions:
+// - Deploy keys (cloud.json) and the session (session.json) are in $TIN_HOME or ~/.tin, mode 0600 from the first
+//   byte: written to a new file under umask 077, then renamed over the old one (a symlink is written through).
+// - Secret values come from the environment, a hidden prompt on the terminal, or stdin; they go in the HTTPS body or
+//   the keychain tool's stdin, never in argv, never on disk, never in a message.
+// - Plain http is refused for anything but this machine (127.0.0.1, ::1, localhost). Certificates are verified by the
+//   native HTTP client (src/native/tinhost.c); redirects are not followed, so a key is never forwarded elsewhere.
+// - The hidden prompt, private files and terminal tests are small /bin/sh scripts (no host function was added): the
+//   scripts set PATH=/usr/bin:/bin, and what they carry goes through pipes.
+// - The cloud target's checks and the secret names of model strings are copied from src/deploy.ts and
+//   src/provider-info.ts; the test compares the manifests both toolchains upload.
+
+import "./lexer.tin"
+import "./regex.tin"
+
+fn clCommand(cmd: string): bool => ["deploy", "ls", "logs", "undeploy", "rm", "secrets", "login", "logout", "whoami"].contains(cmd)
+
+// ── environment, paths, the terminal ──
+
+fn clHome(): string {
+  let h = env("TIN_HOME")
+  if h != "" { return h }
+  let u = env("HOME")
+  if u == "" {
+    eprint("{me()}: HOME is not set (it says where ~/.tin is); set HOME or TIN_HOME")
+    exit(2)
+  }
+  nvJoin(u, ".tin")
+}
+
+fn clApi(): string {
+  var a = env("TIN_API")
+  if a == "" { a = "https://api.tin.ad" }
+  while a.endsWith("/") { a = a.slice(0, a.len - 1) }
+  a
+}
+
+/// Why a URL must not be used: plain http to anywhere but this machine ("" = fine).
+fn clInsecure(url: string): string {
+  if !url.lower().startsWith("http://") { return "" }
+  let rest = url.slice(7, url.len)
+  var n = 0
+  while n < rest.len && rest.byteAt(n) != 47 && rest.byteAt(n) != 63 && rest.byteAt(n) != 35 { n += 1 }
+  let auth = rest.slice(0, n)
+  var host = auth
+  if auth.startsWith("[") {
+    let close = auth.indexOf("]")
+    host = if close > 0 { auth.slice(0, close + 1) } else { auth }
+  } else {
+    let colon = auth.indexOf(":")
+    if colon >= 0 { host = auth.slice(0, colon) }
+  }
+  host = host.lower()
+  var loop127 = host.startsWith("127.") && host.split(".").len == 4
+  for c in host.chars() { if !(c.isDigit() || c == '.') { loop127 = false } }
+  if !auth.contains("@") && (host == "localhost" || host == "[::1]" || loop127) { return "" }
+  "refusing to talk to {url} over plain http: keys and secrets would cross the network unencrypted; use https (http is only for 127.0.0.1 and localhost)"
+}
+
+/// The working directory as the system says it (getcwd, as Node's process.cwd()); PWD when /bin/pwd cannot run.
+fn clCwd(): string => match exec("/bin/pwd", ["-P"]) {
+  Ok(r) => {
+    var s = r.stdout
+    if s.endsWith("\n") { s = s.slice(0, s.len - 1) }
+    if r.status == 0 && s != "" { s } else { env("PWD") }
+  }
+  Err(_) => env("PWD")
+}
+
+fn clResolve(file: string): string => if file.startsWith("/") { normPath(file) } else { normPath(clCwd() + "/" + file) }
+
+fn clRelative(from: string, to: string): string {
+  var a: string[] = []
+  for p in normPath(from).split("/") { if p != "" { a.push(p) } }
+  var b: string[] = []
+  for p in normPath(to).split("/") { if p != "" { b.push(p) } }
+  var i = 0
+  while i < a.len && i < b.len && a[i] == b[i] { i += 1 }
+  var out: string[] = []
+  for _k in i..a.len { out.push("..") }
+  for k in i..b.len { out.push(b[k]) }
+  join(out, "/")
+}
+
+/// Is file descriptor 0 or 1 a terminal? (a shell builtin on the descriptors this process has)
+fn clTty(fd: int): bool => match execInherit("/bin/sh", ["-c", "[ -t {fd} ]"]) {
+  Ok(status) => status == 0
+  Err(_) => false
+}
+
+/// A value typed at the terminal and not shown; None without a terminal or when nothing was typed. The shell puts the
+/// terminal back, also on Ctrl-C (TTOU ignored: it may do so after this process has gone). Not line-buffered, so a
+/// key longer than the terminal's line limit arrives whole; backspace is applied here.
+fn clAskSecret(name: string, why: string): Option<string> {
+  let script = join([
+    "PATH=/usr/bin:/bin",
+    "[ -t 0 ] || exit 3",
+    "saved=$(stty -g) || exit 4",
+    "trap '' TTOU",
+    "trap 'stty \"$saved\"; printf \"\\n\" >/dev/tty; exit 130' INT TERM HUP QUIT",
+    "stty -echo -icanon min 1 time 0 || exit 4",
+    "printf '%s' \"$1\" >/dev/tty",
+    "IFS= read -r v",
+    "stty \"$saved\"",
+    "printf '\\n' >/dev/tty",
+    "printf '%s' \"$v\"",
+  ], "\n")
+  match exec("/bin/sh", ["-c", script, "sh", "  {name} ({why}, not shown, not saved on this machine): "]) {
+    Ok(r) => {
+      if r.status == 130 { exit(130) }
+      if r.status != 0 { return None }
+      var typed: string[] = []
+      for c in r.stdout.chars() {
+        if int(c) == 4 || c == '\r' { break }
+        if int(c) == 127 || int(c) == 8 {
+          if typed.len > 0 { typed = typed.slice(0, typed.len - 1) }
+        } else { typed.push(str(c)) }
+      }
+      let v = join(typed, "")
+      if v == "" { None } else { Some(v) }
+    }
+    Err(_) => None
+  }
+}
+
+/// A y/N question; false without a terminal.
+fn clConfirm(q: string): bool {
+  if !clTty(0) { return false }
+  let a = input("{q} [y/N] ").trim().lower()
+  a == "y" || a == "yes"
+}
+
+/// All of a piped stdin ("" when it is a terminal).
+fn clStdin(): string {
+  if clTty(0) { return "" }
+  match readBytes("/dev/stdin") {
+    Ok(b) => b.textLossy()
+    Err(_) => {
+      var lines: string[] = []
+      while true {
+        match readLine() {
+          Some(l) => lines.push(l)
+          None => break
+        }
+      }
+      join(lines, "\n")
+    }
+  }
+}
+
+fn clChomp(s: string): string {
+  if !s.endsWith("\n") { return s }
+  let t = s.slice(0, s.len - 1)
+  if t.endsWith("\r") { t.slice(0, t.len - 1) } else { t }
+}
+
+// ── files only the user can read ──
+
+fn clWritePrivate(path: string, text: string) {
+  // the shell only makes the file (empty, 0600); what the server sent never reaches a program
+  let script = join([
+    "PATH=/usr/bin:/bin",
+    "umask 077",
+    "if [ -L \"$1\" ]; then",
+    "  [ ! -e \"$1\" ] || chmod 600 \"$1\" || exit 1",
+    "  [ -e \"$1\" ] || : > \"$1\" || exit 1",
+    "  printf '%s' \"$1\"",
+    "else",
+    "  mktemp \"$1.XXXXXX\"",
+    "fi",
+  ], "\n")
+  var why = ""
+  match mkdirAll(dirOf(path)) {
+    Ok(_) => {}
+    Err(e) => why = e
+  }
+  if why == "" && isDir(path) { why = "it is a directory" }
+  if why == "" {
+    match exec("/bin/sh", ["-c", script, "sh", path]) {
+      Ok(r) => {
+        var to = r.stdout
+        if to.endsWith("\n") { to = to.slice(0, to.len - 1) }
+        if r.status != 0 || to == "" { why = r.stderr.trim() } else {
+          match writeFile(to, text) {
+            Ok(_) => {
+              if to != path {
+                match rename(to, path) {
+                  Ok(_) => {}
+                  Err(e) => why = e
+                }
+              }
+            }
+            Err(e) => why = e
+          }
+          if why != "" && to != path { remove(to).or("") }
+        }
+      }
+      Err(e) => why = e
+    }
+  }
+  if why != "" {
+    eprint("{me()}: cannot write {path}: {why}")
+    exit(1)
+  }
+}
+
+// ── JSON ──
+
+/// JSON.stringify(j, null, 2)
+fn clPretty(j: Json, ind: string): string {
+  let deeper = ind + "  "
+  match j {
+    Obj(fs) => {
+      if fs.len == 0 { return "\{}" }
+      var parts: string[] = []
+      for f in fs { parts.push(deeper + jsonQuote(f.0) + ": " + clPretty(f.1, deeper)) }
+      "\{\n" + join(parts, ",\n") + "\n" + ind + "}"
+    }
+    Arr(xs) => {
+      if xs.len == 0 { return "[]" }
+      var parts: string[] = []
+      for x in xs { parts.push(deeper + clPretty(x, deeper)) }
+      "[\n" + join(parts, ",\n") + "\n" + ind + "]"
+    }
+    _ => j.stringify()
+  }
+}
+
+/// A value as a template literal shows it; "" for a missing or null one.
+fn clText(j: Json): string => match j {
+  Str(s) => s
+  Null => ""
+  _ => j.stringify()
+}
+
+fn clStr(j: Json, name: string): string => clText(j.field(name))
+
+fn clStrings(xs: string[]): Json {
+  var out: Json[] = []
+  for x in xs { out.push(Str(x)) }
+  Arr(out)
+}
+
+/// The object with `name` set (in its place, or at the end).
+fn clPut(j: Json, name: string, v: Json): Json {
+  var out: (string, Json)[] = []
+  var found = false
+  for f in j.entries() {
+    if f.0 == name {
+      out.push((name, v))
+      found = true
+    } else { out.push(f) }
+  }
+  if !found { out.push((name, v)) }
+  Obj(out)
+}
+
+fn clDrop(j: Json, name: string): Json {
+  var out: (string, Json)[] = []
+  for f in j.entries() { if f.0 != name { out.push(f) } }
+  Obj(out)
+}
+
+// ── what this machine keeps: cloud.json (deploy keys), session.json ──
+
+fn clStatePath(): string => nvJoin(clHome(), "cloud.json")
+fn clSessionPath(): string => nvJoin(clHome(), "session.json")
+
+/// The deployments of cloud.json ({} when there is none or it does not parse).
+fn clDeployments(): Json {
+  let d = match readFile(clStatePath()) {
+    Ok(t) => parseJson(t).or(Null).field("deployments")
+    Err(_) => Null
+  }
+  match d {
+    Obj(_) => d
+    _ => Obj([])
+  }
+}
+
+fn clSaveDeployments(d: Json) {
+  let old = match readFile(clStatePath()) {
+    Ok(t) => parseJson(t).or(Obj([]))
+    Err(_) => Obj([])
+  }
+  clWritePrivate(clStatePath(), clPretty(clPut(old, "deployments", d), "") + "\n")
+}
+
+fn clSavedSession(): Option<Json> => match readFile(clSessionPath()) {
+  Ok(t) => match parseJson(t) {
+    Ok(j) => match j {
+      Obj(_) => Some(j)
+      _ => None
+    }
+    Err(_) => None
+  }
+  Err(_) => None
+}
+
+/// The tin.ad session token, if signed in (for this API); "" if not.
+fn clSession(): string {
+  let e = env("TIN_SESSION")
+  if e != "" { return e }
+  match clSavedSession() {
+    Some(s) => if clStr(s, "api") == clApi() { clStr(s, "session") } else { "" }
+    None => ""
+  }
+}
+
+// ── the API ──
+
+type ClReply = { status: int, body: Json }
+
+/// The session (when signed in) as the bearer, and the deployment's key alongside it.
+fn clAuth(key: string): (string, string)[] {
+  let s = clSession()
+  if s != "" {
+    return if key != "" { [("authorization", "Bearer " + s), ("x-tin-deploy-key", key)] } else { [("authorization", "Bearer " + s)] }
+  }
+  if key != "" { [("authorization", "Bearer " + key)] } else { [] }
+}
+
+fn clError(why: string): Json => Obj([("error", Str(why))])
+
+fn clCallWith(method: string, path: string, body: string, headers: (string, string)[]): ClReply {
+  let api = clApi()
+  let bad = clInsecure(api)
+  if bad != "" { return ClReply { status: 0, body: clError(bad) } }
+  var hs: (string, string)[] = [("content-type", "application/json"), ("accept", "*/*")]
+  for h in headers { hs.push(h) }
+  match http(method, api + path, hs, body.bytes()) {
+    Ok(r) => match r.body() {
+      Ok(b) => {
+        let text = b.textLossy()
+        match parseJson(text) {
+          Ok(j) => ClReply { status: r.status, body: j }
+          Err(_) => ClReply { status: r.status, body: clError(text.slice(0, min(300, text.len))) }
+        }
+      }
+      Err(e) => ClReply { status: 0, body: clError("cannot reach {api}: {e}") }
+    }
+    Err(e) => ClReply { status: 0, body: clError("cannot reach {api}: {e}") }
+  }
+}
+
+fn clCall(method: string, path: string, body: string, key: string): ClReply => clCallWith(method, path, body, clAuth(key))
+
+fn clGet(path: string, key: string): ClReply => clCall("GET", path, "", key)
+
+fn clFail(b: Json): string {
+  let e = clStr(b, "error")
+  let fix = clStr(b, "fix")
+  (if e == "" { "failed" } else { e }) + (if fix != "" { "\n  fix: " + fix } else { "" })
+}
+
+// ── values the server sends ──
+
+fn clDigits(s: string, at: int, n: int): int {
+  if at + n > s.len { return -1 }
+  var v = 0
+  for i in at..(at + n) {
+    let c = s.byteAt(i)
+    if c < 48 || c > 57 { return -1 }
+    v = v * 10 + (c - 48)
+  }
+  v
+}
+
+/// "2026-11-27T10:00:00.000Z" as unix milliseconds (the form toISOString writes); None for anything else.
+fn clDate(s: string): Option<float> {
+  if s.len < 20 || !s.endsWith("Z") { return None }
+  var y = clDigits(s, 0, 4)
+  let m = clDigits(s, 5, 2)
+  let d = clDigits(s, 8, 2)
+  let h = clDigits(s, 11, 2)
+  let mi = clDigits(s, 14, 2)
+  let sec = clDigits(s, 17, 2)
+  if y < 0 || m < 1 || m > 12 || d < 1 || h < 0 || mi < 0 || sec < 0 { return None }
+  var frac = 0
+  if s.byteAt(19) == 46 {
+    var scale = 100
+    var i = 20
+    while i < s.len - 1 {
+      let c = s.byteAt(i)
+      if c < 48 || c > 57 { return None }
+      frac += (c - 48) * scale
+      scale /= 10
+      i += 1
+    }
+  }
+  // days from civil (proleptic Gregorian)
+  if m <= 2 { y -= 1 }
+  let era = y / 400
+  let yoe = y - era * 400
+  let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1
+  let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468
+  Some(float(days) * 86400000.0 + float(h * 3600 + mi * 60 + sec) * 1000.0 + float(frac))
+}
+
+/// encodeURIComponent for a path segment; form: as URLSearchParams writes a value.
+fn clEncode(s: string, form: bool): string {
+  let b = s.bytes()
+  let hex = "0123456789ABCDEF"
+  var out: string[] = []
+  var i = 0
+  var from = 0
+  while i < b.len {
+    let c = b.at(i)
+    let plain = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 46 || c == 95 || c == 42
+    if !plain {
+      if i > from { out.push(s.slice(from, i)) }
+      out.push(if form && c == 32 { "+" } else { "%" + hex.slice(c / 16, c / 16 + 1) + hex.slice(c % 16, c % 16 + 1) })
+      from = i + 1
+    }
+    i += 1
+  }
+  if b.len > from { out.push(s.slice(from, s.len)) }
+  join(out, "")
+}
+
+fn clDepPath(name: string, rest: string): string => "/v1/deployments/" + clEncode(name, false) + rest
+
+// ── names (src/cloud-names.ts) ──
+
+fn clAdjectives(): string[] => "amber brave brisk calm clever cosy crisp curly dapper eager early fancy fluffy fond gentle glad golden happy hazel honest humble jolly keen kind lively lucky mellow merry mighty misty nimble noble olive patient plucky polite proud quick quiet rapid rosy rusty shiny silver sleepy snappy sober solid spry steady sunny swift tidy tiny trusty vivid warm wavy witty woolly young zesty zippy velvet".split(" ")
+
+fn clNouns(): string[] => "acorn otter badger beacon birch bison canyon cedar comet coral crane dune ember falcon fern finch fjord gecko glacier harbor heron island kettle koala lagoon lantern lemur lynx maple meadow meteor moose nebula oak orchid owl panda pebble pepper pine planet puffin quail quartz raven reef river robin sparrow spruce squid summit teapot thistle tiger tulip valley walrus willow wombat yak zebra kiwi marten".split(" ")
+
+fn clReserved(): string[] => "www api admin administrator root login logout signin signup register auth oauth sso account accounts app apps dashboard console docs doc help support status blog news mail email smtp imap pop mx ns ns1 ns2 dns cdn static assets img images media files download downloads git ftp ssh vpn proxy gateway billing pay payment payments checkout wallet security abuse postmaster hostmaster webmaster noc legal terms privacy tos about pricing dev staging test demo internal local localhost tin tinad tin-ad official team staff mcp agents agent registry well-known playground learn play install cli update verify verification".split(" ")
+
+fn clBrands(): string[] => "paypal apple icloud google gmail microsoft outlook office365 github gitlab amazon facebook meta instagram whatsapp telegram netflix stripe coinbase binance metamask ledger trezor opensea chase wellsfargo bankofamerica citibank hsbc revolut wise venmo cashapp dropbox docusign linkedin twitter openai anthropic cloudflare vercel discord slack zoom adobe steam roblox epicgames irs gov".split(" ")
+
+fn clPhish(): string[] => ["login", "signin", "verify", "password", "wallet-connect", "walletconnect", "secure", "support", "recovery", "unlock", "airdrop", "seed-phrase"]
+
+/// None when a custom name is fine, else (why, what to do).
+fn clCheckName(raw: string): Option<(string, string)> {
+  let name = raw.trim().lower()
+  if name != raw {
+    var fixed: string[] = []
+    for c in name.chars() { fixed.push(if (c >= 'a' && c <= 'z') || c.isDigit() || c == '-' { str(c) } else { "-" }) }
+    return Some(("'{raw}' has capitals or spaces", "use '{join(fixed, "")}'"))
+  }
+  if name.len < 3 || name.len > 40 { return Some(("'{name}' is {name.len} characters", "use 3 to 40 characters")) }
+  if reExec(regex("^[a-z][a-z0-9-]*[a-z0-9]$", ""), name).isNone() { return Some(("'{name}' must be a-z, 0-9 and '-', start with a letter and not end with '-'", "for example: my-agent")) }
+  if name.contains("--") { return Some(("'{name}' has '--'", "use one '-' (double dashes are kept for punycode)")) }
+  if clReserved().contains(name) { return Some(("'{name}' is reserved for tin.ad itself", "pick another name")) }
+  let words = name.split("-")
+  if words.len == 3 && words[2].len == 4 && clAdjectives().contains(words[0]) && clNouns().contains(words[1]) {
+    return Some(("'{name}' looks like a generated name", "generated names are only handed out by `tin deploy` without --name"))
+  }
+  let flat = join(words, "")
+  for b in clBrands() {
+    if words.contains(b) || (b.len >= 5 && flat.contains(b)) { return Some(("'{name}' contains the brand '{b}'", "names that look like another company are refused (phishing); pick your own name")) }
+  }
+  for w in clPhish() {
+    if name.contains(w) { return Some(("'{name}' contains '{w}'", "words used for phishing pages are refused; pick another name")) }
+  }
+  None
+}
+
+// ── the build: wasm + manifest/1 (src/cloud-cli.ts buildForCloud) ──
+
+/// provider prefix and the variable its key is read from (src/provider-info.ts; the local ones need none)
+fn clProviderKeys(): (string, string)[] => [("anthropic", "ANTHROPIC_API_KEY"), ("openai", "OPENAI_API_KEY"), ("openai-responses", "OPENAI_API_KEY"), ("gemini", "GEMINI_API_KEY"), ("vertex", "VERTEX_API_KEY"), ("mistral", "MISTRAL_API_KEY"), ("llamaapi", "LLAMA_API_KEY"), ("writer", "WRITER_API_KEY"), ("vercel", "AI_GATEWAY_API_KEY"), ("bedrock", "AWS_BEARER_TOKEN_BEDROCK"), ("bedrock-anthropic", "AWS_BEARER_TOKEN_BEDROCK")]
+
+fn clVoiceKeys(prefix: string): string[] => match prefix {
+  "openai-realtime" => ["OPENAI_API_KEY"]
+  "gemini-live" => ["GEMINI_API_KEY"]
+  "bedrock-sonic" => ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
+  _ => []
+}
+
+fn clWordByte(c: int): bool => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+
+/// /\bimport\s+py\b/
+fn clImportsPy(src: string): bool {
+  let re = regex("import\\s+py", "")
+  var from = 0
+  while from < src.len {
+    match reExecFrom(re, src, from) {
+      Some(m) => {
+        if !(m.s > 0 && clWordByte(src.byteAt(m.s - 1))) && !(m.e < src.len && clWordByte(src.byteAt(m.e))) { return true }
+        from = m.s + 1
+      }
+      None => break
+    }
+  }
+  false
+}
+
+/// Environment variables a model string reads (src/deploy.ts secretsForModel).
+fn clSecretsForModel(model: string): string[] {
+  // src/deploy.ts has \b before claude; compiler/regex.tin has no \b, so it is checked on the match
+  let re = regex("[a-z][a-z0-9-]*:[^\\s|;(),\"]+|claude[-\\w.]*", "")
+  var out: string[] = []
+  var from = 0
+  while from < model.len {
+    match reExecFrom(re, model, from) {
+      Some(m) => {
+        let hit = model.slice(m.s, m.e)
+        let named = !hit.contains(":")
+        if named && m.s > 0 && clWordByte(model.byteAt(m.s - 1)) {
+          from = m.s + 1
+          continue
+        }
+        let prefix = if hit.startsWith("claude") { "anthropic" } else { hit.slice(0, hit.indexOf(":")) }
+        for p in clProviderKeys() { if p.0 == prefix && !out.contains(p.1) { out.push(p.1) } }
+        for v in clVoiceKeys(prefix) { if !out.contains(v) { out.push(v) } }
+        from = max(m.e, m.s + 1)
+      }
+      None => break
+    }
+  }
+  out
+}
+
+fn clMatches(pattern: string, s: string): bool => reExec(regex(pattern, ""), s).isSome()
+
+type ClBuilt = { manifest: Json, wasm: int[], secrets: Json[], granted: string[], note: string }
+
+fn clManifest(file: string, src: string, meta: Json): ClBuilt {
+  let metaAgents = meta.field("agents").items()
+  var server = meta.field("server")
+  let present = match server {
+    Obj(_) => true
+    _ => false
+  }
+  // a build adds an implicit server to a file without one (compiler/check.tin): not declared by the program
+  let declared = present && !server.field("implicit").asBool().or(false)
+  if !present {
+    var names: Json[] = []
+    for a in metaAgents { names.push(a.field("name")) }
+    server = Obj([("name", Str("App")), ("grants", Arr([Str("net.listen")])), ("agents", Arr(names)), ("tools", Arr([])), ("routes", Arr([])), ("ws", Arr([])), ("port", Num(8080.0))])
+  }
+  // model strings from the tokens, so a model named in a comment is not a secret the program needs
+  var models: string[] = []
+  match tokenize(src, 0, src.len) {
+    Ok(toks) => for i in 0..toks.len {
+      let t = toks[i]
+      if kindName(t.kind) == "ident" && t.text == "model" && i + 2 < toks.len && toks[i + 1].text == ":" && kindName(toks[i + 2].kind) == "str" && toks[i + 2].parts.len == 1 {
+        match toks[i + 2].parts[0] {
+          Lit(s) => models.push(s)
+          _ => {}
+        }
+      }
+    }
+    Err(_) => {}
+  }
+  var secrets: Json[] = []
+  var seen: string[] = []
+  for model in models {
+    for name in clSecretsForModel(model) {
+      if seen.contains(name) { continue }
+      seen.push(name)
+      var why = ""
+      for p in clProviderKeys() { if why == "" && p.1 == name { why = p.0 } }
+      var s: (string, Json)[] = [("name", Str(name)), ("for", Str(if why == "" { "model" } else { why })), ("required", Bool(true))]
+      if name == "AWS_BEARER_TOKEN_BEDROCK" { s.push(("or", Arr([clStrings(["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"])]))) }
+      secrets.push(Obj(s))
+    }
+  }
+  var served: string[] = []
+  for a in server.field("agents").items() { served.push(clText(a)) }
+  var exposed: Json[] = []
+  for a in metaAgents { if served.contains(clStr(a, "name")) { exposed.push(a) } }
+  var routes: Json[] = []
+  for r in server.field("routes").items() { routes.push(Obj([("method", r.field("method")), ("path", r.field("path")), ("kind", Str("http")), ("handler", r.field("export"))])) }
+  var talking = false
+  for a in exposed {
+    if a.field("voice").isNull() || a.field("voice").asBool() == Some(false) {
+      let n = clStr(a, "name")
+      routes.push(Obj([("method", Str("POST")), ("path", Str("/agents/" + n)), ("kind", Str("agent")), ("agent", Str(n)), ("stream", Str("sse"))]))
+      talking = true
+    }
+  }
+  var voice = false
+  var sockets = 0
+  for w in server.field("ws").items() {
+    var r: (string, Json)[] = [("method", Str("GET")), ("path", w.field("path")), ("kind", Str("ws")), ("agent", w.field("agent"))]
+    for a in metaAgents {
+      if clStr(a, "name") == clStr(w, "agent") {
+        let v = a.field("voice")
+        if !v.isNull() {
+          r.push(("voice", v))
+          if v.asBool() != Some(false) { voice = true }
+        }
+        break
+      }
+    }
+    routes.push(Obj(r))
+    sockets += 1
+  }
+  if talking { routes.push(Obj([("method", Str("POST")), ("path", Str("/mcp")), ("kind", Str("mcp"))])) }
+  var agents: Json[] = []
+  for a in exposed {
+    let n = clStr(a, "name")
+    let isVoice = !a.field("voice").isNull() && a.field("voice").asBool() != Some(false)
+    var model = ""
+    match reExec(regex("agent\\s+" + n + "\\s*\\\{[^}]*?model:\\s*\"([^\"]*)\"", ""), src) {
+      Some(m) => model = m.groups[1]
+      None => {}
+    }
+    let colon = model.indexOf(":")
+    let endpoints = if isVoice { Obj([]) } else { Obj([("http", Str("/agents/" + n)), ("mcp", Str("/mcp"))]) }
+    agents.push(Obj([("name", Str(n)), ("description", a.field("description")), ("voice", Bool(isVoice)), ("model", Str(model)), ("provider", Str(if colon >= 0 { model.slice(0, colon) } else { model })), ("tools", Arr([])), ("guarded", Arr([])), ("endpoints", endpoints)]))
+  }
+  var fetches = false
+  var node = meta.field("imports").items().len > 0
+  for m in models {
+    if m != "mock" { fetches = true }
+    if m.startsWith("bedrock-sonic:") { node = true }
+  }
+  var codegen = false
+  for a in metaAgents { if a.field("code").asBool() == Some(true) { codegen = true } }
+  var name = baseOf(file)
+  if name.endsWith(".tin") { name = name.slice(0, name.len - 4) }
+  let port = server.field("port")
+  let manifest = Obj([
+    ("tin", Str("manifest/1")), ("name", Str(name)), ("source", Str(baseOf(file))), ("compiler", Str("tin (tin.ad build)")),
+    ("files", Obj([("wasm", Str("app.wasm")), ("server", Str("server.js")), ("worker", Str("worker.js")), ("node", Str("node.js"))])),
+    ("server", Obj([("name", server.field("name")), ("declared", Bool(declared)), ("port", if port.isNull() { Num(8080.0) } else { port })])),
+    ("routes", Arr(routes)),
+    ("agents", Arr(agents)),
+    ("capabilities", Obj([("granted", server.field("grants")), ("used", Arr([]))])),
+    ("secrets", Arr(secrets)), ("env", Arr([])),
+    ("needs", Obj([("listen", Bool(true)), ("http", Bool(true)), ("sse", Bool(exposed.len > 0)), ("ws", Bool(sockets > 0)), ("voice", Bool(voice)), ("mcp", Bool(exposed.len > 0)), ("jspi", Bool(true)), ("fetch", Bool(fetches)), ("codegen", Bool(codegen)), ("node", Bool(node)), ("tcp", Bool(false)), ("py", Bool(clImportsPy(src)))])),
+    ("limits", Obj([("maxBodyBytes", Num(1048576.0)), ("requestTimeoutMs", Num(120000.0)), ("maxConcurrent", Num(64.0)), ("memoryPages", Num(1024.0))])),
+  ])
+  var granted: string[] = []
+  for g in server.field("grants").items() { granted.push(clText(g)) }
+  ClBuilt { manifest, wasm: [], secrets, granted, note: "" }
+}
+
+/// What the cloudflare target (tin.ad runs on Workers) cannot do with this program (src/deploy.ts checkTarget), "" = nothing.
+fn clTargetErrors(file: string, needs: Json): string {
+  var errs: (string, string, string)[] = []
+  let yes = (n: string) => needs.field(n).asBool() == Some(true)
+  if yes("codegen") { errs.push(("target-codegen", "an agent with `code: true` compiles the Tin it writes at run time, and Cloudflare Workers forbid compiling WebAssembly from bytes", "use --target vercel, cloudrun, azure or lambda (all run Node), or drop `code: true` and give the agent tools instead")) }
+  if yes("py") { errs.push(("target-py", "`import py` starts a python3 process, and Cloudflare Workers has none next to the program", "use --target cloudrun (the container installs python3), or move the Python part behind an HTTP endpoint and call it with fetch")) }
+  if yes("node") { errs.push(("target-node", "this program needs Node itself (`import js`, `import py`, `import mcp` or a bedrock-sonic: voice model), and Cloudflare Workers runs only the parts of Node its compatibility layer has", "use --target cloudrun (a container, also holds WebSockets) or vercel, azure, lambda (HTTP only); for a voice agent on Workers pick openai-realtime: or gemini-live:")) }
+  var out: string[] = []
+  for e in errs { out.push("error[{e.0}]: {e.1}\n  --> {file} (tin.ad, which runs on Cloudflare Workers)\n  = fix: {e.2}") }
+  join(out, "\n\n")
+}
+
+/// A deployment nobody could ask anything (no route, no listed agent, no tool) while the program has agents: the
+/// refusal of tin deploy --target in its words (src/cloud-cli.ts silentBuild, src/deploy-build.ts noEndpoints), else "".
+fn clSilent(file: string, meta: Json): string {
+  let server = meta.field("server")
+  match server {
+    Obj(_) => {}
+    _ => return ""
+  }
+  for k in ["routes", "ws", "wsh", "tools"] {
+    if server.field(k).items().len > 0 { return "" }
+  }
+  var served: string[] = []
+  for a in server.field("agents").items() { served.push(clText(a)) }
+  var unlisted: string[] = []
+  for a in meta.field("agents").items() {
+    let n = clStr(a, "name")
+    let voice = a.field("voice").asBool().or(false)
+    if served.contains(n) {
+      if !voice { return "" }
+    } else if n != "" {
+      unlisted.push(n)
+    }
+  }
+  if unlisted.len == 0 { return "" }
+  let list = "agents: [{join(unlisted, ", ")}]"
+  let fix = if server.field("implicit").asBool().or(false) { "add a server that lists them: `server App grants [net.listen, model] \{ {list} }`" } else { "add `{list}` to server {clStr(server, "name")}" }
+  "error[target-agents]: this build answers nothing: a build gives endpoints only to the agents a server lists in `agents: [...]` (tin serve gives them to every agent)\n  --> {file} (tin.ad, which runs on Cloudflare Workers)\n  = fix: {fix} (list only the agents anyone who can reach the server may ask)"
+}
+
+/// Compile as a server (agents need no main) and write the manifest; Err = (what to print, exit status).
+fn clBuild(file: string, src: string): Result<ClBuilt, (string, int)> {
+  let j = match bundle(file, src) {
+    Ok(x) => x
+    Err(s) => return Err(("tin: " + s.msg, if s.code == 3 { 3 } else { 1 }))
+  }
+  var jd = j
+  jd.modes.deployed = true
+  let c = match checkSourceAs(jd, file, "", false, [], true, None, false) {
+    Ok(x) => x
+    Err(s) => return Err((stopText(s), s.code))
+  }
+  let ck = c.ck
+  var built = clManifest(file, j.src, parseJson(metaText(ck)).or(Null))
+  built.note = noEndpointsNote(ck)
+  var errs = clTargetErrors(file, built.manifest.field("needs"))
+  if errs == "" { errs = clSilent(file, parseJson(metaText(ck)).or(Null)) }
+  if errs != "" { return Err((errs, 1)) }
+  built.wasm = generate(ck.ir, ck.hosts, ck.metaTypes, ck.metaTools, ck.toolFns, join(ck.metaAgents, ","), metaExtra(ck), defaultGenOpts())
+  Ok(built)
+}
+
+// ── deploy ──
+
+fn clLongLived(n: string): bool => n == "AWS_ACCESS_KEY_ID" || n == "AWS_SECRET_ACCESS_KEY" || n == "AWS_SESSION_TOKEN"
+
+type ClSecrets = { values: (string, Json)[], missing: string[] }
+
+/// Pick secret values for the manifest. None when the user said no or a refusal applies.
+fn clSecretsFor(secrets: Json[], yes: bool, allowAccessKeys: bool, host: string): Option<ClSecrets> {
+  var values = Obj([])
+  var fromEnv: string[] = []
+  var missing: string[] = []
+  for s in secrets {
+    let name = clStr(s, "name")
+    var sets: string[][] = [[name]]
+    for alt in s.field("or").items() {
+      var names: string[] = []
+      for n in alt.items() { names.push(clText(n)) }
+      sets.push(names)
+    }
+    var found: string[] = []
+    for set in sets {
+      var all = true
+      for n in set { if env(n) == "" { all = false } }
+      if all {
+        found = set
+        break
+      }
+    }
+    if !allowAccessKeys {
+      for n in found {
+        if clLongLived(n) {
+          eprint("tin deploy: {name} is not set, and your environment has {join(found, " + ")}, long-lived cloud access keys.\n  tin will not send those to {host} unless you pass --allow-access-keys.\n  fix: use a scoped key instead (for bedrock: export AWS_BEARER_TOKEN_BEDROCK=<a Bedrock API key>)")
+          return None
+        }
+      }
+    }
+    if found.len > 0 {
+      for n in found {
+        values = clPut(values, n, Str(env(n)))
+        fromEnv.push(n)
+      }
+      continue
+    }
+    if s.field("required").asBool() != Some(true) { continue }
+    match clAskSecret(name, "{clStr(s, "for")} key") {
+      Some(v) => values = clPut(values, name, Str(v))
+      None => missing.push(name)
+    }
+  }
+  if fromEnv.len > 0 && !yes {
+    if !clConfirm("send {join(fromEnv, ", ")} from your environment to {host}'s secret store?") {
+      eprint("tin deploy: not sent. Pass --yes to send {join(fromEnv, ", ")}, or unset {if fromEnv.len == 1 { "it" } else { "them" }} and run tin deploy in a terminal to type a value.")
+      return None
+    }
+  }
+  Some(ClSecrets { values: values.entries(), missing })
+}
+
+/// The length of a string as JavaScript counts it (UTF-16 units).
+fn clUtf16(s: string): int {
+  let b = s.bytes()
+  var n = 0
+  for i in 0..b.len {
+    let c = b.at(i)
+    if c < 128 || c >= 192 { n += 1 }
+    if c >= 240 { n += 1 }
+  }
+  n
+}
+
+type ClDeploy = { yes: bool, allowAccessKeys: bool, name: string, fresh: bool }
+
+fn clAgentNames(v: Json): string {
+  var names: string[] = []
+  for a in v.field("agents").items() { names.push(clStr(a, "name")) }
+  join(names, ", ")
+}
+
+fn clDeploy(file: string, o: ClDeploy): int {
+  let src = match readFile(file) {
+    Ok(s) => s
+    Err(_) => {
+      eprint("tin: cannot read {file}")
+      return 2
+    }
+  }
+  if o.name != "" {
+    match clCheckName(o.name) {
+      Some(bad) => {
+        eprint("tin deploy --name: {bad.0}\n  fix: {bad.1}")
+        return 2
+      }
+      None => {}
+    }
+  }
+  let b = match clBuild(file, src) {
+    Ok(x) => x
+    Err(e) => {
+      eprint(e.0)
+      return e.1
+    }
+  }
+  if b.note != "" { eprint(b.note) }
+  let bad = clInsecure(clApi())
+  if bad != "" {
+    eprint("tin deploy: {bad}")
+    return 1
+  }
+  var deps = clDeployments()
+  let source = clResolve(file)
+  let now = unixMillis()
+  var existing = ""
+  var prior = Null
+  if !o.fresh && o.name == "" {
+    for d in deps.entries() {
+      if clStr(d.1, "source") != source { continue }
+      let until = clStr(d.1, "expiresAt")
+      let live = until == "" || match clDate(until) {
+        Some(t) => t > now
+        None => false
+      }
+      if live {
+        existing = d.0
+        prior = d.1
+        break
+      }
+    }
+  }
+  if o.name != "" && clSession() == "" {
+    eprint("tin deploy --name: custom names need an account\n  fix: tin login   (or drop --name for a generated name that lasts 24 h)")
+    return 2
+  }
+  var host = "tin.ad"
+  if existing != "" {
+    host = clStr(prior, "url")
+    if host.startsWith("https://") { host = host.slice(8, host.len) }
+  }
+  let sec = match clSecretsFor(b.secrets, o.yes, o.allowAccessKeys, host) {
+    Some(s) => s
+    None => return 1
+  }
+  // only the compiled module and its manifest: tin.ad runs its own copy of the Tin runtime around it
+  var body: (string, Json)[] = [("manifest", b.manifest), ("wasm", Str(bytesOf(b.wasm).base64())), ("secrets", Obj(sec.values))]
+  if o.name != "" { body.push(("name", Str(o.name))) }
+  let text = Obj(body).stringify()
+  let kb = (clUtf16(text) + 512) / 1024
+  print("uploading {baseOf(file)} ({kb} KB) to {if existing != "" { clStr(prior, "url") } else { clApi() }}")
+  let r = if existing != "" { clCall("PUT", clDepPath(existing, ""), text, clStr(prior, "key")) } else { clCall("POST", "/v1/deployments", text, "") }
+  if r.status != 200 && r.status != 201 {
+    eprint("tin deploy: {clFail(r.body)}")
+    return 1
+  }
+  let d = r.body
+  let name = clStr(d, "name")
+  if name == "" {
+    eprint("tin deploy: the server's answer names no deployment")
+    return 1
+  }
+  let key = if existing != "" { clStr(prior, "key") } else { clStr(d, "key") }
+  let url = clStr(d, "url")
+  // read again: another tin may have written the file while this one waited
+  deps = clDeployments()
+  deps = clPut(deps, name, Obj([("key", Str(key)), ("url", d.field("url")), ("source", Str(source)), ("createdAt", d.field("createdAt")), ("expiresAt", d.field("expiresAt"))]))
+  clSaveDeployments(deps)
+  let until = clStr(d, "expiresAt")
+  var tail = ""
+  if until != "" {
+    let left = match clDate(until) {
+      Some(t) => "{int(round((t - now) / 3600000.0))}"
+      None => "?"
+    }
+    tail = "   anonymous, expires in {left} h (tin login keeps it)"
+  } else {
+    let who = match clSavedSession() {
+      Some(s) => clStr(s, "login")
+      None => ""
+    }
+    tail = "   kept" + (if who != "" { ", owned by @{who}" } else { "" })
+  }
+  print("\nlive: {url}{if existing != "" { " (version {clStr(d, "version")})" } else { "" }}{tail}")
+  let agents = d.field("agents").items()
+  for a in agents {
+    print("  agent {clStr(a, "name")}: curl -N {clStr(a, "endpoint")} -H 'accept: text/event-stream' -d '\{\"prompt\":\"hello\"}'")
+    print("    EIP-8004: {clStr(a, "registration")}")
+  }
+  if agents.len == 0 { print("  curl {url}/") }
+  var missing: string[] = []
+  for m in d.field("missingSecrets").items() { if !missing.contains(clText(m)) { missing.push(clText(m)) } }
+  for m in sec.missing { if !missing.contains(m) { missing.push(m) } }
+  if missing.len > 0 { print("  missing secret{if missing.len == 1 { "" } else { "s" }}: {join(missing, ", ")}; its agents fail until you run: tin secrets set {missing[0]} --app {name}") }
+  if b.granted.len > 0 { print("  granted: {join(b.granted, ", ")}   (what the compiler let it use)") }
+  print("  manage: tin ls · tin logs {name} · tin undeploy {name}")
+  if until == "" { print("  watch: {clApi()}/console/d/{name}   (requests, traces, logs, cost)") }
+  0
+}
+
+// ── ls, logs, rm ──
+
+type ClDep = { name: string, key: string, url: string }
+
+/// The deployment a command is about: the named one, or the only one on this machine.
+fn clPick(name: string): Result<ClDep, string> {
+  let all = clDeployments().entries()
+  if name != "" {
+    for d in all { if d.0 == name { return Ok(ClDep { name, key: clStr(d.1, "key"), url: clStr(d.1, "url") }) } }
+    // signed in: tin.ad decides whether this account owns it
+    if clSession() != "" { return Ok(ClDep { name, key: "", url: "https://{name}.tin.ad" }) }
+    return Err("no deploy key for '{name}' in {clStatePath()} (tin ls shows yours; tin login reaches deployments you own from any machine)")
+  }
+  if all.len == 1 { return Ok(ClDep { name: all[0].0, key: clStr(all[0].1, "key"), url: clStr(all[0].1, "url") }) }
+  if all.len > 0 {
+    var names: string[] = []
+    for d in all { names.push(d.0) }
+    return Err("which deployment? {join(names, ", ")}")
+  }
+  Err("nothing deployed from this machine yet (tin deploy app.tin)")
+}
+
+fn clShownPath(cwd: string, src: string): string {
+  if src == "" { return "" }
+  let r = clRelative(cwd, src)
+  if r == "" { src } else { r }
+}
+
+fn clLs(): int {
+  var deps = clDeployments()
+  let cwd = clCwd()
+  var shown: string[] = []
+  if clSession() != "" {
+    let r = clGet("/v1/deployments", "")
+    if r.status != 200 {
+      eprint("tin ls: {clFail(r.body)}")
+      return 1
+    }
+    let list = r.body.field("deployments").items()
+    print("@{clStr(r.body, "login")} owns {list.len} deployment{if list.len == 1 { "" } else { "s" }}{if list.len > 0 { ":" } else { "" }}")
+    for v in list {
+      let name = clStr(v, "name")
+      shown.push(name)
+      let src = clStr(deps.field(name), "source")
+      let agents = clAgentNames(v)
+      print("{name}  {clStr(v, "url")}  v{clStr(v, "version")}  kept{if src != "" { "  " + clShownPath(cwd, src) } else { "" }}{if agents != "" { "  agents: " + agents } else { "" }}")
+    }
+  }
+  var rest: (string, Json)[] = []
+  for d in deps.entries() { if !shown.contains(d.0) { rest.push(d) } }
+  if rest.len == 0 && shown.len == 0 {
+    print("nothing deployed from this machine yet (tin deploy app.tin)")
+    return 0
+  }
+  if rest.len > 0 && shown.len > 0 { print("from this machine (deploy keys in ~/.tin/cloud.json):") }
+  var gone: string[] = []
+  for d in rest {
+    let r = clGet(clDepPath(d.0, ""), clStr(d.1, "key"))
+    // 404 (a key that opens nothing) or 401 (older tin.ad): the deployment is gone
+    if r.status == 404 || r.status == 401 {
+      print("{d.0}  gone (expired or removed)")
+      gone.push(d.0)
+      continue
+    }
+    let v = r.body
+    let version = clStr(v, "version")
+    let until = clStr(v, "expiresAt")
+    let life = if v.field("expired").asBool() == Some(true) { "expired" } else if until != "" { "expires " + until } else { "kept" }
+    let agents = clAgentNames(v)
+    print("{d.0}  {clStr(d.1, "url")}  v{if version == "" { "?" } else { version }}  {life}  {clShownPath(cwd, clStr(d.1, "source"))}{if agents != "" { "  agents: " + agents } else { "" }}")
+  }
+  if gone.len > 0 {
+    deps = clDeployments()
+    for n in gone { deps = clDrop(deps, n) }
+    clSaveDeployments(deps)
+  }
+  0
+}
+
+/// The value after "id: " or "data: " on the first such line of an event.
+fn clField(lines: string[], prefix: string): string {
+  for l in lines {
+    if l.startsWith(prefix) {
+      var v = l.slice(prefix.len, l.len)
+      if v.endsWith("\r") { v = v.slice(0, v.len - 1) }
+      return v
+    }
+  }
+  ""
+}
+
+/// Follow the log stream, reconnecting with Last-Event-ID when the server ends a connection (tin.ad closes each
+/// after ~25 s). Stops on Ctrl-C or on an answer that is not 200.
+fn clFollow(path: string, key: string): int {
+  var last = ""
+  let blank = "\n\n".bytes()
+  while true {
+    var hs: (string, string)[] = [("accept", "text/event-stream")]
+    for h in clAuth(key) { hs.push(h) }
+    if last != "" { hs.push(("last-event-id", last)) }
+    let r = match http("GET", clApi() + path, hs, bytesOf([])) {
+      Ok(x) => x
+      Err(e) => {
+        eprint("cannot reach {clApi()}: {e}; retrying")
+        sleep(2s)
+        continue
+      }
+    }
+    if r.status != 200 {
+      let t = match r.text() {
+        Ok(s) => s
+        Err(_) => ""
+      }
+      eprint(clFail(parseJson(t).or(Obj([]))))
+      return 1
+    }
+    var buf = bytesOf([])
+    while true {
+      match r.read() {
+        Ok(Some(chunk)) => buf = buf.concat(chunk)
+        Ok(None) => break
+        Err(_) => {
+          r.close()
+          sleep(1s)
+          break
+        }
+      }
+      while true {
+        var at = -1
+        var i = 0
+        while i + 1 < buf.len {
+          if buf.at(i) == blank.at(0) && buf.at(i + 1) == blank.at(1) {
+            at = i
+            break
+          }
+          i += 1
+        }
+        if at < 0 { break }
+        let lines = buf.slice(0, at).textLossy().split("\n")
+        buf = buf.slice(at + 2, buf.len)
+        let id = clField(lines, "id: ")
+        let data = clField(lines, "data: ")
+        if id != "" { last = id }
+        if data != "" {
+          match parseJson(data) {
+            Ok(j) => print(clStr(j, "line"))
+            Err(_) => {}
+          }
+        }
+      }
+    }
+  }
+  0
+}
+
+fn clLogs(name: string, follow: bool, level: string, grep: string): int {
+  let d = match clPick(name) {
+    Ok(x) => x
+    Err(why) => {
+      eprint("tin logs: {why}")
+      return 2
+    }
+  }
+  var filters = ""
+  if level != "" { filters += "&level=" + clEncode(level, true) }
+  if grep != "" { filters += "&q=" + clEncode(grep, true) }
+  let r = clGet(clDepPath(d.name, "/logs?limit={if follow { 50 } else { 200 }}{filters}"), d.key)
+  if r.status != 200 {
+    eprint("tin logs: {clFail(r.body)}")
+    return 1
+  }
+  let lines = r.body.field("lines").items()
+  for l in lines { print(clText(l)) }
+  if follow { return clFollow(clDepPath(d.name, "/logs?follow=1{filters}"), d.key) }
+  if lines.len == 0 { print(if filters != "" { "(no lines match)" } else { "(no requests yet: curl {d.url}/)" }) }
+  0
+}
+
+/// `tin undeploy <name>` (`tin rm` is its older name). A live deployment is deleted for good, so a person says yes
+/// first: asked at a terminal, refused without one, unless --yes.
+fn clRm(name: string, yes: bool): int {
+  if name == "" {
+    eprint("tin undeploy: which deployment? tin undeploy <name> (tin ls shows yours)")
+    return 2
+  }
+  let d = match clPick(name) {
+    Ok(x) => x
+    Err(why) => {
+      eprint("tin undeploy: {why}")
+      return 2
+    }
+  }
+  if !yes && !clConfirm("delete the live deployment {d.name} ({d.url}) with its secrets and logs? This cannot be undone.") {
+    eprint("tin undeploy: {d.name} was not removed. Answer y at a terminal, or run tin undeploy {d.name} --yes")
+    return 1
+  }
+  let r = clCall("DELETE", clDepPath(d.name, ""), "", d.key)
+  let gone = r.status == 404 || r.status == 401
+  if (gone && d.key == "") || (r.status != 200 && !gone) {
+    eprint("tin undeploy: {clFail(r.body)}")
+    return 1
+  }
+  clSaveDeployments(clDrop(clDeployments(), d.name))
+  print("removed {d.name}")
+  0
+}
+
+// ── secrets ──
+
+fn clNoValueArg(): string => "tin secrets set: the value is asked for (or read from stdin), never given as an argument: it would land in shell history and ps"
+
+/// A value from the hidden prompt, else from a pipe; "" when there is none.
+fn clSecretValue(name: string, why: string): string => match clAskSecret(name, why) {
+  Some(v) => v
+  None => clChomp(clStdin())
+}
+
+fn clSecretsRemote(args: string[]): int {
+  var app = ""
+  var words: string[] = []
+  var i = 0
+  while i < args.len {
+    if args[i] == "--app" {
+      if i + 1 < args.len && app == "" { app = args[i + 1] }
+      i += 2
+      continue
+    }
+    if !args[i].startsWith("--") { words.push(args[i]) }
+    i += 1
+  }
+  let sub = if words.len > 0 { words[0] } else { "" }
+  let secret = if words.len > 1 { words[1] } else { "" }
+  let d = match clPick(app) {
+    Ok(x) => x
+    Err(why) => {
+      eprint("tin secrets: {why}")
+      return 2
+    }
+  }
+  if sub == "" || sub == "ls" {
+    let r = clGet(clDepPath(d.name, "/secrets"), d.key)
+    if r.status != 200 {
+      eprint("tin secrets: {clFail(r.body)}")
+      return 1
+    }
+    var names: string[] = []
+    for n in r.body.field("names").items() { names.push(clText(n)) }
+    print(if names.len > 0 { join(names, "\n") } else { "(no secrets)" })
+    return 0
+  }
+  if (sub == "set" || sub == "unset") && secret == "" {
+    eprint("tin secrets {sub}: which name? tin secrets {sub} NAME")
+    return 2
+  }
+  if sub == "set" && words.len > 2 {
+    eprint(clNoValueArg())
+    return 2
+  }
+  var body = ""
+  if sub == "set" {
+    let bad = clInsecure(clApi())
+    if bad != "" {
+      eprint("tin secrets: {bad}")
+      return 1
+    }
+    let v = clSecretValue(secret, "for {d.name}")
+    if v == "" {
+      eprint("tin secrets set: no value (type it at the prompt, or pipe it: printf %s \"$KEY\" | tin secrets set NAME)")
+      return 2
+    }
+    body = Obj([("set", Obj([(secret, Str(v))]))]).stringify()
+  } else if sub == "unset" {
+    body = Obj([("unset", Arr([Str(secret)]))]).stringify()
+  } else {
+    eprint("tin secrets: unknown '{sub}' (ls, set, unset)")
+    return 2
+  }
+  let r = clCall("PUT", clDepPath(d.name, "/secrets"), body, d.key)
+  if r.status != 200 {
+    eprint("tin secrets: {clFail(r.body)}")
+    return 1
+  }
+  var names: string[] = []
+  for n in r.body.field("names").items() { names.push(clText(n)) }
+  print("{d.name} secrets: {if names.len > 0 { join(names, ", ") } else { "(none)" }}")
+  0
+}
+
+// ── secrets --local: this machine's keychain (src/local-secrets.ts) ──
+
+fn clIndexPath(): string => nvJoin(clHome(), "local-secrets.json")
+
+fn clLocalNames(): string[] {
+  let t = match readFile(clIndexPath()) {
+    Ok(s) => s
+    Err(_) => return []
+  }
+  var out: string[] = []
+  for n in parseJson(t).or(Null).field("names").items() {
+    match n {
+      Str(s) => out.push(s)
+      _ => {}
+    }
+  }
+  out
+}
+
+fn clSaveLocalNames(names: string[]) {
+  var unique: string[] = []
+  for n in names.sort() { if unique.len == 0 || unique[unique.len - 1] != n { unique.push(n) } }
+  clWritePrivate(clIndexPath(), clPretty(Obj([("note", Str("names of tin secrets in this machine\u{2019}s keychain (values are only in the keychain)")), ("names", clStrings(unique))]), "") + "\n")
+}
+
+fn clQuote(s: string): string => "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+/// Run the keychain tool with the value (if any) on its stdin: (exit status, why it failed or "").
+fn clKeychain(prog: string, args: string[], stdin: string, hide: string): (int, string) {
+  match command(prog, args).stdin(stdin).timeout(15s).run() {
+    Ok(r) => {
+      if r.status == 0 { return (0, "") }
+      var said = if r.stderr != "" { r.stderr.trim() } else { r.stdout.trim() }
+      // whatever the tool echoes back, the value is not shown
+      if hide != "" { said = said.replace(clQuote(hide), "***").replace(hide, "***") }
+      (r.status, "{prog}: {if said != "" { said } else { "exit {r.status}" }}")
+    }
+    Err(e) => (-1, "{prog}: {if e.contains("no such program") { "not installed" } else { e }}")
+  }
+}
+
+fn clSecretsLocal(args: string[]): int {
+  var words: string[] = []
+  for a in args { if !a.startsWith("--") { words.push(a) } }
+  let sub = if words.len > 0 { words[0] } else { "" }
+  let name = if words.len > 1 { words[1] } else { "" }
+  if args.contains("--app") {
+    eprint("tin secrets: --local is this machine\u{2019}s keychain, --app a tin.ad deployment; pick one")
+    return 2
+  }
+  let os = nvPlatform().0
+  if os != "macos" && os != "linux" {
+    eprint("tin secrets --local: no keychain on {os} (macOS Keychain and Linux libsecret are supported); use a .env file")
+    return 1
+  }
+  let mac = os == "macos"
+  let place = if mac { "the macOS Keychain" } else { "the Secret Service (libsecret)" }
+  if sub == "" || sub == "ls" {
+    let names = clLocalNames()
+    print(if names.len > 0 { join(names, "\n") } else { "(no local secrets; tin secrets set NAME --local stores one in {place})" })
+    return 0
+  }
+  if sub != "set" && sub != "unset" {
+    eprint("tin secrets: unknown '{sub}' (ls, set, unset)")
+    return 2
+  }
+  if name == "" {
+    eprint("tin secrets {sub}: which name? tin secrets {sub} NAME --local")
+    return 2
+  }
+  if !clMatches("^[A-Za-z_][A-Za-z0-9_]*$", name) {
+    eprint("tin secrets {sub}: '{name}' is not a variable name")
+    return 2
+  }
+  if sub == "set" && words.len > 2 {
+    eprint(clNoValueArg())
+    return 2
+  }
+  if sub == "unset" {
+    let r = if mac { clKeychain("security", ["delete-generic-password", "-s", "tin", "-a", name], "", "") } else { clKeychain("secret-tool", ["clear", "service", "tin", "account", name], "", "") }
+    // not there is what unset wants (security: 44; secret-tool: 1)
+    if r.1 != "" && r.0 != (if mac { 44 } else { 1 }) {
+      eprint("tin secrets unset: {r.1}")
+      return 1
+    }
+    var left: string[] = []
+    for n in clLocalNames() { if n != name { left.push(n) } }
+    clSaveLocalNames(left)
+    print("removed {name} from {place}")
+    return 0
+  }
+  let v = clSecretValue(name, "for {place}")
+  if v == "" {
+    eprint("tin secrets set: no value (type it at the prompt, or pipe it: printf %s \"$KEY\" | tin secrets set NAME --local)")
+    return 2
+  }
+  if mac && (v.contains("\n") || v.contains("\r")) {
+    eprint("tin secrets set: a keychain value is one line")
+    return 1
+  }
+  let r = if mac {
+    clKeychain("security", ["-i"], "add-generic-password -U -s tin -a {name} -l {clQuote("tin: " + name)} -w {clQuote(v)}\n", v)
+  } else {
+    clKeychain("secret-tool", ["store", "--label", "tin: " + name, "service", "tin", "account", name], v, v)
+  }
+  if r.1 != "" {
+    eprint("tin secrets set: {r.1}")
+    return 1
+  }
+  var names = clLocalNames()
+  names.push(name)
+  clSaveLocalNames(names)
+  // the Node tin looks keys up here; the native tin run does not yet, and says so
+  print("stored {name} in {place}; the Node tin's run, test and serve use it when the environment and .env don't set it (the native tin run reads only the environment and .env)")
+  0
+}
+
+// ── login, logout, whoami ──
+
+/// Open the sign-in page. Only GitHub's own device page is opened: a URL the server made up never reaches a program.
+fn clOpenBrowser() {
+  let cmd = if nvPlatform().0 == "macos" { "open" } else { "xdg-open" }
+  match exec("/bin/sh", ["-c", "\"$1\" \"$2\" >/dev/null 2>&1 </dev/null &", "sh", cmd, "https://github.com/login/device"]) {
+    Ok(_) => {}
+    Err(_) => {}
+  }
+}
+
+fn clLogin(browser: bool): int {
+  let start = clCallWith("POST", "/v1/auth/device", "\{}", [])
+  if start.status != 200 {
+    eprint("tin login: {clFail(start.body)}")
+    return 1
+  }
+  let d = start.body
+  let uri = clStr(d, "verification_uri")
+  print("To sign in to tin.ad with GitHub, open {uri} and enter the code:\n\n    {clStr(d, "user_code")}\n")
+  if browser && uri == "https://github.com/login/device" { clOpenBrowser() }
+  print("waiting for GitHub (Ctrl-C to stop)…")
+  var interval = d.field("interval").asNum().or(5.0)
+  if interval == 0.0 { interval = 5.0 }
+  if interval < 1.0 { interval = 1.0 }
+  var life = d.field("expires_in").asNum().or(900.0)
+  if life == 0.0 { life = 900.0 }
+  let deadline = unixMillis() + life * 1000.0
+  while unixMillis() < deadline {
+    sleep(int(interval * 1000.0) * 1ms)
+    let r = clCallWith("POST", "/v1/auth/device/token", Obj([("device_code", d.field("device_code"))]).stringify(), [])
+    if r.status == 202 {
+      if clStr(r.body, "error") == "slow_down" { interval = max(interval + 5.0, r.body.field("interval").asNum().or(0.0)) }
+      continue
+    }
+    if r.status != 201 {
+      eprint("tin login: {clFail(r.body)}")
+      return 1
+    }
+    let b = r.body
+    let saved = Obj([("session", b.field("session")), ("login", b.field("login")), ("owner", b.field("owner")), ("api", Str(clApi())), ("expiresAt", b.field("expiresAt"))])
+    clWritePrivate(clSessionPath(), clPretty(saved, "") + "\n")
+    print("signed in to tin.ad as @{clStr(b, "login")}. Deploys are now kept and owned; tin deploy app.tin --name <name> picks the name.")
+    if clDeployments().entries().len > 0 { print("  anonymous deployments from this machine become yours the next time you tin deploy them") }
+    return 0
+  }
+  eprint("tin login: the code expired before GitHub said yes\n  fix: run tin login again")
+  1
+}
+
+fn clLogout(): int {
+  let s = match clSavedSession() {
+    Some(x) => x
+    None => {
+      print("not signed in")
+      return 0
+    }
+  }
+  let theirs = clStr(s, "api")
+  var note = "the session is revoked on the server"
+  var failed = false
+  if theirs == clApi() {
+    let r = clCallWith("DELETE", "/v1/session", "", [("authorization", "Bearer " + clStr(s, "session"))])
+    // 401 / 404: there is no such session any more
+    if !((r.status >= 200 && r.status < 300) || r.status == 401 || r.status == 404) {
+      failed = true
+      note = "the server did NOT revoke the session: {clStr(r.body, "error")}"
+    }
+  } else {
+    failed = true
+    note = "the session was NOT revoked: it belongs to {theirs}, and TIN_API points elsewhere"
+  }
+  match remove(clSessionPath()) {
+    Ok(_) => {}
+    Err(e) => {
+      eprint("tin logout: {e}")
+      return 1
+    }
+  }
+  if failed {
+    eprint("removed the session from this machine (@{clStr(s, "login")}), but {note}\n  fix: revoke it in the console ({theirs}/console, Account), or sign in and out again when the server answers")
+    return 1
+  }
+  print("signed out of tin.ad (@{clStr(s, "login")}); {note}")
+  0
+}
+
+fn clWhoami(): int {
+  if clSession() == "" {
+    print("not signed in: deploys are anonymous (24 h, generated names). tin login to keep them.")
+    return 1
+  }
+  let r = clGet("/v1/me", "")
+  if r.status != 200 {
+    eprint("tin whoami: {clFail(r.body)}")
+    return 1
+  }
+  let n = r.body.field("deployments").items().len
+  let until = clStr(r.body, "expiresAt")
+  print("@{clStr(r.body, "login")} ({clStr(r.body, "owner")}) on {clApi()}, {n} deployment{if n == 1 { "" } else { "s" }}, session until {until.slice(0, min(10, until.len))}")
+  0
+}
+
+// ── the command line (src/cloud-cli.ts cloudCli) ──
+
+fn clKnown(cmd: string): string[] => match cmd {
+  "deploy" => ["--yes", "--allow-access-keys", "--name", "--new"]
+  "logs" => ["--follow", "--level", "--grep"]
+  "undeploy" | "rm" => ["--yes"]
+  "secrets" => ["--app", "--local"]
+  "login" => ["--no-browser"]
+  _ => []
+}
+
+/// The word after a flag, "" when the flag is not there or is last.
+fn clValueOf(args: string[], f: string): string {
+  for i in 0..args.len {
+    if args[i] == f { return if i + 1 < args.len { args[i + 1] } else { "" } }
+  }
+  ""
+}
+
+/// argv[0] is one of clCommand's; the exit status.
+fn clCli(argv: string[]): int {
+  let cmd = argv[0]
+  var args: string[] = []
+  for i in 1..argv.len { args.push(if argv[i] == "-f" { "--follow" } else { argv[i] }) }
+  let known = clKnown(cmd)
+  for a in args {
+    if a.startsWith("--") && !known.contains(a) {
+      eprint("tin {cmd}: unknown flag {a} (flags: {if known.len > 0 { join(known, " ") } else { "none" }})")
+      return 2
+    }
+  }
+  let valued = ["--name", "--app", "--agent", "--chain", "--agent-id", "--level", "--grep", "--status", "--route", "--range"]
+  var words: string[] = []
+  for i in 0..args.len { if !args[i].startsWith("--") && !(i > 0 && valued.contains(args[i - 1])) { words.push(args[i]) } }
+  let first = if words.len > 0 { words[0] } else { "" }
+  match cmd {
+    "deploy" => {
+      if first == "" {
+        eprint("tin deploy: which file?  tin deploy app.tin   (to <name>.tin.ad; --target cloudflare|vercel|… for your own account)")
+        return 2
+      }
+      clDeploy(first, ClDeploy { yes: args.contains("--yes"), allowAccessKeys: args.contains("--allow-access-keys"), name: clValueOf(args, "--name"), fresh: args.contains("--new") })
+    }
+    "ls" => clLs()
+    "logs" => clLogs(first, args.contains("--follow"), clValueOf(args, "--level"), clValueOf(args, "--grep"))
+    "undeploy" => clRm(first, args.contains("--yes"))
+    "rm" => {
+      eprint("tin rm is now tin undeploy (tin remove drops a package)")
+      clRm(first, args.contains("--yes"))
+    }
+    "secrets" => if args.contains("--local") { clSecretsLocal(args) } else { clSecretsRemote(args) }
+    "login" => clLogin(!args.contains("--no-browser") && clTty(1))
+    "logout" => clLogout()
+    _ => clWhoami()
+  }
+}

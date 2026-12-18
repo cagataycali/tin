@@ -1,0 +1,8 @@
+// Refused: maxBuffered below maxMessage, so a message the largest size could never be sent back.
+server Echo grants [net.listen] {
+  ws "/e" {
+    maxMessage: 65536
+    maxBuffered: 4096
+    message(c, m) {}
+  }
+}

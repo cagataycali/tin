@@ -1,0 +1,282 @@
+// `tinc repl`: type Tin, see the result (src/repl.ts and the repl command of src/cli.ts), for programs that stay
+// inside the process. Every entry is compiled for real: declarations collect above a synthetic fn main(), statements in
+// its body, and the whole session is built natively and run again, showing only what the new entry printed.
+// The Node tin keeps a tape so that what earlier entries took from outside is not asked for again. This one has no
+// tape yet, so an entry that reaches outside (a model, input, the network, a file written, a process, random numbers,
+// a guarded call and its approval, ...) is refused and not kept: nothing with an effect is ever run, let alone run
+// twice, and no guarded call runs. What it does run is the same as in the Node tin.
+
+import "./lexer.tin"
+import "./regex.tin"
+
+type ReplDecl = { name: string, src: string }
+
+type ReplResult = { out: string, err: string, ok: bool }
+
+type Repl = { decls: ReplDecl[], stmts: string[], mark: string, dir: string }
+
+/// Host calls an entry may make: output, arithmetic, time, tasks and reading.
+fn replPure(): string[] => ["print", "write", "eprint", "panic", "float_to_str", "float_fixed", "parse_float", "parse_ok", "sin", "cos", "tan", "exp", "ln", "pow", "now", "wall_ms", "sleep", "duration_to_str", "spawn", "await_task", "task_done", "task_stop", "task_wait", "fuel", "json_decode", "env", "args", "fs_read", "fs_stat", "fs_list", "fs_info"]
+
+fn replHelp(): string => join([
+  ":help          this text",
+  ":reset         forget every entry",
+  ":list          show the session as one program",
+  ":quit          leave (or Ctrl-D)",
+  "Declarations (fn, type, agent, tool fn) can be redefined by declaring them again.",
+  "import \"./file.tin\" brings in another file. Earlier entries are replayed, not re-run against",
+  "the outside world: a model, input or approval is asked once.",
+], "\n")
+
+/// Is `src` an unfinished entry (open bracket, string or comment)? Then read another line.
+fn replIncomplete(src: string): bool {
+  match tokenize(src, 0, src.len) {
+    Ok(toks) => {
+      var depth = 0
+      for t in toks {
+        if kindName(t.kind) != "op" { continue }
+        if t.text == "(" || t.text == "[" || t.text == "\{" { depth += 1 } else if t.text == ")" || t.text == "]" || t.text == "}" { depth -= 1 }
+      }
+      depth > 0
+    }
+    Err(e) => e.msg.startsWith("unterminated")
+  }
+}
+
+fn replIndent(s: string, by: string): string => join(map(s.split("\n"), (l) => by + l), "\n")
+
+fn replProgram(r: Repl, decls: ReplDecl[], stmts: string[], entry: Option<string>): string {
+  var body = stmts
+  match entry {
+    Some(e) => {
+      body.push("print(\"{r.mark}\")")
+      body.push(e)
+    }
+    None => {}
+  }
+  var out: string[] = []
+  for d in decls { out.push(d.src) }
+  out.push("fn main() \{")
+  for s in body { out.push(replIndent(s, "  ")) }
+  out.push("}")
+  out.push("")
+  join(out, "\n")
+}
+
+fn replCheck(source: string): Result<(Joined, Checked), Stop> {
+  var j = bundle("<repl>", source)?
+  j.wide = true
+  let c = checkSource(j, "<repl>")?
+  Ok((j, c))
+}
+
+/// A compile error of the entry just typed, placed in that entry (<repl>:1:5) instead of in the session program.
+/// None when an error is somewhere else.
+fn replRelative(s: Stop, source: string, text: string, indent: string): Option<string> {
+  let shown = replIndent(text, indent)
+  var at = -1
+  var from = 0
+  while true {
+    let k = source.slice(from, source.len).indexOf(shown)
+    if k < 0 { break }
+    at = from + k
+    from = at + 1
+  }
+  let diags = parseJson(stopJson(s)).or(Null).field("diagnostics").items()
+  if at < 0 || diags.len == 0 { return None }
+  let firstLine = source.slice(0, at).split("\n").len
+  let lines = text.split("\n").len
+  let inside = (line: int, col: int) => line - firstLine >= 0 && line - firstLine < lines && col - 1 >= indent.len
+  let offset = (line: int, col: int) => fixOffset(text, line - firstLine + 1, col - indent.len)
+  var out: string[] = []
+  for d in diags {
+    let line = d.field("line").asInt().or(0)
+    let col = d.field("col").asInt().or(0)
+    if !inside(line, col) { return None }
+    let start = offset(line, col)
+    let endLine = d.field("endLine").asInt().or(0)
+    let endCol = d.field("endCol").asInt().or(0)
+    let end = if inside(endLine, endCol) { offset(endLine, endCol) } else { start + 1 }
+    var notes: string[] = []
+    for n in d.field("notes").items() { notes.push(n.asStr().or("")) }
+    var label = ""
+    if d.has("fix") {
+      let f = d.field("fix")
+      if inside(f.field("line").asInt().or(0), f.field("col").asInt().or(0)) && inside(f.field("endLine").asInt().or(0), f.field("endCol").asInt().or(0)) { label = f.field("label").asStr().or("") }
+    }
+    out.push(formatDiag(d.field("message").asStr().or(""), notes, label, text, "<repl>", start, end))
+  }
+  Some(if out.len > 1 { join(out, "\n\n") + "\n\n{out.len} errors" } else { out[0] })
+}
+
+/// "... at line 4:9" without the place: the lines are the session program's
+fn replUnplaced(s: string): string {
+  let re = regex(" at line \\d+:\\d+$", "")
+  reReplaceFirst(re, s, "")
+}
+
+/// Build the checked session natively and run it.
+fn replRun(r: Repl, j: Joined, c: Checked): ReplResult {
+  var ck = c.ck
+  for h in ck.hosts {
+    if !replPure().contains(h) {
+      return ReplResult { out: "", err: "{me()} repl: this entry is not supported by the native {me()} yet: it reaches outside the program ({h}), and the native repl runs every entry again with the next one. Not kept. Put it in a file and use {me()} run, or use the Node tin's repl", ok: false }
+    }
+  }
+  if ck.hosts.contains("json_decode") {
+    ck = match checkSourceWith(j, "<repl>", decodeSource(noJsMeta(ck), None), false, [], false) {
+      Ok(x) => x.ck
+      Err(s) => return ReplResult { out: "", err: stopText(s), ok: false }
+    }
+  }
+  var opts = defaultGenOpts()
+  opts.dataStart = shimDataEnd("abi")
+  opts.backtrace = true
+  opts.resumable = ck.hosts.contains("spawn")
+  let wasm = generate(ck.ir, ck.hosts, ck.metaTypes, ck.metaTools, ck.toolFns, join(ck.metaAgents, ","), metaExtra(ck), opts)
+  let exe = r.dir + "/entry"
+  let linked = match buildWasi(wasm, "abi") {
+    Ok(x) => x
+    Err(why) => return ReplResult { out: "", err: why, ok: false }
+  }
+  match buildNative(linked, exe, NativeOpts { http: false, port: 8080, cross: "", robots: false, sqlite: false, hub: false, mesh: false, opt: "-O1", dev: false, quick: "", guarded: "", ceiling: "" }) {
+    Ok(_) => {}
+    Err(why) => return ReplResult { out: "", err: "{me()} repl: " + why, ok: false }
+  }
+  let ran = match command(exe, []).run() {
+    Ok(x) => x
+    Err(e) => return ReplResult { out: "", err: "runtime error: {e}", ok: false }
+  }
+  let mark = r.mark + "\n"
+  let i = ran.stdout.indexOf(mark)
+  let out = if i < 0 { "" } else { ran.stdout.slice(i + mark.len, ran.stdout.len) }
+  let t = testStderr(ran.stderr)
+  if ran.status != 0 {
+    if t.panic != "" { return ReplResult { out, err: "panic: " + replUnplaced(t.panic), ok: false } }
+    return ReplResult { out, err: if t.trap != "" { replUnplaced(t.trap) } else { "runtime error: exit status {ran.status}" }, ok: false }
+  }
+  if ran.stderr != "" { eprint(ran.stderr.trimEnd()) }
+  ReplResult { out, err: "", ok: true }
+}
+
+fn replAttempt(r: Repl, decls: ReplDecl[], stmts: string[], entry: string, focus: string, indent: string): ReplResult {
+  let source = replProgram(r, decls, stmts, Some(entry))
+  replFinish(r, replCheck(source), source, focus, indent)
+}
+
+fn replFinish(r: Repl, checked: Result<(Joined, Checked), Stop>, source: string, focus: string, indent: string): ReplResult {
+  match checked {
+    Ok(x) => replRun(r, x.0, x.1)
+    Err(s) => {
+      let placed = if focus != "" { replRelative(s, source, focus, indent) } else { None }
+      ReplResult { out: "", err: match placed {
+        Some(p) => p
+        None => if s.msg.startsWith("error:") || s.code != 1 { stopText(s) } else { "error: " + stopText(s) }
+      }, ok: false }
+    }
+  }
+}
+
+fn replEval(r: inout Repl, input: string): ReplResult {
+  let src = input.trim()
+  if src == "" { return ReplResult { out: "", err: "", ok: true } }
+  match reExec(regex("^import\\s+(?:js\\s+)?\"([^\"]+)\"", ""), src) {
+    Some(m) => {
+      let name = "import:" + m.groups[1]
+      var decls: ReplDecl[] = []
+      for d in r.decls { if d.name != name { decls.push(d) } }
+      decls.push(ReplDecl { name, src })
+      var res = replAttempt(r, decls, r.stmts, "", "", "")
+      if !res.ok { return res }
+      r.decls = decls
+      res.out = "imported {m.groups[1]}\n"
+      return res
+    }
+    None => {}
+  }
+  match reExec(regex("^\\s*(?:\\/\\/\\/[^\\n]*\\n\\s*)*(?:guarded\\s+)?(?:tool\\s+)?(fn|type|agent)\\s+([A-Za-z_][\\w.]*)", ""), src) {
+    Some(m) => {
+      let name = m.groups[2]
+      var decls: ReplDecl[] = []
+      for d in r.decls { if d.name != name { decls.push(d) } }
+      decls.push(ReplDecl { name, src })
+      var res = replAttempt(r, decls, r.stmts, "", src, "")
+      if !res.ok { return res }
+      r.decls = decls
+      res.out = "defined {name}\n"
+      return res
+    }
+    None => {}
+  }
+  // an expression prints its value; anything else (let, var, assignment, a loop) runs as a statement
+  let asValue = "let __value = ({src})\nprint(\"\{__value}\")"
+  let keyword = reTest(regex("^(let|var|for|while|return|break|continue)\\b", ""), src)
+  var viaValue = false
+  var res = ReplResult { out: "", err: "", ok: false }
+  if !keyword {
+    let source = replProgram(r, r.decls, r.stmts, Some(asValue))
+    let checked = replCheck(source)
+    if checked.isOk() {
+      viaValue = true
+      res = replFinish(r, checked, source, "", "")
+    }
+  }
+  if !viaValue { res = replAttempt(r, r.decls, r.stmts, src, src, "  ") }
+  if res.ok { r.stmts.push(if viaValue { "let _ = ({src})" } else { src }) }
+  res
+}
+
+fn cmdRepl(): int {
+  let tty = match command("sh", ["-c", "test -t 0"]).runInherit() {
+    Ok(s) => s == 0
+    Err(_) => false
+  }
+  let base = if env("TMPDIR") != "" { env("TMPDIR") } else { "/tmp" }
+  let made = match exec("mktemp", ["-d", base + "/tin-repl.XXXXXX"]) {
+    Ok(x) => if x.status == 0 { x.stdout.trim() } else { "" }
+    Err(_) => ""
+  }
+  if made == "" {
+    eprint("{me()} repl: cannot make a temporary directory in {base}")
+    return 2
+  }
+  var r = Repl { decls: [], stmts: [], mark: "tin-repl-mark-" + randomBytes(8).hex(), dir: made }
+  if tty { print("{me()} {VERSION} repl — :help for commands, Ctrl-D to leave") }
+  var ended = false
+  while !ended {
+    var entry = ""
+    write(if tty { "tin> " } else { "" })
+    match readLine() {
+      Some(l) => { entry = l }
+      None => break
+    }
+    while replIncomplete(entry) && !ended {
+      write(if tty { "...  " } else { "" })
+      match readLine() {
+        Some(l) => { entry += "\n" + l }
+        None => { ended = true }
+      }
+    }
+    let cmd = entry.trim()
+    if cmd == ":quit" || cmd == ":q" { break }
+    if cmd == ":help" {
+      print(replHelp())
+      continue
+    }
+    if cmd == ":reset" {
+      r.decls = []
+      r.stmts = []
+      print("session cleared")
+      continue
+    }
+    if cmd == ":list" {
+      write(replProgram(r, r.decls, r.stmts, None))
+      continue
+    }
+    let res = replEval(&r, entry)
+    if res.out != "" { write(res.out) }
+    if res.err != "" { eprint(res.err) }
+  }
+  removeAll(r.dir).or("")
+  0
+}

@@ -1,0 +1,21 @@
+import "std/regex"
+
+// reads "pattern\ttext" lines; prints every match as start-end (byte offsets), or err
+fn main() {
+  while true {
+    match readLine() {
+      Some(line) => {
+        let tab = line.indexOf("\t")
+        match regex.compile(line.slice(0, tab)) {
+          Ok(re) => {
+            var out: string[] = []
+            for m in re.findAll(line.slice(tab + 1, line.len)) { out.push("{m.start}-{m.end}") }
+            print(out.join(" "))
+          }
+          Err(_) => print("err")
+        }
+      }
+      None => break
+    }
+  }
+}

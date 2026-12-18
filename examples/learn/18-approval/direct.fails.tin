@@ -1,0 +1,6 @@
+/// Permanently delete a file.
+guarded tool fn deleteFile(path: string): string => "deleted {path}"
+
+fn main() {
+  print(deleteFile("old-backup.zip"))     // skipping the person is not allowed
+}

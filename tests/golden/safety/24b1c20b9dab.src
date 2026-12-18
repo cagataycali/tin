@@ -1,0 +1,3 @@
+
+agent Counter { model: "mock" }
+server Api grants [net.listen, model] { get "/turns" => { Counter("hi"); "{Counter.turns()}" } }

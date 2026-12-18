@@ -1,0 +1,83 @@
+/* /live/: the agent frame on tin.ad, in Wind-up (m.css tokens only): the program on a plate, the run on a second plate
+   beside it, the sun Run button, the trace on the wash, and a question that waits for you under a
+   tomato band with Canny's y/N? sign. It fills the frame and scrolls inside: nothing around it moves. */
+html, body { height: 100%; }
+body { margin: 0; font-size: var(--s1); }
+.demo { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 11fr) minmax(0, 12fr); gap: 16px; height: 100%; min-height: 640px; max-height: 900px; margin: 0 auto; max-width: var(--wide); padding: 12px 16px 16px 12px; box-sizing: border-box; }
+.code-col, .run-col { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+/* the run is a plate too: what you send, and what happens */
+.run-col { background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); padding: 12px; }
+.head { display: flex; align-items: center; gap: 12px; margin: 0; min-height: 44px; }
+.head label { margin-right: auto; padding: 0 8px; border: var(--edge); border-radius: var(--r-s); background: var(--panel); font: 700 var(--s1)/1.6 var(--mono); color: var(--fg); }
+.head a { display: inline-flex; align-items: center; min-height: 44px; color: var(--fg); font-weight: 700; }
+.editor { position: relative; flex: 1; min-height: 0; margin-top: 4px; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); overflow: hidden; }
+.editor:focus-within { outline: 3px solid var(--flux); outline-offset: 2px; }
+/* the two layers share every measure that places a character */
+.editor pre, .editor textarea { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; margin: 0; padding: 12px 16px; border: 0; border-radius: 0; font: 400 0.8125rem/1.5 var(--mono); font-variation-settings: "MONO" 1, "CASL" .5; letter-spacing: 0; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-gutter: stable; }
+.editor pre { overflow: hidden; background: none; pointer-events: none; }
+.editor pre code, .editor pre span { font-size: inherit; line-height: inherit; margin: 0; padding: 0; }
+.editor pre code { font-family: inherit; }
+.editor textarea { overflow: auto; resize: none; background: transparent; color: transparent; caret-color: var(--fg); outline: 0; -webkit-text-fill-color: transparent; }
+.editor textarea::selection { background: color-mix(in srgb, var(--flux) 30%, transparent); }
+input, select { min-height: 44px; min-width: 0; box-sizing: border-box; padding: 0 12px; border: 2px solid var(--mute); border-radius: var(--r-s); background: var(--bg); color: var(--fg); font: 1rem var(--sans); }
+:is(input, select):hover { border-color: var(--flux); }
+form { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+/* the switch's place is held before the script adds it */
+#pick { display: flex; flex: 0 0 8rem; }
+.row select { width: 100%; border-radius: 999px; font-family: var(--mono); font-size: var(--s1); }
+.row button { flex: 1 1 auto; }
+/* the second button keeps its place when it is not offered, so nothing moves */
+#mock-run { flex: 0 0 auto; }
+#mock-run[hidden], #pick[hidden] { display: none; }
+@media (max-width: 359px) { #pick { flex-basis: 6.5rem; } .row button { padding: 0 8px; } }
+#mock-run.idle { visibility: hidden; }
+input[hidden] { display: none; }
+/* buttons: outlined pills; Run is the sun one (m.css .go) */
+button { min-height: 44px; padding: 0 16px; border: var(--edge); border-radius: 999px; background: var(--panel); color: var(--fg); font: 800 var(--s1) var(--sans); font-variation-settings: "CASL" 1; cursor: pointer; }
+button:not(.go):hover { box-shadow: var(--lift-s); }
+button.go { padding: 0 20px; }
+button[hidden], select[hidden] { display: none; }
+button:disabled, button.go:disabled { cursor: default; background: var(--wash); border-color: var(--rule); color: var(--mute); box-shadow: none; transform: none; }
+.head button { font-weight: 700; min-height: 32px; }
+.status { margin: 8px 0; min-height: 3.2em; line-height: 1.6; color: var(--mute); }
+.trace:empty { visibility: hidden; } /* nothing to show until Run (its place is held, so nothing moves) */
+/* what happened: on the wash, in its own small plate */
+.trace { flex: 1; min-height: 0; overflow: auto; background: var(--wash); border: var(--edge); border-radius: var(--r); padding: 8px 12px; }
+.e { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 8px; padding: 4px 0; }
+.e b { font-weight: 700; color: var(--mute); }
+.e span { font-family: var(--mono); font-size: 0.8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.is-dim span { color: var(--mute); }
+.is-out b, .is-call b { color: var(--fg); }
+.is-out span { font-weight: 700; }
+.is-mock b, .is-bad b, .is-bad span { color: var(--acc); }
+.is-load progress { width: 100%; accent-color: var(--flux); }
+/* a phone: the label above what it says */
+@media (max-width: 480px) { .e { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+/* the call that waits: a plate under a tomato band until Yes or No; Canny holds up the y/N? sign beside the question */
+.ask { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: start; margin: 8px 0; padding: 16px 12px 12px; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: inset 0 var(--line) 0 var(--heat); }
+.ask > :not(.canny) { grid-column: 2; }
+.ask > .canny { display: block; grid-row: 1 / span 3; margin-top: -4px; }
+.ask p { margin: 0 0 8px; font-weight: 700; overflow-wrap: anywhere; }
+.ask .answers { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.ask .answers button { min-width: 96px; }
+.ask form { flex-direction: row; }
+.ask input { flex: 1; }
+@media (pointer: coarse) { .editor pre, .editor textarea { font-size: 1rem; } }
+@media (min-width: 700px) {
+  .demo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 20px; min-height: 520px; padding: 16px 20px 20px 16px; }
+  .run-col { margin-top: 48px; }
+}
+/* the reply as it streams (lib/live-reply.ts) */
+.live-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 8px; padding: 4px 0; }
+.live-row b { font-weight: 700; }
+.live-row span { font-family: var(--mono); font-size: 0.8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.live-row.is-writing span::after { content: "▍"; color: var(--mute); }
+@media (max-width: 480px) { .live-row { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: transform .18s var(--spring), box-shadow .18s var(--spring); }
+  button:not(:disabled):hover { transform: translate(-1px, -1px); }
+  button:not(:disabled):active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink-line); }
+  .ask { animation: pop .24s var(--spring); }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+}

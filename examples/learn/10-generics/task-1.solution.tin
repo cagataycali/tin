@@ -1,0 +1,12 @@
+fn repeatItem<T>(item: T, times: int): T[] {
+  var out: T[] = []
+  for i in 0..times {
+    out.push(item)
+  }
+  out
+}
+
+fn main() {
+  print(repeatItem("hi", 3))
+  print(repeatItem(0, 4))
+}

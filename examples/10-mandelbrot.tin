@@ -1,0 +1,30 @@
+// Floating-point number crunching, drawn in ASCII.
+
+fn escape(cr: float, ci: float, limit: int): int {
+  var zr = 0.0
+  var zi = 0.0
+  var i = 0
+  while i < limit && zr * zr + zi * zi <= 4.0 {
+    let next = zr * zr - zi * zi + cr
+    zi = 2 * zr * zi + ci
+    zr = next
+    i += 1
+  }
+  i
+}
+
+fn main() {
+  let shades = " .:-=+*#%@"
+  let width = 64
+  let height = 22
+  for row in 0..height {
+    var line = ""
+    for col in 0..width {
+      let x = float(col) / float(width) * 3.2 - 2.2
+      let y = float(row) / float(height) * 2.4 - 1.2
+      let n = escape(x, y, 90)
+      line = line + shades.charAt(n % shades.len)
+    }
+    print(line)
+  }
+}

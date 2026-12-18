@@ -1,0 +1,7 @@
+error: unknown capability 'net.lisen' in grants
+ --> 7e658210bc4a.tin:1:20
+  |
+1 | server Api grants [net.lisen] { get "/" => "a" }
+  |                    ^^^^^^^^^
+  = note: capabilities: net.listen, net.connect, net.fetch, model, env, fs.read, fs.write, proc, db, js, py, mcp, spawn, code, mesh
+[exit 1]

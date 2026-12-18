@@ -1,0 +1,9 @@
+// a field assigned the result of a call that replaces its owner
+type In = { name: string }
+type P = { inner: In }
+fn reset(p: inout P): string { p.inner = In { name: "fresh{1}" }
+  "val{2}" }
+fn main() { var p = P { inner: In { name: "old{1}" } }
+  p.inner.name = reset(&p)
+  var j = In { name: "j{1}" + "kk" }
+  print("{p.inner.name} {j.name}") }

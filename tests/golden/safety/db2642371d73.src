@@ -1,0 +1,8 @@
+guarded tool fn wipe(path: string): string {
+  print("WIPE RAN for {path}")
+  "wiped {path}"
+}
+fn main() { print("hi") }
+server S grants [net.listen(8080)] {
+  post "/go" (req) => wipe(req.body)
+}

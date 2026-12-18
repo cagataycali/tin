@@ -1,0 +1,16 @@
+/// Look up a word in the dictionary.
+tool fn define(word: string): string => "a soft, silvery metal, used to coat steel so it does not rust"
+
+agent Lexicographer {
+  model: "mock"
+  tools: [define]
+  tokenBudget: 40          // the most one question may use, input plus output
+}
+
+fn main() {
+  match Lexicographer.try("define 'tin'") {
+    Ok(text) => print(text)
+    Err(e) => print("stopped: {e}")
+  }
+  print("used {Lexicographer.tokens()} tokens")
+}

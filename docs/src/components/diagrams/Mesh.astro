@@ -1,0 +1,68 @@
+---
+// std/mesh (src/mesh-host.ts, src/mesh-zenoh.ts, docs/design/mesh.md): serve() takes only asks signed by this mesh's CA,
+// drops repeats and limits rates; every answer is the peer's claim, tainted like a model's reply (src/taint.ts). Signed
+// is not private. The transport runs under tin run and in native builds (src/native/mesh*.c), not in a server. The tokens' words are examples/learn/36-mesh/mesh.caps.tin's.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion, between } from './motion'
+const m = motion('mesh', 14)
+const ask = { on: m.show([0.4, 2]), dim: m.dim([0.4, 2]) }
+const pass = { on: m.show([4.2, 5.6]), dim: m.dim([4.2, 5.6]) }
+const back = { on: m.show([7, 9.4]), dim: m.dim([7, 9.4]) }
+const you = m.show([0.1, 0.8], [9, 10])
+const checks = m.show([1.8, 4])
+const passed = m.show([3.3, 5.4])
+const helper = m.show([5.3, 7])
+const warm = m.show([10, 13.4])
+const wide = [
+  m.travel([[210, 80], [350, 80]], 0.6, 1.9, 3.6), m.travel(between([480, 112], [480, 184]), 4.3, 5.3, 5.7),
+  m.travel([[368, 216], [136, 216]], 7.1, 9, 9.6),
+]
+const narrow = [
+  m.travel(between([170, 84], [170, 160]), 0.6, 1.9, 3.6), m.travel(between([170, 224], [170, 288]), 4.3, 5.3, 5.7),
+  m.travel([[35, 278], [35, 78]], 7.1, 9, 9.6),
+]
+const clear = m.hide([6.8, 9.9])
+const said = ['"status?"', '"status?"', '"busy"']
+---
+<Figure id="mesh" motion={m} title="Agents asking each other over the mesh"
+  desc="Your agent on machine A sends a signed ask to an agent on machine B. Before the program on B sees it, the signature is checked, repeats are dropped and the rate is limited. B's agent sends a signed answer back. The answer is not trusted: it cannot choose a command, a file or a robot pose without a yes."
+  wide={[600, 337]} narrow={[340, 457]}>
+  <Fragment slot="wide">
+    <rect class="area" x="0.5" y="0.5" width="180" height="259" rx="16" />
+    <text class="m" x="16" y="24">Machine A</text>
+    <rect class="area" x="310" y="0.5" width="289" height="259" rx="16" />
+    <text class="m" x="326" y="24">Machine B</text>
+    <Box x={12} y={48} w={148} h={64} title="Your agent" sub="mesh.ask" codeSub tone="agent" on={you} />
+    <Arrow d="M160 80H400" head={[400, 80, 'r']} {...ask} />
+    <text class="m mid" x="236" y="56">signed ask</text>
+    <Box x={400} y={48} w={160} h={64} title="Checks" sub="signature, repeats, rate" on={checks} />
+    <text class:list={['t', 'ok', 'last', 'flash', passed]} x="420" y="154">✓ signed</text>
+    <Arrow d="M480 112V184" head={[480, 184, 'd']} {...pass} />
+    <Box x={420} y={184} w={120} h={64} title="helper" code sub="mesh.serve" codeSub tone="agent" on={helper} />
+    <Arrow d="M420 216H86V112" head={[86, 112, 'u']} {...back} />
+    <text class="m mid" x="250" y="246">signed answer</text>
+    <Box x={1} y={276} w={598} h={60} title="The answer is not trusted" sub="No command, file or robot pose from it without a yes." tone="warm" on={warm} lit="warm" />
+    {said.map((s, i) => <Token text={s} move={wide[i]} />)}
+  </Fragment>
+  <Fragment slot="narrow">
+    <rect class="area" x="0.5" y="0.5" width="339" height="99" rx="16" />
+    <text class="m" x="16" y="24">A</text>
+    <rect class="area" x="0.5" y="136" width="339" height="220" rx="16" />
+    <text class="m" x="320" y="338">B</text>
+    <Box x={92} y={20} w={156} h={64} title="Your agent" sub="mesh.ask" codeSub tone="agent" on={you} />
+    <Arrow d="M170 84V160" head={[170, 160, 'd']} {...ask} />
+    <text class="m" x="228" y="122">signed ask</text>
+    <Box x={72} y={160} w={196} h={64} title="Checks" sub="signature, repeats, rate" on={checks} />
+    <text class:list={['t', 'ok', 'flash', passed]} x="230" y="261">✓ signed</text>
+    <Arrow d="M170 224V288" head={[170, 288, 'd']} {...pass} />
+    <Box x={92} y={288} w={156} h={56} title="helper" code sub="mesh.serve" codeSub tone="agent" on={helper} />
+    <Arrow d="M92 316H35V52H92" head={[92, 52, 'r']} {...back} />
+    <text class:list={['m', clear]} x="43" y="122">answer</text>
+    <Box x={1} y={372} w={338} h={84} title="The answer is not trusted" sub="No command, file or robot pose" sub2="from it without a yes." tone="warm" on={warm} lit="warm" />
+    {said.map((s, i) => <Token text={s} move={narrow[i]} />)}
+  </Fragment>
+  Runs under <code>tin run</code> and in native builds. Signed, not secret: the wire is cleartext.
+</Figure>

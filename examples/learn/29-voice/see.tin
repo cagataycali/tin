@@ -1,0 +1,18 @@
+voice agent Eyes {
+  model: "mock"
+  system: "Say what you see, in one short sentence."
+}
+
+fn main() {
+  let s = Eyes.open()
+  s.see(image("PNG".bytes(), "image/png"))
+  s.say("What is in the picture?")
+  loop {
+    match s.next() {
+      Said(text) => print("said: {text}")
+      TurnDone => s.stop()
+      HungUp(reason) => break
+      _ => {}
+    }
+  }
+}

@@ -1,0 +1,7 @@
+agent Counter { model: "mock" }
+
+fn main() {
+  // Ask for an int, get an int. Chapter 17 is about this.
+  let n: int = Counter("how many legs does a spider have? 8")
+  print(n + 1)
+}

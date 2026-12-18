@@ -1,0 +1,22 @@
+/// The price of an item, in euros.
+tool fn price(item: string): int =>
+  if item == "bread" { 4 } else { 9 }
+
+/// Pay a shop. A person says yes first.
+guarded tool fn pay(
+  shop: string,
+  euros: int,
+): string {
+  "paid {euros} euros to {shop}"
+}
+
+agent Helper {
+  model: "tin:0.8b"
+  system: "You shop with the tools."
+  temperature: 0.0
+  tools: [price, pay]
+}
+
+fn main() {
+  print(Helper(input("Message: ")))
+}

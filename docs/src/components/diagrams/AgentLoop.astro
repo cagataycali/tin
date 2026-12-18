@@ -1,0 +1,76 @@
+---
+// The agent loop (src/runtime.ts): a question, the model, a tool call, the tool run by the program (its input checked
+// against the tool's types first), the result back to the model, until the model answers. maxTurns bounds it. The
+// values on the tokens are the Learn to-do program's. Tokens travel only in the gaps between the boxes, and a label
+// on an arrow gives its place to the token while it passes.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion, between } from './motion'
+const m = motion('agent-loop', 16)
+const list = '["write","test"]'
+/** the eight steps: when each token leaves; it takes a second */
+const at = [0.4, 2.2, 4, 5.8, 7.6, 9.4, 11.2, 13]
+const during = (...steps: number[]) => steps.map((i): [number, number] => [at[i] - 0.1, at[i] + 1.1])
+const reached = (...steps: number[]) => steps.map((i): [number, number] => [at[i] + 1, at[i] + 1.8])
+const path = (...steps: number[]) => ({ on: m.show(...during(...steps)), dim: m.dim(...during(...steps)) })
+const arrows = { q: path(0), ask: path(1, 5), reply: path(2, 6), run: path(3), result: path(4), answer: path(7) }
+const boxes = { q: m.show([0, 0.5], [15.8, 16]), agent: m.show(...reached(0, 2, 4, 6)), model: m.show(...reached(1, 5)), tool: m.show(...reached(3)), answer: m.show([at[7] + 1, 15.6]) }
+/** the labels of one side are away while any token is near them (the wide tokens of one side reach the other's) */
+const clear = { model: m.hide([at[1] - 0.3, at[2] + 1.5], [at[4] - 0.3, at[6] + 1.5]), tool: m.hide([at[3] - 0.3, at[4] + 1.5], [at[6] - 0.3, at[6] + 1.5]) }
+const said: [text: string, tone?: 'ok'][] = [['what is open?'], ['question, tools'], ['call jobs()'], ['jobs()'], [list], [list], ['"write, test"'], ['"write, test"', 'ok']]
+type Line = [[number, number], [number, number]]
+const lines: Record<'wide' | 'narrow', Record<keyof typeof arrows, Line>> = {
+  wide: { q: [[150, 56], [250, 140]], ask: [[230, 200], [110, 296]], reply: [[170, 296], [290, 200]], run: [[370, 200], [490, 296]], result: [[430, 296], [310, 200]], answer: [[350, 140], [450, 56]] },
+  narrow: { q: [[70, 56], [110, 128]], ask: [[96, 188], [48, 276]], reply: [[96, 276], [144, 188]], run: [[244, 188], [292, 276]], result: [[244, 276], [196, 188]], answer: [[230, 128], [270, 56]] },
+}
+const order: (keyof typeof arrows)[] = ['q', 'ask', 'reply', 'run', 'result', 'ask', 'reply', 'answer']
+const moves = (view: 'wide' | 'narrow') => order.map((k, i) => {
+  const half = (Math.ceil(said[i][0].length * 7.9) + 20) / 2, width = view === 'wide' ? 600 : 340
+  const points = between(...lines[view][k]).map(([x, y]): [number, number] => [Math.min(width - half - 1, Math.max(half + 1, x)), y])
+  return m.travel(points, at[i], at[i] + 1, at[i] + 1.2)
+})
+const wide = moves('wide'), narrow = moves('narrow')
+const d = ([[a, b], [c, e]]: Line) => `M${a} ${b}L${c} ${e}`
+const tip = ([[, b], [c, e]]: Line): [number, number, 'u' | 'd'] => [c, e, e > b ? 'd' : 'u']
+const keys = Object.keys(arrows) as (keyof typeof arrows)[]
+---
+<Figure id="agent-loop" motion={m} title="The agent loop: the model asks, your program acts"
+  desc="A question goes to the agent. The agent sends it to the model with the list of tools. The model asks for a tool call, jobs(). Your program checks the input and runs the tool, and sends the result back to the model. This repeats until the model replies with text, which is the answer. By default there are at most 20 turns."
+  wide={[600, 385]} narrow={[340, 364]}>
+  <Fragment slot="wide">
+    <Box x={70} y={1} w={160} h={55} title="Question" sub="what is open?" on={boxes.q} />
+    <Box x={370} y={1} w={160} h={55} title="Answer" sub="the model’s text" tone="ok" on={boxes.answer} lit="ok" />
+    <Box x={200} y={140} w={200} h={60} title="Agent" sub="your program" tone="agent" on={boxes.agent} />
+    <Box x={30} y={296} w={220} h={60} title="Model" sub="picks the next step" tone="agent" on={boxes.model} />
+    <Box x={350} y={296} w={220} h={60} title="jobs()" code sub="tool fn: your code" on={boxes.tool} />
+    {keys.map((k) => <Arrow d={d(lines.wide[k])} head={tip(lines.wide[k])} tone={k === 'answer' ? 'ok' : undefined} {...arrows[k]} />)}
+    <g class={clear.model}>
+      <text class="m last" x="150" y="238">question, tools</text>
+      <text class="m" x="244" y="268">a call, or text</text>
+    </g>
+    <g class={clear.tool}>
+      <text class="m" x="456" y="238">run, then result</text>
+    </g>
+    <text class="m mid" x="300" y="380">Again until it answers: 20 turns at most (maxTurns).</text>
+    {said.map(([text, tone], i) => <Token text={text} tone={tone} move={wide[i]} />)}
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={1} y={1} w={149} h={55} title="Question" sub="what is open?" on={boxes.q} />
+    <Box x={190} y={1} w={149} h={55} title="Answer" sub="the model’s text" tone="ok" on={boxes.answer} lit="ok" />
+    <Box x={70} y={128} w={200} h={60} title="Agent" sub="your program" tone="agent" on={boxes.agent} />
+    <Box x={1} y={276} w={155} h={60} title="Model" sub="picks the next step" tone="agent" on={boxes.model} />
+    <Box x={184} y={276} w={155} h={60} title="jobs()" code sub="your code" on={boxes.tool} />
+    {keys.map((k) => <Arrow d={d(lines.narrow[k])} head={tip(lines.narrow[k])} tone={k === 'answer' ? 'ok' : undefined} {...arrows[k]} />)}
+    <g class={clear.model}>
+      <text class="m last" x="58" y="229">ask</text>
+      <text class="m" x="128" y="245">reply</text>
+    </g>
+    <g class={clear.tool}>
+      <text class="m" x="276" y="229">run</text>
+    </g>
+    <text class="m mid" x="170" y="358">20 turns at most (maxTurns).</text>
+    {said.map(([text, tone], i) => <Token text={text} tone={tone} move={narrow[i]} />)}
+  </Fragment>
+</Figure>

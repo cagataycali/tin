@@ -1,0 +1,12 @@
+agent Bot
+  tools:           t
+  can call freely: t
+  needs approval:  nothing
+  capabilities:    model, fs.write
+
+tools
+  t  free     fs.write
+
+main
+  capabilities:    fs.write, model, output
+[exit 0]

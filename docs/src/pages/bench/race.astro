@@ -1,0 +1,11 @@
+---
+// The live race, off the benchmark page: the same programs, timed in the reader's browser.
+import Base from '../../layouts/Base.astro'
+import Style from '../../components/Style.astro'
+import Race from '../../components/Race.astro'
+---
+<Base title="Benchmark race" description="Run the benchmark programs in your browser, Tin next to JavaScript and Python.">
+  <Style slot="head" file="bench.css" />
+  <h1>Benchmark race</h1>
+  <Race />
+</Base>

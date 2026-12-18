@@ -1,0 +1,485 @@
+// `tinc caps`: what every agent, tool and main can do, in Tin — a port of src/caps.ts report / formatReport /
+// whoReaches on check.tin's reachability (capsWalk, capsReach), and JSON.stringify(report, null, 2) for --json.
+
+/// JSON.stringify(v, null, 2)
+fn ojPretty(j: OJ, depth: int, out: inout string[]) {
+  let pad = (n: int) => "  ".repeat(n)
+  match j {
+    OJArr(xs) => {
+      if xs.len == 0 {
+        out.push("[]")
+        return
+      }
+      out.push("[\n")
+      for i in 0..xs.len {
+        if i > 0 { out.push(",\n") }
+        out.push(pad(depth + 1))
+        ojPretty(xs[i], depth + 1, &out)
+      }
+      out.push("\n" + pad(depth) + "]")
+    }
+    OJObj(es) => {
+      if es.len == 0 {
+        out.push("\{}")
+        return
+      }
+      out.push("\{\n")
+      for i in 0..es.len {
+        if i > 0 { out.push(",\n") }
+        out.push(pad(depth + 1) + jsonStr(es[i].0) + ": ")
+        ojPretty(es[i].1, depth + 1, &out)
+      }
+      out.push("\n" + pad(depth) + "}")
+    }
+    _ => out.push(ojStringify(j))
+  }
+}
+
+fn capsInfos(ck: Ck): FnInfo[] {
+  var infos: FnInfo[] = []
+  var hs = Handlers { fns: [], agents: [] }
+  var sys = Handlers { fns: [], agents: [] }
+  var f = 0
+  while f < ck.ir.funcs.len {
+    var info = FnInfo { calls: [], hosts: [], approved: [], sites: [] }
+    if ck.ir.funcs[f].body >= 0 { capsWalk(ck, f, ck.ir.funcs[f].body, &info, &hs, &sys) }
+    infos.push(info)
+    f += 1
+  }
+  infos
+}
+
+/// src/caps.ts capabilities: the host imports' capabilities, robot.move, and agents' server-tool capabilities
+fn capsOf(ck: Ck, infos: FnInfo[], agents: Json[], fns: int[]): string[] {
+  var out: string[] = []
+  for f in fns {
+    for h in infos[f].hosts {
+      let c = capabilityOf(h)
+      if c != "" && !out.contains(c) { out.push(c) }
+    }
+    let nm = ck.ir.funcs[f].name
+    if !ck.ir.funcs[f].user && nm.startsWith("__robot_advance") && (nm.len == 15 || !isWordByte(nm.byteAt(15))) {
+      if !out.contains("robot.move") { out.push("robot.move") }
+    }
+    for s in hostedCaps(ck, infos, agents, f) {
+      if !out.contains(s) { out.push(s) }
+    }
+  }
+  out.sort()
+}
+
+/// src/caps.ts envNames: the env() names these functions read, sorted; "*" (last) when one is computed at run time
+/// src/caps.ts outsideUses: the extern fns these functions reach, grouped by the import that answers them
+fn capsOutside(ck: Ck, infos: FnInfo[], fns: int[]): string[] {
+  var keys: string[] = []
+  var names: string[][] = []
+  var flat: string[] = []
+  for i in ck.metaImports {
+    if !i.startsWith("py:") { flat.push("\"" + specText(i) + "\"") }
+  }
+  for f in fns {
+    if !infos[f].hosts.contains("js_call") { continue }
+    let at = ck.metaExternNames.indexOf(fnLabel(ck, f))
+    if at < 0 { continue }
+    let m = ck.metaExternModules[at]
+    let from = if m != "" { m } else if ck.metaImports.len == 1 { ck.metaImports[0] } else { "" }
+    let key = if from == "" { "js " + join(flat, " or ") } else if from.startsWith("mcp:") { "mcp \"" + specText(from) + "\"" } else if from.startsWith("py:") { "py \"" + from.slice(3, from.len) + "\"" } else { "js \"" + from + "\"" }
+    var k = keys.indexOf(key)
+    if k < 0 {
+      keys.push(key)
+      names.push([])
+      k = keys.len - 1
+    }
+    let n = ck.metaExternNames[at]
+    if !names[k].contains(n) { names[k].push(n) }
+  }
+  var out: string[] = []
+  for key in keys.sort() {
+    let k = keys.indexOf(key)
+    out.push(key + " (" + join(names[k].sort(), ", ") + ")")
+  }
+  out
+}
+
+/// an import spec as `tin caps` shows it: no mcp: prefix, no #bearer=... fragment
+fn specText(spec: string): string {
+  let s = if spec.startsWith("mcp:") { spec.slice(4, spec.len) } else { spec }
+  let h = s.indexOf("#")
+  if h >= 0 { s.slice(0, h) } else { s }
+}
+
+fn capsEnv(ck: Ck, fns: int[]): string[] {
+  var out: string[] = []
+  for f in fns {
+    if ck.ir.funcs[f].body >= 0 { envWalk(ck, ck.ir.funcs[f].body, &out) }
+  }
+  var names: string[] = []
+  for n in out.sort() {
+    if n != "*" { names.push(n) }
+  }
+  if out.contains("*") { names.push("*") }
+  names
+}
+
+/// "*" stands for a name computed at run time
+fn envWalk(ck: Ck, x: int, out: inout string[]) {
+  let n = ck.ir.nodes[x]
+  match n {
+    // by the library's own name for it (the label): a program that declares an `env` of its own moves the library's
+    // aside under another compiled name
+    ICall { fnId, args } => if fnLabel(ck, fnId) == "env" && !ck.ir.funcs[fnId].user && args.len > 0 {
+      match ck.ir.nodes[args[0]] {
+        // a literal is a string blob: i32 length, then UTF-8
+        IData { id } => {
+          let b = ck.ir.data[id].bytes
+          let name = bytesOf(b.slice(4, b.len)).text().or("")
+          if !out.contains(name) { out.push(name) }
+        }
+        _ => if !out.contains("*") { out.push("*") }
+      }
+    }
+    _ => {}
+  }
+  for k in kids(n) { envWalk(ck, k, &out) }
+}
+
+/// src/caps.ts netUses: where these functions connect and listen ("connect host:port", "*" for a computed part), sorted
+fn capsNet(ck: Ck, fns: int[]): string[] {
+  var out: string[] = []
+  for f in fns {
+    // the program's own calls (the std socket fns call each other with what they were given)
+    if ck.ir.funcs[f].body >= 0 && ck.ir.funcs[f].user { netWalk(ck, ck.ir.funcs[f].body, &out) }
+  }
+  out.sort()
+}
+
+fn netStr(ck: Ck, x: int): string => match ck.ir.nodes[x] {
+  IData { id } => {
+    let b = ck.ir.data[id].bytes
+    bytesOf(b.slice(4, b.len)).text().or("")
+  }
+  _ => "*"
+}
+
+fn netNum(ck: Ck, x: int): string => match ck.ir.nodes[x] {
+  IInt { v } => "{v}"
+  _ => "*"
+}
+
+fn netHost(h: string): string => if h.contains(":") { "[" + h + "]" } else { h }
+
+fn netWalk(ck: Ck, x: int, out: inout string[]) {
+  let n = ck.ir.nodes[x]
+  match n {
+    ICall { fnId, args } => if !ck.ir.funcs[fnId].user {
+      let nm = fnLabel(ck, fnId)
+      var use = ""
+      if (nm == "tcpConnect" || nm == "tcpConnectWithin" || nm == "tcpListenOn" || nm == "udpBindOn") && args.len >= 2 {
+        let kind = if nm == "tcpListenOn" { "listen " } else if nm == "udpBindOn" { "udp bind " } else { "connect " }
+        use = kind + netHost(netStr(ck, args[0])) + ":" + netNum(ck, args[1])
+      } else if (nm == "tcpListen" || nm == "udpBind") && args.len >= 1 {
+        use = (if nm == "udpBind" { "udp bind" } else { "listen" }) + " 127.0.0.1:" + netNum(ck, args[0])
+      } else if (nm == "UdpSocket.sendTo" || nm == "UdpSocket.sendTextTo") && args.len >= 3 {
+        use = "udp send " + netHost(netStr(ck, args[1])) + ":" + netNum(ck, args[2])
+      } else if nm == "resolve" && args.len >= 1 {
+        use = "resolve " + netStr(ck, args[0])
+      }
+      if use != "" && !out.contains(use) { out.push(use) }
+    }
+    _ => {}
+  }
+  for k in kids(n) { netWalk(ck, k, &out) }
+}
+
+/// src/caps.ts envLine: A, B (and a name computed at run time)
+fn envLine(names: string[]): string {
+  var lit: string[] = []
+  for n in names {
+    if n != "*" { lit.push(n) }
+  }
+  if !names.contains("*") { return join(lit, ", ") }
+  join(lit, ", ") + (if lit.len > 0 { ", and " } else { "" }) + "a name computed at run time"
+}
+
+fn ojStrs(xs: string[]): OJ {
+  var out: OJ[] = []
+  for x in xs { out.push(OJStr(x)) }
+  OJArr(out)
+}
+
+/// The report of `tin caps --json` (src/caps.ts report): agents, tools, robots, main.
+/// The exported function `main`, or -1.
+fn capsMain(ck: Ck): int {
+  var f = 0
+  while f < ck.ir.funcs.len {
+    match ck.ir.funcs[f].exportName {
+      Some(x) => if x == "main" { return f }
+      None => {}
+    }
+    f += 1
+  }
+  -1
+}
+
+/// src/caps.ts sandbox(): everything `main` reaches, the insides of guarded functions included (the report's "main"
+/// stops at them): what the sandbox of agent-written code allows or refuses. "null" without a main.
+fn sandboxJson(ck: Ck): string {
+  let main = capsMain(ck)
+  if main < 0 { return "null" }
+  let infos = capsInfos(ck)
+  var agents: Json[] = []
+  for a in ck.metaAgents { agents.push(parseJson(a).or(Null)) }
+  var q: string[] = []
+  for c in capsOf(ck, infos, agents, capsReach(ck, infos, [main], false).order) { q.push("\"" + c + "\"") }
+  "[" + join(q, ",") + "]"
+}
+
+fn capsReport(ck: Ck): OJ {
+  let infos = capsInfos(ck)
+  var agents: Json[] = []
+  for a in ck.metaAgents { agents.push(parseJson(a).or(Null)) }
+  var tools: Json[] = []
+  for t in ck.metaTools { tools.push(parseJson(t).or(Null)) }
+  var agentList: OJ[] = []
+  var site = 0
+  for a in agents {
+    let name = a.field("name").asStr().or("")
+    let reached = capsReach(ck, infos, agentToolFns(ck, site), false)
+    var hfns: int[] = []
+    match ck.fnCache.get("agent:" + name) {
+      Some(own) => if name != "" { hfns = capsReach(ck, infos, [own], true).order }
+      None => {}
+    }
+    var tl: OJ[] = []
+    for t in a.field("tools").items() {
+      if t.has("agent") {
+        tl.push(OJObj([("name", OJStr(t.field("agent").asStr().or(""))), ("agent", OJBool(true)), ("guarded", OJBool(false))]))
+      } else {
+        let tm = tools[int(t.field("tool").asNum().or(0.0))]
+        tl.push(OJObj([("name", OJStr(tm.field("name").asStr().or(""))), ("agent", OJBool(false)), ("guarded", OJBool(tm.field("guarded").asBool().or(false)))]))
+      }
+    }
+    var reaches: string[] = []
+    var unapproved: string[] = []
+    var needs: string[] = []
+    for f in reached.order {
+      if ck.ir.funcs[f].tool {
+        let l = fnLabel(ck, f)
+        reaches.push(l)
+        if ck.ir.funcs[f].guarded { needs.push(l) } else { unapproved.push(l) }
+      }
+    }
+    var all = reached.order
+    for f in hfns { all.push(f) }
+    var caps = ["model"]
+    for c in capsOf(ck, infos, agents, all) {
+      if c != "model" { caps.push(c) }
+    }
+    for c in a.field("serverCaps").items() {
+      let s = c.asStr().or("")
+      if s != "model" && !caps.contains(s) { caps.push(s) }
+    }
+    let rest = caps.slice(1, caps.len).sort()
+    var finalCaps = ["model"]
+    for c in rest { finalCaps.push(c) }
+    var es: (string, OJ)[] = [("name", OJStr(if name != "" { name } else { "agent#{site}" }))]
+    if a.field("voice").asBool().or(false) { es.push(("voice", OJBool(true))) }
+    es.push(("tools", OJArr(tl)))
+    es.push(("reaches", ojStrs(reaches.sort())))
+    es.push(("unapproved", ojStrs(unapproved.sort())))
+    es.push(("needsApproval", ojStrs(needs.sort())))
+    es.push(("capabilities", ojStrs(finalCaps)))
+    let envs = capsEnv(ck, all)
+    if envs.len > 0 { es.push(("env", ojStrs(envs))) }
+    let outs = capsOutside(ck, infos, all)
+    if outs.len > 0 { es.push(("outside", ojStrs(outs))) }
+    agentList.push(OJObj(es))
+    site += 1
+  }
+  var toolList: OJ[] = []
+  for tf in ck.toolFns {
+    let r = capsReach(ck, infos, [tf], true)
+    toolList.push(OJObj([("name", OJStr(fnLabel(ck, tf))), ("guarded", OJBool(ck.ir.funcs[tf].guarded)), ("capabilities", ojStrs(capsOf(ck, infos, agents, r.order)))]))
+  }
+  var out: (string, OJ)[] = [("agents", OJArr(agentList)), ("tools", OJArr(toolList))]
+  if ck.metaRobots.len > 0 {
+    var rs: OJ[] = []
+    for r in ck.metaRobots {
+      let j = parseJson(r).or(Null)
+      var joints: string[] = []
+      for x in j.field("joints").items() { joints.push(x.asStr().or("")) }
+      rs.push(OJObj([("name", OJStr(j.field("name").asStr().or(""))), ("id", OJStr(j.field("id").asStr().or(""))), ("joints", ojStrs(joints))]))
+    }
+    out.push(("robots", OJArr(rs)))
+  }
+  let main = capsMain(ck)
+  if main >= 0 {
+    let mr = capsReach(ck, infos, [main], true).order
+    out.push(("main", ojStrs(capsOf(ck, infos, agents, mr))))
+    let envs = capsEnv(ck, mr)
+    if envs.len > 0 { out.push(("mainEnv", ojStrs(envs))) }
+    let nets = capsNet(ck, mr)
+    if nets.len > 0 { out.push(("mainNet", ojStrs(nets))) }
+    let outs = capsOutside(ck, infos, mr)
+    if outs.len > 0 { out.push(("mainOutside", ojStrs(outs))) }
+  }
+  if ck.metaEmbeds.len > 0 {
+    var es: OJ[] = []
+    for e in ck.metaEmbeds {
+      let j = parseJson(e).or(Null)
+      es.push(OJObj([("path", OJStr(j.field("path").asStr().or(""))), ("size", OJNum(j.field("size").asNum().or(0.0))), ("sha256", OJStr(j.field("sha256").asStr().or("")))]))
+    }
+    out.push(("embeds", OJArr(es)))
+  }
+  // every grants [...] on a fn or an agent (src/grants.ts): who, and what it lists
+  if ck.granted.len > 0 {
+    var gs: OJ[] = []
+    for g in ck.granted {
+      let t = grantsClauseText(g.clause, "")
+      gs.push(OJObj([("owner", OJStr(g.owner)), ("text", OJStr(t.slice(7, t.len)))]))
+    }
+    out.push(("grants", OJArr(gs)))
+  }
+  OJObj(out)
+}
+
+fn ojField(o: OJ, k: string): OJ => match o {
+  OJObj(es) => {
+    for e in es {
+      if e.0 == k { return e.1 }
+    }
+    OJNull
+  }
+  _ => OJNull
+}
+fn ojItems(o: OJ): OJ[] => match o {
+  OJArr(xs) => xs
+  _ => []
+}
+fn ojS(o: OJ): string => match o {
+  OJStr(s) => s
+  _ => ""
+}
+fn ojB(o: OJ): bool => match o {
+  OJBool(b) => b
+  _ => false
+}
+fn ojStrList(o: OJ): string[] {
+  var out: string[] = []
+  for x in ojItems(o) { out.push(ojS(x)) }
+  out
+}
+fn orWord(xs: string[], w: string): string => if xs.len > 0 { join(xs, ", ") } else { w }
+
+/// src/caps.ts formatReport
+fn formatCaps(r: OJ): string {
+  var out: string[] = []
+  for a in ojItems(ojField(r, "agents")) {
+    out.push((if ojB(ojField(a, "voice")) { "voice agent" } else { "agent" }) + " " + ojS(ojField(a, "name")))
+    var tn: string[] = []
+    for t in ojItems(ojField(a, "tools")) { tn.push(ojS(ojField(t, "name")) + (if ojB(ojField(t, "agent")) { " (agent)" } else if ojB(ojField(t, "guarded")) { " (guarded)" } else { "" })) }
+    out.push("  tools:           " + orWord(tn, "none"))
+    out.push("  can call freely: " + orWord(ojStrList(ojField(a, "unapproved")), "nothing"))
+    let na = ojStrList(ojField(a, "needsApproval"))
+    out.push("  needs approval:  " + orWord(na, "nothing") + (if na.len > 0 { "  (pre-approve: TIN_APPROVE=" + join(na, ",") + ")" } else { "" }))
+    out.push("  capabilities:    " + join(ojStrList(ojField(a, "capabilities")), ", "))
+    let ae = ojStrList(ojField(a, "env"))
+    if ae.len > 0 { out.push("  env:             " + envLine(ae)) }
+    let ao = ojStrList(ojField(a, "outside"))
+    if ao.len > 0 { out.push("  outside code:    " + join(ao, ", ")) }
+    out.push("")
+  }
+  let tools = ojItems(ojField(r, "tools"))
+  if tools.len > 0 {
+    out.push("tools")
+    var width = 0
+    for t in tools { width = max(width, ojS(ojField(t, "name")).len) }
+    for t in tools {
+      let caps = ojStrList(ojField(t, "capabilities"))
+      out.push("  " + ojS(ojField(t, "name")).padRight(width, " ") + "  " + (if ojB(ojField(t, "guarded")) { "guarded" } else { "free   " }) + "  " + orWord(caps, "pure"))
+    }
+    out.push("")
+  }
+  let robots = ojItems(ojField(r, "robots"))
+  if robots.len > 0 {
+    out.push("robots")
+    for b in robots {
+      let js = ojStrList(ojField(b, "joints"))
+      out.push("  " + ojS(ojField(b, "name")) + " = " + ojS(ojField(b, "id")) + "  {js.len} joints: " + join(js, ", "))
+    }
+    out.push("  world:           built-in kinematic sim (no hardware); moving it is robot.move")
+    out.push("  from a model:    only through arm.drive (every step refused outside the bounds, one approval per drive)")
+    out.push("")
+  }
+  let main = ojStrList(ojField(r, "main"))
+  if main.len > 0 {
+    out.push("main")
+    out.push("  capabilities:    " + join(main, ", "))
+    let me = ojStrList(ojField(r, "mainEnv"))
+    if me.len > 0 { out.push("  env:             " + envLine(me)) }
+    let mn = ojStrList(ojField(r, "mainNet"))
+    if mn.len > 0 { out.push("  sockets:         " + join(mn, ", ")) }
+    let mo = ojStrList(ojField(r, "mainOutside"))
+    if mo.len > 0 { out.push("  outside code:    " + join(mo, ", ")) }
+  }
+  let gr = ojItems(ojField(r, "grants"))
+  if gr.len > 0 {
+    if out.len > 0 && out[out.len - 1] != "" { out.push("") }
+    out.push("grants (all each may reach, checked at compile time; paths, hosts, commands and names at run time too)")
+    var gw = 0
+    for x in gr { gw = max(gw, ojS(ojField(x, "owner")).len) }
+    for x in gr { out.push("  " + ojS(ojField(x, "owner")).padRight(gw, " ") + "  " + ojS(ojField(x, "text"))) }
+  }
+  let em = ojItems(ojField(r, "embeds"))
+  if em.len > 0 {
+    if out.len > 0 && out[out.len - 1] != "" { out.push("") }
+    out.push("embedded (compiled in, read by nothing at run time)")
+    var w = 0
+    for x in em { w = max(w, ojS(ojField(x, "path")).len) }
+    for x in em { out.push("  " + ojS(ojField(x, "path")).padRight(w, " ") + "  " + ojStringify(ojField(x, "size")) + " bytes  sha256 " + ojS(ojField(x, "sha256"))) }
+  }
+  rtrim(join(out, "\n"))
+}
+
+/// src/caps.ts whoReaches: (agents, functions) that can reach the function named `name`; None when there is none.
+fn whoReaches(ck: Ck, name: string): Option<(string[], string[])> {
+  let infos = capsInfos(ck)
+  var targets: int[] = []
+  var f = 0
+  while f < ck.ir.funcs.len {
+    if fnLabel(ck, f) == name { targets.push(f) }
+    f += 1
+  }
+  if targets.len == 0 { return None }
+  let tg = targets
+  let hits = (from: int[]) => {
+    let r = capsReach(ck, infos, from, false)
+    var hit = false
+    for t in tg {
+      if r.order.contains(t) && !from.contains(t) { hit = true }
+    }
+    hit
+  }
+  var ags: string[] = []
+  var site = 0
+  for a in ck.metaAgents {
+    let fs = agentToolFns(ck, site)
+    var direct = false
+    for x in fs {
+      if targets.contains(x) { direct = true }
+    }
+    if hits(fs) || direct {
+      let j = parseJson(a).or(Null)
+      let n = j.field("name").asStr().or("")
+      ags.push(if n != "" { n } else { "agent#{site}" })
+    }
+    site += 1
+  }
+  var fns: string[] = []
+  f = 0
+  while f < ck.ir.funcs.len {
+    if ck.ir.funcs[f].user && !targets.contains(f) && hits([f]) { fns.push(fnLabel(ck, f)) }
+    f += 1
+  }
+  Some((ags, fns))
+}

@@ -1,0 +1,5 @@
+fn main() {
+  let temps = [12.0, 19.5, 23.0, 31.5, 8.0]
+  let fahrenheit = temps.map((c) => c * 9 / 5 + 32)
+  print(fahrenheit)
+}

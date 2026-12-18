@@ -1,0 +1,7 @@
+// a string argument that is part of an inout argument
+type H = { name: string }
+fn g(a: string, h: inout H) { h.name = "other{1}"
+  var j = "q{2}" + "rrrr"
+  print(a + j) }
+fn main() { var h = H { name: "hello{1}" }
+  g(h.name, &h) }

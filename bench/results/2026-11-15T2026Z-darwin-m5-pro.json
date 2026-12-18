@@ -1,0 +1,1222 @@
+{
+  "date": "2026-11-15T20:26:49.818Z",
+  "host": "darwin-m5-pro",
+  "machine": {
+    "cpu": "Apple M5 Pro",
+    "cores": 15,
+    "memoryGB": 24,
+    "os": "macOS 27.2",
+    "arch": "arm64"
+  },
+  "load": {
+    "start": 4.98,
+    "end": 3.94
+  },
+  "versions": {
+    "tin": "0.1.0 (87baf1a)",
+    "node": "v26.13.0",
+    "python": "3.15.2",
+    "rustc": "1.100.0 (0ef1bc386 2026-11-09)"
+  },
+  "method": {
+    "runs": 7,
+    "warmup": 1,
+    "timing": "wall time of the whole process (startup included), measured by the harness around each spawn; inProcess: the same run timed inside the process by bench/tin-run.mjs, js-run.mjs, py-run.py (load + compile + run, no interpreter startup)",
+    "memory": "peak RSS from /usr/bin/time -l, max over runs",
+    "tin": "compiled once with `tin build`; timed runs execute the .wasm with bench/tin-run.mjs on Node",
+    "rust": "rustc -C opt-level=3, standard library only",
+    "python": "CPython, no third-party packages",
+    "js": "Node, plain .js"
+  },
+  "programs": [
+    {
+      "name": "hello",
+      "title": "hello",
+      "baseline": true,
+      "output": "hello\n",
+      "compile": {
+        "tin": {
+          "median": 38.8,
+          "min": 37.3,
+          "max": 39.5,
+          "runs": [
+            38.8,
+            37.3,
+            39.5
+          ]
+        },
+        "rust": {
+          "median": 73,
+          "min": 73,
+          "max": 75.1,
+          "runs": [
+            73,
+            75.1,
+            73
+          ]
+        }
+      },
+      "run": {
+        "tin": {
+          "median": 27.9,
+          "min": 26.4,
+          "max": 29.9,
+          "runs": [
+            28,
+            26.4,
+            26.5,
+            27.9,
+            29.9,
+            27.9,
+            29.1
+          ],
+          "rssMB": 56.9,
+          "inProcess": {
+            "median": 1.6,
+            "min": 1.5,
+            "max": 1.7,
+            "runs": [
+              1.7,
+              1.5,
+              1.5,
+              1.6,
+              1.6,
+              1.6,
+              1.6
+            ]
+          }
+        },
+        "python": {
+          "median": 13.4,
+          "min": 13.1,
+          "max": 15.1,
+          "runs": [
+            14.9,
+            15.1,
+            14.1,
+            13.1,
+            13.2,
+            13.4,
+            13.3
+          ],
+          "rssMB": 18.3,
+          "inProcess": {
+            "median": 1.6,
+            "min": 1.6,
+            "max": 1.7,
+            "runs": [
+              1.6,
+              1.7,
+              1.6,
+              1.6,
+              1.6,
+              1.6,
+              1.6
+            ]
+          }
+        },
+        "js": {
+          "median": 24.9,
+          "min": 23.2,
+          "max": 26.1,
+          "runs": [
+            26.1,
+            23.7,
+            24.5,
+            24.9,
+            25,
+            23.2,
+            25
+          ],
+          "rssMB": 52.8,
+          "inProcess": {
+            "median": 1.5,
+            "min": 1.5,
+            "max": 1.5,
+            "runs": [
+              1.5,
+              1.5,
+              1.5,
+              1.5,
+              1.5,
+              1.5,
+              1.5
+            ]
+          }
+        },
+        "rust": {
+          "median": 2.8,
+          "min": 2.7,
+          "max": 3,
+          "runs": [
+            2.9,
+            2.7,
+            2.7,
+            2.9,
+            3,
+            2.8,
+            2.7
+          ],
+          "rssMB": 1.9,
+          "inProcess": null
+        }
+      }
+    },
+    {
+      "name": "agent",
+      "title": "Agent-loop overhead: N prompts, each one model call -> one tool call -> one model call.",
+      "output": "50000 agent runs, 50000 tool calls, checksum 1250025000\n",
+      "compile": {
+        "tin": {
+          "median": 43.8,
+          "min": 43.3,
+          "max": 44.4,
+          "runs": [
+            44.4,
+            43.8,
+            43.3
+          ]
+        },
+        "rust": {
+          "median": 345.1,
+          "min": 324.6,
+          "max": 448.5,
+          "runs": [
+            448.5,
+            345.1,
+            324.6
+          ]
+        }
+      },
+      "run": {
+        "tin": {
+          "median": 314.9,
+          "min": 286.4,
+          "max": 359.3,
+          "runs": [
+            359.3,
+            311.3,
+            314.9,
+            338.8,
+            319.4,
+            286.4,
+            291.7
+          ],
+          "rssMB": 144.8,
+          "inProcess": {
+            "median": 283.3,
+            "min": 256.5,
+            "max": 324.3,
+            "runs": [
+              324.3,
+              276.1,
+              283.3,
+              307.1,
+              286.9,
+              256.5,
+              259.1
+            ]
+          }
+        },
+        "python": {
+          "median": 188.3,
+          "min": 184.8,
+          "max": 195.2,
+          "runs": [
+            184.8,
+            186.7,
+            190.5,
+            193.3,
+            188.3,
+            195.2,
+            187.7
+          ],
+          "rssMB": 19.8,
+          "inProcess": {
+            "median": 174,
+            "min": 170.8,
+            "max": 181.3,
+            "runs": [
+              170.8,
+              172.6,
+              177.2,
+              179.1,
+              174,
+              181.3,
+              173.3
+            ]
+          }
+        },
+        "js": {
+          "median": 71.3,
+          "min": 70.8,
+          "max": 73.7,
+          "runs": [
+            70.9,
+            72,
+            71.3,
+            71.3,
+            73.7,
+            70.8,
+            71.6
+          ],
+          "rssMB": 71,
+          "inProcess": {
+            "median": 47.1,
+            "min": 46.6,
+            "max": 47.3,
+            "runs": [
+              46.9,
+              47.1,
+              47.1,
+              47.3,
+              47.2,
+              46.9,
+              46.6
+            ]
+          }
+        },
+        "rust": {
+          "median": 28.9,
+          "min": 27.8,
+          "max": 33.4,
+          "runs": [
+            28.9,
+            33.4,
+            30.8,
+            28.6,
+            28.5,
+            27.8,
+            29.4
+          ],
+          "rssMB": 2.5,
+          "inProcess": null
+        }
+      }
+    },
+    {
+      "name": "fib",
+      "title": "Recursive Fibonacci: function-call overhead.",
+      "output": "fib(36) = 14930352\n",
+      "compile": {
+        "tin": {
+          "median": 39.7,
+          "min": 39.5,
+          "max": 41.5,
+          "runs": [
+            39.5,
+            39.7,
+            41.5
+          ]
+        },
+        "rust": {
+          "median": 75.3,
+          "min": 75.1,
+          "max": 76.5,
+          "runs": [
+            75.1,
+            75.3,
+            76.5
+          ]
+        }
+      },
+      "run": {
+        "tin": {
+          "median": 54.8,
+          "min": 52.8,
+          "max": 55.9,
+          "runs": [
+            54,
+            55.9,
+            52.8,
+            53.2,
+            54.8,
+            55.3,
+            55
+          ],
+          "rssMB": 59.6,
+          "inProcess": {
+            "median": 27.9,
+            "min": 27.2,
+            "max": 29,
+            "runs": [
+              27.9,
+              28.8,
+              27.4,
+              27.2,
+              28.3,
+              29,
+              27.7
+            ]
+          }
+        },
+        "python": {
+          "median": 673.7,
+          "min": 667.6,
+          "max": 683,
+          "runs": [
+            673.7,
+            675,
+            671.6,
+            683,
+            667.6,
+            671.1,
+            675.7
+          ],
+          "rssMB": 18.4,
+          "inProcess": {
+            "median": 660.4,
+            "min": 652.8,
+            "max": 669.4,
+            "runs": [
+              660.4,
+              661.7,
+              657.4,
+              669.4,
+              652.8,
+              657.9,
+              662.3
+            ]
+          }
+        },
+        "js": {
+          "median": 98.2,
+          "min": 97.5,
+          "max": 99.6,
+          "runs": [
+            99.6,
+            98.9,
+            98,
+            98.2,
+            98.1,
+            99,
+            97.5
+          ],
+          "rssMB": 56.5,
+          "inProcess": {
+            "median": 75,
+            "min": 74.9,
+            "max": 75.5,
+            "runs": [
+              75.3,
+              74.9,
+              74.9,
+              75,
+              75.5,
+              74.9,
+              75.2
+            ]
+          }
+        },
+        "rust": {
+          "median": 24.9,
+          "min": 24.5,
+          "max": 28.3,
+          "runs": [
+            28.3,
+            24.5,
+            25,
+            24.9,
+            24.8,
+            25.1,
+            24.9
+          ],
+          "rssMB": 1.9,
+          "inProcess": null
+        }
+      }
+    },
+    {
+      "name": "mandelbrot",
+      "title": "Mandelbrot set: floating-point arithmetic in nested loops.",
+      "output": "800x800: 108635 points inside, 24366700 iterations\n",
+      "compile": {
+        "tin": {
+          "median": 42.6,
+          "min": 41.5,
+          "max": 43.8,
+          "runs": [
+            43.8,
+            42.6,
+            41.5
+          ]
+        },
+        "rust": {
+          "median": 77.3,
+          "min": 76.5,
+          "max": 79.3,
+          "runs": [
+            79.3,
+            76.5,
+            77.3
+          ]
+        }
+      },
+      "run": {
+        "tin": {
+          "median": 72.3,
+          "min": 71.3,
+          "max": 73.2,
+          "runs": [
+            71.3,
+            72.3,
+            72.3,
+            72,
+            72,
+            73.2,
+            72.4
+          ],
+          "rssMB": 60.1,
+          "inProcess": {
+            "median": 45.5,
+            "min": 45.4,
+            "max": 45.8,
+            "runs": [
+              45.8,
+              45.6,
+              45.5,
+              45.5,
+              45.4,
+              45.5,
+              45.5
+            ]
+          }
+        },
+        "python": {
+          "median": 1207.3,
+          "min": 1205.8,
+          "max": 1217.3,
+          "runs": [
+            1206,
+            1206.1,
+            1215.8,
+            1205.8,
+            1217.3,
+            1214.2,
+            1207.3
+          ],
+          "rssMB": 18.5,
+          "inProcess": {
+            "median": 1192.8,
+            "min": 1192,
+            "max": 1204.1,
+            "runs": [
+              1192,
+              1192.6,
+              1201.8,
+              1192.2,
+              1204.1,
+              1201.2,
+              1192.8
+            ]
+          }
+        },
+        "js": {
+          "median": 67.9,
+          "min": 67.7,
+          "max": 70.8,
+          "runs": [
+            69.2,
+            67.7,
+            67.8,
+            67.8,
+            67.9,
+            70.2,
+            70.8
+          ],
+          "rssMB": 59.6,
+          "inProcess": {
+            "median": 45,
+            "min": 44.9,
+            "max": 46.1,
+            "runs": [
+              44.9,
+              44.9,
+              45.1,
+              45,
+              44.9,
+              45.3,
+              46.1
+            ]
+          }
+        },
+        "rust": {
+          "median": 45.1,
+          "min": 44.3,
+          "max": 45.6,
+          "runs": [
+            45.6,
+            45.6,
+            45.5,
+            45.1,
+            44.6,
+            44.3,
+            44.4
+          ],
+          "rssMB": 1.9,
+          "inProcess": null
+        }
+      }
+    },
+    {
+      "name": "nbody",
+      "title": "N-body: the Jovian planets, a float-heavy simulation over arrays.",
+      "output": "-0.169075164\n-0.169096567\n",
+      "compile": {
+        "tin": {
+          "median": 42.3,
+          "min": 41.4,
+          "max": 44.6,
+          "runs": [
+            44.6,
+            42.3,
+            41.4
+          ]
+        },
+        "rust": {
+          "median": 111.2,
+          "min": 109.9,
+          "max": 112,
+          "runs": [
+            111.2,
+            109.9,
+            112
+          ]
+        }
+      },
+      "run": {
+        "tin": {
+          "median": 68.6,
+          "min": 67.5,
+          "max": 70,
+          "runs": [
+            68.6,
+            70,
+            69.5,
+            67.5,
+            68.6,
+            68.9,
+            68.5
+          ],
+          "rssMB": 60,
+          "inProcess": {
+            "median": 42.5,
+            "min": 42.3,
+            "max": 42.9,
+            "runs": [
+              42.9,
+              42.5,
+              42.4,
+              42.3,
+              42.5,
+              42.5,
+              42.5
+            ]
+          }
+        },
+        "python": {
+          "median": 1150.6,
+          "min": 1120.9,
+          "max": 1594.7,
+          "runs": [
+            1120.9,
+            1124.8,
+            1121.9,
+            1199,
+            1594.7,
+            1196.9,
+            1150.6
+          ],
+          "rssMB": 19,
+          "inProcess": {
+            "median": 1136.3,
+            "min": 1107.3,
+            "max": 1570.7,
+            "runs": [
+              1107.3,
+              1110.4,
+              1108.2,
+              1168.1,
+              1570.7,
+              1182.5,
+              1136.3
+            ]
+          }
+        },
+        "js": {
+          "median": 45.4,
+          "min": 44.7,
+          "max": 48.8,
+          "runs": [
+            45.7,
+            48.8,
+            45.3,
+            45.4,
+            45.1,
+            46.7,
+            44.7
+          ],
+          "rssMB": 60.3,
+          "inProcess": {
+            "median": 22.1,
+            "min": 22,
+            "max": 22.5,
+            "runs": [
+              22.1,
+              22.5,
+              22,
+              22.1,
+              22.1,
+              22.2,
+              22.1
+            ]
+          }
+        },
+        "rust": {
+          "median": 13,
+          "min": 12.9,
+          "max": 13.2,
+          "runs": [
+            13.2,
+            13,
+            12.9,
+            12.9,
+            13,
+            13.1,
+            12.9
+          ],
+          "rssMB": 1.9,
+          "inProcess": null
+        }
+      }
+    },
+    {
+      "name": "sieve",
+      "title": "Sieve of Eratosthenes: array writes in a tight loop.",
+      "output": "664579 primes below 10000000, largest 9999991\n",
+      "compile": {
+        "tin": {
+          "median": 42.2,
+          "min": 41.1,
+          "max": 42.5,
+          "runs": [
+            42.2,
+            42.5,
+            41.1
+          ]
+        },
+        "rust": {
+          "median": 85.3,
+          "min": 84.5,
+          "max": 85.6,
+          "runs": [
+            85.3,
+            85.6,
+            84.5
+          ]
+        }
+      },
+      "run": {
+        "tin": {
+          "median": 119,
+          "min": 117.3,
+          "max": 123.9,
+          "runs": [
+            123.5,
+            117.3,
+            117.4,
+            119,
+            123.9,
+            121.6,
+            118.7
+          ],
+          "rssMB": 162.2,
+          "inProcess": {
+            "median": 91.2,
+            "min": 89.5,
+            "max": 95.9,
+            "runs": [
+              94.8,
+              89.5,
+              89.6,
+              90.7,
+              95.9,
+              94.5,
+              91.2
+            ]
+          }
+        },
+        "python": {
+          "median": 1633.2,
+          "min": 1588.6,
+          "max": 1671.1,
+          "runs": [
+            1588.6,
+            1608.1,
+            1671.1,
+            1633.2,
+            1626.3,
+            1661.5,
+            1651.8
+          ],
+          "rssMB": 94.7,
+          "inProcess": {
+            "median": 1618.8,
+            "min": 1574.8,
+            "max": 1657.6,
+            "runs": [
+              1574.8,
+              1594.1,
+              1657.6,
+              1618.8,
+              1610.5,
+              1647.2,
+              1637.7
+            ]
+          }
+        },
+        "js": {
+          "median": 91.6,
+          "min": 90.2,
+          "max": 95.5,
+          "runs": [
+            95.5,
+            91.4,
+            90.2,
+            91.6,
+            93.4,
+            91,
+            95
+          ],
+          "rssMB": 133.9,
+          "inProcess": {
+            "median": 67.6,
+            "min": 65.3,
+            "max": 71,
+            "runs": [
+              71,
+              66,
+              65.3,
+              67.6,
+              69.5,
+              66.1,
+              70.5
+            ]
+          }
+        },
+        "rust": {
+          "median": 20.1,
+          "min": 19,
+          "max": 20.5,
+          "runs": [
+            20.2,
+            20.1,
+            19.9,
+            20.5,
+            19.7,
+            19,
+            20.1
+          ],
+          "rssMB": 11.5,
+          "inProcess": null
+        }
+      }
+    },
+    {
+      "name": "sort",
+      "title": "Sorting a million random integers.",
+      "output": "2000000 sorted: first 1156, median 1073683925, last 2147482835, check 999660\n",
+      "compile": {
+        "tin": {
+          "median": 43,
+          "min": 42.6,
+          "max": 44.2,
+          "runs": [
+            42.6,
+            44.2,
+            43
+          ]
+        },
+        "rust": {
+          "median": 148.9,
+          "min": 147.9,
+          "max": 149.1,
+          "runs": [
+            147.9,
+            149.1,
+            148.9
+          ]
+        }
+      },
+      "run": {
+        "tin": {
+          "median": 219.7,
+          "min": 217.3,
+          "max": 222.9,
+          "runs": [
+            217.9,
+            220.1,
+            217.3,
+            219.3,
+            220.1,
+            222.9,
+            219.7
+          ],
+          "rssMB": 91.2,
+          "inProcess": {
+            "median": 192.2,
+            "min": 190.3,
+            "max": 194.1,
+            "runs": [
+              191,
+              194,
+              190.3,
+              192.7,
+              192.2,
+              194.1,
+              191.8
+            ]
+          }
+        },
+        "python": {
+          "median": 814.9,
+          "min": 810.8,
+          "max": 825.5,
+          "runs": [
+            811.7,
+            817.6,
+            814.9,
+            810.8,
+            813.8,
+            819,
+            825.5
+          ],
+          "rssMB": 123.8,
+          "inProcess": {
+            "median": 737.4,
+            "min": 732.8,
+            "max": 746.8,
+            "runs": [
+              733.4,
+              737.4,
+              738.2,
+              732.8,
+              735.3,
+              739.2,
+              746.8
+            ]
+          }
+        },
+        "js": {
+          "median": 364.3,
+          "min": 361.3,
+          "max": 366.4,
+          "runs": [
+            361.9,
+            364.3,
+            365.1,
+            361.3,
+            365,
+            366.4,
+            363.5
+          ],
+          "rssMB": 139.3,
+          "inProcess": {
+            "median": 340,
+            "min": 337.5,
+            "max": 341,
+            "runs": [
+              337.5,
+              340,
+              340.2,
+              337.6,
+              340.4,
+              341,
+              339.4
+            ]
+          }
+        },
+        "rust": {
+          "median": 33.8,
+          "min": 33.5,
+          "max": 34.3,
+          "runs": [
+            34.3,
+            33.5,
+            33.9,
+            33.8,
+            33.8,
+            33.8,
+            34.3
+          ],
+          "rssMB": 27,
+          "inProcess": null
+        }
+      }
+    },
+    {
+      "name": "trees",
+      "title": "Binary trees: allocate and free many small trees (the benchmarks-game shape).",
+      "output": "stretch tree of depth 17 check: 262143\n65536 trees of depth 4 check: 2031616\n16384 trees of depth 6 check: 2080768\n4096 trees of depth 8 check: 2093056\n1024 trees of depth 10 check: 2096128\n256 trees of depth 12 check: 2096896\n64 trees of depth 14 check: 2097088\n16 trees of depth 16 check: 2097136\nlong lived tree of depth 16 check: 131071\n",
+      "compile": {
+        "tin": {
+          "median": 42.2,
+          "min": 41.1,
+          "max": 42.2,
+          "runs": [
+            42.2,
+            41.1,
+            42.2
+          ]
+        },
+        "rust": {
+          "median": 83.4,
+          "min": 83.1,
+          "max": 84.9,
+          "runs": [
+            84.9,
+            83.4,
+            83.1
+          ]
+        }
+      },
+      "run": {
+        "tin": {
+          "median": 215.3,
+          "min": 212.8,
+          "max": 219.6,
+          "runs": [
+            219.6,
+            215.3,
+            213.2,
+            214.6,
+            219.1,
+            216.4,
+            212.8
+          ],
+          "rssMB": 72.6,
+          "inProcess": {
+            "median": 188.8,
+            "min": 185.7,
+            "max": 193.2,
+            "runs": [
+              193.2,
+              188.8,
+              187.3,
+              185.7,
+              191.3,
+              189.2,
+              185.7
+            ]
+          }
+        },
+        "python": {
+          "median": 756.5,
+          "min": 753.8,
+          "max": 762.7,
+          "runs": [
+            756.5,
+            753.8,
+            762.7,
+            754.9,
+            755.2,
+            756.9,
+            757.2
+          ],
+          "rssMB": 26.3,
+          "inProcess": {
+            "median": 743.2,
+            "min": 740.3,
+            "max": 749.5,
+            "runs": [
+              743.2,
+              740.3,
+              749.5,
+              741.7,
+              741.9,
+              743.7,
+              744.1
+            ]
+          }
+        },
+        "js": {
+          "median": 122.3,
+          "min": 120.4,
+          "max": 142.6,
+          "runs": [
+            120.4,
+            137.6,
+            122.3,
+            123.2,
+            142.6,
+            121.2,
+            120.4
+          ],
+          "rssMB": 288.8,
+          "inProcess": {
+            "median": 97.2,
+            "min": 94.3,
+            "max": 113.1,
+            "runs": [
+              94.3,
+              109.6,
+              97.2,
+              97.2,
+              113.1,
+              95.5,
+              95.8
+            ]
+          }
+        },
+        "rust": {
+          "median": 293.2,
+          "min": 271.7,
+          "max": 313.9,
+          "runs": [
+            286.6,
+            296.6,
+            271.7,
+            313.9,
+            305.4,
+            286.6,
+            293.2
+          ],
+          "rssMB": 10.1,
+          "inProcess": null
+        }
+      }
+    },
+    {
+      "name": "words",
+      "title": "Strings: build a text, split it, count words in a map, write JSON by hand.",
+      "output": "6999999 chars, 512 distinct words, json 7169 chars, top suneka x2080\n",
+      "compile": {
+        "tin": {
+          "median": 45.4,
+          "min": 45,
+          "max": 46.1,
+          "runs": [
+            46.1,
+            45.4,
+            45
+          ]
+        },
+        "rust": {
+          "median": 164.7,
+          "min": 164.5,
+          "max": 176.6,
+          "runs": [
+            176.6,
+            164.7,
+            164.5
+          ]
+        }
+      },
+      "run": {
+        "tin": {
+          "median": 114,
+          "min": 113.1,
+          "max": 118.8,
+          "runs": [
+            114,
+            113.1,
+            114.8,
+            115.2,
+            113.3,
+            113.3,
+            118.8
+          ],
+          "rssMB": 144.2,
+          "inProcess": {
+            "median": 86.6,
+            "min": 86.2,
+            "max": 90.7,
+            "runs": [
+              86.6,
+              86.3,
+              87.6,
+              87,
+              86.2,
+              86.3,
+              90.7
+            ]
+          }
+        },
+        "python": {
+          "median": 308.1,
+          "min": 305.3,
+          "max": 315,
+          "runs": [
+            306.1,
+            315,
+            305.3,
+            314,
+            311.5,
+            308.1,
+            307.4
+          ],
+          "rssMB": 134.6,
+          "inProcess": {
+            "median": 289.8,
+            "min": 286.8,
+            "max": 296.9,
+            "runs": [
+              288,
+              296.9,
+              286.8,
+              295.7,
+              292.3,
+              289.8,
+              288.7
+            ]
+          }
+        },
+        "js": {
+          "median": 174.7,
+          "min": 172.6,
+          "max": 177.8,
+          "runs": [
+            174.7,
+            172.6,
+            177.8,
+            174.5,
+            172.7,
+            177.4,
+            175.4
+          ],
+          "rssMB": 211.3,
+          "inProcess": {
+            "median": 147.7,
+            "min": 146.7,
+            "max": 149.6,
+            "runs": [
+              146.7,
+              146.7,
+              148.7,
+              147.7,
+              146.7,
+              149.6,
+              149.2
+            ]
+          }
+        },
+        "rust": {
+          "median": 43.9,
+          "min": 42,
+          "max": 45.4,
+          "runs": [
+            43.8,
+            44.2,
+            43.9,
+            44.3,
+            42,
+            42.9,
+            45.4
+          ],
+          "rssMB": 48.6,
+          "inProcess": null
+        }
+      }
+    }
+  ]
+}

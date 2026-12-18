@@ -1,0 +1,26 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  var counts: Map<int, int> = newMap()
+  for w in line.words() {
+    match parseInt(w.trim()) {
+      Some(n) => counts.set(n, counts.getOr(n, 0) + 1)
+      None => {}
+    }
+  }
+  var found = false
+  var best = 0
+  var bestCount = 0
+  for k, v in counts {
+    if !found || v > bestCount || (v == bestCount && k < best) {
+      found = true
+      best = k
+      bestCount = v
+    }
+  }
+  if found {
+    print(best)
+  }
+}

@@ -1,0 +1,23 @@
+fn nextRand(s: i64): i64 {
+  let t = 16807 * (s % 127773) - 2836 * (s / 127773)
+  if t <= 0 { t + 2147483647 } else { t }
+}
+fn main() {
+  var seed: i64 = 7
+  var xs: i64[] = []
+  for i in 0..2000000 {
+    seed = nextRand(seed)
+    xs.push(seed)
+  }
+  let s = sort(xs)
+  for i in 1..s.len {
+    if s[i - 1] > s[i] { panic("not sorted at {i}") }
+  }
+  var check: i64 = 0
+  var i = 0
+  while i < s.len {
+    check = (check + s[i] % 1000) % 1000000
+    i += 1000
+  }
+  print("{s.len} sorted: first {s[0]}, median {s[s.len / 2]}, last {s[s.len - 1]}, check {check}")
+}

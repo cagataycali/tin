@@ -1,0 +1,12 @@
+import "std/world"
+
+fn main() {
+  let w = world.fromEnv()
+  match w.generate("A small robot arm picks up a red cube and puts it in a blue bowl. Static camera, studio light.", world.options()) {
+    Ok(v) => {
+      print("{v.w}x{v.h}, {v.frames} frames, {v.seconds()} s, {v.mp4.len} bytes")
+      v.save("dream.mp4").unwrap()
+    }
+    Err(e) => print("error: {e}"),
+  }
+}

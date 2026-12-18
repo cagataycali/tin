@@ -1,0 +1,9 @@
+fn f(n: int): int {
+  if n <= 0 { return 0 }
+  let a = f(n - 1)
+  let b = f(n - 2)
+  if n == 6 { let z = a + b
+    if z > 3 { panic("late {z}") } }
+  return a + b + 1
+}
+fn main() { print("{f(8)}") }

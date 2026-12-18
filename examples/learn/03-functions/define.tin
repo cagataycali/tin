@@ -1,0 +1,10 @@
+// fn name(parameter: type, ...): result type { body }
+fn add(a: int, b: int): int {
+  a + b                    // the last expression is the result
+}
+
+fn main() {
+  print(add(2, 3))
+  let total = add(add(1, 2), 10)
+  print(total)
+}

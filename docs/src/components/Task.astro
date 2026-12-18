@@ -1,0 +1,57 @@
+---
+// A task at the end of a chapter. The solution file is compiled, run and checked
+// at build like every other snippet, and shown only when the reader opens it.
+//
+//   <Task chapter="01-hello" n={1} title="Say your name" level={1}> prose </Task>
+// Files: examples/learn/<chapter>/task-<n>.tin or task-<n>.fails.tin (optional starter),
+//        task-<n>.solution.host.mjs (a JS host, chapter 28), or task-<n>.solution.tin (or .solution.test.tin / .solution.tools.tin / .solution.caps.tin) + its .out (required)
+import Learn from './Learn.astro'
+import LearnHost from './LearnHost.astro'
+import { has, hasHost, source, expected } from '../lib/learn-files'
+import { readFileSync, existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { REPO } from '../lib/learn-run'
+interface Props { chapter: string; n: number; title: string; level?: 1 | 2 | 3 }
+const { chapter, n, title, level = 1 } = Astro.props
+const base = `${chapter}/task-${n}`
+const solution = ['', '.test', '.tools', '.caps', '.serve'].map((k) => `${base}.solution${k}`).find(has) ?? `${base}.solution`
+const host = hasHost(`${base}.solution.host`) ? `${base}.solution.host` : undefined
+const starter = has(base) ? base : has(`${base}.fails`) ? `${base}.fails` : undefined
+// Checked exercises (DESIGN-GOAL): the reader writes an answer in the page and Check runs it with the playground's
+// compiler, then compares its output with the solution's verified output. Hosts, caps and tools tasks are read, not run.
+const kind = solution.slice(`${base}.solution`.length)
+// a solution that imports another file or JavaScript needs the tin command line, as in Learn.astro
+const checkable = !host && (kind === '' || kind === '.test') && expected(solution) !== undefined && !/^import\s+(js\s+)?"/m.test(source(solution))
+let check: string | undefined
+if (checkable) {
+  const solSrc = source(solution)
+  const flags = (/^\/\/ run:([^\n]*)/.exec(solSrc)?.[1] ?? '').trim()
+  const tapePath = /--replay (\S+)/.exec(flags)?.[1]
+  const inFile = resolve(REPO, 'examples/learn', solution + '.in')
+  const strip = (t: string) => t.replace(/^\/\/ run:[^\n]*\n/, '')
+  const start = starter ? strip(source(starter)) : '// Write your answer here, then press Check.\nfn main() {\n  \n}\n'
+  check = JSON.stringify({
+    expect: expected(solution), test: kind === '.test', approve: /--yes/.test(flags) ? 'yes' : 'no', start,
+    tape: tapePath ? JSON.parse(readFileSync(resolve(REPO, tapePath), 'utf8')) : undefined,
+    stdin: existsSync(inFile) ? readFileSync(inFile, 'utf8') : undefined,
+  }).replace(/</g, '\\u003c')
+}
+---
+<section class="task" id={`task-${n}`}>
+  <h3>Task {n}: {title}{level === 3 && <span class="m"> · harder</span>}</h3>
+  <slot />
+  {starter && <Learn file={starter} />}
+  {check && (
+    <div class="task-check" data-task={n}>
+      <label class="tc-label" for={`tc-${chapter}-${n}`}>Your answer</label>
+      <textarea id={`tc-${chapter}-${n}`} class="learn-edit tc-src" spellcheck="false" rows="6" readonly aria-describedby={`tc-${chapter}-${n}-r`}></textarea>
+      <p class="tc-bar"><button type="button" class="tc-go" disabled>Check</button> <span class="tc-result" id={`tc-${chapter}-${n}-r`} role="status">Needs JavaScript.</span></p>
+      <script type="application/json" data-tc set:html={check} />
+    </div>
+  )}
+  <details>
+    <summary>Solution</summary>
+    {host ? <LearnHost file={host} /> : <Learn file={solution} />}
+    <slot name="explain" />
+  </details>
+</section>

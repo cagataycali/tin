@@ -1,0 +1,49 @@
+// run: --replay tests/tapes/gallery-15-invoice-extractor.json
+// Invoice extractor: a model reads a pasted invoice email and answers in a Tin type (vendor, number, due date, line
+// items in cents), so the program gets fields, not text to parse; the program then checks the arithmetic itself.
+// npm test replays a recorded Claude Haiku run (tests/tapes/gallery-15-invoice-extractor.json); tin run calls Bedrock.
+
+type Line = {
+  /// what was bought
+  item: string,
+  quantity: int,
+  /// the price of one, in cents
+  unitCents: int,
+}
+
+type Invoice = {
+  vendor: string,
+  /// the invoice number as printed
+  number: string,
+  /// YYYY-MM-DD
+  due: string,
+  lines: Line[],
+  /// the total the invoice states, in cents
+  statedTotalCents: int,
+}
+
+/// Reads invoices and extracts their fields exactly as printed.
+agent Clerk {
+  model: "bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  system: "Extract the invoice. Amounts in cents. Dates as YYYY-MM-DD. Do not invent fields."
+}
+
+fn email(): string => [
+  "Hi! Please find our invoice INV-2026-0419 below.",
+  "From: Northwind Coffee Roasters",
+  "3 x Ethiopia Guji 1kg bags @ 24.50 EUR",
+  "1 x Grinder burr set @ 89.00 EUR",
+  "2 x Descaler @ 7.25 EUR",
+  "Total due: 177.00 EUR by 15 December 2026. Thanks, Northwind",
+].join("\n")
+
+fn main() {
+  let inv: Invoice = Clerk(email())
+  print("{inv.vendor}, {inv.number}, due {inv.due}")
+  var sum = 0
+  for l in inv.lines {
+    print("  {l.quantity} x {l.item:<24} {l.unitCents * l.quantity:>6} cents")
+    sum += l.unitCents * l.quantity
+  }
+  print(if sum == inv.statedTotalCents { "total checks: {sum} cents" } else { "MISMATCH: lines add up to {sum}, invoice says {inv.statedTotalCents}" })
+}

@@ -1,0 +1,14 @@
+error: '__wsPeer' is a compiler intrinsic, only usable inside the standard library
+ --> 232b48e7e55e.tin:2:11
+  |
+2 |   let c = __wsPeer(h)
+  |           ^^^^^^^^^^^
+
+error: '__host_wsp_done' is a compiler intrinsic, only usable inside the standard library
+ --> 232b48e7e55e.tin:9:3
+  |
+9 |   __host_wsp_done(h)
+  |   ^^^^^^^^^^^^^^^^^^
+
+2 errors
+[exit 1]

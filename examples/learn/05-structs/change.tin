@@ -1,0 +1,8 @@
+type Player = { name: string, score: int }
+
+fn main() {
+  var player = Player { name: "Ada", score: 0 }
+  player.score += 10              // a var's fields can change
+  player.name = "Ada L."
+  print(player)
+}

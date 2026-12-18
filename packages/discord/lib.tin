@@ -1,0 +1,53 @@
+// Discord webhooks: messages and embeds. allowed_mentions is empty by default, so text from users or models cannot
+// ping @everyone or anyone else unless you say so. Reaches net.fetch.
+
+/// An embed (called card: `embed` is a built-in): title, description, a color like 0x5865F2, and (name, value) fields.
+fn card(title: string, description: string, color: int, fields: (string, string)[]): Json {
+  var e = Obj([("title", Str(title)), ("description", Str(description)), ("color", Num(float(color)))])
+  if fields.len > 0 { e = e.with("fields", Arr(fields.map((f) => Obj([("name", Str(f.0)), ("value", Str(f.1)), ("inline", Bool(true))])))) }
+  e
+}
+
+fn cut(s: string, n: int): string => if s.chars().len <= n { s } else { fromChars(s.chars().slice(0, n - 1)) + "…" }
+
+/// The webhook body: content (cut to Discord's 2000 characters), embeds, and no mentions.
+fn message(content: string, embeds: Json[]): Json {
+  var m = Obj([("content", Str(cut(content, 2000))), ("allowed_mentions", Obj([("parse", Arr([]))]))])
+  if embeds.len > 0 { m = m.with("embeds", Arr(embeds)) }
+  m
+}
+
+/// The same message, allowed to ping these user ids.
+fn mentioning(m: Json, users: string[]): Json => m.with("allowed_mentions", Obj([("parse", Arr([])), ("users", Arr(users.map((u) => Str(u))))]))
+
+/// The same message with another name (and avatar URL, if not "") for the webhook.
+fn as(m: Json, username: string, avatar: string): Json {
+  let n = m.with("username", Str(username))
+  if avatar == "" { n } else { n.with("avatar_url", Str(avatar)) }
+}
+
+/// Send to a webhook URL (https://discord.com/api/webhooks/…). A 429 comes back as an Err with retry_after.
+fn send(webhook: string, m: Json): Result<bool, string> {
+  let r = http("POST", webhook, [("content-type", "application/json")], m.stringify().bytes())?
+  let body = r.text()?
+  if r.status == 204 || r.status == 200 { Ok(true) }
+  else if r.status == 429 { Err("discord: rate limited, retry after {parseJson(body).map((j) => j.field("retry_after").stringify()).or("?")} s") }
+  else { Err("discord: {r.status} {body}") }
+}
+
+/// Send plain text.
+fn say(webhook: string, text: string): Result<bool, string> => send(webhook, message(text, []))
+
+test "no mentions unless asked" {
+  let m = message("hi @everyone", [])
+  assertEq(m.field("allowed_mentions").stringify(), "\{\"parse\":[]\}")
+  assertEq(mentioning(m, ["123"]).field("allowed_mentions").field("users").stringify(), "[\"123\"]")
+}
+
+test "embeds and limits" {
+  let e = card("Build", "passed", 0x57F287, [("tests", "2152"), ("time", "4m")])
+  assertEq(e.field("fields").items().len, 2)
+  assertEq(e.field("color").asInt(), Some(5763719))
+  assertEq(message("x".repeat(2500), []).field("content").asStr().map((s) => s.chars().len), Some(2000))
+  assertEq(as(message("a", [e]), "ci", "").field("username").asStr(), Some("ci"))
+}

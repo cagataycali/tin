@@ -1,0 +1,547 @@
+// Resumable lowering, in Tin: a port of src/resumable.ts. Tasks without JavaScript and without stack switching:
+// every function that may suspend is rewritten so its stack can be unwound into memory and rewound later
+// (asyncify, on Tin's IR). State cell (Tin data, exported by __as_cell): [state: 0 normal | 1 unwinding |
+// 2 rewinding][stack ptr]. See src/resumable.ts for the whole story; this file does the same in the same order,
+// so the locals, and so the bytes, are the same.
+
+import "./ir.tin"
+import "./host.tin"
+
+fn hostSuspends(name: string): bool => match hostSig(name) {
+  Some(h) => h.suspends
+  None => false
+}
+
+/// Which functions may suspend: a suspending host call, a call of one that may, or any indirect call.
+fn suspendingFuncs(ir: Ir): bool[] {
+  var sus = filled(ir.funcs.len, false)
+  var callees: int[][] = filled(ir.funcs.len, [])
+  var f = 0
+  while f < ir.funcs.len {
+    if ir.funcs[f].body >= 0 {
+      var cs: int[] = []
+      var s = false
+      var stack = [ir.funcs[f].body]
+      while stack.len > 0 {
+        let x = stack[stack.len - 1]
+        stack.pop()
+        match ir.nodes[x] {
+          IHost { name } => if hostSuspends(name) { s = true }
+          ICalli { callee } => { s = true }
+          ICall { fnId } => cs.push(fnId)
+          _ => {}
+        }
+        for k in kids(ir.nodes[x]) { stack.push(k) }
+      }
+      callees[f] = cs
+      sus[f] = s
+    }
+    f += 1
+  }
+  var changed = true
+  while changed {
+    changed = false
+    var g = 0
+    while g < ir.funcs.len {
+      if !sus[g] {
+        for c in callees[g] {
+          if sus[c] && !sus[g] {
+            sus[g] = true
+            changed = true
+          }
+        }
+      }
+      g += 1
+    }
+  }
+  sus
+}
+
+/// Per-function state of the rewrite.
+type RS = {
+  f: int,
+  sus: bool[],
+  memo: Map<int, bool>,
+  sites: int[],
+  marked: Set<int>,
+  resume: int,
+  /// the local that holds the site an unwind left from, saved once in the epilogue (src/resumable.ts at)
+  at: int,
+  cell: int,
+  state: int,
+  ptr: int,
+}
+
+fn rsIsSusCall(ir: Ir, rs: RS, x: int): bool => match ir.nodes[x] {
+  IHost { name } => hostSuspends(name)
+  ICalli { callee } => true
+  ICall { fnId } => rs.sus[fnId]
+  // a catch around a call that may suspend is itself the call site (src/resumable.ts)
+  ICatch { call } => rsIsSusCall(ir, rs, call)
+  _ => false
+}
+
+fn rsHasSite(ir: Ir, rs: inout RS, x: int): bool {
+  match rs.memo.get(x) {
+    Some(v) => return v
+    None => {}
+  }
+  var v = rsIsSusCall(ir, rs, x)
+  if !v {
+    for k in kids(ir.nodes[x]) {
+      if !v && rsHasSite(ir, &rs, k) { v = true }
+    }
+  }
+  rs.memo.set(x, v)
+  v
+}
+
+fn rsContainsSite(ir: Ir, rs: RS, x: int): bool {
+  if rs.marked.has(x) { return true }
+  for k in kids(ir.nodes[x]) {
+    if rsContainsSite(ir, rs, k) { return true }
+  }
+  false
+}
+
+fn rsTemp(ir: inout Ir, rs: RS, t: int): int {
+  ir.funcs[rs.f].locals.push(t)
+  ir.funcs[rs.f].locals.len - 1
+}
+
+fn rsLocal(ir: inout Ir, rs: RS, id: int): int => node(&ir, ILocal { id, t: ir.funcs[rs.f].locals[id] })
+fn rsEmpty(ir: inout Ir): int => node(&ir, ISeq { items: [], t: tVoid() })
+fn rsIsEmpty(ir: Ir, x: int): bool => match ir.nodes[x] {
+  ISeq { items } => items.len == 0
+  _ => false
+}
+fn rsSeq(ir: inout Ir, items: int[]): int => node(&ir, ISeq { items, t: tVoid() })
+fn rsInt(ir: inout Ir, v: int): int => iInt(&ir, v)
+fn rsIs(ir: inout Ir, rs: RS, v: int): int {
+  let r = rsInt(&ir, v)
+  node(&ir, IBin { op: "i32.eq", l: rs.state, r, t: tBool() })
+}
+fn rsNot(ir: inout Ir, c: int): int => node(&ir, IUn { op: "i32.eqz", e: c, t: tBool() })
+fn rsAnd(ir: inout Ir, a: int, b: int): int {
+  let z = iIntT(&ir, 0, tBool())
+  node(&ir, IIf { c: a, a: b, b: z, t: tBool() })
+}
+fn rsOr(ir: inout Ir, a: int, b: int): int {
+  let o = iIntT(&ir, 1, tBool())
+  node(&ir, IIf { c: a, a: o, b, t: tBool() })
+}
+fn rsUnreachable(ir: inout Ir, t: int): int => node(&ir, IUnreachable(t))
+fn rsDrop(ir: inout Ir, v: int): int => node(&ir, IDrop { e: v, t: tVoid() })
+fn isKind(ir: Ir, x: int, k: string): bool => match ir.nodes[x] {
+  ILocal { id } => k == "local"
+  IInt { v } => k == "int"
+  IFloat { v } => k == "float"
+  IData { id } => k == "data"
+  IFnref { fnId } => k == "fnref"
+  IUnreachable(_) => k == "unreachable"
+  _ => false
+}
+
+fn rsSite(rs: inout RS, call: int, pre: inout int[]) {
+  rs.sites.push(call)
+  rs.marked.add(call)
+  pre.push(call)
+}
+
+/// Lift `e` (a value) so that its suspending calls are statements in `pre`; returns a pure expression.
+fn rsValue(ir: inout Ir, rs: inout RS, e: int, pre: inout int[]): int {
+  if !rsHasSite(ir, &rs, e) { return e }
+  let n = ir.nodes[e]
+  let et = irT(ir, e)
+  match n {
+    ICall { fnId, args, t, approved } => {
+      var as: int[] = []
+      for a in args { as.push(rsToTemp(&ir, &rs, a, &pre, false)) }
+      let call = node(&ir, ICall { fnId, args: as, t, approved })
+      return rsCallDone(&ir, &rs, e, call, &pre)
+    }
+    IHost { name, args, t } => {
+      var as: int[] = []
+      for a in args { as.push(rsToTemp(&ir, &rs, a, &pre, false)) }
+      let call = node(&ir, IHost { name, args: as, t })
+      return rsCallDone(&ir, &rs, e, call, &pre)
+    }
+    ICalli { callee, args, params, t } => {
+      var as: int[] = []
+      for a in args { as.push(rsToTemp(&ir, &rs, a, &pre, false)) }
+      let c = rsToTemp(&ir, &rs, callee, &pre, false)
+      let call = node(&ir, ICalli { callee: c, args: as, params, t })
+      return rsCallDone(&ir, &rs, e, call, &pre)
+    }
+    ICatch { call: c0, cell, save, t } => {
+      let inner = match ir.nodes[c0] {
+        ICall { fnId, args, t: ct, approved } => {
+          var as: int[] = []
+          for a in args { as.push(rsToTemp(&ir, &rs, a, &pre, false)) }
+          node(&ir, ICall { fnId, args: as, t: ct, approved })
+        }
+        _ => panic("internal: resumable: a catch around something other than a call")
+      }
+      let call = node(&ir, ICatch { call: inner, cell, save, t })
+      return rsCallDone(&ir, &rs, e, call, &pre)
+    }
+    ISet { id, v } => {
+      let vv = rsValue(&ir, &rs, v, &pre)
+      pre.push(node(&ir, ISet { id, v: vv, t: tVoid() }))
+      return rsEmpty(&ir)
+    }
+    IBin { op, l, r, t } => {
+      let ll = rsToTemp(&ir, &rs, l, &pre, false)
+      let rr = rsValue(&ir, &rs, r, &pre)
+      return node(&ir, IBin { op, l: ll, r: rr, t })
+    }
+    IUn { op, e: x, t } => {
+      let xx = rsValue(&ir, &rs, x, &pre)
+      return node(&ir, IUn { op, e: xx, t })
+    }
+    ILoad { p, off, w, t } => {
+      let pp = rsValue(&ir, &rs, p, &pre)
+      return node(&ir, ILoad { p: pp, off, w, t })
+    }
+    IStore { p, off, v, w, t } => {
+      let pp = rsToTemp(&ir, &rs, p, &pre, false)
+      let vv = rsValue(&ir, &rs, v, &pre)
+      pre.push(node(&ir, IStore { p: pp, off, v: vv, w, t }))
+      return rsEmpty(&ir)
+    }
+    IDrop { e: x } => {
+      let v = rsValue(&ir, &rs, x, &pre)
+      if hasValue(irT(ir, v)) && !isKind(ir, v, "local") { pre.push(rsDrop(&ir, v)) }
+      return rsEmpty(&ir)
+    }
+    IAlloc { size, t } => {
+      let s = rsValue(&ir, &rs, size, &pre)
+      return node(&ir, IAlloc { size: s, t })
+    }
+    IFree { p, t } => {
+      let pp = rsValue(&ir, &rs, p, &pre)
+      pre.push(node(&ir, IFree { p: pp, t }))
+      return rsEmpty(&ir)
+    }
+    ICopy { d, s, n: k, t } => {
+      let dd = rsToTemp(&ir, &rs, d, &pre, false)
+      let ss = rsToTemp(&ir, &rs, s, &pre, false)
+      let kk = rsValue(&ir, &rs, k, &pre)
+      pre.push(node(&ir, ICopy { d: dd, s: ss, n: kk, t }))
+      return rsEmpty(&ir)
+    }
+    ISeq { items } => {
+      if items.len == 0 { return e }
+      var i = 0
+      while i < items.len - 1 {
+        rsStmt(&ir, &rs, items[i], &pre)
+        i += 1
+      }
+      return rsValue(&ir, &rs, items[items.len - 1], &pre)
+    }
+    IIf { c, a, b, t } => {
+      // the condition is kept in a local: rewinding takes the same branch
+      let cc = rsToTemp(&ir, &rs, c, &pre, true)
+      if !hasValue(t) {
+        let aa = rsBlock(&ir, &rs, a)
+        let bb = if b >= 0 { rsBlock(&ir, &rs, b) } else { -1 }
+        pre.push(node(&ir, IIf { c: cc, a: aa, b: bb, t: if t == tNever() { t } else { tVoid() } }))
+        return if t == tNever() { rsUnreachable(&ir, t) } else { rsEmpty(&ir) }
+      }
+      let r = rsTemp(&ir, rs, t)
+      let aa = rsArm(&ir, &rs, a, r)
+      let bb = if b >= 0 { rsArm(&ir, &rs, b, r) } else { -1 }
+      pre.push(node(&ir, IIf { c: cc, a: aa, b: bb, t: tVoid() }))
+      return rsLocal(&ir, rs, r)
+    }
+    ILoop { cond, body, step } => {
+      // while c { body; step }  →  loop { if !rewinding && !c' { break }; body; step }
+      var bs: int[] = []
+      if cond >= 0 {
+        var p: int[] = []
+        let c = rsValue(&ir, &rs, cond, &p)
+        for x in p { bs.push(x) }
+        let rw = rsIs(&ir, rs, 2)
+        let nr = rsNot(&ir, rw)
+        let nc = rsNot(&ir, c)
+        let both = rsAnd(&ir, nr, nc)
+        let brk = node(&ir, IBreak(tVoid()))
+        bs.push(node(&ir, IIf { c: both, a: brk, b: -1, t: tVoid() }))
+      }
+      bs.push(rsBlock(&ir, &rs, body))
+      let bodySeq = rsSeq(&ir, bs)
+      let st = if step >= 0 { rsBlock(&ir, &rs, step) } else { -1 }
+      pre.push(node(&ir, ILoop { cond: -1, body: bodySeq, step: st, t: tVoid() }))
+      return rsEmpty(&ir)
+    }
+    IReturn { v, t } => {
+      let vv = if v >= 0 { rsValue(&ir, &rs, v, &pre) } else { -1 }
+      pre.push(node(&ir, IReturn { v: vv, t }))
+      return rsUnreachable(&ir, t)
+    }
+    _ => e
+  }
+}
+
+fn rsCallDone(ir: inout Ir, rs: inout RS, e: int, call: int, pre: inout int[]): int {
+  if !rsIsSusCall(ir, rs, e) { return call }
+  let t = irT(ir, e)
+  if !hasValue(t) {
+    rsSite(&rs, call, &pre)
+    return if t == tNever() { rsUnreachable(&ir, t) } else { rsEmpty(&ir) }
+  }
+  let r = rsTemp(&ir, rs, t)
+  let s = node(&ir, ISet { id: r, v: call, t: tVoid() })
+  rsSite(&rs, s, &pre)
+  rsLocal(&ir, rs, r)
+}
+
+fn rsArm(ir: inout Ir, rs: inout RS, x: int, r: int): int {
+  var p: int[] = []
+  let v = rsValue(&ir, &rs, x, &p)
+  if irT(ir, x) != tNever() {
+    p.push(node(&ir, ISet { id: r, v, t: tVoid() }))
+  } else if !isKind(ir, v, "unreachable") && !rsIsEmpty(ir, v) {
+    // a branch that always leaves (`return`, `break`, `continue`, a panic) and suspends nowhere comes back from
+    // rsValue as itself: it is the branch's statement, or the branch would fall through and give nothing
+    p.push(v)
+  }
+  rsSeq(&ir, p)
+}
+
+/// `e`'s value in a local (or a constant), its calls lifted before it.
+fn rsToTemp(ir: inout Ir, rs: inout RS, e: int, pre: inout int[], always: bool): int {
+  if isKind(ir, e, "int") || isKind(ir, e, "float") || isKind(ir, e, "data") || isKind(ir, e, "fnref") { return e }
+  if !always && !rsHasSite(ir, &rs, e) && isKind(ir, e, "local") { return e }
+  let v = rsValue(&ir, &rs, e, &pre)
+  let et = irT(ir, e)
+  if !hasValue(et) {
+    if hasValue(irT(ir, v)) { pre.push(rsDrop(&ir, v)) }
+    return v
+  }
+  let id = rsTemp(&ir, rs, et)
+  pre.push(node(&ir, ISet { id, v, t: tVoid() }))
+  rsLocal(&ir, rs, id)
+}
+
+fn rsStmt(ir: inout Ir, rs: inout RS, e: int, pre: inout int[]) {
+  let v = rsValue(&ir, &rs, e, &pre)
+  if rsIsEmpty(ir, v) { return }
+  let vt = irT(ir, v)
+  if hasValue(vt) && !isKind(ir, v, "local") && !isKind(ir, v, "int") && !isKind(ir, v, "float") {
+    pre.push(rsDrop(&ir, v))
+  } else if vt == tNever() && isKind(ir, v, "unreachable") {
+    return
+  } else if !hasValue(vt) {
+    pre.push(v)
+  }
+}
+
+fn rsBlock(ir: inout Ir, rs: inout RS, e: int): int {
+  if !rsHasSite(ir, &rs, e) { return e }
+  var p: int[] = []
+  let v = rsValue(&ir, &rs, e, &p)
+  if hasValue(irT(ir, v)) { p.push(rsDrop(&ir, v)) } else if !rsIsEmpty(ir, v) { p.push(v) }
+  rsSeq(&ir, p)
+}
+
+fn rsWidth(ir: Ir, t: int): string => if isF64(ir, t) { "f64" } else if t == tI64() { "i64" } else { "i32" }
+
+fn rsZero(ir: inout Ir, t: int): int {
+  if isF64(ir, t) { return node(&ir, IFloat { v: 0.0, t }) }
+  if t == tI64() { return node(&ir, IInt { v: 0, big: "0", t }) }
+  node(&ir, IInt { v: 0, big: "", t })
+}
+
+fn rsSetPtr(ir: inout Ir, rs: RS, v: int): int => node(&ir, IStore { p: rs.cell, off: 4, v, w: "i32", t: tVoid() })
+
+/// every local and the site index kn (a node), then the stack pointer past the frame
+fn rsSave(ir: inout Ir, rs: RS, kn: int): int[] {
+  var out: int[] = []
+  let ls = ir.funcs[rs.f].locals
+  let n = ls.len
+  var i = 0
+  while i < n {
+    let l = rsLocal(&ir, rs, i)
+    out.push(node(&ir, IStore { p: rs.ptr, off: i * 8, v: l, w: rsWidth(ir, ls[i]), t: tVoid() }))
+    i += 1
+  }
+  out.push(node(&ir, IStore { p: rs.ptr, off: n * 8, v: kn, w: "i32", t: tVoid() }))
+  let fr = rsInt(&ir, n * 8 + 8)
+  let add = node(&ir, IBin { op: "i32.add", l: rs.ptr, r: fr, t: tInt() })
+  out.push(rsSetPtr(&ir, rs, add))
+  out
+}
+
+/// A site that sees the unwind notes its index and leaves the body by the one exit block; the frame is saved once,
+/// after it (code grows with sites + locals, not sites × locals)
+fn rsBail(ir: inout Ir, rs: RS, k: int): int {
+  let c = rsIs(&ir, rs, 1)
+  let kn = rsInt(&ir, k)
+  let st = node(&ir, ISet { id: rs.at, v: kn, t: tVoid() })
+  let ex = node(&ir, IExit(tVoid()))
+  let a = rsSeq(&ir, [st, ex])
+  node(&ir, IIf { c, a, b: -1, t: tVoid() })
+}
+
+/// s, skipped while rewinding
+fn rsUnlessRewind(ir: inout Ir, rs: RS, s: int): int {
+  let rw = rsIs(&ir, rs, 2)
+  let c = rsNot(&ir, rw)
+  node(&ir, IIf { c, a: s, b: -1, t: tVoid() })
+}
+
+fn rsCollect(ir: Ir, rs: RS, x: int, ks: inout int[]) {
+  if rs.marked.has(x) {
+    ks.push(rs.sites.indexOf(x))
+    return
+  }
+  for k in kids(ir.nodes[x]) { rsCollect(ir, rs, k, &ks) }
+}
+
+/// While rewinding, run only what leads to the site we left from.
+fn rsGuard(ir: inout Ir, rs: RS, s: int): int {
+  if rs.marked.has(s) {
+    let k = rs.sites.indexOf(s)
+    let nrm = rsIs(&ir, rs, 0)
+    let rl = rsLocal(&ir, rs, rs.resume)
+    let kn = rsInt(&ir, k)
+    let eq = node(&ir, IBin { op: "i32.eq", l: rl, r: kn, t: tBool() })
+    let c = rsOr(&ir, nrm, eq)
+    let run = node(&ir, IIf { c, a: s, b: -1, t: tVoid() })
+    let bail = rsBail(&ir, rs, k)
+    return rsSeq(&ir, [run, bail])
+  }
+  if !rsContainsSite(ir, rs, s) {
+    let rw = rsIs(&ir, rs, 2)
+    let c = rsNot(&ir, rw)
+    return node(&ir, IIf { c, a: s, b: -1, t: tVoid() })
+  }
+  match ir.nodes[s] {
+    // a run of statements with no site in it is skipped by one test while rewinding (only a site changes the state)
+    ISeq { items } => {
+      var out: int[] = []
+      var run: int[] = []
+      for it in items {
+        if rsContainsSite(ir, rs, it) {
+          if run.len > 0 {
+            let r = rsSeq(&ir, run)
+            out.push(rsUnlessRewind(&ir, rs, r))
+            run = []
+          }
+          out.push(rsGuard(&ir, rs, it))
+        } else {
+          run.push(it)
+        }
+      }
+      if run.len > 0 {
+        let r = rsSeq(&ir, run)
+        out.push(rsUnlessRewind(&ir, rs, r))
+      }
+      rsSeq(&ir, out)
+    }
+    IIf { c, a, b } => {
+      let aa = rsGuard(&ir, rs, a)
+      let bb = if b >= 0 { rsGuard(&ir, rs, b) } else { -1 }
+      node(&ir, IIf { c, a: aa, b: bb, t: tVoid() })
+    }
+    ILoop { cond, body, step, t } => {
+      var ks: int[] = []
+      rsCollect(ir, rs, s, &ks)
+      var lo = ks[0]
+      var hi = ks[0]
+      for k in ks {
+        lo = min(lo, k)
+        hi = max(hi, k)
+      }
+      let r1 = rsLocal(&ir, rs, rs.resume)
+      let lon = rsInt(&ir, lo)
+      let ge = node(&ir, IBin { op: "i32.ge_s", l: r1, r: lon, t: tBool() })
+      let r2 = rsLocal(&ir, rs, rs.resume)
+      let hin = rsInt(&ir, hi)
+      let le = node(&ir, IBin { op: "i32.le_s", l: r2, r: hin, t: tBool() })
+      let inRange = rsAnd(&ir, ge, le)
+      let rw = rsIs(&ir, rs, 2)
+      let nr = rsNot(&ir, rw)
+      let c = rsOr(&ir, nr, inRange)
+      let gb = rsGuard(&ir, rs, body)
+      let gs = if step >= 0 { rsGuard(&ir, rs, step) } else { -1 }
+      let lp = node(&ir, ILoop { cond, body: gb, step: gs, t })
+      node(&ir, IIf { c, a: lp, b: -1, t: tVoid() })
+    }
+    _ => {
+      panic("internal: resumable: a site inside an expression")
+      s
+    }
+  }
+}
+
+/// Rewrite the program so that tasks can suspend by unwinding (src/resumable.ts resumable).
+fn resumable(ir: inout Ir) {
+  let sus = suspendingFuncs(ir)
+  let cellId = ir.data.len
+  ir.data.push(Blob { bytes: filled(8, 0), relocs: [] })
+  let cell = node(&ir, IData { id: cellId, t: tInt() })
+  let state = node(&ir, ILoad { p: cell, off: 0, w: "i32", t: tInt() })
+  let ptr = node(&ir, ILoad { p: cell, off: 4, w: "i32", t: tInt() })
+  // the module tells its hosts where the cell is
+  let nFuncs = ir.funcs.len
+  ir.funcs.push(Func { name: "__as_cell", params: [], ret: tInt(), locals: [], body: cell, exportName: Some("__as_cell"), label: None, span: None, tool: false, guarded: false, route: false, user: false })
+  var f = 0
+  while f < nFuncs {
+    if !sus[f] || ir.funcs[f].body < 0 {
+      f += 1
+      continue
+    }
+    var rs = RS { f, sus, memo: newMap(), sites: [], marked: newSet(), resume: -1, at: -1, cell, state, ptr }
+    rs.resume = rsTemp(&ir, rs, tInt())
+    let body0 = ir.funcs[f].body
+    let ret = ir.funcs[f].ret
+    let bodyT = irT(ir, body0)
+    // the body as statements; its value, if any, in a local
+    var top: int[] = []
+    let out = rsValue(&ir, &rs, body0, &top)
+    var retL = -1
+    if hasValue(ret) && bodyT != tNever() {
+      retL = rsTemp(&ir, rs, ret)
+      top.push(node(&ir, ISet { id: retL, v: out, t: tVoid() }))
+    } else if !rsIsEmpty(ir, out) && !hasValue(irT(ir, out)) && !isKind(ir, out, "unreachable") {
+      top.push(out)
+    }
+    rs.at = rsTemp(&ir, rs, tInt())
+    // the frame's locals were written by restore; the resume index is the last word of the frame
+    let ls = ir.funcs[f].locals
+    let n = ls.len
+    var restore: int[] = []
+    let fr = rsInt(&ir, n * 8 + 8)
+    let sub = node(&ir, IBin { op: "i32.sub", l: ptr, r: fr, t: tInt() })
+    restore.push(rsSetPtr(&ir, rs, sub))
+    var i = 0
+    while i < n {
+      let ld = node(&ir, ILoad { p: ptr, off: i * 8, w: rsWidth(ir, ls[i]), t: ls[i] })
+      restore.push(node(&ir, ISet { id: i, v: ld, t: tVoid() }))
+      i += 1
+    }
+    let ri = node(&ir, ILoad { p: ptr, off: n * 8, w: "i32", t: tInt() })
+    restore.push(node(&ir, ISet { id: rs.resume, v: ri, t: tVoid() }))
+    let pc = rsIs(&ir, rs, 2)
+    let pa = rsSeq(&ir, restore)
+    let prologue = node(&ir, IIf { c: pc, a: pa, b: -1, t: tVoid() })
+    // the body runs in the exit block; it is left early only by an unwind, which then saves the frame and returns
+    let topSeq = rsSeq(&ir, top)
+    let guarded = rsGuard(&ir, rs, topSeq)
+    let block = node(&ir, IExitBlock { body: guarded, t: tVoid() })
+    let ec = rsIs(&ir, rs, 1)
+    let atL = rsLocal(&ir, rs, rs.at)
+    var saved = rsSave(&ir, rs, atL)
+    let rv = if hasValue(ret) { rsZero(&ir, ret) } else { -1 }
+    saved.push(node(&ir, IReturn { v: rv, t: tVoid() }))
+    let ea = rsSeq(&ir, saved)
+    let epilogue = node(&ir, IIf { c: ec, a: ea, b: -1, t: tVoid() })
+    var items = [prologue, block, epilogue]
+    if retL >= 0 { items.push(rsLocal(&ir, rs, retL)) }
+    let bt = if retL >= 0 { ret } else if bodyT == tNever() { bodyT } else { tVoid() }
+    ir.funcs[f].body = node(&ir, ISeq { items, t: bt })
+    f += 1
+  }
+}

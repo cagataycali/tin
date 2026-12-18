@@ -1,0 +1,7 @@
+checkout.toml: ok (checkout, 3 replicas, :8443)
+search.toml: 4 problem(s)
+  http.port: 80800 is not a port
+  http.timeoutMs: 1000 ms is used up by 5 retries of 300 ms
+  replicas: at least 1
+  database.url: expected postgres://
+typo.toml: does not read: $.replicas: expected an integer, got "two"

@@ -1,0 +1,11 @@
+<h1>Release 4.2</h1>
+<p>This release makes <strong>checkout</strong> faster and fixes the <code>empty cart</code> crash. Read the <a href="https://example.com/4.2">migration notes</a>.</p>
+<h2>Changes</h2>
+<ul>
+  <li>coupons in the cart</li>
+  <li>a &lt;script&gt;alert(1)&lt;/script&gt; in a title is shown, not run</li>
+  <li>a bad link loses its link</li>
+</ul>
+<pre><code>
+tin run checkout.tin --port 8080 &amp;&amp; echo &lt;ok&gt;
+</code></pre>

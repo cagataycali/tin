@@ -1,0 +1,152 @@
+---
+import X402 from '../../components/diagrams/X402.astro'
+// Payments with x402: buy and sell over HTTP in USDC, a local facilitator for tests, the testnet. The flow is run while
+// the page is built (lib/x402-run.ts: examples/x402 in process, no network), and the table of calls comes from
+// std/x402.tin itself, so neither can drift.
+import Ref from '../../layouts/Ref.astro'
+import Tin from '../../components/Tin.astro'
+import Shown from '../../components/Shown.astro'
+import { STD_SOURCES } from '../../../../src/std-sources.ts'
+import { highlight } from '../../lib/highlight'
+import { example } from '../../lib/examples'
+import { bare } from '../../lib/ref-api'
+import { runX402 } from '../../lib/x402-run'
+
+const run = await runX402()
+// the calls of std/x402: every documented fn and type that is not the module's own (__)
+const api: { sig: string; doc: string }[] = []
+const lines = STD_SOURCES['std/x402.tin'].split('\n')
+// a declaration up to its body: the first ` =>` or ` {` outside the parameters (a parameter may be a function type)
+const head = (line: string) => {
+  let depth = 0
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '(') depth++
+    else if (line[i] === ')') depth--
+    else if (depth === 0 && (line.startsWith(' =>', i) || line.startsWith(' {', i))) return line.slice(0, i)
+  }
+  return line
+}
+for (let i = 0; i < lines.length; i++) {
+  if (!/^(fn|guarded fn|type) /.test(lines[i]) || /^(fn|guarded fn|type) __/.test(lines[i])) continue
+  const doc: string[] = []
+  for (let k = i - 1; k >= 0 && lines[k].startsWith('///'); k--) doc.unshift(lines[k].slice(3).trim())
+  if (!doc.length) continue
+  api.push({ sig: head(lines[i]).replace(/ = \{?$/, '').replace(/ =$/, ''), doc: doc.join(' ') })
+}
+// the first sentence of a doc comment, as plain text
+const first = (d: string) => {
+  let open = 0
+  for (let i = 0; i < d.length; i++) {
+    if (d[i] === '(') open++
+    else if (d[i] === ')') open--
+    else if (d[i] === '.' && !open && /^\s+[A-Z]/.test(d.slice(i + 1))) return d.slice(0, i + 1).replace(/`/g, '')
+  }
+  return d.replace(/`/g, '')
+}
+const sections: [string, string][] = [
+  ['buy', 'Buy'], ['sell', 'Sell'], ['agents', 'Agents'], ['local', 'A local facilitator'], ['test', 'Test it'], ['testnet', 'On the testnet'], ['api', 'All calls'],
+]
+---
+<Ref slug="payments" sections={sections}>
+
+<p>A URL can ask to be paid: it answers <code>402</code> with a price, and the request is sent again with a signed payment. This is <a href="https://x402.org">x402</a> (version 2; version 1 is read too). The payment is USDC, signed as an EIP-3009 authorization. A facilitator checks it and moves the money. Base Sepolia, a testnet, is the default.</p>
+<X402 />
+
+<h2 id="buy">Buy</h2>
+<Tin program check code={bare(example('x402/buy'))} />
+<p>Quoting is free. <code>x402.pay</code> is a <code>guarded fn</code>, so it runs only behind <code>approve</code>. The person sees the price, who is paid, the network and the URL:</p>
+<pre tabindex="0" class="out"><code>{run.question}</code></pre>
+<pre tabindex="0" class="out" aria-label="output"><code>{run.yes}</code></pre>
+<p>A no pays nothing. An empty wallet is refused by the facilitator:</p>
+<pre tabindex="0" class="out" aria-label="output"><code>{run.no.split('\n').pop()}
+{run.empty.split('\n').pop()}</code></pre>
+<p>The key comes from the environment. A wallet prints its address, never its key. It pays only USDC, on its networks, in the <code>exact</code> scheme, up to the maximum you give. <code>w.addNetwork("eip155:8453")</code> adds Base, with real money. Paying without <code>approve</code> does not compile:</p>
+<Tin fails program code={`
+import "std/x402"
+
+fn main() {
+  let w = x402.wallet(env("TIN_WALLET_KEY")).unwrap()
+  let offer = w.quote("http://127.0.0.1:8402/joke", x402.usd(0.01)).unwrap()
+  print(x402.pay(w, offer))
+}
+`} />
+<p><code>TIN_APPROVE=x402.pay</code> or <code>tin run --yes</code> says yes without asking, as for any guarded call.</p>
+
+<h2 id="sell">Sell</h2>
+<Shown code={bare(example('x402/shop'))} cmd={`X402_PAY_TO=0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC tin serve shop.tin`} out={run.required} />
+<p>The body runs only after the facilitator found the payment valid. The payment is settled after it, and the answer carries the receipt in <code>PAYMENT-RESPONSE</code>. A body that answers 400 or more is not settled.</p>
+<table>
+  <thead><tr><th>Variable</th><th>Default</th></tr></thead>
+  <tbody>
+    <tr><td><code>X402_PAY_TO</code></td><td>none: the address paid</td></tr>
+    <tr><td><code>X402_NETWORK</code></td><td><code>eip155:84532</code> (Base Sepolia); <code>eip155:8453</code> is Base</td></tr>
+    <tr><td><code>X402_FACILITATOR</code></td><td><code>https://x402.org/facilitator</code></td></tr>
+    <tr><td><code>X402_BASE_URL</code></td><td>none: the public URL the path is joined to</td></tr>
+  </tbody>
+</table>
+<p>The server needs <code>net.fetch</code> for the facilitator and <code>env</code> for these. A <code>x402.Seller {"{ ... }"}</code> value instead of the environment needs no <code>env</code>.</p>
+
+<h2 id="agents">Agents</h2>
+<p>An agent pays through a guarded tool of yours. The person approves each call and sees the offer it carries. <code>x402.pay</code> refuses an offer whose price, payee or amount was changed.</p>
+<Tin program check code={`
+import "std/x402"
+
+/// Pay for an offer and give back what it bought. Pass the offer as the shop made it.
+guarded tool fn buy(offer: x402.Offer): string {
+  match x402.wallet(env("TIN_WALLET_KEY")) {
+    Ok(w) => match x402.pay(w, offer) {
+      Ok(paid) => paid.body,
+      Err(why) => "not paid: {why}",
+    },
+    Err(e) => "no wallet: {e}",
+  }
+}
+
+agent Shopper {
+  model: "mock"
+  tools: [buy]
+}
+
+fn main() {
+  print(Shopper("buy a joke"))
+}
+`} />
+<p><code>x402.pay</code> itself is not a tool: a wallet holds its signing key, and the compiler does not hand that to a model.</p>
+<Tin fails program code={`
+import "std/x402"
+
+agent Shopper {
+  model: "mock"
+  tools: [x402.pay]
+}
+
+fn main() {
+  print(Shopper("buy a joke"))
+}
+`} />
+
+<h2 id="local">A local facilitator</h2>
+<p>A facilitator in Tin for tests: test USDC in a SQLite file, the checks and error codes of the real one, no chain.</p>
+<pre tabindex="0"><code>{`X402_LEDGER=ledger.db tin serve examples/x402/facilitator.tin --port 8403
+curl -X POST localhost:8403/faucet -d '{"address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "amount": "1.00"}'
+X402_PAY_TO=0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC X402_FACILITATOR=http://127.0.0.1:8403 tin serve examples/x402/shop.tin
+TIN_WALLET_KEY=0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d tin run examples/x402/buy.tin`}</code></pre>
+<p>The keys here are Hardhat's public test keys. <code>POST /clock</code> moves the facilitator's time, to test expiry.</p>
+<Tin program check code={bare(example('x402/facilitator'))} />
+
+<h2 id="test">Test it</h2>
+<p>The whole flow fits in one test, without ports: the seller's offer, a signed payment, and <code>std/x402/facilitator</code>'s ledger.</p>
+<Shown code={bare(example('x402/flow.test'))} cmd="TIN_APPROVE=x402.sign tin test flow.test.tin" />
+
+<h2 id="testnet">On the testnet</h2>
+<p><code>examples/x402/testnet.tin</code> reads the USDC contract's EIP-712 domain on Base Sepolia and compares it with the one Tin computes. Then it signs a payment with a new, empty key and asks x402.org's facilitator to verify it. The answer is <code>invalid_exact_evm_insufficient_balance</code>: the signature checks out and the wallet is empty. No money moves.</p>
+<pre tabindex="0"><code>TIN_APPROVE=x402.sign tin run examples/x402/testnet.tin</code></pre>
+<p>To settle for real on the testnet, get test USDC for your address from <a href="https://faucet.circle.com">faucet.circle.com</a> (Base Sepolia), then serve the shop without <code>X402_FACILITATOR</code> and buy with that key in <code>TIN_WALLET_KEY</code>. The receipt's transaction is on Base Sepolia.</p>
+
+<h2 id="api">All calls</h2>
+<table>
+  <thead><tr><th>Call</th><th>Does</th></tr></thead>
+  <tbody>{api.map((a) => <tr><td><code set:html={highlight(a.sig)} /></td><td>{first(a.doc)}</td></tr>)}</tbody>
+</table>
+
+</Ref>

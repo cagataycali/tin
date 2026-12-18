@@ -1,0 +1,6 @@
+error: expected Angle, found float
+ --> bare.tin:5:27
+  |
+5 |   arm.act(Pose { gripper: 0.5 })
+  |                           ^^^
+  = note: an Angle needs a unit: write 0.5rad or 30deg, or `n * 1rad` for a number in a variable

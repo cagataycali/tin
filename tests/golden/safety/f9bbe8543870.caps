@@ -1,0 +1,9 @@
+error: in GET /go/:to: the request's input reaches a response header
+ --> f9bbe8543870.tin:2:3
+  |
+2 |   get "/go/:to" (req) {
+  |   ^^^^^^^^^^^^^
+  = note: everything in the request (path params, query, headers, body) comes from the client
+  = note: a header from the client is an open redirect (Location) or a set cookie: write the header yourself, match on the input and set the header inside each case to a value the program writes, or encodeUri it to keep it a path
+  = note: this is how injection (SQL, shell, URL) is stopped at compile time
+[exit 1]

@@ -1,0 +1,24 @@
+fn toRoman(n: int): string {
+  let vals = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1]
+  let syms = ["M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"]
+  var rest = n
+  var out = ""
+  for i, v in vals {
+    while rest >= v {
+      out = out + syms[i]
+      rest -= v
+    }
+  }
+  out
+}
+
+fn main() {
+  let text = match readFile("/dev/stdin") {
+    Ok(t) => t
+    Err(e) => ""
+  }
+  match parseInt(text.trim()) {
+    Some(n) => print(toRoman(n))
+    None => print("")
+  }
+}

@@ -1,0 +1,16 @@
+// Agent endpoints without JavaScript: the same answers from tin serve, wasmtime serve and a native build.
+
+/// The price of an item, in cents.
+tool fn price(item: string): int => if item == "teapot" { 2400 } else { 100 }
+
+/// Answers questions about the shop.
+agent Support { model: "mock", system: "Be brief.", tools: [price] }
+
+/// Says hello.
+agent Greeter { model: "mock" }
+
+server Shop grants [net.listen(8080), model] {
+  agents: [Support, Greeter]
+  get "/hi" (req) => "hi"
+  post "/ask" (req) => Support(req.body)
+}

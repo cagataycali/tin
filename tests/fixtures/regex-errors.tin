@@ -1,0 +1,14 @@
+import "std/regex"
+
+// reads one pattern per line; prints ok, or the Err that compile gives (tests/regex.test.ts compares src/regex-check.ts)
+fn main() {
+  while true {
+    match readLine() {
+      Some(p) => match regex.compile(p) {
+        Ok(_) => print("ok")
+        Err(why) => print(why)
+      }
+      None => break
+    }
+  }
+}

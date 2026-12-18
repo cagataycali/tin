@@ -1,0 +1,10 @@
+agent Planner
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model
+
+main
+  capabilities:    js, model, output
+  outside code:    js "./m.mjs" (run)
+[exit 0]

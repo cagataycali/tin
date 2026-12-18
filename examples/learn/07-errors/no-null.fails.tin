@@ -1,0 +1,9 @@
+fn findUser(id: int): Option<string> {
+  if id == 1 { return Some("ada") }
+  None
+}
+
+fn main() {
+  let name = findUser(1)
+  print(name.upper())
+}

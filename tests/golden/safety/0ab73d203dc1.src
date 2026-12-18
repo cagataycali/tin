@@ -1,0 +1,6 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  arm.safe("elbow_flex", -3rad, 0rad)
+}

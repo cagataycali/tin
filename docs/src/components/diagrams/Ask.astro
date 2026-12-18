@@ -1,0 +1,57 @@
+---
+// Chapter 2 (learn/thinks): an agent asks a model. The reply is text; asked for a type, the reply must fit it (a schema
+// from the type and its /// lines), and comes back as a value of that type.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion } from './motion'
+const m = motion('ask', 13)
+const text = { go: m.show([0.4, 2.2]), model: m.show([2.0, 3.0]), back: m.show([3.0, 4.6]) }
+const typed = { go: m.show([6.0, 7.8]), model: m.show([7.6, 8.6]), back: m.show([8.6, 10.2]), fit: m.show([9.8, 12.0]) }
+const wide = {
+  q: m.travel([[150, 46], [455, 46]], 0.4, 2.0, 2.2), a: m.travel([[455, 146], [150, 146]], 3.0, 4.6, 5.2),
+  q2: m.travel([[150, 46], [455, 46]], 6.0, 7.6, 7.8), a2: m.travel([[455, 146], [300, 146]], 8.6, 9.8, 12.0),
+}
+const narrow = {
+  q: m.travel([[170, 63], [170, 98]], 0.4, 1.2, 1.4), q1: m.travel([[170, 165], [170, 200]], 1.4, 2.0, 2.2),
+  a: m.travel([[170, 200], [170, 165]], 3.0, 3.6, 3.8), a1: m.travel([[170, 98], [170, 63]], 3.8, 4.6, 5.2),
+  q2: m.travel([[170, 165], [170, 200]], 6.0, 7.6, 7.8), a2: m.travel([[170, 200], [170, 175]], 8.6, 9.8, 12.0),
+}
+---
+<Figure id="ask" motion={m} title="An agent asks a model"
+  desc="Your program asks the agent Helper a question. The agent sends it to the model, and the reply comes back as text. Asked for a type, Job, the model must fill the type's fields; the reply is checked against it and comes back as a Job value."
+  wide={[600, 216]} narrow={[340, 330]}>
+  <Fragment slot="wide">
+    <Box x={1} y={70} w={130} h={56} title="main()" code sub="your program" on={text.back} on2={typed.back} lit="ok" lit2="ok" />
+    <Arrow d="M131 88H233" head={[233, 88, 'r']} on={text.go} />
+    <Arrow d="M365 88H467" head={[467, 88, 'r']} on={typed.go} />
+    <Box x={235} y={70} w={130} h={56} title="Helper" sub="agent" tone="agent" />
+    <Box x={469} y={70} w={130} h={56} title="Model" sub="mock or real" tone="agent" on={text.model} on2={typed.model} />
+    <Arrow d="M469 108H367" head={[367, 108, 'l']} tone="ok" on={text.back} />
+    <Arrow d="M235 108H133" head={[133, 108, 'l']} tone="ok" on={typed.back} />
+    <Box x={210} y={162} w={180} h={52} title="type Job" code sub="title: string, hours: int" on={typed.fit} lit="ok" />
+    <text class="m" x="404" y="192">the reply must fit</text>
+    <Token text="what first?" move={wide.q} />
+    <Token text="text" tone="ok" move={wide.a} />
+    <Token text="2 hours?" move={wide.q2} />
+    <Token text="Job {…}" tone="ok" move={wide.a2} />
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={90} y={1} w={160} h={50} title="main()" code sub="your program" on={text.back} on2={typed.back} lit="ok" lit2="ok" />
+    <Arrow d="M150 51V108" head={[150, 110, 'd']} on={text.go} />
+    <Arrow d="M190 110V53" head={[190, 51, 'u']} tone="ok" on={text.back} />
+    <Box x={90} y={112} w={160} h={50} title="Helper" sub="agent" tone="agent" />
+    <Arrow d="M150 162V210" head={[150, 212, 'd']} on={typed.go} />
+    <Arrow d="M190 212V164" head={[190, 162, 'u']} tone="ok" on={typed.back} />
+    <Box x={90} y={214} w={160} h={50} title="Model" sub="mock or real" tone="agent" on={text.model} on2={typed.model} />
+    <Box x={60} y={276} w={220} h={52} title="type Job" code sub="title: string, hours: int" on={typed.fit} lit="ok" />
+    <Token text="what first?" move={narrow.q} />
+    <Token text="what first?" move={narrow.q1} />
+    <Token text="text" tone="ok" move={narrow.a} />
+    <Token text="text" tone="ok" move={narrow.a1} />
+    <Token text="2 hours?" move={narrow.q2} />
+    <Token text="Job {…}" tone="ok" move={narrow.a2} />
+  </Fragment>
+  A reply that does not fit the type goes back to the model to be corrected; it never arrives as a wrong value.
+</Figure>

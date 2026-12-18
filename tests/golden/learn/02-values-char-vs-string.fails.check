@@ -1,0 +1,8 @@
+error: '==' compares a char with a string
+ --> char-vs-string.fails.tin:3:9
+  |
+3 |   print(first == "h")
+  |         ^^^^^^^^^^^^
+  = note: a char is written in single quotes: 'a'; or turn the char into text with str(c)
+  = fix: use the char 'h'
+[exit 1]

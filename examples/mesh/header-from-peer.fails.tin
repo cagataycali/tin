@@ -1,0 +1,6 @@
+// Refused at compile time: anyone on the network can answer a mesh ask, so the answer may not choose a response header.
+import "std/mesh"
+
+server Api grants [net.listen(8080), mesh] {
+  get "/go" (req) => Response { status: 302, headers: mapOf([("Location", mesh.ask("router", "where?").or(""))]), body: "" }
+}

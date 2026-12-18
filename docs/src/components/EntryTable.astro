@@ -1,0 +1,20 @@
+---
+// A table of things a program may write (docs/src/data/reference.ts): each example and one short line.
+// tests/ref-coverage.test.ts compiles every example and checks the lists against the parser.
+import { highlight } from '../lib/highlight'
+interface Row { code: string; note?: string; extra?: string; href?: string }
+interface Props { head: string[]; rows: Row[] }
+const { head, rows } = Astro.props
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const html = (code: string) => highlight(code).replace(/\n/g, '<br />')
+---
+<table class="entries">
+  <thead><tr>{head.map((h) => <th>{h}</th>)}</tr></thead>
+  <tbody>{rows.map((r) => (
+    <tr>
+      <td><code set:html={html(r.code)} /></td>
+      {r.extra !== undefined && <td>{r.extra}</td>}
+      {r.href !== undefined ? <td><a href={`${base}/ref/${r.href}`}>{r.note ?? 'more'}</a></td> : <td>{r.note ?? ''}</td>}
+    </tr>
+  ))}</tbody>
+</table>

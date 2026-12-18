@@ -1,0 +1,7 @@
+error: no method 'upper' for Option<string>
+ --> no-null.tin:8:9
+  |
+8 |   print(name.upper())
+  |         ^^^^^^^^^^
+  = note: 'upper' is a method of string, and this is an Option<string> that may not hold one
+  = note: take the value out first: `match name { Some(v) => v.upper(), None => ... }`, `name.or(fallback).upper()`, or `?`

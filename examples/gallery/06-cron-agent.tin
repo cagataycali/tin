@@ -1,0 +1,84 @@
+// Cron agent: a five-field cron schedule (minute hour day month weekday, with *, lists, ranges and */steps)
+// decides when an agent runs; each run the agent reads the open tickets through a tool and posts a digest.
+// Day and weekday must both match (classic cron takes either). The clock starts at a fixed instant and the next
+// runs are computed, so the output never changes; a deployed copy sleeps until time.current() reaches each one.
+import "std/time"
+
+type Field = { allowed: Set<int> }
+type Cron = { minute: Field, hour: Field, day: Field, month: Field, weekday: Field }
+
+fn field(spec: string, lo: int, hi: int): Result<Field, string> {
+  var allowed: Set<int> = newSet()
+  for part in spec.split(",") {
+    var range = part
+    var step = 1
+    let slash = part.split("/")
+    if slash.len == 2 {
+      range = slash[0]
+      step = parseInt(slash[1]).okOr("bad step in '{part}'")?
+    }
+    var from = lo
+    var to = hi
+    if range != "*" {
+      let ends = range.split("-")
+      from = parseInt(ends[0]).okOr("'{part}' is not a number")?
+      to = if ends.len == 2 { parseInt(ends[1]).okOr("'{part}' is not a range")? } else { from }
+    }
+    if from < lo || to > hi || from > to { return Err("'{part}' is outside {lo}-{hi}") }
+    var v = from
+    while v <= to {
+      allowed.add(v)
+      v += step
+    }
+  }
+  Ok(Field { allowed })
+}
+
+fn parseCron(spec: string): Result<Cron, string> {
+  let f = spec.trim().split(" ")
+  if f.len != 5 { return Err("a cron line has 5 fields, '{spec}' has {f.len}") }
+  Ok(Cron { minute: field(f[0], 0, 59)?, hour: field(f[1], 0, 23)?, day: field(f[2], 1, 31)?, month: field(f[3], 1, 12)?, weekday: field(f[4], 0, 6)? })
+}
+
+fn matches(c: Cron, t: time.Instant): bool {
+  let d = t.date()
+  let minuteOfDay = int(t.sec % 86400) / 60
+  c.minute.allowed.has(minuteOfDay % 60) && c.hour.allowed.has(minuteOfDay / 60) && c.day.allowed.has(d.day) && c.month.allowed.has(d.month) && c.weekday.allowed.has(d.weekday())
+}
+
+// The next n minutes after `from` that the schedule matches (looking at most a year ahead).
+fn next(c: Cron, from: time.Instant, n: int): time.Instant[] {
+  var out: time.Instant[] = []
+  var t = time.Instant { sec: from.sec - from.sec % 60 + 60, nano: 0 }
+  var tries = 0
+  while out.len < n && tries < 527040 {
+    if matches(c, t) { out.push(t) }
+    t = time.Instant { sec: t.sec + 60, nano: 0 }
+    tries += 1
+  }
+  out
+}
+
+/// The open support tickets, oldest first.
+tool fn tickets(): string => "#812 login loop on Safari (3 days); #820 CSV export times out (1 day)"
+
+/// Writes the morning digest of open tickets for the team channel.
+agent Digest {
+  model: "mock"
+  system: "Summarise the open tickets in two lines. Oldest first."
+  tools: [tickets]
+}
+
+fn main() {
+  for spec in ["30 9 * * 1-5", "*/15 * * * *", "0 0 1 */3 *", "61 * * * *"] {
+    match parseCron(spec) {
+      Ok(c) => print("{spec:<14} next: {next(c, time.parseInstant("2026-11-20T08:50:00Z").unwrap(), 3).map(t => t.format())}"),
+      Err(e) => print("{spec:<14} error: {e}"),
+    }
+  }
+  let weekdays = parseCron("30 9 * * 1-5").unwrap()
+  for t in next(weekdays, time.parseInstant("2026-11-20T08:50:00Z").unwrap(), 2) {
+    print("{t.format()} {Digest("list the open tickets")}")
+    Digest.reset()
+  }
+}

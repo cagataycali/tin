@@ -1,0 +1,8 @@
+error: serverTools: unknown server tool 'webSerch'
+ --> 198525f0aa9f.tin:3:18
+  |
+3 |   serverTools: { webSerch: {} }
+  |                  ^^^^^^^^
+  = note: server tools: webSearch, webFetch, codeExecution, advisor, fileSearch, imageGeneration, toolSearch
+  = note: a tool you run yourself is a `tool fn` in tools: [...]; Anthropic-defined client tools (memory, text editor, bash, computer) are std/anthropic handlers
+[exit 1]

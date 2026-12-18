@@ -1,0 +1,9 @@
+// fib-shaped tree recursion (two self calls per frame); the panic comes from a leaf after sibling subtrees returned
+fn fib(n: int, xs: int[]): int {
+  if n < 2 { return xs[n + 1] }
+  return fib(n - 1, xs) + fib(n - 2, xs)
+}
+fn main() {
+  print("{fib(5, [1, 1, 1])}")
+  print("{fib(6, [1, 1])}")
+}

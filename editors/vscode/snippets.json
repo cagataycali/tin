@@ -1,0 +1,55 @@
+{
+  "main": {
+    "prefix": "main",
+    "body": [
+      "fn main() {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Entry point"
+  },
+  "tool fn": {
+    "prefix": "tool",
+    "body": [
+      "/// ${1:What the tool does.}",
+      "tool fn ${2:name}(${3:arg}: ${4:string}): ${5:string} => $0"
+    ],
+    "description": "A function the model can call; the schema comes from its types"
+  },
+  "guarded tool fn": {
+    "prefix": "guarded",
+    "body": [
+      "/// ${1:What the tool does.}",
+      "guarded tool fn ${2:name}(${3:arg}: ${4:string}): ${5:string} => $0"
+    ],
+    "description": "A tool that never runs without approval"
+  },
+  "agent": {
+    "prefix": "agent",
+    "body": [
+      "agent ${1:Name} {",
+      "\tmodel: \"${2:mock}\"",
+      "\tsystem: \"${3:You are helpful.}\"",
+      "\ttools: [${4}]",
+      "}"
+    ],
+    "description": "An agent: called like a function, runs the model/tool loop"
+  },
+  "match": {
+    "prefix": "match",
+    "body": [
+      "match ${1:value} {",
+      "\t${2:pattern} => $0",
+      "}"
+    ]
+  },
+  "test": {
+    "prefix": "test",
+    "body": [
+      "test \"${1:what it checks}\" {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A test block, run by tin test"
+  }
+}

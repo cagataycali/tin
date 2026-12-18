@@ -1,0 +1,423 @@
+/* tin.ad, the home page and the 404, in Wind-up (docs/DESIGN-LANGUAGE.md, "Components: tin.ad home"). Tokens, faces,
+   header and footer come from docs/public/m.css: site/build.mjs copies its blocks, so tin.ad and tin.ad/docs cannot
+   drift, and this file names no colour and defines no custom property of its own. A toy fill always sits inside a 2 px
+   outline (--edge) with --on-fill text on it, tomato with --on-heat; tomato is only what waits or is refused. Motion is transform and opacity,
+   once, only under prefers-reduced-motion: no-preference: the still page says everything. Spacing is the 8-pt grid. */
+
+/* base: the elements of m.css's base, which tin.ad does not load */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 80px; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 var(--s2)/1.6 var(--sans); }
+a { color: var(--fg); text-underline-offset: 0.2em; text-decoration-thickness: 1px; text-decoration-color: var(--mute); }
+a:hover { color: var(--flux); text-decoration-style: wavy; text-decoration-color: currentColor; }
+:focus-visible { outline: 3px solid var(--flux); outline-offset: 2px; }
+h1, h2, h3 { font-weight: 800; font-variation-settings: "CASL" 1; letter-spacing: -0.02em; margin: 0 0 16px; text-wrap: balance; }
+h1 { font-size: var(--s6); line-height: 1.04; }
+h2 { font-size: clamp(1.625rem, 1.5vw + 1.125rem, 2.125rem); line-height: 1.12; }
+p, ul, figure, pre { margin: 0 0 16px; }
+p { text-wrap: pretty; }
+ul { padding-left: 24px; }
+li + li { margin-top: 8px; }
+code, pre { font-family: var(--mono); font-size: var(--s1); font-variant-ligatures: none; font-variation-settings: "MONO" 1, "CASL" 0.5; }
+:not(pre) > code { background: var(--wash); padding: 2px 4px; border-radius: var(--r-s); overflow-wrap: anywhere; }
+.warm { color: var(--acc); font-weight: 700; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 24px; top: 8px; z-index: 4; background: var(--bg); padding: 8px; }
+.fine { font-size: var(--s1); color: var(--mute); }
+.fine a { color: var(--mute); }
+.fine a:hover { color: var(--flux); }
+
+/* code: a panel in the ink outline; what it printed hangs under it on the wash, joined by a dashed cut */
+pre { background: var(--panel); border: var(--edge); border-radius: var(--r); padding: 16px 20px; line-height: 1.65; overflow-x: auto; white-space: pre; }
+pre.code:has(+ pre.out) { margin-bottom: 0; border-bottom: 0; border-radius: var(--r) var(--r) 0 0; }
+pre.out { background: var(--wash); }
+pre.code + pre.out { border-top-style: dashed; border-radius: 0 0 var(--r) var(--r); }
+.wrapped, .wrapped code { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* code colours: the same classes as the docs (docs/src/lib/highlight.ts) */
+:is(pre, .flow) :is(.k, .f) { font-weight: 700; }
+:is(pre, .flow) .g { color: var(--acc); font-weight: 700; }
+:is(pre, .flow) :is(.t, .i, .x) { color: var(--c-t); }
+:is(pre, .flow) :is(.s, .n, .u, .l) { color: var(--c-s); }
+:is(pre, .flow) .m { color: var(--c-m); }
+:is(pre, .flow) :is(.c, .d, .p) { color: var(--mute); }
+/* a compiler error: the message wraps, the source and its carets scroll, the notes wrap */
+.err { margin: 0; }
+.err.msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+.err .e { color: var(--acc); font-weight: 700; }
+
+/* the page: every section after the first screen rides a track (a 3 px ink wave) with a dot at its left end in the
+   section's colour: robots sun, the running agent sky, the mesh mint, the rest ink */
+.wrap { max-width: var(--wide); margin: 0 auto; padding: 0 32px; }
+.wrap > section { position: relative; padding: 48px 0 80px; }
+.wrap > section:not(.hero)::before { content: ""; position: absolute; top: -4px; left: 12px; right: 0; height: 8px; background: var(--ink-line); mask: var(--track); }
+.wrap > section:not(.hero)::after { content: ""; position: absolute; top: -8px; left: 0; width: 16px; height: 16px; border: var(--edge); border-radius: 50%; background: var(--ink-line); }
+.wrap > .robots::after { background: var(--sun); }
+.wrap > .try::after { background: var(--sky); }
+.wrap > .meshes::after { background: var(--mint); }
+h2 a { color: inherit; text-decoration: none; }
+h2 a::after { content: " →"; content: " →" / ""; color: var(--mute); font-weight: 400; }
+h2 a:hover { color: var(--flux); text-decoration: underline wavy; text-decoration-thickness: 2px; }
+@media (min-width: 60rem) {
+  .wrap > section.split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); column-gap: 32px; align-content: start; }
+  .split > h2 { grid-column: 1; grid-row: 1 / span 6; }
+  .split > :not(h2) { grid-column: 2; }
+}
+.ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-bottom: 32px; }
+.ctas a:not(.go) { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; text-decoration-thickness: 2px; text-decoration-color: currentColor; }
+
+/* the first screen: the claim, and beside it the gate that proves it */
+.wrap > .top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; padding: 56px 0 96px; align-items: start; }
+@media (min-width: 64rem) { .wrap > .top { grid-template-columns: minmax(0, 13fr) minmax(0, 11fr); padding-top: 72px; } }
+.hero h1 { font-size: clamp(2.25rem, 3vw + 1.25rem, 3.5rem); margin-bottom: 24px; }
+.lede { font-size: clamp(1.1875rem, 0.5vw + 1.0625rem, 1.375rem); line-height: 1.45; color: var(--mute); max-width: 28em; margin: 0 0 32px; }
+/* the install line: a small pressed plate; the command wraps before it shrinks */
+pre.install { width: fit-content; max-width: 100%; margin-bottom: 12px; padding: 12px 16px; border-radius: var(--r); box-shadow: var(--lift-s); }
+.install, .install code { white-space: pre-wrap; }
+.install code::before { content: "$ "; color: var(--mute); }
+
+/* the gate: one program, one word, on a pressed-tin plate (ink outline, hard shadow, two rivets). Two radio buttons are
+   two toy toggles; both answers are in the page in one grid cell, so nothing moves and nothing needs a script */
+.gate { position: relative; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); }
+.gate::before, .gate::after { content: ""; position: absolute; top: 8px; left: 8px; width: 10px; height: 10px; border: 2px solid var(--ink-line); border-radius: 50%; background: var(--tin); }
+.gate::after { left: auto; right: 8px; }
+.gate h2 { font-size: var(--s3); margin: 0; padding: 20px 20px 0; }
+.gate > input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sw { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 20px 24px; border-bottom: var(--edge); }
+.gate h2 + input + input + .sw { padding-top: 8px; }
+.sw p { flex-basis: 100%; margin: 0; font-size: var(--s1); font-weight: 700; color: var(--mute); }
+/* a toggle stands up from the plate (a small hard shadow); the chosen one is pushed in and its knob lit */
+.sw label { flex: 1 1 auto; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px 0 12px; cursor: pointer; background: var(--bg); border: var(--edge); border-radius: 999px; box-shadow: var(--lift-s); }
+.sw label::before { content: ""; flex: none; width: 20px; height: 20px; border: var(--edge); border-radius: 50%; background: var(--panel); }
+.sw code { background: none; padding: 0; }
+.sw label:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink-line); }
+/* two gates on the page: the hero's (g0, g1) and the arm's (r0, r1) */
+:is(#g0:checked ~ .sw label[for="g0"], #g1:checked ~ .sw label[for="g1"], #r0:checked ~ .sw label[for="r0"], #r1:checked ~ .sw label[for="r1"]) { transform: translate(2px, 2px); box-shadow: none; background: var(--wash); font-weight: 700; cursor: default; }
+:is(#g0:checked ~ .sw label[for="g0"], #g1:checked ~ .sw label[for="g1"], #r0:checked ~ .sw label[for="r0"], #r1:checked ~ .sw label[for="r1"])::before { background: var(--fg); box-shadow: inset 0 0 0 4px var(--sun); }
+:is(#g0:focus-visible ~ .sw label[for="g0"], #g1:focus-visible ~ .sw label[for="g1"], #r0:focus-visible ~ .sw label[for="r0"], #r1:focus-visible ~ .sw label[for="r1"]) { outline: 3px solid var(--flux); outline-offset: 2px; }
+.panes { display: grid; grid-template-columns: minmax(0, 1fr); }
+.panes > div { grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; visibility: hidden; }
+:is(#g0:checked ~ .panes .p0, #g1:checked ~ .panes .p1, #r0:checked ~ .panes .p0, #r1:checked ~ .panes .p1) { visibility: visible; }
+.gate pre { margin: 0; border: 0; border-radius: 0; background: none; }
+.gate pre.code { padding: 16px 20px; }
+/* the line the word is about: a tomato wash with a tomato tab (it is refused, or it waits for a yes) */
+.flag { display: block; margin: 0 -20px; padding: 0 20px; background: color-mix(in srgb, var(--heat) 16%, transparent); box-shadow: inset 4px 0 0 var(--heat); }
+/* the verdict hangs under the program on the wash: a refusal has a tomato top edge, a build the dashed cut */
+.verdict { flex: 1; padding-bottom: 16px; background: var(--wash); border-top: var(--edge); border-radius: 0 0 10px 10px; }
+.verdict.no { box-shadow: inset 0 var(--line) 0 var(--heat); }
+.verdict.yes { border-top-style: dashed; }
+.verdict pre { padding: 8px 20px; font-size: 0.8125rem; }
+.verdict pre.err:not(.msg) { padding-top: 0; padding-bottom: 0; }
+/* the sticker that says it, and Canny beside it: bonked by a refusal, holding up y/N? or wound up on a build */
+.vhead { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px 4px; }
+.vhead > p { margin: 0; padding: 4px 12px; background: var(--heat); color: var(--on-heat); border: var(--edge); border-radius: var(--r-s); box-shadow: var(--lift-s); font-weight: 800; font-variation-settings: "CASL" 1; line-height: 1.35; transform: rotate(-2deg); }
+.yes .vhead > p { background: var(--mint); color: var(--on-fill); }
+/* a picture of Canny on a faint halftone spot (printed tin; never behind text) */
+.pic { position: relative; flex: none; display: block; }
+.pic::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: color-mix(in srgb, var(--fg) 8%, transparent); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Ccircle cx='3' cy='3' r='1.4'/%3E%3C/svg%3E") 0 0/6px 6px; }
+.pic svg { position: relative; display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .sw label { transition: transform 0.18s var(--spring); }
+  /* the verdict pops in when its line is chosen; Canny bonks (two frames) or hops in, and a wound key turns */
+  :is(#g0:checked ~ .panes .p0, #g1:checked ~ .panes .p1, #r0:checked ~ .panes .p0, #r1:checked ~ .panes .p1) .vhead > p { animation: pop 0.32s var(--spring) both; }
+  :is(#g0:checked ~ .panes .p0, #r0:checked ~ .panes .p0) .pic svg { animation: bonk 0.24s steps(1, end) 0.12s both; }
+  :is(#g1:checked ~ .panes .p1, #r1:checked ~ .panes .p1) .pic svg { animation: hop 0.32s var(--spring) 0.08s both; }
+  :is(#g1:checked ~ .panes .p1, #r1:checked ~ .panes .p1) .pic svg > g > g > g:first-child { transform-box: fill-box; transform-origin: center; animation: wind 0.32s ease-in-out 0.32s both; }
+}
+@keyframes pop { from { transform: rotate(-2deg) scale(0.9); opacity: 0; } }
+@keyframes bonk { 0% { transform: translateX(-8px) rotate(-4deg); } 50% { transform: translateX(3px) rotate(3deg); } }
+@keyframes hop { from { transform: translateY(8px) scale(0.92); opacity: 0; } }
+@keyframes wind { from { transform: scaleY(1); } to { transform: scaleY(-1); } }
+
+/* one gate for every move: one sentence, the arm's gate, then where moves come from and what they reach, through the
+   gate drawn as the mark's lid: a thick rounded bar in the line colour (the softer line at night, like the connectors). Sources are small plates, bodies are robot-sun stickers,
+   joined to the lid by connectors; a phone stacks the three and lays the lid across */
+.robots .say { font-size: var(--s3); line-height: 1.45; max-width: 32em; margin-bottom: 32px; }
+.flow { display: grid; grid-template-columns: minmax(0, 1fr); margin: 48px 0 24px; }
+.flow .lab { margin: 0 0 8px; font-size: var(--s1); font-weight: 700; color: var(--mute); }
+.flow ul { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.flow li { position: relative; margin: 0; line-height: 1.4; }
+.flow .from li { padding: 8px 12px; background: var(--panel); border: var(--edge); border-radius: var(--r); }
+.flow li code { display: block; background: none; padding: 0; overflow-wrap: anywhere; }
+.flow li > span { display: block; font-size: var(--s1); color: var(--mute); }
+.flow .from li > span { margin-top: 2px; }
+.flow .to li { justify-self: start; padding: 4px 12px; background: var(--sun); color: var(--on-fill); border: var(--edge); border-radius: var(--r-s); font-weight: 700; transform: rotate(-1.5deg); }
+.flow .to li:nth-child(even) { transform: rotate(1deg); }
+.flow .to li > span { color: var(--on-fill); font-weight: 400; }
+.flow .bar { display: grid; place-items: center; height: 16px; margin: 32px 0; background: var(--ink-line); border-radius: 999px; transform: rotate(-2deg); }
+.flow .bar p { margin: 0; padding: 0 12px; white-space: nowrap; background: var(--heat); color: var(--on-heat); border: var(--edge); border-radius: var(--r-s); font-size: var(--s1); font-weight: 800; font-variation-settings: "CASL" 1; line-height: 1.6; }
+@media (min-width: 48rem) {
+  .flow { grid-template-columns: minmax(0, 7fr) 16px minmax(0, 4fr); column-gap: 48px; align-items: start; }
+  .flow .to { align-self: center; }
+  .flow .bar { align-self: stretch; place-items: start center; height: auto; margin: 0; transform: none; }
+  .flow .bar p { margin-top: -4px; transform: rotate(-2deg); }
+  .flow .from li::after, .flow .to li::before { content: ""; position: absolute; top: calc(50% - 1px); width: 48px; border-top: var(--edge); }
+  .flow .from li::after { left: calc(100% + 2px); }
+  .flow .to li::before { right: calc(100% + 2px); }
+}
+/* a tablet: the bodies' stickers in the small size, so each keeps to one line */
+@media (min-width: 48rem) and (max-width: 63.99rem) { .flow .to li { font-size: var(--s1); } }
+.robots > .fine { max-width: 44em; }
+
+/* the agent frame: a plate of a fixed height, so nothing moves while it runs (it scrolls inside) */
+.live { display: block; width: 100%; height: 780px; background: var(--bg); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); }
+@media (min-width: 48rem) { .live { height: 560px; } }
+
+/* the commands, then the console in a framed picture with an "Example data" sticker on its corner */
+.two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: start; }
+.two > * { min-width: 0; }
+.two figure { display: flex; flex-direction: column; margin: 0; }
+.shot { display: block; width: 100%; height: auto; border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); }
+/* the picture follows the page's theme, not the system's: both are lazy, and the one not shown has no box, so a visitor
+   fetches only the one they see */
+.two picture.lt, :root[data-theme="light"] .two picture.dk { display: none; }
+:root[data-theme="light"] .two picture.lt { display: block; }
+.two figcaption { order: -1; position: relative; z-index: 1; align-self: flex-end; margin: 0 16px -12px 0; padding: 0 8px; background: var(--tin); color: var(--fg); border: var(--edge); border-radius: var(--r-s); font: 800 var(--s1)/1.6 var(--sans); font-variation-settings: "CASL" 1; transform: rotate(1.5deg); }
+.two figure p { margin: 16px 0 0; }
+figcaption { font: var(--s1)/1.5 var(--mono); color: var(--mute); margin: 0 0 8px; overflow-wrap: anywhere; }
+figure pre { margin: 0; }
+
+/* built with Tin: one claim a row, each with a rivet */
+.proof ul { list-style: none; padding: 0; margin: 0; }
+.proof li { position: relative; margin: 0; padding: 16px 0 16px 32px; border-bottom: 1px solid var(--rule); font-size: var(--s3); line-height: 1.45; }
+.proof li:first-child { padding-top: 0; }
+.proof li::before { content: ""; position: absolute; left: 0; top: calc(16px + 0.725em - 7px); width: 14px; height: 14px; border: var(--edge); border-radius: 50%; background: var(--tin); }
+.proof li:first-child::before { top: calc(0.725em - 7px); }
+.last .ctas { margin-bottom: 16px; }
+
+/* the mesh: its heading with Canny's tin-can telephone standing on the scene's plate */
+.mhead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; column-gap: 32px; }
+.mhead > div { flex: 1 1 24em; max-width: 48em; }
+.mhead .pic { z-index: 1; margin: 0 16px -15px auto; }
+.mhead .pic::before { display: none; }
+.meshes h2 { max-width: 24em; }
+.mesh .stage { position: relative; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); padding: 16px; }
+.mesh .stage::before, .mesh .stage::after { content: ""; position: absolute; top: 8px; left: 8px; width: 10px; height: 10px; border: 2px solid var(--ink-line); border-radius: 50%; background: var(--tin); }
+.mesh .stage::after { left: auto; right: 8px; }
+.mesh .mesh-n { max-width: 380px; margin: 0 auto; }
+.mesh svg { display: block; width: 100%; height: auto; }
+.mesh .mesh-w { display: none; }
+@media (min-width: 48rem) { .mesh .mesh-w { display: block; } .mesh .mesh-n { display: none; } }
+/* the drawing: each device a small pressed plate with a mint band; messages are capsules; the stranger is tomato and
+   dashed, with no shadow (it is not one of yours) */
+.mesh text { fill: var(--fg); font: 600 16px var(--sans); text-anchor: middle; }
+.mesh text.name { font-weight: 800; font-size: 19px; font-variation-settings: "CASL" 1; }
+.mesh text.m { fill: var(--mute); font-weight: 400; font-size: 15px; }
+.mesh text.warm { fill: var(--acc); font-weight: 800; font-size: 19px; font-variation-settings: "CASL" 1; }
+.mesh .v { opacity: 0; visibility: hidden; }
+.mesh .sh { fill: var(--ink-line); }
+.mesh .b { fill: var(--bg); stroke: var(--ink-line); stroke-width: 2.5; }
+.mesh .band { fill: var(--mint); }
+.mesh .seam { stroke: var(--ink-line); stroke-width: 2.5; }
+.mesh .dev.no .sh { display: none; }
+.mesh .no .b { stroke: var(--acc); stroke-dasharray: 8 6; }
+.mesh .no .band { fill: var(--heat); }
+.mesh .no .seam { stroke: var(--acc); stroke-dasharray: 8 6; }
+.mesh .halo { fill: none; stroke: var(--ink-line); opacity: 0; }
+.mesh .i { fill: none; stroke: var(--fg); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.mesh .no .i { stroke: var(--acc); }
+.mesh .hot { fill: var(--fg); }
+.mesh .no .hot { fill: var(--heat); }
+.mesh .ln { fill: none; stroke: var(--ink-line); stroke-width: 2.5; stroke-linecap: round; }
+.mesh .ln.no { stroke: var(--acc); stroke-dasharray: 3 9; }
+.mesh .msg rect { fill: var(--panel); stroke: var(--ink-line); stroke-width: 2.5; }
+.mesh .msg text { fill: var(--fg); }
+.mesh .msg.reply rect { fill: var(--mint); }
+.mesh .msg.no rect { fill: var(--heat); }
+.mesh .msg.reply text { fill: var(--on-fill); }
+.mesh .msg.no text { fill: var(--on-heat); }
+.mesh .cross circle { fill: var(--heat); stroke: var(--ink-line); stroke-width: 2.5; }
+.mesh .cross path { stroke: var(--on-heat); stroke-width: 3.5; stroke-linecap: round; }
+.mesh.paused * { animation-play-state: paused !important; }
+/* the controls: toy buttons that stand up and press in; they hold their place before the script shows them */
+.ctl { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 8px; min-height: 104px; margin: 20px 0 8px; visibility: hidden; }
+.mesh.js .ctl { visibility: visible; }
+.ctl button { min-width: 44px; min-height: 44px; padding: 0 12px; border: var(--edge); border-radius: 999px; background: var(--panel); color: var(--fg); font: 700 var(--s1) var(--sans); cursor: pointer; box-shadow: var(--lift-s); }
+.ctl button:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink-line); }
+.ctl button:active { transform: translate(2px, 2px); box-shadow: none; }
+.ctl [data-act="play"] { min-width: 88px; }
+.mesh.calm .ctl [data-act="play"] { visibility: hidden; }
+.dots { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }
+.dots button { min-width: 0; flex: 1 0 36px; padding: 0; }
+.dots button[aria-current="step"] { background: var(--mint); color: var(--on-fill); transform: translate(2px, 2px); box-shadow: none; }
+@media (min-width: 48rem) { .ctl { min-height: 48px; } .dots { flex-basis: auto; margin-left: 16px; } .dots button { flex: 0 0 44px; } }
+@media (prefers-reduced-motion: no-preference) { .ctl button { transition: transform 0.18s var(--spring); } }
+/* every step sits in the same cell: the tallest sets the height, so a change of step moves nothing */
+.steps { display: grid; margin: 12px 0 4px; }
+.step { grid-area: 1 / 1; min-width: 0; visibility: hidden; }
+.step h3 { margin: 0 0 4px; font-size: var(--s3); }
+.step .num { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 4px; border: var(--edge); border-radius: 50%; background: var(--mint); color: var(--on-fill); font-size: var(--s1); letter-spacing: 0; vertical-align: 2px; }
+.step p { margin: 0; }
+.mesh .under { margin: 16px 0 0; }
+.tin summary { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 8px; padding: 0 16px; border: 2px solid var(--rule); border-radius: 999px; background: var(--panel); cursor: pointer; font-size: var(--s1); font-weight: 700; list-style: none; }
+.tin summary::-webkit-details-marker { display: none; }
+.tin summary::before { content: ""; border: 5px solid transparent; border-left: 8px solid currentColor; border-right: 0; }
+.tin[open] summary::before { transform: rotate(90deg); }
+.tin summary:hover { border-color: var(--ink-line); }
+.tin .files { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; align-items: start; margin-top: 16px; }
+.tin figure { margin: 0; }
+.tin pre { margin: 0 0 16px; }
+.tin pre.out { color: var(--fg); }
+@media (min-width: 48rem) { .tin .files { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 47.99rem) { .tin pre, .tin pre code { font-size: 0.75rem; } .meshes h2 { font-size: var(--s3); } }
+
+/* hear, watch, talk and draw (site/media.mjs): four toy toggles pick a pane, as the gates do; a pane is a riveted plate
+   with the program on its left and the replay of its live run on its right: the model on a sky sticker, the clock, the
+   track of the run (waits on the model in sky, a call's voices in mint and sky, the replay's progress a cobalt line:
+   only motion is cobalt), what happened when, the sound, clip and picture, what it printed, and how the time split.
+   Every pane sits in one cell, so a change of pane moves nothing; the still page shows each run complete. */
+.wrap > .senses::after { background: var(--sky); }
+.senses .say { font-size: var(--s3); line-height: 1.45; max-width: 34em; margin-bottom: 24px; }
+.media { display: grid; grid-template-columns: minmax(0, 1fr); }
+.media > input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.media > .sw { padding: 0 0 20px; border: 0; }
+.media > .sw label { flex: 1 1 140px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding: 6px 16px 6px 44px; position: relative; border-radius: var(--r); line-height: 1.3; }
+.media > .sw label::before { position: absolute; left: 12px; top: 50%; margin-top: -10px; }
+.media > .sw label span { font-weight: 800; font-variation-settings: "CASL" 1; }
+.media > .sw small { font-size: 0.8125rem; color: var(--mute); font-weight: 400; }
+:is(#m0:checked ~ .sw label[for="m0"], #m1:checked ~ .sw label[for="m1"], #m2:checked ~ .sw label[for="m2"], #m3:checked ~ .sw label[for="m3"]) { transform: translate(2px, 2px); box-shadow: none; background: var(--wash); cursor: default; }
+:is(#m0:checked ~ .sw label[for="m0"], #m1:checked ~ .sw label[for="m1"], #m2:checked ~ .sw label[for="m2"], #m3:checked ~ .sw label[for="m3"])::before { background: var(--fg); box-shadow: inset 0 0 0 4px var(--sky); }
+:is(#m0:focus-visible ~ .sw label[for="m0"], #m1:focus-visible ~ .sw label[for="m1"], #m2:focus-visible ~ .sw label[for="m2"], #m3:focus-visible ~ .sw label[for="m3"]) { outline: 3px solid var(--flux); outline-offset: 2px; }
+.mpanes { display: grid; grid-template-columns: minmax(0, 1fr); }
+.mp { grid-area: 1 / 1; min-width: 0; visibility: hidden; display: grid; grid-template-columns: minmax(0, 1fr); position: relative; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); }
+.mp::before, .mp::after { content: ""; position: absolute; top: 8px; left: 8px; width: 10px; height: 10px; border: 2px solid var(--ink-line); border-radius: 50%; background: var(--tin); z-index: 1; }
+.mp::after { left: auto; right: 8px; }
+:is(#m0:checked ~ .mpanes .p0, #m1:checked ~ .mpanes .p1, #m2:checked ~ .mpanes .p2, #m3:checked ~ .mpanes .p3) { visibility: visible; }
+.mp .prog { margin: 0; padding: 28px 0 0; border-bottom: var(--edge); }
+.mp .prog figcaption, .mp .lab { margin: 0 0 4px; font-size: var(--s1); font-weight: 700; color: var(--mute); }
+.mp .prog figcaption { padding: 0 20px; }
+.mp .prog pre { margin: 0; border: 0; border-radius: 0; background: none; padding: 8px 20px 20px; }
+.mp .run { min-width: 0; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.mp .run > * { margin: 0; }
+.mp .who { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mp .chip { padding: 2px 10px; background: var(--sky); color: var(--on-fill); border: var(--edge); border-radius: var(--r-s); box-shadow: var(--lift-s); font-weight: 800; font-size: var(--s1); font-variation-settings: "CASL" 1; transform: rotate(-1.5deg); overflow-wrap: anywhere; }
+.mp .clock { font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--s3); white-space: nowrap; }
+/* the track: the run from start to exit */
+.track { position: relative; height: 24px; }
+.track svg { display: block; width: 100%; height: 24px; }
+.track .rail { fill: var(--bg); stroke: var(--ink-line); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.track .wait, .track .reply { fill: var(--sky); stroke: var(--ink-line); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.track .you { fill: var(--mint); stroke: var(--ink-line); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.track .cut { fill: none; stroke: var(--ink-line); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.track .fill { position: absolute; left: 0; right: 0; bottom: -6px; height: 3px; border-radius: 2px; background: var(--flux); transform-origin: left; transform: scaleX(1); }
+.mp .skipped { margin-top: -4px; }
+/* what happened when */
+.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: var(--s1); line-height: 1.45; }
+.log li { margin: 0; padding-left: 64px; text-indent: -64px; overflow-wrap: anywhere; }
+.log .at { display: inline-block; width: 60px; margin-right: 4px; text-indent: 0; text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--mute); }
+.log code { font-size: 0.8125rem; }
+/* the sound, the clip, what the model read, the picture */
+.mp .in { display: grid; gap: 4px; }
+.wv { position: relative; }
+.wave { display: block; width: 100%; height: 32px; }
+.wave.lit { position: absolute; inset: 0; }
+.wave.dim rect { fill: var(--rule); }
+.wave.lit rect { fill: var(--ink-line); }
+.wv.said .lit rect { fill: var(--sky); stroke: var(--ink-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.media audio { width: 100%; height: 36px; }
+.media.js audio { display: none; }
+.mp video { display: block; width: 100%; height: auto; border: var(--edge); border-radius: var(--r); background: var(--bg); }
+.frames { display: flex; flex-wrap: wrap; gap: 6px; }
+.frames img { display: block; width: calc(33.333% - 4px); height: auto; border: 2px solid var(--ink-line); border-radius: var(--r-s); }
+.drawn { margin: 0; }
+.drawn img { display: block; width: 100%; max-width: 220px; height: auto; border: var(--edge); border-radius: var(--r); box-shadow: var(--lift-s); }
+.drawn figcaption { margin-top: 8px; font-size: 0.8125rem; color: var(--mute); }
+.mp pre.out { margin: 0; padding: 12px 16px; font-size: 0.8125rem; }
+.mp .split { font-size: var(--s1); color: var(--mute); }
+.mp .split b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.mp .key { display: inline-block; width: 12px; height: 12px; margin: 0 4px 0 2px; border: 2px solid var(--ink-line); border-radius: 3px; vertical-align: -1px; }
+.mp .key.wait { background: var(--sky); }
+.mp .key.own { background: var(--fg); }
+.mp .key.you { background: var(--mint); }
+.media .ctl { min-height: 48px; margin: 24px 0 8px; }
+.media.js .ctl { visibility: visible; }
+.media .ctl [data-act="pause"] { min-width: 88px; }
+.media.calm .ctl :is([data-act="pause"], [data-act="play"]) { display: none; }
+.mp .row2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.mp .said { display: grid; gap: 12px; }
+@media (min-width: 30rem) { .mp .row2 { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } .m-draw .row2 { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.media .ctl [aria-pressed="true"] { background: var(--sky); color: var(--on-fill); transform: translate(2px, 2px); box-shadow: none; }
+.media.paused .mp.go * { animation-play-state: paused !important; }
+@media (min-width: 64rem) {
+  .mp { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .mp .prog { border-bottom: 0; border-right: var(--edge); }
+  .mp .run { padding: 28px 24px 24px; }
+  .mp .media-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; }
+}
+/* the runtime: four numbers from those runs, each a small pressed plate with its words under it */
+.tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; list-style: none; margin: 0 0 16px; padding: 0; }
+.tiles li { margin: 0; padding: 16px 20px; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift-s); }
+.tiles b { display: block; font-size: var(--s5); line-height: 1.1; font-weight: 800; font-variation-settings: "CASL" 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.tiles span { display: block; margin-top: 4px; font-size: var(--s1); color: var(--mute); }
+/* two to a row from a small tablet up (after the base rule above, which would otherwise win) */
+@media (min-width: 30rem) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* the 404: an empty can, what happened, and the ways back */
+.lost { display: grid; gap: 32px; justify-items: start; align-items: center; padding: 64px 0 96px; }
+.lost h1 { font-size: clamp(2.25rem, 3vw + 1.25rem, 3.5rem); }
+.lost .pic::before { inset: -8px; }
+@media (min-width: 48rem) { .lost { grid-template-columns: auto minmax(0, 1fr); gap: 56px; padding: 120px 0 160px; } }
+
+@media (max-width: 480px) {
+  .wrap { padding: 0 16px; }
+  .wrap > section { padding: 40px 0 56px; }
+  .wrap > .top { gap: 40px; padding: 32px 0 56px; }
+  .lede { font-size: var(--s2); }
+  code, pre { font-size: 0.8125rem; }
+  /* 44 characters of code fit a 390 px phone: no block on the page scrolls sideways (tests/site.test.ts) */
+  pre, pre code { font-size: 0.75rem; }
+  pre { padding: 12px; }
+  .gate h2 { padding: 20px 16px 0; }
+  .sw { padding: 16px 12px 20px; }
+  .gate h2 + input + input + .sw { padding-top: 8px; }
+  .gate pre.code, .verdict pre { padding-left: 12px; padding-right: 12px; }
+  .flag { margin: 0 -12px; padding: 0 12px; }
+  .vhead { gap: 12px; padding: 16px 12px 4px; }
+  .vhead .pic svg { width: 64px; height: 64px; }
+  .mhead .pic { margin-bottom: -12px; }
+  .mhead .pic svg { width: 144px; height: 96px; }
+  .wrap .install, .wrap .install code { font-size: 0.8125rem; }
+  .mp .run, .mp .prog pre { padding-left: 12px; padding-right: 12px; }
+  .mp .prog figcaption { padding: 0 12px; }
+  .proof li { font-size: var(--s2); }
+  .lost { padding: 32px 0 64px; }
+  .lost .pic svg { width: 144px; height: 144px; }
+}
+/* 44 characters of 12 px code and their side padding fit a 375 px phone's plate only at 10 px a side */
+@media (max-width: 24rem) {
+  .gate pre.code, .verdict pre, .tabs pre.out { padding-left: 10px; padding-right: 10px; }
+  .flag { margin: 0 -10px; padding: 0 10px; }
+}
+/* the narrowest phones: code wraps, nothing scrolls sideways */
+@media (max-width: 360px) { pre, pre code { white-space: pre-wrap; overflow-wrap: anywhere; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+/* the setup prompt: a pill under the install line (a toggle's look, no script); open, the prompt for a coding agent
+   wraps on the wash, ready to select and paste */
+.setup { margin: 0 0 12px; max-width: 40em; }
+.setup > summary { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 16px 0 12px; cursor: pointer; list-style: none; font-weight: 700; background: var(--bg); border: var(--edge); border-radius: 999px; box-shadow: var(--lift-s); }
+.setup > summary::-webkit-details-marker { display: none; }
+.setup > summary::before { content: ""; flex: none; width: 16px; height: 16px; border: var(--edge); border-radius: 50%; background: var(--panel); }
+.setup[open] > summary { transform: translate(2px, 2px); box-shadow: none; background: var(--wash); }
+.setup[open] > summary::before { background: var(--fg); box-shadow: inset 0 0 0 3px var(--sun); }
+.setup pre { margin: 12px 0 0; font-size: 0.8125rem; }
+
+/* the box: the gate plate with five toggles, one block each; all five panes share one grid cell, so nothing moves */
+.box > .say { max-width: 40em; }
+.tabs .sw { padding-top: 20px; }
+.tabs .sw label { flex: 0 1 auto; font-weight: 700; }
+:is(#b0:checked ~ .sw label[for="b0"], #b1:checked ~ .sw label[for="b1"], #b2:checked ~ .sw label[for="b2"], #b3:checked ~ .sw label[for="b3"], #b4:checked ~ .sw label[for="b4"]) { transform: translate(2px, 2px); box-shadow: none; background: var(--wash); cursor: default; }
+:is(#b0:checked ~ .sw label[for="b0"], #b1:checked ~ .sw label[for="b1"], #b2:checked ~ .sw label[for="b2"], #b3:checked ~ .sw label[for="b3"], #b4:checked ~ .sw label[for="b4"])::before { background: var(--fg); box-shadow: inset 0 0 0 4px var(--sun); }
+:is(#b0:focus-visible ~ .sw label[for="b0"], #b1:focus-visible ~ .sw label[for="b1"], #b2:focus-visible ~ .sw label[for="b2"], #b3:focus-visible ~ .sw label[for="b3"], #b4:focus-visible ~ .sw label[for="b4"]) { outline: 3px solid var(--flux); outline-offset: 2px; }
+:is(#b0:checked ~ .panes .p0, #b1:checked ~ .panes .p1, #b2:checked ~ .panes .p2, #b3:checked ~ .panes .p3, #b4:checked ~ .panes .p4) { visibility: visible; }
+/* what it answers hangs under the program on the wash, joined by the dashed cut, and fills the plate to its foot */
+.tabs pre.out { flex: 1; background: var(--wash); border-top: 2px dashed var(--ink-line); border-radius: 0 0 10px 10px; padding: 16px 20px; font-size: 0.8125rem; }
+@media (max-width: 40rem) { .tabs pre.code, .tabs pre.out { padding-left: 12px; padding-right: 12px; } }
+/* on a wide screen what it answers stands beside the program, joined by the dashed cut */
+@media (min-width: 60rem) {
+  .tabs .panes > div { flex-direction: row; }
+  .tabs .panes > div > pre.code { flex: 3 1 0; }
+  .tabs pre.out { flex: 2 1 0; border-top: 0; border-left: 2px dashed var(--ink-line); border-radius: 0 0 10px 0; }
+}
+@media (prefers-reduced-motion: no-preference) { .setup > summary { transition: transform 0.18s var(--spring); } }
+@media (max-width: 24rem) { .tabs pre.code, .tabs pre.out { padding-left: 10px; padding-right: 10px; } }

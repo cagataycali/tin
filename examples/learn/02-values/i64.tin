@@ -1,0 +1,6 @@
+fn main() {
+  let big = i64(2147483647) + i64(1)
+  print(big)
+  let bytes = i64(3) * i64(1024) * i64(1024) * i64(1024)
+  print("3 GiB is {bytes} bytes")
+}

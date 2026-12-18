@@ -1,0 +1,6 @@
+server S grants [net.listen, proc] {
+  get "/r/:t" (req) => {
+    let t = req.params["t"]
+    "{command(t, []).run().isOk()}"
+  }
+}

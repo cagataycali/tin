@@ -1,0 +1,9 @@
+fn add(a: int, b: int): int => a + b
+
+test "an old test nobody ran" {
+  assertEq(add(2, 3, 4), 9)
+}
+
+fn main() {
+  print(add(2, 3))
+}

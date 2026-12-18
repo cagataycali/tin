@@ -1,0 +1,7 @@
+error: unknown tool 'files.nope'
+ --> 366f1e41d0bb.tin:2:34
+  |
+2 | agent H { model: "mock", tools: [files.nope] }
+  |                                  ^^^^^^^^^^
+  = note: tools are `tool fn` declarations or other top-level agents
+[exit 1]

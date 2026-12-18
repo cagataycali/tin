@@ -1,0 +1,15 @@
+/// The weather in a city today.
+tool fn weather(city: string): string =>
+  "18C and clear in {city}"
+
+agent Listener {
+  model: "openai:gpt-6.3-astra"
+  system: "Answer in one short sentence."
+  tools: [weather]
+}
+
+fn main() {
+  let wav = readBytes("ask.wav").unwrap()
+  let ask = audio(wav, "audio/wav")
+  print(Listener.ask([ask]))
+}

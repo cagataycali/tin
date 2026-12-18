@@ -1,0 +1,10 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  arm.safe("elbow_flex", -30deg, 30deg)
+  arm.reach(Pose { elbow_flex: 80deg }, 500ms)
+  arm.wait(1s)
+  print(arm.target().get("elbow_flex").or(0rad).deg())
+  print(arm.observe().at("elbow_flex").deg() <= 30.0)
+}

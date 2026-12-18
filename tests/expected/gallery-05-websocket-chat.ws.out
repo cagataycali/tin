@@ -1,0 +1,23 @@
+> ada open /room/lobby?nick=ada
+  ada ← welcome to lobby, ada
+> bob open /room/lobby?nick=bob
+  ada ← * bob joined
+  bob ← welcome to lobby, bob
+> cy open /room/kitchen?nick=cy
+  cy ← welcome to kitchen, cy
+> ada send hello everyone
+  bob ← <ada> hello everyone
+> bob send /me waves
+  ada ← * bob waves
+  bob ← * bob waves
+> bob send /nick robert
+  ada ← * bob is now robert
+  bob ← * bob is now robert
+> cy send anyone here?
+> POST /announce/lobby lunch is ready
+  → 200 sent to 2
+  ada ← [announcement] lunch is ready
+  bob ← [announcement] lunch is ready
+> bob close
+  ada ← * robert left
+  bob ← <closed 1005>

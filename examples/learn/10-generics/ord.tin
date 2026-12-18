@@ -1,0 +1,14 @@
+type Version = { major: int, minor: int }
+
+fn Version.compare(a: Version, b: Version): int {
+  if a.major != b.major { a.major - b.major } else { a.minor - b.minor }
+}
+
+fn Version.show(v: Version): string => "v{v.major}.{v.minor}"
+
+fn main() {
+  let vs = [Version { major: 1, minor: 4 }, Version { major: 0, minor: 9 }, Version { major: 1, minor: 0 }]
+  print(sort(vs))
+  print(max(vs[0], vs[2]))
+  print(vs[1] < vs[2])
+}

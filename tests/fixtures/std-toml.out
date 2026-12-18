@@ -1,0 +1,19 @@
+prod 2 1024 Some("spare")
+Err("$.title: expected a string, got 1")
+Err("$.servers[0].port: expected an integer, got \"80\"")
+Err("TOML: line 3, column 1: expected a value at the end of the text")
+Ok(Limits { cpu: 1.0, mem: 2 })
+Ada 36 9.5 true None 12345678901
+Bob, Jr 7 -100.0 false Some("hi") 0
+Err("$[0].age: expected an integer, got \"3x\"")
+Err("$[0].admin: expected true or false, got \"yes\"")
+Err("CSV: no column 'age' in the header (name, score, admin, big)")
+Err("$[0]: line 2 has 4 fields, the header has 5")
+Err("$[0].age: 99999999999 is out of range for int")
+Ok(0)
+{"name":"tin","deps":{"http":"1.2"},"bin":[{"path":"a.tin"}]}
+name = "tin"||[deps]|http = "1.2"||[[bin]]|path = "a.tin"|
+true
+Err("TOML has no null")
+{"x":[1,2]}
+Err("Err: TOML: line 2, column 4: 'a' is already a table (made by dotted keys)")

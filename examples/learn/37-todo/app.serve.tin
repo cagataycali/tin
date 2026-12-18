@@ -1,0 +1,10 @@
+/// Answers questions about the to-do list.
+agent Helper {
+  model: "mock"
+  system: "You help with a to-do list."
+}
+
+/// Built or deployed, only the agents listed here get an address.
+server Todo grants [net.listen, model] {
+  agents: [Helper]
+}

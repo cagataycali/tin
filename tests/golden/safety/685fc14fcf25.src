@@ -1,0 +1,9 @@
+/// Permanently delete a file.
+guarded tool fn deleteFile(path: string): string => "deleted {path}"
+/// Power off.
+guarded tool fn halt() { print("halting") }
+/// Tidy up.
+tool fn tidy(): string => match approve deleteFile("tmp") { Ok(m) => m, Err(e) => e }
+agent A { model: "mock"
+ tools: [tidy] }
+fn main() { print(A("tidy")) }

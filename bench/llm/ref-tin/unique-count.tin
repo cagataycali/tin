@@ -1,0 +1,14 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  var s: Set<int> = newSet()
+  for w in line.words() {
+    match parseInt(w) {
+      Some(n) => s.add(n)
+      None => {}
+    }
+  }
+  print(s.len)
+}

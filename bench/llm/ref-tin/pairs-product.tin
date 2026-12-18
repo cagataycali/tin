@@ -1,0 +1,19 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  var nums: int[] = []
+  for w in line.words() {
+    match parseInt(w) {
+      Some(n) => nums.push(n)
+      None => {}
+    }
+  }
+  let n = nums.len
+  var total = i64(0)
+  for i in 0..n {
+    total = total + i64(nums[i]) * i64(nums[n - 1 - i])
+  }
+  print(total)
+}

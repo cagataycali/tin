@@ -1,0 +1,12 @@
+type Unit = | Celsius | Fahrenheit
+
+/// Look up the weather for a city.
+tool fn weather(
+  /// City name, for example "Istanbul"
+  city: string,
+  unit: Unit,
+  /// How many days ahead (0 = today). Optional.
+  days: Option<int>,
+): string => "sunny in {city}"
+
+fn main() {}

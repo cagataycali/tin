@@ -1,0 +1,15 @@
+/// Look up a price.
+tool fn price(item: string): int => if item == "tea" { 3 } else { 5 }
+
+agent Shop {
+  model: "mock"
+  tools: [price]
+  telemetry: { attributes: { shop: "corner" }, sample: 1 }
+}
+
+fn main() {
+  span("checkout") {
+    spanAttr("customer", "ada")
+    print(Shop("price of 'tea'"))
+  }
+}

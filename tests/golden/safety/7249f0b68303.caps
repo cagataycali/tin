@@ -1,0 +1,6 @@
+error: serverTools.webSearch: give allowedDomains or blockedDomains, not both (the API answers 400)
+ --> 7249f0b68303.tin:3:18
+  |
+3 |   serverTools: { webSearch: { allowedDomains: ["a.com"], blockedDomains: ["b.com"] } }
+  |                  ^^^^^^^^^
+[exit 1]

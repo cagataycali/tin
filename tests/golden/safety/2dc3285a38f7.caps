@@ -1,0 +1,9 @@
+error: in GET /r: the request's input reaches a response header
+ --> 2dc3285a38f7.tin:2:3
+  |
+2 |   get "/r" (req) => respond(200, "hi").setCookie(cookie("sid", req.query.getOr("v", "")))
+  |   ^^^^^^^^
+  = note: everything in the request (path params, query, headers, body) comes from the client; it gets there through cookie
+  = note: a header from the client is an open redirect (Location) or a set cookie: write the header yourself, match on the input and set the header inside each case to a value the program writes, or encodeUri it to keep it a path
+  = note: this is how injection (SQL, shell, URL) is stopped at compile time
+[exit 1]

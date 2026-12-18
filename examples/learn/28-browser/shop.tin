@@ -1,0 +1,18 @@
+/// Look up the price of an item, in cents.
+tool fn price(item: string): int => if item == "tin cup" { 450 } else { 999 }
+
+/// Charge the customer. A person approves every call.
+guarded tool fn charge(cents: int): string => "charged {cents} cents"
+
+agent Till {
+  model: "mock"
+  tools: [price, charge]
+  on toolCall(name, input) => print("  {name} {input}")
+}
+
+fn main() {
+  let name = input("your name: ")
+  print("hello, {name}")
+  print(Till("price 'tin cup'"))
+  print(Till("charge 450"))
+}

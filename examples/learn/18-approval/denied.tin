@@ -1,0 +1,12 @@
+/// Permanently delete a file.
+guarded tool fn deleteFile(path: string): string => "deleted {path}"
+
+agent Janitor {
+  model: "mock"
+  tools: [deleteFile]
+  on toolResult(name, output, ok) => print("  {name} -> {output}")
+}
+
+fn main() {
+  print(Janitor("deleteFile 'old-backup.zip'"))
+}

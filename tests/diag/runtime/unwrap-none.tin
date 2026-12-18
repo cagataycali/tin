@@ -1,0 +1,7 @@
+fn find(xs: int[], x: int): Option<int> {
+  for i in 0..xs.len { if xs[i] == x { return Some(i) } }
+  None
+}
+fn main() {
+  print(find([1, 2], 5).unwrap())
+}

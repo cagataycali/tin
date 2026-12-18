@@ -1,0 +1,23 @@
+// Robot wave with safety limits: an SO-101 arm runs a wave policy at 50 Hz while software limits clamp the
+// shoulder; the run is recorded as a tape, then replayed on a fresh arm and verified tick by tick. Runs in
+// simulation; on hardware the same limits and the same verify apply.
+robot Arm = so101
+
+fn wave(o: Observation): Option<Pose> => Some(Pose { shoulder_pan: 0.8rad * sin(o.t / 1s * 3.0), elbow_flex: 30deg, wrist_roll: 0.4rad * sin(o.t / 1s * 6.0) })
+
+fn main() {
+  var arm = Arm()
+  arm.safe("shoulder_pan", -0.5rad, 0.5rad)
+  let r = arm.run(policy(wave), 2s, 50Hz)
+  print("{r.steps} steps; shoulder ended at {r.final.at("shoulder_pan").rad().fixed(3)} rad (limit 0.5)")
+  var widest = 0.0
+  for q in r.tape.q { if abs(q[0]) > widest { widest = abs(q[0]) } }
+  print("widest shoulder swing on the tape: {widest.fixed(3)} rad")
+
+  var again = Arm()
+  again.safe("shoulder_pan", -0.5rad, 0.5rad)
+  print("replay on a fresh arm: {again.verify(r.tape).or("matches tick for tick")}")
+  var bumped = Arm()
+  bumped.act(Pose { elbow_flex: 0.2rad })
+  print("replay on a moved arm: {bumped.verify(r.tape).or("matches")}")
+}

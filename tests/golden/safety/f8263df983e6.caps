@@ -1,0 +1,20 @@
+agent Web
+  tools:           get
+  can call freely: get
+  needs approval:  nothing
+  capabilities:    model, net.fetch
+
+agent Boss
+  tools:           Web (agent), launch (guarded)
+  can call freely: get
+  needs approval:  launch  (pre-approve: TIN_APPROVE=launch)
+  capabilities:    model, net.fetch, output
+
+tools
+  peek    free     pure
+  launch  guarded  pure
+  get     free     net.fetch
+
+main
+  capabilities:    model, net.fetch, output
+[exit 0]

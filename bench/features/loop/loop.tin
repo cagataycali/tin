@@ -1,0 +1,30 @@
+// N agent runs against an OpenAI-compatible model (OPENAI_BASE_URL), C at a time: each a model call, a tool call
+// and a second model call. Prints how many answers were right.
+/// The local time in a city (a toy clock).
+tool fn clock(city: string): string => "12:00 in {city}"
+
+/// Answers in text.
+agent Helper {
+  model: "openai:mock"
+  tools: [clock]
+}
+
+fn worker(n: int): int {
+  let a = Helper.fresh()
+  var ok = 0
+  for i in 0..n {
+    let r = a.ask("what time is it in Paris")
+    a.reset()
+    if r == "It is 12:00 in Paris." { ok += 1 }
+  }
+  ok
+}
+
+fn main() grants [model, env] {
+  let n = parseInt(env("N")).or(100)
+  let c = parseInt(env("C")).or(1)
+  let jobs = range(0, c).map(k => spawn worker(n / c))
+  var ok = 0
+  for job in jobs { ok += await job }
+  print("{ok}")
+}

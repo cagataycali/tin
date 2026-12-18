@@ -1,0 +1,10 @@
+import "std/mesh"
+
+fn main() {
+  for p in mesh.peers().unwrap() {
+    print("found {p.id}")
+  }
+  print(mesh.ask("sensor", "How warm is it?")
+    .unwrap())
+  print(mesh.ask("arm", "Wave.").unwrap())
+}

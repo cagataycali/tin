@@ -1,0 +1,7 @@
+error: cannot change this: 'r' is immutable
+ --> param-let.fails.tin:4:3
+  |
+4 |   r.battery = 0
+  |   ^
+  = note: parameters are read-only; take it as `r: inout Robot` to change the caller's variable
+[exit 1]

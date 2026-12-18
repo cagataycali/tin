@@ -1,0 +1,52 @@
+/* /bench/ in Wind-up: one table (the plate of m.css), numbers in the text face, the quickest of each row in bold, Tin's
+   column on the wash. On a phone each program is a small block (its name, then the nine times in three columns) so
+   nothing scrolls sideways. The race's bars are ink and cobalt, never tomato. m.css tokens only. */
+.bench { font-variant-numeric: tabular-nums; }
+.bench th { white-space: nowrap; }
+.bench td { text-align: right; white-space: nowrap; }
+.bench thead th:not(:first-child) { text-align: right; }
+.bench td.best { font-weight: 800; }
+.bench th:nth-child(2), .bench td:nth-child(2) { background: var(--wash); padding-right: 8px; }
+.bench thead th:nth-child(2) { color: var(--fg); }
+@media (min-width: 720px) { .bench { width: min(var(--wide), 100vw - 48px); margin-left: 50%; transform: translateX(-50%); } }
+@media (max-width: 719px) {
+  .bench, .bench tbody { display: block; }
+  .bench thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .bench tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; padding: 12px; border-bottom: 1px solid var(--rule); }
+  .bench tr:last-child { border-bottom: 0; }
+  .bench tbody th { grid-column: 1 / -1; padding: 0 0 4px; border: 0; }
+  .bench td { display: flex; justify-content: space-between; gap: 4px; padding: 2px 0; border: 0; }
+  .bench td::before { content: attr(data-l); color: var(--mute); font-weight: 400; }
+  .bench td:nth-child(2) { padding: 2px 4px; margin: 0 -4px; border-radius: 4px; }
+}
+@media (max-width: 359px) { .bench td { font-size: 0.8125rem; } }
+.bench th:first-child, .agent-bench th:first-child { padding-left: 16px; }
+@media (min-width: 720px) { .bench td:last-child, .bench th:last-child { padding-right: 16px; } }
+.agent-bench { font-variant-numeric: tabular-nums; }
+.agent-bench th:last-child, .agent-bench td { text-align: right; white-space: nowrap; }
+.agent-bench td:last-child { padding-right: 16px; }
+.agent-bench td.best { font-weight: 800; }
+.date { white-space: nowrap; }
+.notes { font-size: var(--s1); color: var(--mute); }
+.notes a { color: inherit; }
+
+/* /bench/race/: pick a program, one sun Run, three lanes whose bars grow on an ink-ringed track */
+.race { margin: 24px 0; }
+.race-controls { border: 0; padding: 0; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.race-controls legend { padding: 0; }
+.race-controls label { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; }
+.race input { accent-color: var(--fg); }
+#race-go { min-width: 7rem; }
+.lanes { margin: 16px 0 24px; padding: 4px 16px; background: var(--panel); border: var(--edge); border-radius: var(--r); }
+.lane { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; padding: 12px 0; font-size: var(--s1); }
+.lane + .lane:not([hidden]) { border-top: 1px solid var(--rule); }
+.lane-name { font-weight: 700; }
+.lane-name small { font-weight: 400; }
+.lane-time .t { font-variant-numeric: tabular-nums; font-weight: 700; }
+.lane-track { grid-column: 1 / -1; height: 12px; margin-top: 8px; background: var(--wash); border: 2px solid var(--ink-line); border-radius: 999px; overflow: hidden; }
+.lane-bar { display: block; height: 100%; width: 0; background: var(--fg); }
+.lane.tin .lane-bar { background: var(--flux); }
+.lane.py .lane-bar { background: var(--mute); }
+.lane.bad .st { color: var(--acc); }
+#race-out:empty { display: none; }
+details.race-src { margin: 24px 0 16px; }

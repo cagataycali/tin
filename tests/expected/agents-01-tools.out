@@ -1,0 +1,7 @@
+  call   add {"a":19,"b":23}
+  result add: 42
+mock: 42
+  call   divide {"a":10,"b":0}
+  failed divide: cannot divide by zero
+mock: error: cannot divide by zero
+turns so far: 4

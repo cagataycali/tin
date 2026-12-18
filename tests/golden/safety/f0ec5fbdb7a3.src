@@ -1,0 +1,5 @@
+/// Talks.
+voice agent Concierge { model: "mock" }
+server Api grants [net.listen, model] {
+ ws "/voice" = Concierge
+}

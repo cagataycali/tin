@@ -1,0 +1,4 @@
+server Api grants [net.listen(8080), model] {
+  get "/hello/:name" (req) => "hi {req.params.at("name")}"
+  ws "/voice" = Concierge
+}

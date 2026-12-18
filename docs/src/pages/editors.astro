@@ -1,0 +1,32 @@
+---
+// Tin in editors, one line each. The folders are editors/ in the repository (editors/README.md has the details);
+// tests/docs-stubs.test.ts and the folder check below keep every line pointing at something that exists.
+// Its commands need the source, so until site/chrome.mjs says OPEN_SOURCE nothing links here and search skips it.
+import Base from '../layouts/Base.astro'
+import Style from '../components/Style.astro'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { OPEN_SOURCE } from '../../../site/chrome.mjs'
+
+const editors: [name: string, folder: string, command: string, note?: string][] = [
+  ['VS Code, Cursor', 'vscode', 'ln -s "$PWD/editors/vscode" ~/.vscode/extensions/tin-lang', 'Then reload.'],
+  ['Neovim 0.11+', 'nvim', './editors/nvim/build.sh', 'Then add editors/nvim to your plugins.'],
+  ['Helix', 'helix', 'cp -R editors/helix/runtime/queries/tin ~/.config/helix/runtime/queries/', 'Add editors/helix/languages.toml to yours, then: hx --grammar build'],
+  ['Zed', 'zed', 'zed: install dev extension → editors/zed', 'A command in the command palette.'],
+  ['Sublime Text, TextMate', 'textmate', 'cp -R editors/textmate/Tin.tmbundle ~/Library/Application\\ Support/Sublime\\ Text/Packages/Tin'],
+]
+for (const [, folder] of editors) if (!existsSync(resolve(process.cwd(), '..', 'editors', folder))) throw new Error(`docs: editors/${folder} is gone; update pages/editors.astro`)
+---
+<Base title="Editors" description="Tin in VS Code, Neovim, Helix, Zed and Sublime Text: one line each.">
+  <Style slot="head" file="book.css" />
+  {!OPEN_SOURCE && <meta slot="head" name="robots" content="noindex" />}
+  <h1>Editors</h1>
+  <p class="lede">Run these in the Tin repository. Errors and completion come from <code>tin lsp</code>. VS Code also needs Node 24.</p>
+  {editors.map(([name, folder, command, note]) => (
+    <>
+      <h2 id={folder}>{name}</h2>
+      <pre tabindex="0"><code>{command}</code></pre>
+      {note && <p>{note}</p>}
+    </>
+  ))}
+</Base>

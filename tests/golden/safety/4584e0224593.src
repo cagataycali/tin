@@ -1,0 +1,5 @@
+tool fn t(url: string): string => fetch(url).or("")
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

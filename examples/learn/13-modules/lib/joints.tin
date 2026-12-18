@@ -1,0 +1,8 @@
+// lib/joints.tin: a file of types and functions for other files to use.
+
+type Joint = { name: string, angle: float, limit: float }
+
+/// The names of the joints that are past their limit.
+fn overLimit(joints: Joint[]): string[] {
+  joints.filter((j) => abs(j.angle) > j.limit).map((j) => j.name)
+}

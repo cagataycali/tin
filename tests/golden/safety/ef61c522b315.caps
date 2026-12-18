@@ -1,0 +1,6 @@
+error: port 99999 is out of range (1 to 65535)
+ --> ef61c522b315.tin:1:20
+  |
+1 | server Api grants [net.listen(99999)] { get "/" => "a" }
+  |                    ^^^^^^^^^^^^^^^^^
+[exit 1]

@@ -1,0 +1,10 @@
+error: tool 't' lets the model choose a program to run or its arguments without anyone approving it
+ --> af22575ee613.tin:1:1
+  |
+1 | tool fn t(arg: string): Result<ExecResult, string> => exec("ls", [arg])
+  | ^^^^^^^^^
+  = note: the model picks every argument of a tool call, so its parameter 'arg' is model output like a reply; it gets there through exec
+  = note: mark it `guarded tool fn t` so a person approves each call (tin caps then lists it under needs approval)
+  = note: or match on it and make the call inside each case with values the program writes, or parse it to a number
+  = fix: mark t as guarded
+[exit 1]

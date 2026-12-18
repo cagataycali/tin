@@ -1,0 +1,2 @@
+agent A { model: "mock" }
+fn main() { let q = encodeUri(A("x")); match fetch("https://example.com/w?q={q}") { Ok(b) => print(b), Err(e) => print(e) } }

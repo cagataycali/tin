@@ -1,0 +1,22 @@
+---
+// An arrow of a diagram: the line and its head. Motion (motion.ts): `on` are the moments it is the active one (drawn
+// over it, thicker, in colour), `dim` greys it outside its turn.
+interface Props {
+  d: string
+  /** where the head points: [x, y, direction] */
+  head?: [number, number, 'r' | 'l' | 'u' | 'd']
+  tone?: 'ok' | 'warm'
+  dash?: boolean
+  on?: string
+  dim?: string
+}
+const { d, head, tone, dash, on, dim } = Astro.props
+const tri = head && (([x, y, dir]) => ({
+  r: `M${x} ${y}l-9 -5v10z`, l: `M${x} ${y}l9 -5v10z`, u: `M${x} ${y}l-5 9h10z`, d: `M${x} ${y}l-5 -9h10z`,
+}[dir]))(head)
+---
+<g class={dim}>
+  <path class:list={['ln', tone, { dash }]} d={d} />
+  {tri && <path class:list={['head', tone]} d={tri} />}
+</g>
+{on && <g class:list={['on', on]}><path class:list={['lit', tone]} d={d} />{tri && <path class:list={['lit', 'head', tone]} d={tri} />}</g>}

@@ -1,0 +1,17 @@
+fn main() {
+  print(command("ls", []).cwd("/tmp/tin-cmd-XXXXXX").run().map((r) => r.stdout))
+  print(command("sh", ["-c", "printf %s-%s \"$A\" \"$B\""]).env("A", "1").env("B", "two words").run().map((r) => r.stdout))
+  print(command("env", []).clearEnv().env("ONLY", "x").run().map((r) => r.stdout))
+  print(command("sh", ["-c", "printf %s \"$TIN_CMD_TEST\""]).env("TIN_CMD_TEST", "over").run().map((r) => r.stdout))
+  print(command("wc", ["-c"]).stdin("hello").run().map((r) => r.stdout.trim()))
+  print(command("od", ["-An", "-tx1"]).stdinBytes(bytesOf([0, 255, 10])).run().map((r) => r.stdout.trim()))
+  print(command("cat", []).run().map((r) => r.stdout.len))
+  print(command("head", ["-c", "3"]).stdin("x".repeat(500000)).run().map((r) => r.stdout))
+  print(command("sh", ["-c", "cat; echo err >&2; exit 3"]).stdin("in").run())
+  print(command("sh", ["-c", "sleep 3; echo late"]).timeout(250ms).run())
+  print(command("pwd", []).cwd("/tmp/tin-cmd-XXXXXX/none").run())
+  print(command("pwd", []).cwd("/tmp/tin-cmd-XXXXXX/here.txt").run())
+  print(command("x", []).env("A=B", "1").run())
+  print(command("no-such-program-tin", []).run())
+  print(command("true", []).runInherit())
+}

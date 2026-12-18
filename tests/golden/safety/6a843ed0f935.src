@@ -1,0 +1,5 @@
+/// Permanently delete a file.
+guarded tool fn deleteFile(path: string): string => "deleted {path}"
+/// Power off.
+guarded tool fn halt() { print("halting") }
+fn main() { print(deleteFile("x")) }

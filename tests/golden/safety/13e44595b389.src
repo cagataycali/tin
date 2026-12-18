@@ -1,0 +1,7 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  arm.estop()
+  arm.act(Pose { shoulder_pan: 1rad })
+}

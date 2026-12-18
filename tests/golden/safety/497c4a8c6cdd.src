@@ -1,0 +1,4 @@
+tool fn look(host: int): string => fetch("http://{host}/").or("")
+agent B { model: "mock"
+ tools: [look] }
+fn main() { print(B("x")) }

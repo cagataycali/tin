@@ -1,0 +1,6 @@
+// Refused: a ws handler can do only what the server grants (this one reaches proc).
+server Chat grants [net.listen] {
+  ws "/x" {
+    message(c, m) { exec("date", []); {} }
+  }
+}

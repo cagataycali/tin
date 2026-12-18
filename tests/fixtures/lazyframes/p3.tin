@@ -1,0 +1,8 @@
+fn g(n: int): int => n * 2
+fn walk(n: int, acc: int): int {
+  if n == 0 { let xs = [1, 2, 3]
+    return xs[acc] }
+  let a = walk(n - 1, acc + g(1) - 1)
+  return a
+}
+fn main() { print("{walk(4, 0)}") }

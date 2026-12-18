@@ -1,0 +1,47 @@
+// See, decide, move: a model looks through the SO-101's cameras, picks joint targets, and the arm moves in
+// MuJoCo physics. Every step passes the safety gate; the program's own validator keeps the gripper off the floor.
+//   tin run examples/showcase/see-decide-move.tin --yes          (needs Node 24+: MuJoCo runs as WebAssembly with JSPI)
+// The agent's model is $TIN_MODEL; the tape was recorded with bedrock-anthropic:global.anthropic.claude-opus-5-5.
+// Offline, no model and no network: add --replay tests/tapes/showcase-see-decide-move.json
+// FRAMES=frames (an existing directory) also saves both camera frames every 60 ms of simulated time;
+// docs/public/showcase/see-decide-move.gif is those frames, side by side.
+robot Arm = so101 { world: mujoco }
+
+agent Pilot {
+  system: "You drive a small robot arm in a simulator. Look at both camera frames before every move. Move a little at a time."
+}
+
+// where every joint will be: the observed joints, with the asked-for ones replaced
+fn after(o: Observation, p: Pose): Pose {
+  var full = Pose {}
+  for j in o.joints { full = full.with(j.name, p.get(j.name).or(j.position)) }
+  full
+}
+
+fn main() {
+  var arm = Arm()
+  arm.look(["free", "wrist_cam"], 240, 180)
+  arm.safe("shoulder_pan", -1.2rad, 1.2rad)
+  // the program's own rule, checked on every step the agent asks for: the gripper stays 4 cm above the floor
+  let model = arm   // a copy for kinematics: fk reads only the arm's chain
+  arm.validate((p, o) => match model.fk(after(o, p)) {
+    Ok(tip) => if tip.pos[2] < 0.04 { Some("the gripper would be {(tip.pos[2] * 100.0).fixed(1)} cm above the floor; keep it above 4 cm") } else { None },
+    Err(e) => Some(e),
+  })
+  // a flight recorder on the same hook: with FRAMES set, every 60 ms both camera frames go to that directory
+  let dir = env("FRAMES")
+  if dir.len > 0 {
+    arm.validate((p, o) => {
+      let ms = int(o.t / 1ms + 0.5)
+      if ms % 60 == 0 {
+        for im in o.images { let _ = im.save("{dir}/{im.camera}-{ms + 1000000}.png") }
+      }
+      None
+    })
+  }
+  let d = arm.drive(Pilot, "turn the arm to its left, then tilt the wrist so the wrist camera looks down at the floor, then open the gripper", 8)
+  print("{d.turns} turns: {d.moved} moved, {d.refused} refused, done: {d.done}")
+  for n in d.notes { print("- {n}") }
+  let tip = arm.endEffector().unwrap()
+  print("gripper {(tip.pos[2] * 100.0).fixed(1)} cm above the floor, open {d.final.at("gripper").deg().fixed(0)}deg")
+}

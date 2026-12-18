@@ -1,0 +1,14 @@
+/* /from/: one idea per block, the three languages stacked so every line shows whole (no squeezed columns). m.css tokens
+   only; the Tin block is on the wash. */
+table.side { margin: 32px 0 48px; padding: 0 16px; }
+table.side thead { position: absolute; left: -9999px; }
+table.side, table.side tbody, table.side tr, table.side th, table.side td { display: block; width: auto; }
+table.side tr { border-bottom: 1px solid var(--rule); padding: 16px 0; }
+table.side tr:last-child { border-bottom: 0; }
+table.side th, table.side td { border: 0; padding: 0; }
+table.side th[scope=row] { font-size: var(--s2); margin-bottom: 8px; }
+table.side td::before { content: attr(data-lang); display: block; color: var(--mute); margin: 8px 0 4px; }
+table.side pre { margin: 0; padding: 8px 16px; background: none; border-width: 0; }
+table.side td[data-lang=Tin] pre { background: var(--wash); border-width: 2px; }
+details summary { cursor: pointer; color: var(--fg); font-size: var(--s1); margin-bottom: 16px; }
+section { margin-bottom: 48px; }

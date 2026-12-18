@@ -1,0 +1,9 @@
+// A tool that lets the model pick a port on this machine: 6379 is Redis, 8080 an admin page.
+tool fn probe(port: int): string => match tcpConnect("127.0.0.1", port) {
+  Ok(c) => { c.close(); "open" }
+  Err(e) => e
+}
+
+agent Scout { model: "mock", tools: [probe] }
+
+fn main() { print(Scout("which local ports are open?")) }

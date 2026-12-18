@@ -1,0 +1,12 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let words = line.trim().split(" ")
+  var best = ""
+  for w in words {
+    if w.len > best.len { best = w }
+  }
+  print(best)
+}

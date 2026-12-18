@@ -1,0 +1,10 @@
+[package]
+name = "@tin/postgres"
+version = "0.1.0"
+description = "A PostgreSQL client (wire protocol v3 over TCP): SCRAM-SHA-256 login, parameterized queries ($1, $2), rows by column name."
+license = "Apache-2.0"
+repository = "https://github.com/cagataycali/tin"
+
+# caps: net.connect, random
+# (Capabilities are computed from the code by the compiler; tin publish prints them. This line is the
+#  declared expectation, checked by tests/packages.test.ts.)

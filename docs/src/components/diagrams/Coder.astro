@@ -1,0 +1,56 @@
+---
+// Chapter 5 (learn/coder): a coding agent's tools. Reading a memory runs freely; the shell and saving a memory are
+// guarded, so a call waits for your yes, and only then runs.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion, curve } from './motion'
+const m = motion('coder', 12)
+const read = { on: m.show([0.4, 1.9]), dim: m.dim([0.4, 1.9]), box: m.show([1.8, 3.0]) }
+const shell = { on: m.show([3.6, 5.0]), dim: m.dim([3.6, 8.8]), box: m.show([4.8, 7.6]), yes: m.show([6.0, 7.6]), back: m.show([7.4, 8.8]) }
+const coder = m.show([8.6, 9.8])
+const c1 = curve([121, 108], [210, 108], [210, 37], [298, 37], 10)
+const wide = {
+  read: m.travel(c1.slice(3, -2), 0.5, 1.7, 1.9), shell: m.travel([[180, 128], [246, 128]], 3.7, 4.8, 5.4),
+  back: m.travel([[246, 128], [180, 128]], 7.5, 8.6, 9.0),
+}
+const narrow = {
+  read: m.travel(curve([140, 53], [140, 80], [81, 80], [81, 108], 8).slice(2, -1), 0.5, 1.7, 1.9),
+  shell: m.travel(curve([200, 53], [200, 80], [259, 80], [259, 108], 8).slice(2, -2), 3.7, 4.8, 5.4),
+  back: m.travel(curve([259, 108], [259, 80], [200, 80], [200, 53], 8).slice(2, -2), 7.5, 8.6, 9.0),
+}
+---
+<Figure id="coder" motion={m} title="A coding agent and its tools"
+  desc="The Coder agent has tools. Reading a memory runs as soon as the model asks. The shell is guarded: the call echo hello waits until you answer y, then runs, and what it printed, hello, goes back. Saving a memory is guarded too."
+  wide={[600, 246]} narrow={[340, 330]}>
+  <Fragment slot="wide">
+    <Box x={1} y={92} w={120} h={64} title="Coder" sub="agent" tone="agent" on={coder} lit="ok" />
+    <Arrow d="M121 108C210 108 210 37 298 37" head={[298, 37, 'r']} on={read.on} dim={read.dim} />
+    <Arrow d="M121 128H298" head={[298, 128, 'r']} on={shell.on} dim={shell.dim} />
+    <Arrow d="M121 148C210 148 210 213 298 213" head={[298, 213, 'r']} tone="warm" />
+    <Box x={300} y={14} w={200} h={46} title="memoryRead()" code sub="runs freely" on={read.box} lit="ok" />
+    <Box x={300} y={100} w={200} h={56} title="shell(cmd)" code sub="waits for your yes" tone="warm" on={shell.box} lit="warm" />
+    <Box x={300} y={190} w={200} h={46} title="memoryCreate()" code sub="a yes first" tone="warm" />
+    <text class="t warm" x="512" y="124">y/N?</text>
+    <Token text="y" tone="ok" at={[566, 120]} move={shell.yes} />
+    <Token text="read" move={wide.read} />
+    <Token text="echo hello" move={wide.shell} />
+    <Token text="hello" tone="ok" move={wide.back} />
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={100} y={1} w={140} h={52} title="Coder" sub="agent" tone="agent" on={coder} lit="ok" />
+    <Arrow d="M140 53C140 80 81 80 81 106" head={[81, 108, 'd']} on={read.on} dim={read.dim} />
+    <Arrow d="M200 53C200 80 259 80 259 106" head={[259, 108, 'd']} on={shell.on} dim={shell.dim} />
+    <Arrow d="M170 53V246" head={[170, 248, 'd']} tone="warm" />
+    <Box x={1} y={110} w={160} h={50} title="memoryRead()" code sub="runs freely" on={read.box} lit="ok" />
+    <Box x={179} y={110} w={160} h={56} title="shell(cmd)" code sub="waits for your yes" tone="warm" on={shell.box} lit="warm" />
+    <text class="t warm mid" x="259" y="194">y/N?</text>
+    <Token text="y" tone="ok" at={[259, 218]} move={shell.yes} />
+    <Box x={90} y={250} w={160} h={50} title="memoryCreate()" code sub="a yes first" tone="warm" />
+    <Token text="read" move={narrow.read} />
+    <Token text="echo hello" move={narrow.shell} />
+    <Token text="hello" tone="ok" move={narrow.back} />
+  </Fragment>
+  The model picks the command, so read it before you answer: the shell can do anything you can.
+</Figure>

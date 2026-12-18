@@ -1,0 +1,13 @@
+// filled(n, value) with flat and owned items; the owned copies must be independent (poisoned too).
+fn main() {
+  let a = filled(5, false)
+  let b = filled(3, 7)
+  let c = filled(2, 1.5)
+  let d = filled(3, "x")
+  var e = filled(2, [1, 2])
+  e[0].push(3)
+  let f = filled(0, 1)
+  var g = filled(2, true)
+  g.push(false)
+  print("{a} {b} {c} {d} {e} {f} {g} {filled(4, 0.0)}")
+}

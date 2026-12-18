@@ -1,0 +1,62 @@
+---
+// tin deploy (src/cloud-cli.ts, cloud/platform.ts): the compiled program and its manifest go to tin.ad, run in their own
+// isolate at <name>.tin.ad, and each request is recorded for the console (cloud/console.ts). Signing in is what opens
+// the web console; an anonymous deployment expires.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion, between } from './motion'
+import { DEFAULT_LIMITS } from '../../../../cloud/platform.ts'
+const hours = DEFAULT_LIMITS.anonTtlMs / 3600_000
+const m = motion('ship', 12)
+const you = m.show([0.2, 1])
+const up = { on: m.show([0.8, 2.2]), dim: m.dim([0.8, 2.2]) }
+const ask = { on: m.show([3, 6.4]), dim: m.dim([3, 6.4]) }
+const rec = { on: m.show([7, 8.6]), dim: m.dim([7, 8.6]) }
+const cloud = m.show([2, 2.9], [4.1, 5])
+const visitors = m.show([3, 3.5], [6.2, 6.9])
+const seen = m.show([8.2, 11.4])
+const wide = [
+  m.travel(between([140, 64], [250, 148]), 0.9, 2, 2.4), m.travel(between([460, 64], [350, 148]), 3.1, 4.2, 4.6),
+  m.travel(between([350, 148], [460, 64]), 5.1, 6.2, 6.6), m.travel(between([300, 244], [300, 328]), 7.1, 8.2, 8.5),
+]
+const narrow = [
+  m.travel(between([81, 64], [81, 128]), 0.9, 2, 2.4), m.travel(between([259, 64], [259, 128]), 3.1, 4.2, 4.6),
+  m.travel(between([259, 128], [259, 64]), 5.1, 6.2, 6.6), m.travel(between([170, 224], [170, 288]), 7.1, 8.2, 8.5),
+]
+/** a label beside an arrow is away while a token passes it */
+const clear = { up: m.hide([0.6, 2.7]), ask: m.hide([2.8, 6.9]) }
+const said: [string, 'ok'?][] = [['app.wasm'], ['a question'], ['answer', 'ok'], ['trace']]
+---
+<Figure id="ship" motion={m} title="Ship it: tin deploy, a web address and a console"
+  desc={`tin deploy compiles your program and uploads it to tin.ad, where it runs in its own isolate with only its own secrets, at name.tin.ad. Visitors call it, for example with a POST to one of its agents. The console at api.tin.ad/console shows requests, traces, metrics and logs for deployments you own after tin login. Without signing in, a deployment lasts ${hours} hours.`}
+  wide={[600, 401]} narrow={[340, 385]}>
+  <Fragment slot="wide">
+    <Box x={40} y={1} w={200} h={63} title="You" sub="tin deploy app.tin" codeSub on={you} />
+    <Box x={360} y={1} w={200} h={63} title="Visitors" sub="POST /agents/…" codeSub on={visitors} />
+    <Arrow d="M140 64L250 148" head={[250, 148, 'd']} {...up} />
+    <Arrow d="M460 64L350 148" head={[350, 148, 'd']} {...ask} />
+    <text class:list={['m', 'last', clear.up]} x="150" y="110">upload</text>
+    <text class:list={['m', clear.ask]} x="450" y="110">ask</text>
+    <Box x={200} y={148} w={200} h={96} title="name.tin.ad" code sub="its own isolate," sub2="its own secrets" tone="agent" on={cloud} />
+    <Arrow d="M300 244V328" head={[300, 328, 'd']} {...rec} />
+    <text class="m" x="352" y="290">each request</text>
+    <Box x={120} y={328} w={360} h={72} title="api.tin.ad/console" code sub="Requests · Traces · Metrics · Logs" on={seen} />
+    {said.map(([s, tone], i) => <Token text={s} tone={tone} move={wide[i]} />)}
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={1} y={1} w={161} h={63} title="You" sub="tin deploy" codeSub on={you} />
+    <Box x={178} y={1} w={161} h={63} title="Visitors" sub="POST /agents/…" codeSub on={visitors} />
+    <Arrow d="M81 64V128" head={[81, 128, 'd']} {...up} />
+    <Arrow d="M259 64V128" head={[259, 128, 'd']} {...ask} />
+    <text class:list={['m', clear.up]} x="91" y="100">upload</text>
+    <text class:list={['m', 'last', clear.ask]} x="249" y="100">ask</text>
+    <Box x={40} y={128} w={260} h={96} title="name.tin.ad" code sub="its own isolate," sub2="its own secrets" tone="agent" on={cloud} />
+    <Arrow d="M170 224V288" head={[170, 288, 'd']} {...rec} />
+    <text class="m" x="226" y="260">each request</text>
+    <Box x={20} y={288} w={300} h={96} title="api.tin.ad/console" code sub="Requests · Traces" sub2="Metrics · Logs" on={seen} />
+    {said.map(([s, tone], i) => <Token text={s} tone={tone} move={narrow[i]} />)}
+  </Fragment>
+  The console needs <code>tin login</code>; without it the address lasts {hours} hours. A guarded tool is refused there: nobody can be asked.
+</Figure>

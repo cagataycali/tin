@@ -1,0 +1,9 @@
+fn main() {
+  let text = match readFile("/dev/stdin") {
+    Ok(t) => t
+    Err(e) => ""
+  }
+  let line = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+  let parts = line.split(" ").filter((w) => w.len > 0)
+  print(parts.len)
+}

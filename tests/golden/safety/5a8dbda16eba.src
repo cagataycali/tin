@@ -1,0 +1,4 @@
+tool fn t(n: int, q: string): string => fetch("https://example.com/items/{n}?q={encodeUri(q)}").or("")
+agent B { model: "mock"
+ tools: [t] }
+fn main() { print(B("x")) }

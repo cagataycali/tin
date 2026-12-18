@@ -1,0 +1,131 @@
+// A small vector index for retrieval: store texts with their embeddings, find the nearest by cosine similarity, and
+// keep the index as JSON. Exact search over every item: right for thousands of items, not millions. Embeddings
+// come from wherever you like (std/openai, your own model). Pure: no capabilities.
+
+/// The dot product over the shorter length.
+fn dot(a: float[], b: float[]): float {
+  var s = 0.0
+  for i in 0..min(a.len, b.len) { s += a[i] * b[i] }
+  s
+}
+
+/// The cosine of the angle between a and b, -1 to 1; None when the lengths differ or one is all zeros.
+fn cosine(a: float[], b: float[]): Option<float> {
+  if a.len != b.len { return None }
+  let na = dot(a, a)
+  let nb = dot(b, b)
+  if na == 0.0 || nb == 0.0 { return None }
+  Some(dot(a, b) / sqrt(na * nb))
+}
+
+type Item = { id: string, text: string, vector: float[] }
+
+/// `dim` is the length every vector has (0 until the first item).
+type Index = { dim: int, items: Item[] }
+
+fn newIndex(): Index => Index { dim: 0, items: [] }
+
+/// Add an item, or replace the one with the same id.
+fn Index.add(ix: inout Index, id: string, text: string, vector: float[]): Result<int, string> {
+  if vector.len == 0 { return Err("'{id}': an empty vector") }
+  if ix.dim != 0 && vector.len != ix.dim { return Err("'{id}': a vector of {vector.len} numbers in an index of {ix.dim}") }
+  if dot(vector, vector) == 0.0 { return Err("'{id}': a vector of zeros has no direction") }
+  ix.dim = vector.len
+  let item = Item { id, text, vector }
+  for i in 0..ix.items.len {
+    if ix.items[i].id == id {
+      ix.items[i] = item
+      return Ok(ix.items.len)
+    }
+  }
+  ix.items.push(item)
+  Ok(ix.items.len)
+}
+
+/// Remove the item with this id; whether there was one.
+fn Index.remove(ix: inout Index, id: string): bool {
+  var kept: Item[] = []
+  for it in ix.items { if it.id != id { kept.push(it) } }
+  let found = kept.len < ix.items.len
+  ix.items = kept
+  found
+}
+
+type Hit = { id: string, text: string, score: float }
+
+/// The `k` items most like `query`, best first. Err when the query's length is not the index's.
+fn Index.search(ix: Index, query: float[], k: int): Result<Hit[], string> {
+  if ix.items.len == 0 { return Ok([]) }
+  if query.len != ix.dim { return Err("a query of {query.len} numbers for an index of {ix.dim}") }
+  var hits: Hit[] = []
+  for it in ix.items {
+    match cosine(query, it.vector) {
+      Some(score) => {
+        // insert in order, keeping at most k
+        var at = hits.len
+        while at > 0 && hits[at - 1].score < score { at -= 1 }
+        if at < k {
+          var next = hits.slice(0, at)
+          next.push(Hit { id: it.id, text: it.text, score })
+          for h in hits.slice(at, min(hits.len, k - 1)) { next.push(h) }
+          hits = next
+        }
+      }
+      None => return Err("the query is all zeros")
+    }
+  }
+  Ok(hits)
+}
+
+/// The index as JSON, to write to a file.
+fn Index.save(ix: Index): string {
+  var items: Json[] = []
+  for it in ix.items {
+    var v: Json[] = []
+    for x in it.vector { v.push(Num(x)) }
+    items.push(Obj([("id", Str(it.id)), ("text", Str(it.text)), ("vector", Arr(v))]))
+  }
+  Obj([("dim", Num(float(ix.dim))), ("items", Arr(items))]).stringify()
+}
+
+/// An index from save()'s JSON, every item checked.
+fn loadIndex(text: string): Result<Index, string> {
+  let j = parseJson(text)?
+  var ix = newIndex()
+  for item in j.field("items").items() {
+    let id = item.field("id").asStr().okOr("an item without an id")?
+    var v: float[] = []
+    for x in item.field("vector").items() { v.push(x.asNum().okOr("'{id}': the vector holds something that is not a number")?) }
+    ix.add(id, item.field("text").asStr().or(""), v)?
+  }
+  Ok(ix)
+}
+
+test "cosine" {
+  assertEq(cosine([1.0, 0.0], [2.0, 0.0]), Some(1.0))
+  assertEq(cosine([1.0, 0.0], [0.0, 3.0]), Some(0.0))
+  assertEq(cosine([1.0], [1.0, 2.0]), None)
+  assertEq(cosine([0.0], [1.0]), None)
+}
+
+test "the nearest come first" {
+  var ix = newIndex()
+  ix.add("x", "east", [1.0, 0.0]).unwrap()
+  ix.add("y", "north", [0.0, 1.0]).unwrap()
+  ix.add("xy", "north east", [1.0, 1.0]).unwrap()
+  let hits = ix.search([1.0, 0.1], 2).unwrap()
+  assertEq(hits.map((h) => h.id), ["x", "xy"])
+  assert(ix.search([1.0], 1).isErr())
+  assert(ix.add("z", "", [1.0]).isErr())
+}
+
+test "saved and loaded" {
+  var ix = newIndex()
+  ix.add("a", "A \"quoted\"", [0.5, 0.25]).unwrap()
+  ix.add("a", "A again", [0.25, 0.5]).unwrap()
+  var back = loadIndex(ix.save()).unwrap()
+  assertEq(back.items.len, 1)
+  assertEq(back.items[0].text, "A again")
+  assert(back.remove("a"))
+  assert(loadIndex("\{\"items\":[\{}]}").isErr())
+}

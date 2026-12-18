@@ -1,0 +1,273 @@
+// The Tin AST, in Tin: a port of src/ast.ts. The parser (compiler/parser.tin) builds it; the
+// checker (compiler/check.tin) reads it. Variant names carry a prefix (E expression, P pattern, T type,
+// S statement, D declaration) because variant names are global in Tin.
+//
+// Optional fields of the TS AST are Option<...> here; `doc` is the `///` text.
+
+type Span = { s: int, e: int }
+
+type TypeExpr =
+  | TName { name: string, args: TypeExpr[], span: Span }
+  | TArray { elem: TypeExpr, span: Span }
+  | TFn { params: TypeExpr[], ret: TypeExpr, span: Span }
+
+type Pattern =
+  | PWild(Span)
+  | PBind { name: string, span: Span }
+/// v: the exact integer, in decimal
+  | PInt { v: string, span: Span }
+  | PStr { v: string, span: Span }
+  | PBool { v: bool, span: Span }
+/// a char, held as its code point
+  | PChar { v: int, span: Span }
+/// `Circle { r }`, `Err(Low)`: each field or value matched by its own pattern
+  | PVariant { name: string, positional: bool, args: PatArg[], span: Span }
+/// `(a, Go(t))`
+  | PTuple { items: Pattern[], span: Span }
+
+type PatArg = { field: string, pat: Pattern, span: Span }
+
+type LambdaParam = { name: string, ty: Option<TypeExpr>, span: Span }
+
+type NameSpan = { name: string, span: Span }
+
+type AgentHandler = { event: string, params: NameSpan[], body: Expr, span: Span }
+
+type AgentBody = {
+  model: Option<Expr>,
+  system: Option<Expr>,
+  maxTurns: Option<Expr>,
+  /// input plus output tokens one question may use, and where its name is written (`maxTokens` is the old one)
+  tokenBudget: Option<Expr>,
+  budgetKey: Option<Span>,
+  code: Option<Expr>,
+  voice: Option<Expr>,
+  restartAfter: Option<Expr>,
+  tools: NameSpan[],
+  handlers: AgentHandler[],
+  /// request options (`thinking: adaptive`, `headers: { ... }`), in source order
+  opts: AgentOpt[],
+  span: Span,
+}
+
+/// One agent option: `key: value`, where value is an expression or a `{ key: value }` object.
+type AgentOpt = { key: string, span: Span, value: OptValue }
+
+type OptObj = { entries: AgentOpt[], span: Span }
+
+type OptValue = | OptExpr(Expr) | OptObject(OptObj)
+
+/// The agent fields that are request options (src/ast.ts AGENT_OPTS).
+fn isAgentOpt(k: string): bool => ["thinking", "thinkingDisplay", "interleaved", "effort", "temperature", "topP", "topK", "stop", "toolChoice", "parallelTools", "cache", "headers", "betas", "body", "metadata", "serviceTier", "speed", "verbosity", "reasoningSummary", "inferenceGeo", "serverTools", "mcpServers", "container", "clientTools", "telemetry", "output", "strictTools", "toolFields", "compaction", "contextManagement", "fallbacks", "fallbackCreditToken", "thread", "diagnostics", "taskBudget"].contains(k)
+
+/// `"{x:>8.2}"`: [[fill]align][0][width][.precision][type]; "" for an absent part
+/// (width and precision are decimal digits without leading zeros).
+type FormatSpec = { fill: string, align: string, zero: bool, width: string, precision: string, ty: string, span: Span }
+
+type StrPart =
+  | StrLit(string)
+  | StrHole(Expr)
+
+type FieldInit = { name: string, value: Expr, span: Span }
+
+type Arm = { pat: Pattern, guard: Option<Expr>, body: Expr }
+
+type Expr =
+  /// v: the exact integer in decimal; text: the literal as written ("" for the folded `-2147483648`)
+  | EInt { v: string, text: string, span: Span }
+  | EFloat { v: float, span: Span }
+  | EDuration { ms: float, span: Span }
+  | EFrequency { hz: float, span: Span }
+  | EAngle { rad: float, span: Span }
+  | EBool { v: bool, span: Span }
+  | EChar { v: int, span: Span }
+/// specs[i]: how parts[i] is formatted; hasSpecs is false when no hole has a spec
+  | EStr { parts: StrPart[], specs: Option<FormatSpec>[], hasSpecs: bool, span: Span }
+  | EIdent { name: string, span: Span }
+  | EUnary { op: string, e: Expr, span: Span }
+/// `&x` at a call site
+  | ERef { e: Expr, span: Span }
+/// `f(a, size: 3)`: an argument that names the parameter it fills (only in a call's arguments)
+  | ELabeled { name: string, value: Expr, span: Span }
+  | EBinary { op: string, l: Expr, r: Expr, span: Span }
+  | ECall { callee: Expr, args: Expr[], span: Span }
+  | EField { obj: Expr, name: string, span: Span }
+  | EIndex { obj: Expr, idx: Expr, span: Span }
+  | EStructLit { name: string, fields: FieldInit[], span: Span }
+  | EArray { items: Expr[], span: Span }
+  | ETuple { items: Expr[], span: Span }
+  | EIf { cond: Expr, then: Expr, els: Option<Expr>, span: Span }
+  | EMatch { subject: Expr, arms: Arm[], span: Span }
+  | EBlock { stmts: Stmt[], span: Span }
+  | ELambda { params: LambdaParam[], body: Expr, span: Span }
+  | EReturn { value: Option<Expr>, span: Span }
+  | EBreak(Span)
+  | EContinue(Span)
+  | ESpawn { call: Expr, span: Span }
+  | EAwait { e: Expr, span: Span }
+  | ETry { e: Expr, span: Span }
+  | EApprove { call: Expr, span: Span }
+  | EAssign { target: Expr, value: Expr, span: Span }
+  | EWhile { cond: Expr, body: Expr, span: Span }
+  | EFor { name: string, index: Option<string>, iter: Expr, end: Option<Expr>, body: Expr, span: Span }
+  | EAgent { body: AgentBody, span: Span }
+
+type Stmt =
+  /// names: `let (a, b) = pair` (then name is "_")
+  | SLet { name: string, mutable: bool, ty: Option<TypeExpr>, value: Expr, span: Span, names: Option<string[]> }
+  | SExpr { e: Expr, span: Span }
+
+/// default: `size: int = 3`, what a call that leaves the parameter out passes (a constant)
+type Param = { name: string, ty: TypeExpr, inout: bool, doc: Option<string>, span: Span, default: Option<Expr> }
+
+/// `T: Show + Ord`
+type BoundList = { param: string, bounds: NameSpan[] }
+
+type FnDecl = {
+  name: string,
+  typeParams: string[],
+  bounds: Option<BoundList[]>,
+  params: Param[],
+  ret: Option<TypeExpr>,
+  body: Expr,
+  arrow: bool,
+  doc: Option<string>,
+  tool: bool,
+  /// a server route's handler (the TS parser builds it without an `extern` key)
+  isRoute: bool,
+  guarded: bool,
+  extern: bool,
+  module: Option<string>,
+  /// `fn f() grants [fs.read("notes/")] => ...` (src/grants.ts)
+  grants: Option<GrantsClause>,
+  prelude: bool,
+  span: Span,
+}
+
+type FieldDecl = { name: string, ty: TypeExpr, doc: Option<string>, span: Span }
+
+type VariantDecl = { name: string, positional: bool, fields: FieldDecl[], span: Span }
+
+type TypeDef =
+  | DefStruct(FieldDecl[])
+  | DefEnum(VariantDecl[])
+
+/// resource: `resource type X = { ... }`, a value with identity (a copy shares it; the last holder frees it)
+type TypeDecl = { name: string, typeParams: string[], def: TypeDef, doc: Option<string>, prelude: bool, span: Span, resource: bool }
+
+type TraitMethod = { name: string, params: Param[], ret: Option<TypeExpr>, doc: Option<string>, span: Span }
+
+/// One item of `grants [...]`: `net.listen(8080)`, `model`, `fs.read("notes/")`; arg (a port) is "" when absent, args
+/// (paths, hosts, commands or names; src/ast.ts Grant) [] when none were written.
+type Grant = { name: string, arg: string, args: GrantArg[], span: Span }
+type GrantArg = { v: string, span: Span }
+
+/// `grants [...]` on a fn or an agent (src/grants.ts)
+type GrantsClause = { items: Grant[], span: Span }
+
+/// `get "/hello/:name" (req) => ...`: the handler is an ordinary function.
+type RouteDecl = { method: string, path: string, params: string[], fnDecl: FnDecl, span: Span }
+
+/// `ws "/voice" = Concierge`
+type WsRouteDecl = { path: string, agent: NameSpan, span: Span }
+
+/// `ws "/room/:id" { open(c): T => ...  message(c, m, s: inout T) {...}  close(c, code, reason, s: T) {...} }` (src/ast.ts WsHandlerDecl)
+type WsHandlerDecl = {
+  path: string,
+  params: string[],
+  maxMessage: Option<int>,
+  maxBuffered: Option<int>,
+  onSlow: Option<string>,
+  idleMs: Option<int>,
+  open: Option<FnDecl>,
+  message: FnDecl,
+  close: Option<FnDecl>,
+  data: Option<TypeExpr>,
+  span: Span,
+}
+
+/// `robot Arm = so101 { hz: 50Hz }` (src/ast.ts RobotDecl)
+type RobotField = { name: string, value: Expr, span: Span }
+type RobotDecl = { name: string, of: string, ofSpan: Span, fields: RobotField[], doc: Option<string>, prelude: bool, span: Span }
+
+type ServerDecl = {
+  name: string,
+  grants: Grant[],
+  grantsSpan: Span,
+  agents: Option<NameSpan[]>,
+  tools: Option<NameSpan[]>,
+  routes: RouteDecl[],
+  ws: WsRouteDecl[],
+  wsHandlers: WsHandlerDecl[],
+  /// `telemetry: { attributes, sample }` (src/ast.ts ServerDecl.telemetry)
+  telemetry: Option<AgentOpt>,
+  doc: Option<string>,
+  prelude: bool,
+  span: Span,
+}
+
+type Decl =
+  | DFn(FnDecl)
+  | DType(TypeDecl)
+  | DConst { name: string, ty: Option<TypeExpr>, value: Expr, prelude: bool, span: Span }
+  | DAgent { name: string, body: AgentBody, voice: bool, grants: Option<GrantsClause>, doc: Option<string>, prelude: bool, span: Span }
+/// mode: "" | "skip" | "only" (test.skip / test.only)
+  | DTest { name: string, mode: string, body: Expr, prelude: bool, span: Span }
+  | DImport { name: string, spec: string, prelude: bool, span: Span }
+  | DTrait { name: string, methods: TraitMethod[], doc: Option<string>, prelude: bool, span: Span }
+  | DServer(ServerDecl)
+  | DRobot(RobotDecl)
+
+fn exprSpan(e: Expr): Span => match e {
+  EInt { span } => span
+  EFloat { span } => span
+  EDuration { span } => span
+  EFrequency { span } => span
+  EAngle { span } => span
+  EBool { span } => span
+  EChar { span } => span
+  EStr { span } => span
+  EIdent { span } => span
+  EUnary { span } => span
+  ERef { span } => span
+  ELabeled { span } => span
+  EBinary { span } => span
+  ECall { span } => span
+  EField { span } => span
+  EIndex { span } => span
+  EStructLit { span } => span
+  EArray { span } => span
+  ETuple { span } => span
+  EIf { span } => span
+  EMatch { span } => span
+  EBlock { span } => span
+  ELambda { span } => span
+  EReturn { span } => span
+  EBreak(span) => span
+  EContinue(span) => span
+  ESpawn { span } => span
+  EAwait { span } => span
+  ETry { span } => span
+  EApprove { span } => span
+  EAssign { span } => span
+  EWhile { span } => span
+  EFor { span } => span
+  EAgent { span } => span
+}
+
+fn patSpan(p: Pattern): Span => match p {
+  PWild(span) => span
+  PBind { span } => span
+  PInt { span } => span
+  PStr { span } => span
+  PBool { span } => span
+  PChar { span } => span
+  PVariant { span } => span
+  PTuple { span } => span
+}
+
+fn typeSpan(t: TypeExpr): Span => match t {
+  TName { span } => span
+  TArray { span } => span
+  TFn { span } => span
+}

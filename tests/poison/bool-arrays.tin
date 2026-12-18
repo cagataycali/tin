@@ -1,0 +1,24 @@
+fn flip(xs: bool[]): bool[] {
+  var out: bool[] = []
+  for x in xs { out.push(!x) }
+  out
+}
+fn main() {
+  var a = [true, false, true]
+  for i in 0..20 { a.push(i % 3 == 0) }
+  a[1] = true
+  let b = flip(a)
+  var c = b
+  c[0] = true
+  print(a)
+  print(b)
+  print("{c.len} {c[0]} {b[0]} {a == a} {a == b} {a.pop()} {a.len}")
+  var grid: bool[][] = [[true], [false, true]]
+  grid[1].push(false)
+  print(grid)
+  var big: bool[] = []
+  for i in 0..1000003 { big.push(i % 3 == 0) }
+  var n = 0
+  for x in big { if x { n += 1 } }
+  print("{big.len} {n}")
+}

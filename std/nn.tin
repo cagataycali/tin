@@ -1,0 +1,794 @@
+// Neural networks in Tin: read an ONNX model (its protobuf, in Tin) and run its graph, on every host (tin run, the
+// browser, WASI, native), with no runtime library. It runs the MLP-shaped graphs robot policies are made of:
+// Gemm, Concat, Slice, ReduceMean and elementwise ops (Add, Sub, Mul, Div, Pow, Sqrt, Sigmoid, Tanh, Relu, Neg).
+// Values are computed in f64 (models store f32): on holosoma's walking policy the outputs agree with onnxruntime to
+// about 1e-5 (tests/std-nn.test.ts).
+// import "std/nn"   then   let m = nn.load(readBytes("policy.onnx").unwrap())?   (an Err "onnx: …" for a file it cannot read) and   m.run([nn.Tensor { dims: [1, 100], data: x }])?
+
+/// A tensor: its shape and its values, row-major.
+type Tensor = { dims: int[], data: float[] }
+type OnnxAttr = { name: string, f: float, i: int, ints: int[], t: Option<Tensor> }
+type OnnxNode = { op: string, inputs: string[], outputs: string[], attrs: OnnxAttr[], ins: int[], out: int }
+/// A loaded ONNX model: its nodes in order, its weights, and the names of its inputs and outputs. Every value has a
+/// slot: weights first (read in place, never copied), then the inputs and each node's output.
+type Model = { nodes: OnnxNode[], weights: Tensor[], inputs: string[], inputDims: int[][], outputs: string[], opset: int, slots: int, outSlots: int[], metaKeys: string[], metaValues: string[] }
+
+// ── protobuf ──
+// Every read is checked against the end of its own message, so a truncated, corrupt or hostile file is an Err
+// "onnx: … at byte N" and never a panic, a read past the end or a step backwards (tests/std-nn.test.ts fuzzes it).
+type Pb = { b: Bytes, at: int, end: int }
+fn Pb.more(p: Pb): bool => p.at < p.end
+fn Pb.varint(p: inout Pb): Result<i64, string> {
+  let at = p.at
+  var x: i64 = 0
+  var shift = 0
+  while true {
+    if p.at >= p.end { return Err("onnx: truncated at byte {p.at} (a varint)") }
+    let c = p.b.at(p.at)
+    p.at += 1
+    if shift < 63 { x = x | i64(c & 127).shl(shift) } else if shift == 63 { x = x | i64(c & 1).shl(63) } else { return Err("onnx: a varint longer than 10 bytes at byte {at}") }
+    shift += 7
+    if c < 128 { break }
+  }
+  Ok(x)
+}
+/// a varint that must be a count, a length or a field number: 0 ≤ n < 2^31
+fn Pb.count(p: inout Pb, what: string): Result<int, string> {
+  let at = p.at
+  let v = p.varint()?
+  if v < i64(0) || v > i64(2147483647) { return Err("onnx: {what} {v} at byte {at} is out of range") }
+  Ok(int(v))
+}
+fn Pb.key(p: inout Pb): Result<(int, int), string> {
+  let at = p.at
+  let k = p.varint()?
+  let f = k.ushr(3)
+  if f == i64(0) || f > i64(536870911) { return Err("onnx: invalid field number {f} at byte {at}") }
+  Ok((int(f), int(k & i64(7))))
+}
+/// field f arrived with wire type w; the schema says want
+fn Pb.wire(p: Pb, f: int, w: int, want: int): Result<bool, string> => if w == want { Ok(true) } else { Err("onnx: field {f} has wire type {w}, not {want}, before byte {p.at}") }
+fn Pb.sub(p: inout Pb): Result<Pb, string> {
+  let at = p.at
+  let n = p.varint()?
+  if n < i64(0) || n > i64(p.end - p.at) { return Err("onnx: a length of {n} at byte {at} runs past the end of its message (byte {p.end})") }
+  let start = p.at
+  p.at += int(n)
+  // built inside Ok(…): Ok(s) of a local would copy s, and so the whole file
+  Ok(Pb { b: p.b, at: start, end: p.at })
+}
+fn Pb.str(p: inout Pb): Result<string, string> {
+  let s = p.sub()?
+  match s.b.slice(s.at, s.end).text() {
+    Ok(t) => Ok(t),
+    Err(e) => Err("onnx: a name at byte {s.at} is not UTF-8: {e}"),
+  }
+}
+fn Pb.need(p: Pb, n: int): Result<bool, string> => if p.end - p.at >= n { Ok(true) } else { Err("onnx: truncated at byte {p.at} ({n} bytes needed, {p.end - p.at} left)") }
+fn Pb.skip(p: inout Pb, wire: int): Result<bool, string> {
+  if wire == 0 { let _ = p.varint()? }
+  else if wire == 1 {
+    p.need(8)?
+    p.at += 8
+  }
+  else if wire == 2 { let _ = p.sub()? }
+  else if wire == 5 {
+    p.need(4)?
+    p.at += 4
+  }
+  else { return Err("onnx: protobuf wire type {wire} at byte {p.at} is not supported (a group, or not protobuf)") }
+  Ok(true)
+}
+fn Pb.u32le(p: inout Pb): Result<int, string> {
+  p.need(4)?
+  let v = nnU32(p.b, p.at)
+  p.at += 4
+  Ok(v)
+}
+// unchecked little-endian reads, for loops whose length was checked first
+fn nnU32(b: Bytes, i: int): int => b.at(i) | b.at(i + 1).shl(8) | b.at(i + 2).shl(16) | b.at(i + 3).shl(24)
+fn nnI64(b: Bytes, i: int): i64 {
+  var x: i64 = 0
+  for k in 0..8 { x = x | i64(b.at(i + k)).shl(8 * k) }
+  x
+}
+
+/// an int64 attribute as an int, saturated (ONNX writes INT64_MAX for "to the end")
+fn nnSat(x: i64): int => if x > i64(2147483647) { 2147483647 } else if x < i64(-2147483648) { -2147483648 } else { int(x) }
+
+/// x rounded to the nearest IEEE single (ties to even), as onnxruntime stores it; what does not fit a single's
+/// normal range is ±0 or ±inf (subnormals keep their f64 value)
+fn f32Round(x: float): float {
+  if x != x || x == 0.0 { return x }
+  let b = x.bits()
+  let e = int(b.ushr(52) & i64(2047)) - 1023
+  if e > 127 { return if x > 0.0 { 1.0 / 0.0 } else { 0.0 - 1.0 / 0.0 } }
+  if e < -149 { return if x > 0.0 { 0.0 } else { 0.0 - 0.0 } }
+  if e < -126 { return x }
+  let low = b & i64(536870911)
+  var hi = b.ushr(29)
+  if low > i64(268435456) || (low == i64(268435456) && (hi & i64(1)) == i64(1)) { hi = hi + i64(1) }
+  floatFromBits(hi.shl(29))
+}
+
+/// An IEEE single (its 32 bits) as a float.
+fn nnF32Bits(v: int): float {
+  let u = v.u32()
+  let sign = u.ushr(31)
+  let e = int(u.ushr(23) & i64(255))
+  let m = u & i64(8388607)
+  if e == 255 {
+    if m == i64(0) { return if sign == i64(1) { 0.0 - 1.0 / 0.0 } else { 1.0 / 0.0 } }
+    return 0.0 / 0.0
+  }
+  if e == 0 {
+    // zero or subnormal: m × 2^-149
+    let x = float(int(m)) * pow(2.0, -149.0)
+    return if sign == i64(1) { 0.0 - x } else { x }
+  }
+  floatFromBits(sign.shl(63) | i64(e - 127 + 1023).shl(52) | m.shl(29))
+}
+
+/// the number of values a tensor of shape d holds; Err when it does not fit an int
+fn nnCount(d: int[], what: string): Result<int, string> {
+  var n = 1
+  for x in d {
+    if x < 0 { return Err("onnx: {what} has a negative dimension ({d})") }
+    if x > 0 && n > 2147483647 / x { return Err("onnx: {what} of shape {d} is too large") }
+    n = n * x
+  }
+  Ok(n)
+}
+
+fn readTensor(p: inout Pb): Result<(string, Tensor), string> {
+  var dims: int[] = []
+  var dtype = 0
+  var name = ""
+  var data: float[] = []
+  var raw = "".bytes()
+  var hasRaw = false
+  while p.more() {
+    let (f, w) = p.key()?
+    if f == 1 {
+      if w == 2 {
+        var s = p.sub()?
+        while s.more() { dims.push(s.count("a dimension")?) }
+      } else {
+        p.wire(f, w, 0)?
+        dims.push(p.count("a dimension")?)
+      }
+    } else if f == 2 {
+      p.wire(f, w, 0)?
+      dtype = nnSat(p.varint()?)
+    } else if f == 8 {
+      p.wire(f, w, 2)?
+      name = p.str()?
+    } else if f == 9 {
+      p.wire(f, w, 2)?
+      let s = p.sub()?
+      raw = s.b.slice(s.at, s.end)
+      hasRaw = true
+    } else if f == 4 {
+      // float_data, packed or not
+      if w == 2 {
+        let s = p.sub()?
+        if (s.end - s.at) % 4 != 0 { return Err("onnx: packed float_data of {s.end - s.at} bytes at byte {s.at} is not a whole number of floats") }
+        var i = s.at
+        while i < s.end {
+          data.push(nnF32Bits(nnU32(s.b, i)))
+          i += 4
+        }
+      } else {
+        p.wire(f, w, 5)?
+        data.push(nnF32Bits(p.u32le()?))
+      }
+    } else if f == 7 {
+      if w == 2 {
+        var s = p.sub()?
+        while s.more() { data.push(float(s.varint()?)) }
+      } else {
+        p.wire(f, w, 0)?
+        data.push(float(p.varint()?))
+      }
+    } else { p.skip(w)? }
+  }
+  if hasRaw {
+    let size = if dtype == 1 { 4 } else if dtype == 7 || dtype == 11 { 8 } else { return Err("onnx: tensor '{name}' has data type {dtype}; float, double and int64 are supported") }
+    if raw.len % size != 0 { return Err("onnx: tensor '{name}' has {raw.len} bytes of raw data, not a whole number of {size}-byte values") }
+    var i = 0
+    while i < raw.len {
+      if dtype == 1 { data.push(nnF32Bits(nnU32(raw, i))) }
+      else if dtype == 7 { data.push(float(nnI64(raw, i))) }
+      else { data.push(floatFromBits(nnI64(raw, i))) }
+      i += size
+    }
+  }
+  let n = nnCount(dims, "tensor '{name}'")?
+  if n != data.len {
+    if data.len == 0 { return Err("onnx: tensor '{name}' has no data in the file (external data is not supported)") }
+    return Err("onnx: tensor '{name}' has shape {dims} ({n} values) but holds {data.len}")
+  }
+  Ok((name, Tensor { dims, data }))
+}
+
+fn readAttr(p: inout Pb): Result<OnnxAttr, string> {
+  var a = OnnxAttr { name: "", f: 0.0, i: 0, ints: [], t: None }
+  while p.more() {
+    let (f, w) = p.key()?
+    if f == 1 {
+      p.wire(f, w, 2)?
+      a.name = p.str()?
+    } else if f == 2 {
+      p.wire(f, w, 5)?
+      a.f = nnF32Bits(p.u32le()?)
+    } else if f == 3 {
+      p.wire(f, w, 0)?
+      a.i = nnSat(p.varint()?)
+    } else if f == 8 {
+      if w == 2 {
+        var s = p.sub()?
+        while s.more() { a.ints.push(nnSat(s.varint()?)) }
+      } else {
+        p.wire(f, w, 0)?
+        a.ints.push(nnSat(p.varint()?))
+      }
+    } else if f == 5 {
+      p.wire(f, w, 2)?
+      var s = p.sub()?
+      a.t = Some(readTensor(&s)?.1)
+    } else { p.skip(w)? }
+  }
+  Ok(a)
+}
+
+fn readNode(p: inout Pb): Result<OnnxNode, string> {
+  var n = OnnxNode { op: "", inputs: [], outputs: [], attrs: [], ins: [], out: 0 }
+  while p.more() {
+    let (f, w) = p.key()?
+    if f == 1 {
+      p.wire(f, w, 2)?
+      n.inputs.push(p.str()?)
+    } else if f == 2 {
+      p.wire(f, w, 2)?
+      n.outputs.push(p.str()?)
+    } else if f == 4 {
+      p.wire(f, w, 2)?
+      n.op = p.str()?
+    } else if f == 5 {
+      p.wire(f, w, 2)?
+      var s = p.sub()?
+      n.attrs.push(readAttr(&s)?)
+    } else { p.skip(w)? }
+  }
+  Ok(n)
+}
+
+/// the message in field `want` of p (wire type 2), or p.skip; for walking down TypeProto → … → dim_value
+fn Pb.field(p: inout Pb, want: int): Result<Option<Pb>, string> {
+  let (f, w) = p.key()?
+  if f == want {
+    p.wire(f, w, 2)?
+    return Ok(Some(p.sub()?))
+  }
+  p.skip(w)?
+  Ok(None)
+}
+
+/// a ValueInfoProto: its name and, for a tensor, its dims (-1 for one without a fixed size)
+fn readValueInfo(p: inout Pb): Result<(string, int[]), string> {
+  var name = ""
+  var dims: int[] = []
+  while p.more() {
+    let (f, w) = p.key()?
+    if f == 1 {
+      p.wire(f, w, 2)?
+      name = p.str()?
+    } else if f == 2 {
+      // TypeProto.tensor_type (1) → shape (2) → dim (1) → dim_value (1)
+      p.wire(f, w, 2)?
+      var t = p.sub()?
+      while t.more() {
+        match t.field(1)? {
+          Some(tt0) => {
+            var tt = tt0
+            while tt.more() {
+              match tt.field(2)? {
+                Some(sh0) => {
+                  var sh = sh0
+                  while sh.more() {
+                    match sh.field(1)? {
+                      Some(d0) => {
+                        var d = d0
+                        var v = 0 - 1
+                        while d.more() {
+                          let (vf, vw) = d.key()?
+                          if vf == 1 && vw == 0 { v = nnSat(d.varint()?) } else { d.skip(vw)? }
+                        }
+                        dims.push(v)
+                      },
+                      None => {},
+                    }
+                  }
+                },
+                None => {},
+              }
+            }
+          },
+          None => {},
+        }
+      }
+    } else { p.skip(w)? }
+  }
+  Ok((name, dims))
+}
+
+/// the model's metadata_props value for key, if it has one
+fn Model.meta(m: Model, key: string): Option<string> {
+  for i in 0..m.metaKeys.len {
+    if m.metaKeys[i] == key { return Some(m.metaValues[i]) }
+  }
+  None
+}
+
+/// how many inputs an operator takes (least, most), or None for one std/nn does not run
+fn nnArity(op: string): Option<(int, int)> {
+  if op == "Gemm" { return Some((2, 3)) }
+  if ["Add", "Sub", "Mul", "Div", "Pow"].contains(op) { return Some((2, 2)) }
+  if ["Sqrt", "Sigmoid", "Tanh", "Relu", "Neg", "Identity"].contains(op) { return Some((1, 1)) }
+  if op == "ReduceMean" { return Some((1, 2)) }
+  if op == "Concat" { return Some((1, 2147483647)) }
+  if op == "Slice" { return Some((3, 5)) }
+  if op == "Constant" { return Some((0, 0)) }
+  None
+}
+
+/// Read an ONNX model. A file that is not one, is truncated or corrupt, or uses an operator or tensor type std/nn
+/// does not run is an Err "onnx: …" (a downloaded or user-supplied model is untrusted input).
+fn load(b: Bytes): Result<Model, string> {
+  var m = Model { nodes: [], weights: [], inputs: [], inputDims: [], outputs: [], opset: 0, slots: 0, outSlots: [], metaKeys: [], metaValues: [] }
+  var slot: Map<string, int> = newMap()
+  var p = Pb { b, at: 0, end: b.len }
+  var graph = Pb { b, at: 0, end: 0 }
+  var hasGraph = false
+  while p.more() {
+    let (f, w) = p.key()?
+    if f == 7 {
+      p.wire(f, w, 2)?
+      graph = p.sub()?
+      hasGraph = true
+    } else if f == 8 {
+      p.wire(f, w, 2)?
+      var s = p.sub()?
+      while s.more() {
+        let (g, gw) = s.key()?
+        if g == 2 && gw == 0 { m.opset = nnSat(s.varint()?) } else { s.skip(gw)? }
+      }
+    } else if f == 14 {
+      // metadata_props: StringStringEntryProto { key = 1, value = 2 }
+      p.wire(f, w, 2)?
+      var s = p.sub()?
+      var k = ""
+      var v = ""
+      while s.more() {
+        let (g, gw) = s.key()?
+        if g == 1 && gw == 2 { k = s.str()? } else if g == 2 && gw == 2 { v = s.str()? } else { s.skip(gw)? }
+      }
+      m.metaKeys.push(k)
+      m.metaValues.push(v)
+    } else { p.skip(w)? }
+  }
+  if !hasGraph { return Err("onnx: no graph in this file") }
+  var names: string[] = []
+  var dimsOf: int[][] = []
+  while graph.more() {
+    let (f, w) = graph.key()?
+    if f == 1 || f == 5 || f == 11 || f == 12 { graph.wire(f, w, 2)? }
+    if f == 1 {
+      var s = graph.sub()?
+      m.nodes.push(readNode(&s)?)
+    } else if f == 5 {
+      var s = graph.sub()?
+      let (name, t) = readTensor(&s)?
+      slot.set(name, m.weights.len)
+      m.weights.push(t)
+    } else if f == 11 {
+      var s = graph.sub()?
+      let (vn, vd) = readValueInfo(&s)?
+      names.push(vn)
+      dimsOf.push(vd)
+    } else if f == 12 {
+      var s = graph.sub()?
+      m.outputs.push(readValueInfo(&s)?.0)
+    } else { graph.skip(w)? }
+  }
+  if m.nodes.len == 0 { return Err("onnx: the graph has no nodes") }
+  if m.outputs.len == 0 { return Err("onnx: the graph has no outputs") }
+  // graph inputs that are not weights are what the caller feeds; they take the slots after the weights, in order
+  var next = m.weights.len
+  for k in 0..names.len {
+    let n = names[k]
+    if !slot.has(n) {
+      m.inputs.push(n)
+      m.inputDims.push(dimsOf[k])
+      slot.set(n, next)
+      next += 1
+    }
+  }
+  for i in 0..m.nodes.len {
+    let op = m.nodes[i].op
+    var ins: int[] = []
+    for x in m.nodes[i].inputs {
+      if x == "" { ins.push(0 - 1) } else {
+        match slot.get(x) {
+          Some(k) => ins.push(k),
+          None => return Err("onnx: node {i} ({op}) reads '{x}', which nothing before it makes"),
+        }
+      }
+    }
+    match nnArity(op) {
+      Some((lo, hi)) => if ins.len < lo || ins.len > hi { return Err("onnx: node {i} ({op}) has {ins.len} inputs") },
+      None => return Err("onnx: operator {op} is not supported (Tin runs Gemm, Concat, Add, Sub, Mul, Div, Pow, Sqrt, Sigmoid, Tanh, Relu, Neg, Identity, ReduceMean, Slice, Constant)"),
+    }
+    for j in 0..ins.len {
+      // only Gemm's C, ReduceMean's axes and Slice's axes and steps may be left out
+      let optional = (op == "Gemm" && j == 2) || (op == "ReduceMean" && j == 1) || (op == "Slice" && j >= 3)
+      if ins[j] < 0 && !optional { return Err("onnx: node {i} ({op}) leaves input {j} empty") }
+    }
+    if op == "Constant" {
+      match nnAttr(m.nodes[i], "value") {
+        Some(a) => if a.t.isNone() { return Err("onnx: node {i} is a Constant without a tensor value") },
+        None => return Err("onnx: node {i} is a Constant without a value"),
+      }
+    }
+    if m.nodes[i].outputs.len == 0 { return Err("onnx: node {i} ({op}) has no output") }
+    m.nodes[i].ins = ins
+    m.nodes[i].out = next
+    slot.set(m.nodes[i].outputs[0], next)
+    next += 1
+  }
+  m.slots = next
+  for o in m.outputs {
+    match slot.get(o) {
+      Some(k) => m.outSlots.push(k),
+      None => return Err("onnx: the graph's output '{o}' is never made"),
+    }
+  }
+  Ok(m)
+}
+
+// ── evaluation ──
+fn nnSize(d: int[]): int {
+  var n = 1
+  for x in d { n = n * x }
+  n
+}
+fn nnAttr(n: OnnxNode, name: string): Option<OnnxAttr> {
+  for a in n.attrs { if a.name == name { return Some(a) } }
+  None
+}
+fn nnAttrI(n: OnnxNode, name: string, dflt: int): int => match nnAttr(n, name) {
+  Some(a) => a.i,
+  None => dflt,
+}
+fn nnAttrF(n: OnnxNode, name: string, dflt: float): float => match nnAttr(n, name) {
+  Some(a) => a.f,
+  None => dflt,
+}
+
+/// numpy broadcasting of two shapes
+fn nnBshape(a: int[], b: int[]): Result<int[], string> {
+  let n = max(a.len, b.len)
+  var out: int[] = []
+  for k in 0..n {
+    let x = if k < n - a.len { 1 } else { a[k - (n - a.len)] }
+    let y = if k < n - b.len { 1 } else { b[k - (n - b.len)] }
+    if x != y && x != 1 && y != 1 { return Err("onnx: shapes {a} and {b} do not broadcast") }
+    out.push(max(x, y))
+  }
+  Ok(out)
+}
+/// the flat index into a tensor of shape d (right-aligned, broadcast) for the output's multi-index
+fn nnBindex(d: int[], out: int[], flat: int): int {
+  var rem = flat
+  var idx = 0
+  var stride = 1
+  var k = out.len - 1
+  var j = d.len - 1
+  while k >= 0 {
+    let o = rem % out[k]
+    rem = rem / out[k]
+    if j >= 0 {
+      if d[j] != 1 { idx += o * stride }
+      stride = stride * d[j]
+    }
+    k -= 1
+    j -= 1
+  }
+  idx
+}
+fn nnBinary(a: Tensor, b: Tensor, f: (float, float) => float): Result<Tensor, string> {
+  let shape = nnBshape(a.dims, b.dims)?
+  let n = nnCount(shape, "a broadcast")?
+  var out: float[] = []
+  // the common cases without index arithmetic: same shape, or a scalar
+  if a.data.len == n && b.data.len == n {
+    for i in 0..n { out.push(f(a.data[i], b.data[i])) }
+  } else if b.data.len == 1 && a.data.len == n {
+    let y = b.data[0]
+    for i in 0..n { out.push(f(a.data[i], y)) }
+  } else {
+    for i in 0..n { out.push(f(a.data[nnBindex(a.dims, shape, i)], b.data[nnBindex(b.dims, shape, i)])) }
+  }
+  Ok(Tensor { dims: shape, data: out })
+}
+fn nnUnary(a: Tensor, f: (float) => float): Tensor => Tensor { dims: a.dims, data: a.data.map(f) }
+fn nnSigmoid(x: float): float => if x >= 0.0 { 1.0 / (1.0 + exp(0.0 - x)) } else {
+  let e = exp(x)
+  e / (1.0 + e)
+}
+fn nnTanh(x: float): float {
+  if x > 20.0 { return 1.0 }
+  if x < -20.0 { return -1.0 }
+  let e = exp(2.0 * x)
+  (e - 1.0) / (e + 1.0)
+}
+
+fn nnGemm(n: OnnxNode, a: Tensor, b: Tensor, c: Option<Tensor>): Result<Tensor, string> {
+  if a.dims.len != 2 || b.dims.len != 2 { return Err("onnx: Gemm takes two matrices, not shapes {a.dims} and {b.dims}") }
+  let ta = nnAttrI(n, "transA", 0) == 1
+  let tb = nnAttrI(n, "transB", 0) == 1
+  let alpha = nnAttrF(n, "alpha", 1.0)
+  let beta = nnAttrF(n, "beta", 1.0)
+  let m = if ta { a.dims[1] } else { a.dims[0] }
+  let k = if ta { a.dims[0] } else { a.dims[1] }
+  let kb = if tb { b.dims[1] } else { b.dims[0] }
+  let nn = if tb { b.dims[0] } else { b.dims[1] }
+  if k != kb { return Err("onnx: Gemm of {a.dims} and {b.dims} (transA={ta}, transB={tb}) does not line up") }
+  var out = filled(nnCount([m, nn], "Gemm's output")?, 0.0)
+  let ad = a.data
+  let bd = b.data
+  if !ta && tb {
+    // the layout torch exports (y = x Wᵀ + b): both rows contiguous
+    for i in 0..m {
+      let ai = i * k
+      for j in 0..nn {
+        let bj = j * k
+        var s = 0.0
+        for t in 0..k { s += ad[ai + t] * bd[bj + t] }
+        out[i * nn + j] = alpha * s
+      }
+    }
+  } else {
+    for i in 0..m {
+      for j in 0..nn {
+        var s = 0.0
+        for t in 0..k {
+          let x = if ta { ad[t * m + i] } else { ad[i * k + t] }
+          let y = if tb { bd[j * k + t] } else { bd[t * nn + j] }
+          s += x * y
+        }
+        out[i * nn + j] = alpha * s
+      }
+    }
+  }
+  var res = Tensor { dims: [m, nn], data: out }
+  match c {
+    Some(ct) => {
+      let bc = nnBinary(res, nnUnary(ct, x => x * beta), (x, y) => x + y)?
+      res = bc
+    },
+    None => {},
+  }
+  Ok(res)
+}
+
+/// a float that holds an integer (an axis, a step) as an int: saturated, and 0 for NaN
+fn nnInt(x: float): int => if x != x { 0 } else if x > 2147483647.0 { 2147483647 } else if x < -2147483648.0 { -2147483648 } else { int(x) }
+
+/// axes (negative counts from the end), each checked against the rank
+fn nnAxes(n: OnnxNode, rank: int, given: Option<Tensor>): Result<int[], string> {
+  let ax: int[] = match given {
+    Some(t) => t.data.map(nnInt),
+    None => match nnAttr(n, "axes") {
+      Some(a) => a.ints,
+      None => [],
+    },
+  }
+  var out: int[] = []
+  for a in ax {
+    if a < 0 - rank || a >= rank { return Err("onnx: {n.op} axis {a} is out of range for rank {rank}") }
+    out.push(if a < 0 { a + rank } else { a })
+  }
+  Ok(out)
+}
+
+fn nnReduceMean(n: OnnxNode, x: Tensor, given: Option<Tensor>): Result<Tensor, string> {
+  let rank = x.dims.len
+  var ax = nnAxes(n, rank, given)?
+  if ax.len == 0 { for k in 0..rank { ax.push(k) } }
+  let keep = nnAttrI(n, "keepdims", 1) == 1
+  var outDims: int[] = []
+  var kept: int[] = []
+  for k in 0..rank {
+    if ax.contains(k) {
+      if keep { outDims.push(1) }
+      kept.push(1)
+    } else {
+      outDims.push(x.dims[k])
+      kept.push(x.dims[k])
+    }
+  }
+  let total = nnSize(kept)
+  var sums = filled(total, 0.0)
+  var count = 1
+  for a in ax { count = count * x.dims[a] }
+  for i in 0..x.data.len {
+    // the multi-index of i, with reduced axes set to 0
+    var rem = i
+    var idx = 0
+    var stride = 1
+    var k = rank - 1
+    while k >= 0 {
+      let o = rem % x.dims[k]
+      rem = rem / x.dims[k]
+      if !ax.contains(k) { idx += o * stride }
+      stride = stride * kept[k]
+      k -= 1
+    }
+    sums[idx] += x.data[i]
+  }
+  let c = float(count)
+  Ok(Tensor { dims: outDims, data: sums.map(s => s / c) })
+}
+
+fn nnConcat(ts: Tensor[], axis0: int): Result<Tensor, string> {
+  let rank = ts[0].dims.len
+  if axis0 < 0 - rank || axis0 >= rank { return Err("onnx: Concat axis {axis0} is out of range for rank {rank}") }
+  let axis = if axis0 < 0 { axis0 + rank } else { axis0 }
+  for t in ts {
+    if t.dims.len != rank { return Err("onnx: Concat of shapes {ts[0].dims} and {t.dims}") }
+    for k in 0..rank {
+      if k != axis && t.dims[k] != ts[0].dims[k] { return Err("onnx: Concat of shapes {ts[0].dims} and {t.dims} on axis {axis}") }
+    }
+  }
+  var outer = 1
+  for k in 0..axis { outer = outer * ts[0].dims[k] }
+  var inner = 1
+  for k in (axis + 1)..rank { inner = inner * ts[0].dims[k] }
+  var dims = ts[0].dims
+  var total = 0
+  for t in ts {
+    if total > 2147483647 - t.dims[axis] { return Err("onnx: Concat's output is too large") }
+    total += t.dims[axis]
+  }
+  dims[axis] = total
+  var out: float[] = []
+  for o in 0..outer {
+    for t in ts {
+      let w = t.dims[axis] * inner
+      for i in 0..w { out.push(t.data[o * w + i]) }
+    }
+  }
+  Ok(Tensor { dims, data: out })
+}
+
+/// a Slice bound: negative counts from the end; ONNX ends are often INT64_MAX, so clamp before converting
+fn nnClampi(v: float, d: int): int {
+  let fd = float(d)
+  let c = if v != v { 0.0 } else if v > fd { fd } else if v < 0.0 - fd { 0.0 - fd } else { v }
+  let n = int(c)
+  if n < 0 { n + d } else { n }
+}
+
+fn nnSlice(n: OnnxNode, x: Tensor, starts: Tensor, ends: Tensor, axes: Option<Tensor>, steps: Option<Tensor>): Result<Tensor, string> {
+  let rank = x.dims.len
+  var lo: int[] = []
+  var hi: int[] = []
+  var st: int[] = []
+  for k in 0..rank {
+    lo.push(0)
+    hi.push(x.dims[k])
+    st.push(1)
+  }
+  let ax = match axes {
+    Some(t) => nnAxes(n, rank, Some(t))?,
+    None => {
+      var all: int[] = []
+      for i in 0..starts.data.len { all.push(i) }
+      all
+    },
+  }
+  let nsteps = match steps {
+    Some(t) => t.data.len,
+    None => ax.len,
+  }
+  if ax.len > rank || starts.data.len < ax.len || ends.data.len < ax.len || nsteps < ax.len { return Err("onnx: Slice of rank {rank} with {starts.data.len} starts, {ends.data.len} ends and {ax.len} axes") }
+  for i in 0..ax.len {
+    let a = ax[i]
+    let d = x.dims[a]
+    let step = match steps {
+      Some(t) => nnInt(t.data[i]),
+      None => 1,
+    }
+    if step != 1 { return Err("onnx: Slice with step {step} is not supported") }
+    lo[a] = max(0, min(nnClampi(starts.data[i], d), d))
+    hi[a] = max(lo[a], min(nnClampi(ends.data[i], d), d))
+  }
+  var outDims: int[] = []
+  for k in 0..rank { outDims.push(hi[k] - lo[k]) }
+  let n = nnSize(outDims)
+  var out: float[] = []
+  for i in 0..n {
+    var rem = i
+    var idx = 0
+    var stride = 1
+    var k = rank - 1
+    while k >= 0 {
+      let o = rem % outDims[k]
+      rem = rem / outDims[k]
+      idx += (o + lo[k]) * stride
+      stride = stride * x.dims[k]
+      k -= 1
+    }
+    out.push(x.data[idx])
+  }
+  Ok(Tensor { dims: outDims, data: out })
+}
+
+/// Run the graph on its inputs (in m.inputs order); the graph's outputs, in order. A shape that does not fit the
+/// graph is an Err "onnx: …".
+fn Model.run(m: Model, inputs: Tensor[]): Result<Tensor[], string> {
+  if inputs.len != m.inputs.len { return Err("onnx: the graph takes {m.inputs.len} input(s) ({m.inputs.join(", ")}), got {inputs.len}") }
+  for i in 0..inputs.len {
+    let n = nnCount(inputs[i].dims, "input '{m.inputs[i]}'")?
+    if n != inputs[i].data.len { return Err("onnx: input '{m.inputs[i]}' has shape {inputs[i].dims} ({n} values) but holds {inputs[i].data.len}") }
+  }
+  let nw = m.weights.len
+  var acts: Tensor[] = []
+  for i in nw..m.slots { acts.push(Tensor { dims: [], data: [] }) }
+  for i in 0..inputs.len { acts[i] = inputs[i] }
+  for n in m.nodes {
+    let out = nnNodeRun(m, acts, n)?
+    acts[n.out - nw] = out
+  }
+  var outs: Tensor[] = []
+  for k in m.outSlots { outs.push(if k < nw { m.weights[k] } else { acts[k - nw] }) }
+  Ok(outs)
+}
+
+fn nnHas(n: OnnxNode, i: int): bool => i < n.ins.len && n.ins[i] >= 0
+fn nnArg(m: Model, acts: Tensor[], n: OnnxNode, i: int): Tensor {
+  let k = n.ins[i]
+  if k < m.weights.len { m.weights[k] } else { acts[k - m.weights.len] }
+}
+
+// one node (helpers take the values as parameters: a closure would capture, and so copy, every activation); load
+// checked its operator and its number of inputs
+fn nnNodeRun(m: Model, acts: Tensor[], n: OnnxNode): Result<Tensor, string> {
+  if n.op == "Gemm" { return nnGemm(n, nnArg(m, acts, n, 0), nnArg(m, acts, n, 1), if nnHas(n, 2) { Some(nnArg(m, acts, n, 2)) } else { None }) }
+  if n.op == "Add" { return nnBinary(nnArg(m, acts, n, 0), nnArg(m, acts, n, 1), (x, y) => x + y) }
+  if n.op == "Sub" { return nnBinary(nnArg(m, acts, n, 0), nnArg(m, acts, n, 1), (x, y) => x - y) }
+  if n.op == "Mul" { return nnBinary(nnArg(m, acts, n, 0), nnArg(m, acts, n, 1), (x, y) => x * y) }
+  if n.op == "Div" { return nnBinary(nnArg(m, acts, n, 0), nnArg(m, acts, n, 1), (x, y) => x / y) }
+  if n.op == "Pow" { return nnBinary(nnArg(m, acts, n, 0), nnArg(m, acts, n, 1), (x, y) => if y == 2.0 { x * x } else { pow(x, y) }) }
+  if n.op == "Sqrt" { return Ok(nnUnary(nnArg(m, acts, n, 0), x => sqrt(x))) }
+  if n.op == "Sigmoid" { return Ok(nnUnary(nnArg(m, acts, n, 0), nnSigmoid)) }
+  if n.op == "Tanh" { return Ok(nnUnary(nnArg(m, acts, n, 0), nnTanh)) }
+  if n.op == "Relu" { return Ok(nnUnary(nnArg(m, acts, n, 0), x => if x > 0.0 { x } else { 0.0 })) }
+  if n.op == "Neg" { return Ok(nnUnary(nnArg(m, acts, n, 0), x => 0.0 - x)) }
+  if n.op == "Identity" { return Ok(nnArg(m, acts, n, 0)) }
+  if n.op == "ReduceMean" { return nnReduceMean(n, nnArg(m, acts, n, 0), if nnHas(n, 1) { Some(nnArg(m, acts, n, 1)) } else { None }) }
+  if n.op == "Concat" {
+    var ts: Tensor[] = []
+    for i in 0..n.ins.len { ts.push(nnArg(m, acts, n, i)) }
+    return nnConcat(ts, nnAttrI(n, "axis", 0))
+  }
+  if n.op == "Slice" { return nnSlice(n, nnArg(m, acts, n, 0), nnArg(m, acts, n, 1), nnArg(m, acts, n, 2), if nnHas(n, 3) { Some(nnArg(m, acts, n, 3)) } else { None }, if nnHas(n, 4) { Some(nnArg(m, acts, n, 4)) } else { None }) }
+  match nnAttr(n, "value") {
+    Some(at) => match at.t {
+      Some(t) => Ok(t),
+      None => Err("onnx: a Constant without a tensor value"),
+    },
+    None => Err("onnx: a Constant without a value"),
+  }
+}

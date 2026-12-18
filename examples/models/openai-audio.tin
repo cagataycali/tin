@@ -1,0 +1,38 @@
+// Speech, transcription, embeddings and moderation with std/openai.
+//   OPENAI_API_KEY=… tin run examples/models/openai-audio.tin
+import "std/openai"
+
+fn main() {
+  let c = openai.fromEnv()
+
+  // text → speech (gpt-4o-mini-tts): WAV bytes, steered by instructions
+  var s = openai.speechOptions()
+  s.voice = "coral"
+  s.instructions = "Warm and upbeat."
+  let wav = match c.speech("Tin agents can talk now.", s) {
+    Ok(b) => b,
+    Err(e) => {
+      print("speech failed: {e.show()}")
+      return
+    }
+  }
+  print("speech: {wav.len} bytes {writeBytes("hello.wav", wav)}")
+
+  // speech → text (gpt-transcribe); a prompt steers the spelling of names
+  var t = openai.transcribeOptions()
+  t.prompt = "Tin is a programming language."
+  match c.transcribe(wav, "hello.wav", t) {
+    Ok(r) => print("heard: {r.text}"),
+    Err(e) => print("transcribe failed: {e.show()}"),
+  }
+
+  // embeddings: closer meaning, higher cosine
+  let e = c.embed("text-embedding-3-large", ["a cat sat on the mat", "a kitten rested on the rug", "quarterly tax filing"], 256).or([])
+  if e.len == 3 { print("cat~kitten {openai.cosine(e[0], e[1]) > openai.cosine(e[0], e[2])}") }
+
+  // moderation (omni-moderation-latest)
+  match c.moderate("Good morning, have a lovely day!") {
+    Ok(m) => print("flagged: {m.flagged}"),
+    Err(e) => print("moderation failed: {e.show()}"),
+  }
+}

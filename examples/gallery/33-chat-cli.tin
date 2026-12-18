@@ -1,0 +1,35 @@
+// run: --replay tests/tapes/gallery-33-chat-cli.json
+// Chat CLI: a terminal chat with an agent that remembers the conversation, slash commands (/reset, /calls, /quit),
+// and a tool for notes the agent keeps for you. npm test types 33-chat-cli.in and replays a recorded Claude Haiku
+// run (tests/tapes/gallery-33-chat-cli.json); tin run talks to Bedrock.
+
+/// Save a note for the user.
+tool fn note(
+  /// the note, as the user said it
+  text: string,
+): string => "saved note: {text}"
+
+agent Assistant {
+  model: "bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  system: "You are a helpful assistant in a terminal. Keep answers short. Save notes when asked."
+  tools: [note]
+}
+
+fn main() {
+  print("chat with the assistant; /reset, /calls, /quit")
+  loop {
+    let line = input("you> ").trim()
+    match line {
+      "" | "/quit" => {
+        print("bye")
+        return
+      },
+      "/reset" => {
+        Assistant.reset()
+        print("(new conversation)")
+      },
+      "/calls" => print("({Assistant.turns()} model calls so far)"),
+      _ => print("bot> {Assistant(line)}"),
+    }
+  }
+}

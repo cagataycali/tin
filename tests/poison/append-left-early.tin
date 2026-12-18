@@ -1,0 +1,48 @@
+// `x = x + a + b` on a string var, left before it is done by a piece after the first (`?`, return, break, continue):
+// x keeps what it had. Before this was fixed x was left on a block the append had moved or freed: a wrong value, a
+// double free or a read out of bounds.
+fn long(): string => "0123456789012345678901234567890123456789012345678901234567890123456789"
+
+fn byTry(p: Option<string>): Option<string> {
+  var x = "T" + ":"
+  x = x + long() + p?
+  Some(x)
+}
+
+fn byReturn(o: Option<string>): string {
+  var x = "head" + ":"
+  x = x + long() + (match o { Some(v) => v, None => return "left" })
+  x
+}
+
+fn byContinue(n: int): string {
+  var x = "L" + ":"
+  var i = 0
+  while i < n {
+    i += 1
+    var o: Option<string> = if i < n { None } else { Some("end") }
+    x = x + long() + (match o { Some(v) => v, None => continue })
+  }
+  x
+}
+
+fn byBreak(n: int): string {
+  var x = "B" + ":"
+  for i in 0..n {
+    x = x + long() + (if i < 2 { str(i) } else { break })
+  }
+  x
+}
+
+fn main() {
+  print(byTry(None))
+  print(byTry(Some("!")))
+  print(byReturn(None))
+  print(byReturn(Some("!")))
+  print(byContinue(3))
+  print(byBreak(5))
+  // blocks freed above are handed out again here: nothing may still point at one
+  var after: string[] = []
+  for i in 0..8 { after.push("x".repeat(8 + i * 16)) }
+  print(after.map((a) => a.len))
+}

@@ -1,0 +1,10 @@
+// Refused: a model's reply may not choose where to connect (a prompt can point it at an internal service).
+agent Picker { model: "mock" }
+
+fn main() {
+  let host = Picker("which host should I reach?")
+  match tcpConnect(host, 6379) {
+    Ok(c) => c.close()
+    Err(e) => print(e)
+  }
+}

@@ -1,0 +1,100 @@
+// Stripe's API: form-encoded requests with nested params (metadata[k]=v, items[0][price]=…), idempotency keys, and
+// webhook signature verification (Stripe-Signature: t=…,v1=…; HMAC-SHA256, 5-minute tolerance). Reaches net.fetch, clock.
+import "std/url"
+
+/// An API key (sk_test_… or sk_live_…) and the API version to pin (or "" for the account default).
+type Client = { key: string, version: string }
+
+fn client(key: string): Client => Client { key: key, version: "" }
+
+/// Flatten JSON params the way Stripe expects: {"metadata":{"a":"1"},"items":[{"price":"p"}]} →
+/// metadata[a]=1, items[0][price]=p.
+type Pairs = { items: (string, string)[] }
+
+fn flatten(prefix: string, j: Json, out: inout Pairs) {
+  match j {
+    Obj(fs) => for kv in fs { flatten(if prefix == "" { kv.0 } else { "{prefix}[{kv.0}]" }, kv.1, &out) }
+    Arr(xs) => for i in 0..xs.len { flatten("{prefix}[{i}]", xs[i], &out) }
+    Str(s) => out.items.push((prefix, s))
+    Bool(b) => out.items.push((prefix, if b { "true" } else { "false" }))
+    Null => out.items.push((prefix, ""))
+    Num(n) => out.items.push((prefix, if n == float(int(n)) { "{int(n)}" } else { "{n}" }))
+  }
+}
+
+/// The form body for params.
+fn form(params: Json): string {
+  var kvs = Pairs { items: [] }
+  flatten("", params, &kvs)
+  join(kvs.items.map((kv) => "{url.encode(kv.0)}={url.encode(kv.1)}"), "&")
+}
+
+/// Call any endpoint: method, path like "/v1/customers", params (Obj or Null), and an idempotency key ("" for none).
+fn Client.call(c: Client, method: string, path: string, params: Json, idempotency: string): Result<Json, string> {
+  var hs = [("authorization", "Bearer {c.key}"), ("content-type", "application/x-www-form-urlencoded")]
+  if c.version != "" { hs.push(("stripe-version", c.version)) }
+  if idempotency != "" { hs.push(("idempotency-key", idempotency)) }
+  let body = if params == Null { "" } else { form(params) }
+  let u = if method == "GET" && body != "" { "https://api.stripe.com{path}?{body}" } else { "https://api.stripe.com{path}" }
+  let r = http(method, u, hs, (if method == "GET" { "" } else { body }).bytes())?
+  let j = parseJson(r.text()?)?
+  if r.status >= 200 && r.status < 300 { Ok(j) } else { Err("stripe {r.status}: {j.field("error").field("message").asStr().or(j.stringify())}") }
+}
+
+/// POST /v1/customers.
+fn Client.createCustomer(c: Client, email: string, name: string): Result<Json, string> => c.call("POST", "/v1/customers", Obj([("email", Str(email)), ("name", Str(name))]), "")
+
+/// POST /v1/payment_intents (amount in the currency's smallest unit), with an idempotency key.
+fn Client.createPaymentIntent(c: Client, amount: int, currency: string, customer: string, idempotency: string): Result<Json, string> {
+  var p = Obj([("amount", Num(float(amount))), ("currency", Str(currency)), ("automatic_payment_methods", Obj([("enabled", Bool(true))]))])
+  if customer != "" { p = p.with("customer", Str(customer)) }
+  c.call("POST", "/v1/payment_intents", p, idempotency)
+}
+
+/// POST /v1/checkout/sessions for one price, returning the session (its "url" is where to send the buyer).
+fn Client.checkout(c: Client, price: string, quantity: int, success: string, cancel: string): Result<Json, string> =>
+  c.call("POST", "/v1/checkout/sessions", Obj([("mode", Str("payment")), ("success_url", Str(success)), ("cancel_url", Str(cancel)), ("line_items", Arr([Obj([("price", Str(price)), ("quantity", Num(float(quantity)))])]))]), "")
+
+/// GET a list endpoint like "/v1/customers" with params such as limit.
+fn Client.list(c: Client, path: string, params: Json): Result<Json[], string> => Ok(c.call("GET", path, params, "")?.field("data").items())
+
+/// The v1 signature Stripe computes for a payload at a timestamp.
+fn signature(secret: string, timestamp: string, payload: string): string => hmacSha256(secret.bytes(), "{timestamp}.{payload}".bytes()).hex()
+
+/// Check a Stripe-Signature header against the raw payload at `nowSec`; Ok(the event JSON).
+fn verifyAt(secret: string, header: string, payload: string, nowSec: float): Result<Json, string> {
+  var ts = ""
+  var sigs: string[] = []
+  for part in header.split(",") {
+    let eq = part.indexOf("=")
+    if eq > 0 {
+      let k = part.slice(0, eq).trim()
+      let v = part.slice(eq + 1, part.len).trim()
+      if k == "t" { ts = v } else if k == "v1" { sigs.push(v) }
+    }
+  }
+  let t = match parseFloat(ts) { Some(t) => t, None => return Err("no timestamp in Stripe-Signature") }
+  if nowSec - t > 300.0 { return Err("webhook timestamp is more than 5 minutes old") }
+  let want = signature(secret, ts, payload).bytes()
+  for s in sigs { if constantTimeEquals(want, s.bytes()) { return parseJson(payload) } }
+  Err("no matching v1 signature")
+}
+
+/// verifyAt for now.
+fn verify(secret: string, header: string, payload: string): Result<Json, string> => verifyAt(secret, header, payload, unixMillis() / 1000.0)
+
+test "nested form params" {
+  assertEq(form(Obj([("amount", Num(2000.0)), ("metadata", Obj([("order", Str("A 1"))])), ("items", Arr([Obj([("price", Str("p_1"))])])), ("x", Bool(true))])),
+    "amount=2000&metadata%5Border%5D=A%201&items%5B0%5D%5Bprice%5D=p_1&x=true")
+}
+
+test "webhook signatures" {
+  let payload = "\{\"id\":\"evt_1\",\"type\":\"payment_intent.succeeded\"\}"
+  let sig = signature("whsec_test", "1700000000", payload)
+  assertEq(sig, "001ce3ef73e456cedaab328328720d3ad59defb8bbd0f1518f46c04ad4ac0bb7") // computed independently with Python hmac
+  let header = "t=1700000000,v1=deadbeef,v1={sig}"
+  assertEq(verifyAt("whsec_test", header, payload, 1700000100.0).map((e) => e.field("type").asStr()), Ok(Some("payment_intent.succeeded")))
+  assert(verifyAt("whsec_test", header, payload, 1700009999.0).isErr())
+  assert(verifyAt("other", header, payload, 1700000100.0).isErr())
+  assert(verifyAt("whsec_test", "v1={sig}", payload, 1700000100.0).isErr())
+}

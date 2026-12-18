@@ -1,0 +1,42 @@
+// A TCP echo server and its client in one program: tcpListen, an accept loop that spawns a task per connection,
+// tcpConnect, line reads and writes.   tin run examples/net/tcp-echo.tin
+// (needs net.listen and net.connect: tin caps examples/net/tcp-echo.tin)
+
+fn serve(c: TcpConn) {
+  c.timeout(5s)
+  loop {
+    match c.readLine() {
+      Ok(Some(line)) => { c.write("echo: " + line + "\n").or(0); {} }
+      _ => break
+    }
+  }
+  c.close()
+}
+
+fn acceptSome(l: TcpListener, n: int) {
+  for i in 0..n {
+    match l.accept() {
+      Ok(c) => { spawn serve(c); {} }
+      Err(e) => print("accept: {e}")
+    }
+  }
+}
+
+fn main() {
+  // 127.0.0.1 and a free port (0): l.port says which
+  let l = tcpListen(0).unwrap()
+  let server = spawn acceptSome(l, 2)
+  for n in 0..2 {
+    let c = tcpConnect("127.0.0.1", l.port).unwrap()
+    c.write("hello {n}\nsecond line\r\n").unwrap()
+    print(c.readLine().unwrap().unwrap())
+    print(c.readLine().unwrap().unwrap())
+    c.close()
+  }
+  await server
+  l.close()
+  match tcpConnect("127.0.0.1", 1) {
+    Ok(_) => print("connected to port 1?")
+    Err(e) => print("as expected: {e}")
+  }
+}

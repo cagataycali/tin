@@ -1,0 +1,45 @@
+// WebSocket chat: rooms at /room/:id, a nick per connection, "/nick" to rename, "/me" for actions, a plain
+// text protocol any browser can speak, and an HTTP route that announces into a room from outside.
+//   tin serve examples/gallery/05-websocket-chat.ws.tin   then   websocat ws://localhost:8080/room/lobby?nick=ada
+
+type Member = { room: string, nick: string }
+
+server Chat grants [net.listen(8080)] {
+  ws "/room/:id" {
+    maxMessage: 4096
+    onSlow: drop
+    idle: 120s
+    open(c): Member => {
+      let room = "room:" + c.param("id")
+      c.subscribe(room).or(0)
+      let nick = c.query.getOr("nick", "guest{c.id}")
+      c.send("welcome to {c.param("id")}, {nick}").or(0)
+      c.publish(room, WsText("* {nick} joined"))
+      Member { room, nick }
+    }
+    message(c, m, me: inout Member) {
+      match m {
+        WsText(t) => if t.startsWith("/nick ") {
+          let old = me.nick
+          me.nick = t.slice(6, t.len).trim()
+          wsPublish(me.room, WsText("* {old} is now {me.nick}"))
+        } else if t.startsWith("/me ") {
+          wsPublish(me.room, WsText("* {me.nick} {t.slice(4, t.len)}"))
+        } else if t.trim().isEmpty() {
+          c.send("(empty messages are not sent)").or(0)
+        } else {
+          c.publish(me.room, WsText("<{me.nick}> {t}"))
+        }
+        WsBinary(_) => c.close(1003, "text only"),
+      }
+    }
+    close(c, code, reason, me: Member) {
+      wsPublish(me.room, WsText("* {me.nick} left"))
+    }
+  }
+
+  post "/announce/:room" (req) => {
+    let n = wsPublish("room:" + req.params.getOr("room", ""), WsText("[announcement] {req.body}"))
+    "sent to {n}"
+  }
+}

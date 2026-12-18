@@ -1,0 +1,19 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  let pick = sequence([
+    step(Pose { shoulder_lift: 20deg, elbow_flex: 40deg }, 1s),
+    step(Pose { gripper: 0.8rad }, 300ms),
+    step(Pose { gripper: 0rad }, 300ms),
+  ])
+  print(arm.run(pick, 2s, 50Hz).final.at("elbow_flex").deg().fixed(1))
+
+  // None is a hold: nothing is written, and the run counts it
+  let wait = policy(o => if o.t < 3s { None } else { Some(Pose { gripper: 0.2rad }) })
+  let r = arm.run(wait, 1s, 10Hz)
+  print("{r.steps} steps, {r.holds} holds")
+
+  let shaky = perturb(policy(o => Some(Pose { wrist_roll: 0rad })), 7, 2deg)
+  print(arm.run(shaky, 1s, 100Hz).final.at("wrist_roll").deg().fixed(3))
+}

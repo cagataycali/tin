@@ -1,0 +1,17 @@
+// The smallest WebSocket server that answers by itself: text back with a count, bytes back as they came.
+//   tin serve examples/net/echo-ws.tin   →   ws://localhost:8080/echo
+
+type Count = { n: int }
+
+server Echo grants [net.listen(8080)] {
+  ws "/echo" {
+    open(c): Count => Count { n: 0 }
+    message(c, m, k: inout Count) {
+      k.n += 1
+      match m {
+        WsText(t) => c.send("{k.n}: {t}").or(0)
+        WsBinary(b) => c.sendBytes(b).or(0)
+      }
+    }
+  }
+}

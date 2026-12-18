@@ -1,0 +1,17 @@
+// run: --yes --replay tests/tapes/learn-coder-shell-yes.json
+/// Run a shell command and return what it printed.
+guarded tool fn shell(cmd: string): Result<string, string> {
+  let r = command("/bin/sh", ["-c", cmd]).timeout(60s).run()?
+  Ok("exit {r.status}\n{r.stdout}{r.stderr}")
+}
+
+agent Coder {
+  model: "tin:2b"
+  system: "You are a coding agent. Use the shell. If a call is not approved, say so."
+  tools: [shell]
+  on toolCall(name, input) => print("{name} {input}")
+}
+
+fn main() {
+  print(Coder("Print the word hello with the shell."))
+}

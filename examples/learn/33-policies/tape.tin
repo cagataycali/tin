@@ -1,0 +1,14 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  let r = arm.run(perturb(policy(o => Some(Pose { shoulder_pan: 1rad })), 3, 0.1rad), 1s, 20Hz)
+  print("{r.tape.q.len} ticks recorded")
+
+  var again = Arm()
+  print(again.verify(r.tape))
+
+  var moved = Arm()
+  moved.act(Pose { elbow_flex: 0.1rad })
+  print(moved.verify(r.tape))
+}

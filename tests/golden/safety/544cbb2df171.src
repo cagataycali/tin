@@ -1,0 +1,8 @@
+guarded tool fn wipe(path: string): string {
+  print("WIPE RAN for {path}")
+  "wiped {path}"
+}
+guarded tool fn both(p: string): string => wipe(p)
+agent A { model: "mock"
+ tools: [both] }
+fn main() { print(A("x")) }

@@ -1,0 +1,12 @@
+// What `tin caps` says about a program on the mesh.
+import "std/mesh"
+
+fn main() {
+  let s = mesh.serve("helper").unwrap()
+  match s.next(10s) {
+    Ok(Some(a)) => s.reply(a, "busy").unwrap()
+    _ => false
+  }
+  print(mesh.ask("planner", "status?").isOk())
+  print(mesh.act("lab", "arm1", Obj([("gripper", Num(0.0))]), 1).isOk())
+}

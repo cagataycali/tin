@@ -1,0 +1,33 @@
+fn check(a: string, b: string): bool {
+  let ca = a.chars()
+  let cb = b.chars()
+  if ca.len != cb.len { return false }
+  var fwd: Map<char, char> = newMap()
+  var bwd: Map<char, char> = newMap()
+  for i in 0..ca.len {
+    let x = ca[i]
+    let y = cb[i]
+    match fwd.get(x) {
+      Some(v) => if v != y { return false }
+      None => fwd.set(x, y)
+    }
+    match bwd.get(y) {
+      Some(v) => if v != x { return false }
+      None => bwd.set(y, x)
+    }
+  }
+  true
+}
+
+fn main() {
+  let text = match readFile("/dev/stdin") {
+    Ok(t) => t
+    Err(_) => ""
+  }
+  let ws = text.words()
+  if ws.len < 2 {
+    print("no")
+    return
+  }
+  if check(ws[0], ws[1]) { print("yes") } else { print("no") }
+}

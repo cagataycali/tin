@@ -1,0 +1,2 @@
+agent A { model: "mock" }
+fn main() { let r = A("url?"); match fetch(r) { Ok(b) => print(b), Err(e) => print(e) } }

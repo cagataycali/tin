@@ -1,0 +1,751 @@
+// secp256k1 (SEC 2), the curve of Bitcoin and Ethereum, in Tin: public keys, ECDSA signatures with a deterministic
+// nonce (RFC 6979, HMAC-SHA256), low-s, the recovery id, and public-key recovery (what Ethereum's ecrecover does). The
+// same bytes on every host (tin run, the browser, WASI, native) with no library.
+// import "std/secp256k1"   then   let sig = secp256k1.sign(secret, digest)?   secp256k1.recover(digest, sig)?
+//
+// Numbers live in i64[] limbs, least significant first, and every operation returns a canonical value (below its
+// modulus). The field (mod p = 2^256 - 2^32 - 977), where nearly all the work is, has ten 26-bit limbs: a product
+// of two limbs is under 2^52 and a column of ten under 2^56, and a wide product folds back as times 2^32 + 977. The
+// scalars (mod n) have sixteen 16-bit limbs, folded back the same way (n's c has 129 bits). Points are Jacobian
+// (X, Y, Z), with Z = 0 for the point at infinity. kG adds multiples of G written out below (no doublings past 64);
+// kP for another point takes a 4-bit window. The field's inverse and square root are fixed addition chains (255
+// squarings each), a scalar's inverse the binary extended Euclidean algorithm. Not constant-time: the branches and the
+// windows depend on the secret, so a process that can time this one could learn about the key. Use it for test keys
+// and small amounts, or sign elsewhere.
+// tests/eth.test.ts checks published vectors and compares with node:crypto (OpenSSL).
+
+/// An ECDSA signature: r and s (32 bytes each, big-endian, s at most n/2) and the recovery id v (0 or 1: the parity
+/// of the y of the point kG; 2 and 3, for an x at or past n, are refused as Ethereum refuses them).
+type Signature = { r: Bytes, s: Bytes, v: int }
+
+fn lz(): i64[] => filled(16, i64(0))
+
+fn lone(): i64[] {
+  var o = lz()
+  o[0] = i64(1)
+  o
+}
+
+fn limbs(xs: int[]): i64[] {
+  var out: i64[] = []
+  for x in xs { out.push(i64(x)) }
+  out
+}
+
+// ── the scalars, mod n: sixteen 16-bit limbs ──
+
+/// the group order n
+fn nM(): i64[] => limbs([0x4141, 0xd036, 0x5e8c, 0xbfd2, 0xa03b, 0xaf48, 0xdce6, 0xbaae, 0xfffe, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff])
+/// 2^256 - n
+fn nC(): i64[] => limbs([0xbebf, 0x2fc9, 0xa173, 0x402d, 0x5fc4, 0x50b7, 0x2319, 0x4551, 1])
+/// n / 2, rounded down: an s above it is high
+fn nHalf(): i64[] => limbs([0x20a0, 0x681b, 0x2f46, 0xdfe9, 0x501d, 0x57a4, 0x6e73, 0x5d57, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0x7fff])
+
+/// 32 bytes, big-endian, as limbs (any 256-bit number, not reduced)
+fn fromBytes(b: Bytes): i64[] {
+  var o = lz()
+  for i in 0..16 { o[i] = i64(b.at(31 - 2 * i) + b.at(30 - 2 * i) * 256) }
+  o
+}
+
+/// the 32 big-endian bytes of a number below 2^256
+fn toBytes(a: i64[]): Bytes {
+  var out: int[] = filled(32, 0)
+  for i in 0..16 {
+    let v = a[i].lo32()
+    out[31 - 2 * i] = v & 255
+    out[30 - 2 * i] = v.ushr(8) & 255
+  }
+  bytesOf(out)
+}
+
+fn isZero(a: i64[]): bool {
+  for x in a { if x != i64(0) { return false } }
+  true
+}
+
+/// -1, 0 or 1 as a < b, a == b, a > b (both canonical sixteen limbs)
+fn cmp(a: i64[], b: i64[]): int {
+  var i = 15
+  while i >= 0 {
+    if a[i] < b[i] { return 0 - 1 }
+    if a[i] > b[i] { return 1 }
+    i -= 1
+  }
+  0
+}
+
+/// a - b for a >= b (sixteen limbs each)
+fn subRaw(a: i64[], b: i64[]): i64[] {
+  var o = lz()
+  var borrow = i64(0)
+  for i in 0..16 {
+    var v = a[i] - b[i] - borrow
+    if v < i64(0) {
+      v = v + i64(65536)
+      borrow = i64(1)
+    } else { borrow = i64(0) }
+    o[i] = v
+  }
+  o
+}
+
+/// t (34 columns, not negative, the top two zero) mod m = 2^256 - c (c at most 9 limbs): the limbs at 2^256 and up fold
+/// back as times c until none is left, then m comes off once if the value is still too big
+fn reduce(t: inout i64[], m: i64[], c: i64[]): i64[] {
+  var more = true
+  while more {
+    var cy = i64(0)
+    for i in 0..34 {
+      let v = t[i] + cy
+      t[i] = v & i64(0xffff)
+      cy = v.shr(16)
+    }
+    more = false
+    for i in 16..32 {
+      let h = t[i]
+      if h != i64(0) {
+        more = true
+        t[i] = i64(0)
+        for j in 0..c.len { t[i - 16 + j] = t[i - 16 + j] + h.wrapMul(c[j]) }
+      }
+    }
+  }
+  var o: i64[] = filled(16, i64(0))
+  for i in 0..16 { o[i] = t[i] }
+  if cmp(o, m) >= 0 { o = subRaw(o, m) }
+  o
+}
+
+/// a * b mod m (a and b canonical)
+fn mulMod(a: i64[], b: i64[], m: i64[], c: i64[]): i64[] {
+  var t: i64[] = filled(34, i64(0))
+  for i in 0..16 {
+    let ai = a[i]
+    if ai != i64(0) {
+      for j in 0..16 { t[i + j] = t[i + j] + ai.wrapMul(b[j]) }
+    }
+  }
+  reduce(&t, m, c)
+}
+
+fn addMod(a: i64[], b: i64[], m: i64[], c: i64[]): i64[] {
+  var t: i64[] = filled(34, i64(0))
+  for i in 0..16 { t[i] = a[i] + b[i] }
+  reduce(&t, m, c)
+}
+
+fn subMod(a: i64[], b: i64[], m: i64[]): i64[] {
+  if cmp(a, b) >= 0 { return subRaw(a, b) }
+  // a - b + m = m - (b - a)
+  subRaw(m, subRaw(b, a))
+}
+
+fn nmul(a: i64[], b: i64[]): i64[] => mulMod(a, b, nM(), nC())
+fn nadd(a: i64[], b: i64[]): i64[] => addMod(a, b, nM(), nC())
+/// a number below 2^256 taken mod n (one subtraction is enough: 2^256 < 2n)
+fn nreduce(a: i64[]): i64[] => if cmp(a, nM()) >= 0 { subRaw(a, nM()) } else { a }
+
+/// x / 2, with top as the bit above the sixteen limbs
+fn half(x: i64[], top: i64): i64[] {
+  var o = lz()
+  for i in 0..16 {
+    let hi = if i < 15 { x[i + 1] & i64(1) } else { top }
+    o[i] = x[i].shr(1) | hi.shl(15)
+  }
+  o
+}
+
+/// x / 2 mod n (x canonical): x + n first when x is odd
+fn halfMod(x: i64[], m: i64[]): i64[] {
+  if (x[0] & i64(1)) == i64(0) { return half(x, i64(0)) }
+  var t = lz()
+  var c = i64(0)
+  for i in 0..16 {
+    let s = x[i] + m[i] + c
+    t[i] = s & i64(0xffff)
+    c = s.shr(16)
+  }
+  half(t, c)
+}
+
+fn isOne(a: i64[]): bool {
+  if a[0] != i64(1) { return false }
+  for i in 1..16 { if a[i] != i64(0) { return false } }
+  true
+}
+
+/// 1 / a mod n (0 < a < n): the binary extended Euclidean algorithm, shifts and subtractions only
+fn ninv(a: i64[]): i64[] {
+  let m = nM()
+  var u = a
+  var v = m
+  var x1 = lone()
+  var x2 = lz()
+  while !isOne(u) && !isOne(v) {
+    while (u[0] & i64(1)) == i64(0) {
+      u = half(u, i64(0))
+      x1 = halfMod(x1, m)
+    }
+    while (v[0] & i64(1)) == i64(0) {
+      v = half(v, i64(0))
+      x2 = halfMod(x2, m)
+    }
+    if cmp(u, v) >= 0 {
+      u = subRaw(u, v)
+      x1 = subMod(x1, x2, m)
+    } else {
+      v = subRaw(v, u)
+      x2 = subMod(x2, x1, m)
+    }
+  }
+  if isOne(u) { x1 } else { x2 }
+}
+
+// ── the field, mod p = 2^256 - 2^32 - 977: ten 26-bit limbs (the top one 22 bits) ──
+// These run thousands of times a signature. A product of two limbs is under 2^52 and a column of ten under 2^56, so a
+// product's nineteen columns add up without overflow; then they are carried into 26-bit limbs and the limbs at 2^260
+// and up fold back as times 2^4 (2^32 + 977) (2^256 = 2^32 + 977 mod p), the bits at 2^256 and up as times 2^32 + 977.
+// Every operation returns a canonical value (below p).
+
+fn fz(): i64[] => filled(10, i64(0))
+
+fn fone(): i64[] {
+  var o = fz()
+  o[0] = i64(1)
+  o
+}
+
+/// a number below p in sixteen 16-bit limbs, as field limbs
+fn f26(a: i64[]): i64[] {
+  var o = fz()
+  var acc = i64(0)
+  var bits = 0
+  var j = 0
+  for i in 0..16 {
+    acc = acc | a[i].shl(bits)
+    bits += 16
+    if bits >= 26 && j < 9 {
+      o[j] = acc & i64(0x3ffffff)
+      acc = acc.shr(26)
+      bits -= 26
+      j += 1
+    }
+  }
+  o[9] = acc
+  o
+}
+
+/// field limbs as sixteen 16-bit limbs
+fn f16(a: i64[]): i64[] {
+  var o = lz()
+  var acc = i64(0)
+  var bits = 0
+  var j = 0
+  for i in 0..10 {
+    acc = acc | a[i].shl(bits)
+    bits += 26
+    while bits >= 16 && j < 16 {
+      o[j] = acc & i64(0xffff)
+      acc = acc.shr(16)
+      bits -= 16
+      j += 1
+    }
+  }
+  o
+}
+
+fn fIsZero(a: i64[]): bool {
+  for x in a { if x != i64(0) { return false } }
+  true
+}
+
+fn fcmp(a: i64[], b: i64[]): int {
+  var i = 9
+  while i >= 0 {
+    if a[i] < b[i] { return 0 - 1 }
+    if a[i] > b[i] { return 1 }
+    i -= 1
+  }
+  0
+}
+
+/// ten limbs, each not negative (or a borrow the total covers), as a canonical value
+fn fnorm(t: inout i64[]): i64[] {
+  var more = true
+  while more {
+    var c = i64(0)
+    for i in 0..9 {
+      let v = t[i] + c
+      t[i] = v & i64(0x3ffffff)
+      c = v.shr(26)
+    }
+    let top = t[9] + c
+    t[9] = top & i64(0x3fffff)
+    let h = top.shr(22)
+    more = h != i64(0)
+    if more {
+      t[0] = t[0] + h.wrapMul(i64(0x3d1))
+      t[1] = t[1] + h.shl(6)
+    }
+  }
+  // below 2^256 now; p's limbs are 0x3fffc2f, 0x3ffffbf, then all ones, so at most one p comes off
+  var big = t[9] == i64(0x3fffff)
+  var i = 8
+  while i >= 2 && big {
+    if t[i] != i64(0x3ffffff) { big = false }
+    i -= 1
+  }
+  if big && (t[1] > i64(0x3ffffbf) || (t[1] == i64(0x3ffffbf) && t[0] >= i64(0x3fffc2f))) {
+    // t - p = t + 2^32 + 977 - 2^256
+    t[0] = t[0] + i64(0x3d1)
+    t[1] = t[1] + i64(0x40)
+    var c = i64(0)
+    for k in 0..9 {
+      let v = t[k] + c
+      t[k] = v & i64(0x3ffffff)
+      c = v.shr(26)
+    }
+    t[9] = (t[9] + c) & i64(0x3fffff)
+  }
+  var o = fz()
+  for k in 0..10 { o[k] = t[k] }
+  o
+}
+
+/// a product's columns (t[19] zero) as a canonical value
+fn fwide(t: inout i64[]): i64[] {
+  var c = i64(0)
+  for i in 0..20 {
+    let v = t[i] + c
+    t[i] = v & i64(0x3ffffff)
+    c = v.shr(26)
+  }
+  // 2^260 = 0x400 * 2^26 + 0x3d10 mod p: each column from 19 down to 10 folds into the ones 10 and 9 below it
+  var k = 19
+  while k >= 10 {
+    let h = t[k]
+    if h != i64(0) {
+      t[k - 10] = t[k - 10] + h.wrapMul(i64(0x3d10))
+      t[k - 9] = t[k - 9] + h.shl(10)
+    }
+    k -= 1
+  }
+  var o = fz()
+  for i in 0..10 { o[i] = t[i] }
+  fnorm(&o)
+}
+
+fn fmul(a: i64[], b: i64[]): i64[] {
+  var t: i64[] = filled(20, i64(0))
+  for i in 0..10 {
+    let ai = a[i]
+    if ai != i64(0) {
+      for j in 0..10 { t[i + j] = t[i + j] + ai.wrapMul(b[j]) }
+    }
+  }
+  fwide(&t)
+}
+
+/// a^2: each cross product once, doubled
+fn fsq(a: i64[]): i64[] {
+  var t: i64[] = filled(20, i64(0))
+  for i in 0..10 {
+    let ai = a[i]
+    t[i + i] = t[i + i] + ai.wrapMul(ai)
+    let d = ai.shl(1)
+    for j in (i + 1)..10 { t[i + j] = t[i + j] + d.wrapMul(a[j]) }
+  }
+  fwide(&t)
+}
+
+fn fadd(a: i64[], b: i64[]): i64[] {
+  var t = fz()
+  for i in 0..10 { t[i] = a[i] + b[i] }
+  fnorm(&t)
+}
+
+fn fsmall(a: i64[], k: int): i64[] {
+  var t = fz()
+  for i in 0..10 { t[i] = a[i] * i64(k) }
+  fnorm(&t)
+}
+
+/// a - b: a - b + p with the borrows carried down (an arithmetic shift floors), then p off again if it is p or more
+fn fsub(a: i64[], b: i64[]): i64[] {
+  var t = fz()
+  for i in 0..10 { t[i] = a[i] - b[i] + i64(0x3ffffff) }
+  t[0] = t[0] - i64(0x3d0)
+  t[1] = t[1] - i64(0x40)
+  t[9] = t[9] - i64(0x3c00000)
+  var c = i64(0)
+  for i in 0..9 {
+    let v = t[i] + c
+    t[i] = v & i64(0x3ffffff)
+    c = v.shr(26)
+  }
+  t[9] = t[9] + c
+  fnorm(&t)
+}
+
+/// a squared n times
+fn fsqn(a: i64[], n: int): i64[] {
+  var r = a
+  for _ in 0..n { r = fsq(r) }
+  r
+}
+
+/// a^(2^223 - 1) and the blocks of ones before it: the addition chain both exponents below share
+type Ones = { x2: i64[], x22: i64[], x223: i64[] }
+
+fn ones(a: i64[]): Ones {
+  let x2 = fmul(fsq(a), a)
+  let x3 = fmul(fsq(x2), a)
+  let x6 = fmul(fsqn(x3, 3), x3)
+  let x9 = fmul(fsqn(x6, 3), x3)
+  let x11 = fmul(fsqn(x9, 2), x2)
+  let x22 = fmul(fsqn(x11, 11), x11)
+  let x44 = fmul(fsqn(x22, 22), x22)
+  let x88 = fmul(fsqn(x44, 44), x44)
+  let x176 = fmul(fsqn(x88, 88), x88)
+  let x220 = fmul(fsqn(x176, 44), x44)
+  Ones { x2, x22, x223: fmul(fsqn(x220, 3), x3) }
+}
+
+/// 1 / a (a not zero): a^(p - 2), 255 squarings and 15 products
+fn finv(a: i64[]): i64[] {
+  let o = ones(a)
+  var t = fmul(fsqn(o.x223, 23), o.x22)
+  t = fmul(fsqn(t, 5), a)
+  t = fmul(fsqn(t, 3), o.x2)
+  fmul(fsqn(t, 2), a)
+}
+
+/// a square root of a, if a has one: a^((p + 1) / 4) (the caller checks it squares back to a)
+fn fsqrt(a: i64[]): i64[] {
+  let o = ones(a)
+  let t = fmul(fsqn(o.x223, 23), o.x22)
+  fsqn(fmul(fsqn(t, 6), o.x2), 2)
+}
+
+// ── points ──
+
+/// A point in Jacobian coordinates: (X / Z^2, Y / Z^3); Z = 0 is the point at infinity.
+type Point = { x: i64[], y: i64[], z: i64[] }
+
+fn infinity(): Point => Point { x: fone(), y: fone(), z: fz() }
+fn affine(x: i64[], y: i64[]): Point => Point { x: x, y: y, z: fone() }
+
+/// 2P (dbl-2009-l; the curve's a is 0)
+fn double(p: Point): Point {
+  if fIsZero(p.z) || fIsZero(p.y) { return infinity() }
+  let a = fsq(p.x)
+  let b = fsq(p.y)
+  let c = fsq(b)
+  let d = fsmall(fsub(fsub(fsq(fadd(p.x, b)), a), c), 2)
+  let e = fsmall(a, 3)
+  let f = fsq(e)
+  let x3 = fsub(f, fsmall(d, 2))
+  let y3 = fsub(fmul(e, fsub(d, x3)), fsmall(c, 8))
+  let z3 = fsmall(fmul(p.y, p.z), 2)
+  Point { x: x3, y: y3, z: z3 }
+}
+
+/// P + Q (add-2007-bl), doubling when they are the same point
+fn add(p: Point, q: Point): Point {
+  if fIsZero(p.z) { return q }
+  if fIsZero(q.z) { return p }
+  let z1z1 = fsq(p.z)
+  let z2z2 = fsq(q.z)
+  let u1 = fmul(p.x, z2z2)
+  let u2 = fmul(q.x, z1z1)
+  let s1 = fmul(fmul(p.y, q.z), z2z2)
+  let s2 = fmul(fmul(q.y, p.z), z1z1)
+  let h = fsub(u2, u1)
+  let rr = fsmall(fsub(s2, s1), 2)
+  if fIsZero(h) {
+    if fIsZero(rr) { return double(p) }
+    return infinity()
+  }
+  let i = fsq(fsmall(h, 2))
+  let j = fmul(h, i)
+  let v = fmul(u1, i)
+  let x3 = fsub(fsub(fsq(rr), j), fsmall(v, 2))
+  let y3 = fsub(fmul(rr, fsub(v, x3)), fsmall(fmul(s1, j), 2))
+  let z3 = fmul(fsub(fsub(fsq(fadd(p.z, q.z)), z1z1), z2z2), h)
+  Point { x: x3, y: y3, z: z3 }
+}
+
+/// P + (x, y) for an affine point (madd-2007-bl: fewer products than add), doubling when they are the same point
+fn madd(p: Point, qx: i64[], qy: i64[]): Point {
+  if fIsZero(p.z) { return affine(qx, qy) }
+  let z1z1 = fsq(p.z)
+  let u2 = fmul(qx, z1z1)
+  let s2 = fmul(fmul(qy, p.z), z1z1)
+  let h = fsub(u2, p.x)
+  let rr = fsmall(fsub(s2, p.y), 2)
+  if fIsZero(h) {
+    if fIsZero(rr) { return double(p) }
+    return infinity()
+  }
+  let hh = fsq(h)
+  let i = fsmall(hh, 4)
+  let j = fmul(h, i)
+  let v = fmul(p.x, i)
+  let x3 = fsub(fsub(fsq(rr), j), fsmall(v, 2))
+  let y3 = fsub(fmul(rr, fsub(v, x3)), fsmall(fmul(p.y, j), 2))
+  let z3 = fsub(fsub(fsq(fadd(p.z, h)), z1z1), hh)
+  Point { x: x3, y: y3, z: z3 }
+}
+
+/// kP with a 4-bit window: P..15P first, then four doublings and at most one addition per nibble
+fn mul(k: i64[], p: Point): Point {
+  let table = window(p)
+  var r = infinity()
+  var i = 63
+  while i >= 0 {
+    r = double(double(double(double(r))))
+    let nib = (k[i / 4].shr(4 * (i % 4)) & i64(15)).lo32()
+    if nib != 0 { r = add(r, table[nib]) }
+    i -= 1
+  }
+  r
+}
+
+/// P, 2P, ..., 15P (index 0 is the point at infinity)
+fn window(p: Point): Point[] {
+  var table: Point[] = [infinity(), p]
+  for i in 2..16 { table.push(if i % 2 == 0 { double(table[i / 2]) } else { add(table[i - 1], p) }) }
+  table
+}
+
+/// kG, from the multiples of G written out below: k as four 64-bit parts k0 + k1 2^64 + k2 2^128 + k3 2^192, each
+/// part's nibble i taken from the table of 2^(64 q) G at once, so sixteen rounds of four doublings do it all
+fn gmul(k: i64[]): Point {
+  let tab = gTable()
+  var r = infinity()
+  var i = 15
+  while i >= 0 {
+    r = double(double(double(double(r))))
+    for q in 0..4 {
+      let nib = (k[4 * q + i / 4].shr(4 * (i % 4)) & i64(15)).lo32()
+      if nib != 0 {
+        let at = (q * 15 + nib - 1) * 20
+        var x = fz()
+        var y = fz()
+        for l in 0..10 {
+          x[l] = i64(tab[at + l])
+          y[l] = i64(tab[at + 10 + l])
+        }
+        r = madd(r, x, y)
+      }
+    }
+    i -= 1
+  }
+  r
+}
+
+/// (x, y) of a point that is not the point at infinity
+fn toAffine(p: Point): (i64[], i64[]) {
+  let zi = finv(p.z)
+  let zi2 = fsq(zi)
+  (fmul(p.x, zi2), fmul(p.y, fmul(zi2, zi)))
+}
+
+/// j 2^(64 q) G for q from 0 to 3 and j from 1 to 15, affine: x then y, ten 26-bit limbs each, twenty numbers a point
+/// (computed once with exact integers; tests/eth.test.ts computes each again)
+fn gTable(): int[] => [
+    0x2f81798, 0xa056c5, 0x28d959f, 0x36cb738, 0x3029bfc, 0x3a1c2c1, 0x206295c, 0x2eeb156, 0x27ef9dc, 0x1e6f99, 0x310d4b8, 0x1f423fe, 0x14199c4, 0x1229a15, 0xfd17b4, 0x384422a, 0x24fbfc0, 0x3119576, 0x27726a3, 0x120eb6,
+    0x709ee5, 0x3026e57, 0x3ca7aba, 0x12e33bc, 0x5c778e, 0x1701f36, 0x5406e9, 0x1f5b4c1, 0x39441ed, 0x31811f, 0xcfe52a, 0x10c6a54, 0x10e1236, 0x194c99b, 0x2f7f632, 0x19b3abb, 0x584194, 0x30ce68f, 0xfea63d, 0x6b85a,
+    0xe036f9, 0x7c44ef, 0x19b0860, 0x1160dbe, 0x1b531c8, 0x227548a, 0x344f85f, 0x30c4124, 0x2019258, 0x3e4c22, 0xb8e672, 0x27f5d61, 0x231b6cb, 0x264d308, 0x26500a9, 0x28dfcd5, 0x2337e62, 0x3a0503f, 0x30f632d, 0xe23de,
+    0xc4cd13, 0x2a52afa, 0x358474f, 0x2403b81, 0xcc6c13, 0xc2c501, 0x1e49049, 0x203cd60, 0x3f1c10d, 0x3924f6, 0x3739922, 0x25ef711, 0x3e40cfe, 0xcefef7, 0xd967ae, 0x3a94512, 0x2e2098, 0x156dd59, 0x13ea0d4, 0x147b66,
+    0x240efe4, 0x2355a6c, 0x1ab7cba, 0x2f77186, 0xe88b84, 0x297144a, 0x34a7250, 0x824d56, 0x24d1a07, 0xbe2f7, 0x2ac62d6, 0x21f4ea9, 0x2840dca, 0x6eac35, 0x2f78827, 0x1b27109, 0x1ba9dda, 0x38f5b53, 0x22636e5, 0x362b08,
+    0x297556, 0x15e8518, 0x218b2f0, 0xbe15a2, 0x382f647, 0x1548d74, 0x53a143, 0x3ba9081, 0x3d5755e, 0x3ffe5e, 0x75f297, 0x1c30dac, 0x24a03c8, 0x3d9463f, 0xde80f0, 0x3d17158, 0x3e96017, 0x2d883ce, 0x37aacfb, 0x2b849d,
+    0x2c4f9bc, 0x2f77b72, 0x239ce92, 0x1f80cc3, 0x23d419b, 0xba9e83, 0x18f365f, 0x2d3aa8e, 0x646e5d, 0x172f7c, 0x7264da, 0x2098a02, 0x27b5a50, 0x2e04ff7, 0x3a813d0, 0x1869536, 0x178d6d8, 0x165828c, 0x240ba25, 0x1abaf2,
+    0x10a2a01, 0x213bcf8, 0x88a677, 0x1796be, 0x30a1bdd, 0x1c3cf0b, 0x33843fb, 0xd476bf, 0x1e15cca, 0xbc079, 0xbde904, 0x28b2ddb, 0x3617b5d, 0x35ae96d, 0xc2e213, 0xcb44ed, 0x3d082a1, 0x26524a4, 0xa74153, 0x17136a,
+    0x27ccbe, 0x3c4437f, 0x2714c35, 0x25d315f, 0x1e09796, 0x3d566af, 0x2d178a9, 0x3d94c26, 0xe2f0c7, 0x2b3521, 0x24f9c37, 0x3098ab1, 0xe0f05c, 0x290dd7e, 0x1add888, 0x18ed87a, 0x3809717, 0x367f590, 0x121b0a7, 0x330ce2,
+    0x3e247c7, 0x1a38a91, 0x2b752a, 0x26c650f, 0x13442d4, 0x2b9ab97, 0x77c7b1, 0x32188d5, 0x19e47f3, 0x2810d3, 0x37368d7, 0x3b94ec0, 0x21593cb, 0xbb61de, 0x16f794c, 0xe8931a, 0x36c7e69, 0x2f09e8e, 0x2425419, 0x224eae,
+    0x1a008cb, 0x305e257, 0x3891bbe, 0x2f9705, 0x564998, 0x3196ab, 0x34246b7, 0x104797b, 0x3f858a9, 0x1dd2b9, 0x153c61b, 0x35d3272, 0x16a8301, 0x38b7fe7, 0x1372db1, 0x1edecd9, 0x3dd56d, 0x1786409, 0x32eb6b, 0x366128,
+    0xafe85a, 0x3d1c1c, 0x95bc5b, 0x1065880, 0x3687cf4, 0x35cd18c, 0x38f004, 0x1586c57, 0x1d548e7, 0x340445, 0x62327, 0x146c4fd, 0x2d526b0, 0x17766a1, 0x179238c, 0x5ef605, 0x364537e, 0x3835ea2, 0x3fdc815, 0x2a7cd3,
+    0x1405aa8, 0x377e3c6, 0x18cddee, 0x3198439, 0x1b075fb, 0xdd2194, 0x11d205c, 0xa22f1f, 0x3c2d975, 0x3ca1dc, 0x303ed81, 0x172d4b6, 0x291f29b, 0x369487e, 0x33a1a06, 0x1736bd1, 0x212eb6, 0x2a25d6, 0x2e8d88, 0x2ac24,
+    0xe823e4, 0x2c90698, 0x9e6e49, 0x18d9e25, 0x226aa7b, 0x1f4e38c, 0x24e67f0, 0x1c673f5, 0x39e895e, 0x1267f7, 0x3a13f5b, 0x3d03500, 0x15bcc65, 0x309e8fe, 0x464279, 0x1ecf519, 0x3044e4a, 0x2154643, 0x2c4b54e, 0x32b0bd,
+    0x27e080e, 0x36f3e38, 0x379e44a, 0x1bcf217, 0x131e594, 0x257fd04, 0x65ae30, 0x3aa5969, 0x14f7d43, 0x35e493, 0x2a26b58, 0x13727fd, 0x13a5c50, 0xaf625b, 0x3ea40af, 0x2331b7b, 0x42ec22, 0x1ca9a0e, 0x72a86c, 0x16078a,
+    0x2d0e6bd, 0x1f839d0, 0x1e5313b, 0x18f6c3d, 0x3f774d1, 0x135bb2, 0x22147c1, 0x138960a, 0x1243c, 0xcc8b5, 0x28b2a0, 0xe8ba5b, 0x3af624f, 0xfa8a1c, 0x32805f6, 0x376be6d, 0x3019bc4, 0x13bd6fe, 0x397e966, 0x15b9c1,
+    0xade462, 0x25b4cb0, 0xf29fc6, 0x323ab6f, 0x10d4cdd, 0x1320335, 0xef31b0, 0x2f6b848, 0x250ce, 0x234988, 0x326470c, 0x2a2e43, 0xb3ad8e, 0x139c99e, 0x21d4afb, 0xfb8dae, 0x1f6f2dc, 0x3d0df4c, 0x3b4715b, 0x3afb4e,
+    0x19ab499, 0x274fc81, 0x330abd, 0x271b9cf, 0xb1329, 0x19fc06f, 0x2196b3c, 0x16e974, 0x3f3015c, 0x1e2eab, 0x2e097fd, 0x348c63f, 0x1199681, 0x3ba3449, 0x291632e, 0x360820b, 0xa84e0e, 0x302bebf, 0xdbdb06, 0x2b52f7,
+    0x116e633, 0x1190f85, 0x1c8b916, 0x341cb6, 0x38ed493, 0x165340e, 0x68a1f, 0x2faa739, 0x766eae, 0x48e30, 0x37b7805, 0x36dca31, 0x22805c, 0xb731d0, 0x3094625, 0x70f705, 0x979e2d, 0x4d675b, 0x2dbb27, 0x22a76c,
+    0x106ace6, 0xf85b3f, 0x20ca449, 0xdbe0e8, 0x223709b, 0x24a6ac6, 0xb84984, 0x38f5308, 0x211a14a, 0x1bdc3c, 0x202d5de, 0x2fb4d2d, 0x5ee048, 0x19af96b, 0x753295, 0x1ee67d4, 0x15d8f34, 0x1edcdbe, 0x2309402, 0x1e47a2,
+    0x1cd5379, 0x18ccc29, 0x3cadc30, 0xe161c2, 0x32db794, 0x2a93488, 0x2481b8, 0x4e0a9e, 0x2d56bdd, 0x5f01c, 0x108cd25, 0x2b8146c, 0x2d0df7c, 0x1d8996e, 0x38959ac, 0x3c740d3, 0x3c1247a, 0x281939d, 0x1f4283d, 0x36406f,
+    0xee1b40, 0x3b8fb98, 0x2247dc8, 0x16dc7a5, 0x8ced48, 0x40f335, 0x949f19, 0x29057e0, 0x1b29d6a, 0x385667, 0x38f93a6, 0x18997b5, 0x199de1d, 0x1d2f0ca, 0x3a6363a, 0x28bf1f3, 0x2f894aa, 0x35283be, 0x2232a81, 0x1e4cd8,
+    0x8e7a66, 0x5549e, 0x21619b, 0xa0ac3b, 0x1cddcd7, 0x29a846e, 0x32ea758, 0x270579e, 0x30770cb, 0x9c756, 0x3c9727, 0x35c9638, 0x24e7a8, 0x38d422a, 0x3e2a065, 0x26b21df, 0x17d0994, 0x3d24791, 0x5834e7, 0x174ea9,
+    0x1c00c3e, 0x37e8a12, 0x8e2f81, 0xf2448, 0x1f00e8f, 0x3514616, 0x2562d33, 0x1a5590d, 0x970440, 0x2ec2c1, 0x1955a35, 0x2a60b44, 0x90a799, 0x13a4177, 0x2fe6704, 0x2ac6c14, 0x1d2fa17, 0x27d8d95, 0x5853af, 0x1019f9,
+    0xa923b7, 0x3a1f62a, 0x1b30da1, 0x3bb6071, 0x2aef650, 0x20ce099, 0x708ab6, 0x269c150, 0x39b2199, 0x2b0ab2, 0x3cd20a6, 0x30492b5, 0x3a4fa2d, 0x2fc4b49, 0x360b0d0, 0x4f67ac, 0x1afa0df, 0x1c93472, 0x28511c1, 0x1da110,
+    0x1dd32e6, 0x1d6e701, 0x1ee7e0e, 0x146d4f9, 0x3c663b5, 0x1d697ef, 0x249dbe0, 0x1e27a6d, 0x1554195, 0x371690, 0x14a99b9, 0x1f6de9d, 0x1bcf80e, 0x241db92, 0x2ff2ee, 0x6fd651, 0xea5e20, 0x19e9db7, 0xa63f9f, 0x12bcea,
+    0x22d8dae, 0xf00632, 0x1ea9579, 0x3e47f49, 0x2ac32a5, 0x32c895b, 0x2b25ef9, 0x24be6e9, 0x26211, 0x2209c7, 0x21e77d9, 0x9b03cf, 0x1099fb4, 0x1b71c5f, 0xc30087, 0x16afd6b, 0x1c8b3ae, 0x1daa900, 0x1535071, 0x35c677,
+    0x144e7cb, 0x116eb11, 0x20359ed, 0x96d4a5, 0x1a10642, 0x4053a6, 0x3354a57, 0xee76f8, 0x1703987, 0x55b86, 0x1250a37, 0xe4b02b, 0x39cd6d5, 0x2357ad0, 0x9496d5, 0xe0d2fa, 0x39572a6, 0x241f6a4, 0x19f8f31, 0x1af023,
+    0x89240f, 0x2eb7267, 0x3b858f5, 0x2ebe8b9, 0x274f8c4, 0x1f8385d, 0xee0919, 0x1cce386, 0x10d652d, 0x56e0e, 0x326f04a, 0x3e7be38, 0x33352e2, 0x2ad7068, 0x1b30367, 0x1e967e6, 0x3dd7ccc, 0x23420ea, 0x20c8efe, 0x1e1b3c,
+    0x19853ca, 0x2f0a731, 0x3f54dbf, 0x1ae7c66, 0x348e962, 0x239c584, 0xa76a22, 0x10e09af, 0xcecb68, 0x109a6f, 0x1b8d367, 0x163bd4d, 0x28a3da9, 0x297e796, 0x1fd3940, 0x10c6902, 0x84ca9c, 0x5adc8f, 0x1a82c0, 0x3b4ac7,
+    0x2c4c0da, 0x2d11327, 0x23351b7, 0x1e1c8fa, 0x2e88c56, 0x207c58b, 0x39c1ad9, 0x17cce48, 0x1d2f63b, 0x23da2e, 0x1fff82, 0x32fde54, 0xbfdf23, 0x3fa5544, 0x1bbea2c, 0x1af8857, 0x1d90c2b, 0xe61b78, 0x32dba06, 0x198aa7,
+    0xf27076, 0x11f7e13, 0x3eaee68, 0x2b79d89, 0x1d89858, 0x3f66bd6, 0x2febe77, 0x20563f2, 0x2fd784e, 0x13526b, 0x3aa781e, 0x2d9880, 0x18466b9, 0x69f7d3, 0x6e0f2d, 0x16729bc, 0x23f2103, 0x344d79c, 0x59a10d, 0x334cbf,
+    0x23809fa, 0xae3b74, 0x14be18e, 0x2cd4765, 0xfd845c, 0x9147c2, 0x293363f, 0x27c8a2e, 0x1be2e50, 0xe0e07, 0x31fed52, 0x1d460c, 0x324dbd7, 0x32ccb63, 0x3681fc, 0x83ac73, 0x1405a55, 0x5f72c2, 0x10a0fb9, 0x3928cb,
+    0x1b62026, 0x2f2d5ca, 0x1d4ee8d, 0x3822274, 0x38d2a3d, 0x3d716a9, 0x16619e1, 0x1be14df, 0x39e85d5, 0x1d5914, 0x2ce0cf3, 0xb23eb6, 0x1f33417, 0x36552de, 0x1684aac, 0x29c8a49, 0x31df524, 0x2cf1948, 0x1413749, 0x3075a1,
+    0x3c2a310, 0x1099225, 0x26303ea, 0x2950048, 0x1f186ae, 0x291a668, 0x121b82a, 0xab9bda, 0x324e437, 0x124989, 0x227ded0, 0x6da057, 0x38ce0c4, 0x4a9d7f, 0x36d1636, 0x1c50c0e, 0x2cfa569, 0x2afe568, 0x373bca7, 0x4cdf9,
+    0x3663da4, 0x19b0640, 0xb81f81, 0x2467d74, 0x3a5a362, 0x3112a8a, 0x8a6ed7, 0x1c179a0, 0x2356aa5, 0x1a9992, 0x3fc22c4, 0xc4fecc, 0x4c9c28, 0x49f9b0, 0x1089916, 0x1afc335, 0x386ec19, 0x3a62ca7, 0x25954fd, 0x112684,
+    0x2bd2d31, 0x12c1e73, 0x1b8d138, 0x15bfc1b, 0x4dcc1a, 0x11df8be, 0x2253b3e, 0x324357, 0x28c1a24, 0x38c195, 0x2546e44, 0x2d020e4, 0x3826692, 0x10af8dc, 0x2ffbc80, 0x3df436d, 0xf2b107, 0x1098222, 0x3e37893, 0x3ab1b,
+    0x3b4a278, 0x136b355, 0x82b536, 0x17c7fd0, 0x78f61a, 0x2b67332, 0x6ff301, 0x9de59d, 0x17ad9df, 0x842a4, 0x7b2231, 0x1c4ff43, 0xbfc7f2, 0x6abfc8, 0x13789e6, 0x2359cdf, 0x39be81f, 0x395ede8, 0x35450b5, 0x19c386,
+    0x23136b0, 0x30e78d, 0x1dd9c53, 0x366aad0, 0x374ebf8, 0xfef58c, 0x1b0e762, 0x33bf09c, 0xe2428, 0xee784, 0xdbbc8a, 0x3b05bdb, 0x1f81953, 0x28ceb4c, 0x2a2ae28, 0x3d1d6c9, 0x1533eb8, 0x2edc77c, 0x152d16, 0x3ebee6,
+    0x190124e, 0x23ad4f7, 0x85dea9, 0x1a14a07, 0x2c1e802, 0x36ce055, 0x29a1946, 0x15505df, 0x293c06c, 0x1ebab2, 0x2021e31, 0x1e0408, 0x104b3f5, 0x3e6e42a, 0x159bc1b, 0x1b07654, 0x2caff04, 0x243c13e, 0x3190c13, 0x37eca6,
+    0x3485d3f, 0x23c11cb, 0x3eee960, 0x1a2041e, 0x317ca07, 0x177b7bd, 0x36ca80f, 0x326a4ad, 0x149712a, 0x2ec2ab, 0xa2f975, 0xe4940f, 0xbffe79, 0x3e8c59c, 0x895a5a, 0xa5f68d, 0xd201f7, 0x151e63b, 0x53c583, 0x3a9a67,
+    0x1ed815e, 0x1c0b541, 0x17b470f, 0x2af0700, 0x166f440, 0x2551eb4, 0x35fad21, 0x128cbae, 0x2c679f7, 0x155a36, 0x602df0, 0x2fd9300, 0x2151d9b, 0x3bb8960, 0x3eb05f7, 0x341cfca, 0xd6fe01, 0x2e99160, 0x742788, 0x1ea17e,
+    0x2718dc9, 0x3b4ce8d, 0x23de4ae, 0x136c044, 0x3e1e58b, 0x2bf8044, 0x28eb197, 0x3f30353, 0x2c8e4ee, 0x1e4242, 0xfae7c5, 0xc8ac47, 0x8b963, 0x2dc2ea4, 0x2dd36af, 0x366aa95, 0x1816cbc, 0x16e3c4f, 0x22b9190, 0x3aaadc,
+    0x244a0c8, 0x306f70b, 0x1932abe, 0x100bb8a, 0x32c9be7, 0x31d0db0, 0x1bae600, 0x250f2f2, 0x2884807, 0x1807a7, 0x200e557, 0x24d04ae, 0x2659547, 0x169ad1b, 0x1424e0c, 0x3feaeec, 0xb8cfa9, 0x23b31c5, 0x2aa6fdc, 0x169e88,
+    0x360c7d1, 0x25a531f, 0x1ad2a26, 0x39f35dd, 0x28dd71d, 0x1526e99, 0x3dbbce, 0x1ed5470, 0x1ade9f9, 0x39df20, 0x2d72449, 0x1607ca0, 0x6d34ec, 0x3dc70a6, 0x3631470, 0x3aa0550, 0x3c3b323, 0x4c8717, 0x78eef8, 0xeb3c5,
+    0x120e2b3, 0x2d63e88, 0x39aa7f3, 0x339fd1f, 0x17a58fd, 0x339b948, 0x3e4ae34, 0x2f6eb9e, 0x1f21f51, 0x3aa992, 0x25ad93d, 0x294c16e, 0x3e59d47, 0x197c4fd, 0x201a6b9, 0x21e6a96, 0x1a80f89, 0x2c0eb1a, 0x1ed5bbb, 0x2f8c9e,
+    0x3c9b0a8, 0x2f07307, 0x3db453d, 0x171c17c, 0x29e337b, 0x89e7a, 0x223ea50, 0x25fbb09, 0x1b3beb9, 0xeb6e7, 0x5bbdda, 0x39e5d7c, 0x26cc61a, 0x3e61c09, 0x2aad9c8, 0x30257fd, 0x374de07, 0x139c4f1, 0x16daee7, 0xdd38b,
+    0x32e070d, 0xff4e8f, 0x2a98f58, 0x7314a9, 0x229aab7, 0x21411f8, 0x731c3b, 0x12affd2, 0x1e9042f, 0x12dca9, 0x16dd780, 0x2ea0bba, 0xc3de44, 0x3774a52, 0xb0b465, 0x343cf04, 0x277bb36, 0x3873d80, 0x14e1d6a, 0x166787,
+    0xae86f9, 0x3a78324, 0x3caf054, 0x15a58f9, 0x1fefdff, 0x1b17f1a, 0x10955e5, 0x272edf8, 0x3ac428e, 0x4a794, 0x289c85d, 0x3bf7347, 0x201b822, 0x3f45acf, 0x3b2a232, 0x1c4860f, 0x1a2115b, 0x268a6cb, 0x3958aee, 0x1057b2,
+    0x202591c, 0x39ff612, 0x25a1e9c, 0x2596144, 0x13ef549, 0x1787f58, 0x26bfbeb, 0x3238a16, 0x3fc6539, 0x2a7f24, 0x1bec2dc, 0x2b77bda, 0x3253790, 0x1057f3d, 0x1ca888c, 0x2a45979, 0x4c17a1, 0x21c5cfa, 0x339dc53, 0x270b39,
+    0x5912ec, 0x1c0283e, 0x1113428, 0x139182, 0x327f9ca, 0x2abc150, 0x3499694, 0x16de1aa, 0x1d4e3fb, 0x2a9c48, 0x2e35978, 0x132c992, 0x2cbdb11, 0x2a33815, 0x3fee134, 0x1a8bb7a, 0x5266b9, 0x2542714, 0x77dad0, 0x31a43c,
+    0x1968b59, 0x1b838b, 0x3c2e110, 0x2b84f2e, 0x309a28b, 0x26c09d, 0x3d7ac12, 0x27c29a9, 0x17c1a6f, 0x325000, 0x1e572fb, 0x35d9023, 0x9c8fef, 0x2d90e43, 0xe2842c, 0x16d5d0b, 0x38a1bfa, 0x218804e, 0x2500c9b, 0xe7648,
+    0x55b8da, 0x90f57a, 0x711922, 0x1f44a25, 0x2c75626, 0x3b84255, 0x5ecb6a, 0x251216e, 0x94c8f6, 0x180511, 0x34e4bbd, 0x1643c, 0x2a4bad5, 0x309f8fc, 0x3543955, 0x4cb996, 0xbe1fd9, 0x3991a7a, 0x269f681, 0x22ed75,
+    0x26b3332, 0x1cccd5c, 0x1de6a28, 0x341cfb9, 0x310388, 0x1c2fe38, 0x2793a5f, 0x93b1, 0x39d7eed, 0x7e12e, 0xe8d52e, 0x10a28c5, 0x3a2554, 0xb50db7, 0xc2bcce, 0x16e7b7c, 0x7c27f7, 0x27b3095, 0x1072bca, 0x3b9c9b,
+    0x1972bcb, 0x2565e6c, 0xceb9dd, 0xf8907b, 0x2c2f22e, 0x3b685dd, 0x28e0213, 0x27c0a3d, 0x57c8bb, 0xf7cb4, 0x25d09df, 0x8b34f5, 0x771b28, 0x25a0065, 0x31b9144, 0x11a9a12, 0x26b23b0, 0x1bbab5b, 0x1c640c8, 0x371fac,
+    0x1efa98e, 0x2a952b3, 0x27995cd, 0x1a046b0, 0x3724844, 0x2647a71, 0x28157b3, 0x3f341b2, 0x890945, 0x3c4f8, 0x2286767, 0x29dda6f, 0x2ccdc08, 0x1785b3a, 0x3287e70, 0x1ecd8b6, 0x23f8b0a, 0x1f140d7, 0x1f1764e, 0x2b7548,
+    0x3d292dc, 0x1a893f, 0x14ce1b8, 0x202c5dc, 0x1775e26, 0x1ef5e76, 0x8070d3, 0x3e4d2e9, 0x1533720, 0x12e645, 0x3095ca6, 0x297ff95, 0x2afd433, 0x3116cdd, 0x3938323, 0x17c07d5, 0x3c0a74b, 0xe889b7, 0x1496110, 0x38c9dd,
+    0x1f59b6b, 0x700efa, 0xe2fa5e, 0x18f0622, 0x3e9b38c, 0x35609b4, 0x328a1d2, 0x3b1f6cd, 0x1a551dd, 0x377864, 0x2cb1410, 0x3658a49, 0xfecf6a, 0x2ef9c55, 0x28b5738, 0x314b853, 0x2757d61, 0x1d72f82, 0x3780282, 0x16cafe,
+    0x3b43eeb, 0x346cd08, 0x184feee, 0x6fe04, 0x181c94, 0x3cd6717, 0x24825ff, 0x17a4dfa, 0x3979eb9, 0x20f100, 0x84fb51, 0xd021b5, 0x3b40aff, 0x32ad54f, 0x295b6bf, 0x3586c, 0x3c1e46d, 0x3b8f42f, 0x3f2437c, 0xa55d7,
+    0x1c6b699, 0x3157f72, 0x2871b68, 0xd5af91, 0x2a86f57, 0x1ed05a0, 0x16d7bf9, 0x1bde968, 0x12eed83, 0x17eac0, 0x1c6c3aa, 0xc854b0, 0x3519b17, 0x1ffaa20, 0x390ab11, 0x358bde, 0x2bb4113, 0x34513a7, 0x270a3c3, 0xb66fe,
+]
+
+/// A secret key as a scalar: 32 bytes, from 1 to n - 1.
+fn scalar(secret: Bytes): Result<i64[], string> {
+  if secret.len != 32 { return Err("a secp256k1 secret key is 32 bytes, not {secret.len}") }
+  let d = fromBytes(secret)
+  if isZero(d) || cmp(d, nM()) >= 0 { return Err("a secp256k1 secret key is a number from 1 to n - 1") }
+  Ok(d)
+}
+
+/// The public key of a secret key (32 bytes, a number from 1 to n - 1): x and y, 32 bytes each (64 in all, without
+/// the 0x04 prefix of the SEC 1 encoding).
+fn publicKey(secret: Bytes): Result<Bytes, string> {
+  let d = scalar(secret)?
+  let (x, y) = toAffine(gmul(d))
+  Ok(toBytes(f16(x)).concat(toBytes(f16(y))))
+}
+
+/// The public key in SEC 1's compressed form: 0x02 or 0x03 (y even or odd), then x (33 bytes).
+fn compressed(publicKey: Bytes): Result<Bytes, string> {
+  if publicKey.len != 64 { return Err("a public key here is 64 bytes (x and y), not {publicKey.len}") }
+  Ok(bytesOf([2 + publicKey.at(63) % 2]).concat(publicKey.slice(0, 32)))
+}
+
+/// RFC 6979 section 3.2: the nonces for secret x and digest h, in order (the next one only if one is unusable).
+type Nonces = { k: Bytes, v: Bytes }
+
+fn noncesFor(x: Bytes, h: Bytes): Nonces {
+  // bits2octets(h): h as a number mod n, 32 bytes
+  let h1 = toBytes(nreduce(fromBytes(h)))
+  var v = bytesOf(filled(32, 1))
+  var k = bytesOf(filled(32, 0))
+  k = hmacSha256(k, v.concat(bytesOf([0])).concat(x).concat(h1))
+  v = hmacSha256(k, v)
+  k = hmacSha256(k, v.concat(bytesOf([1])).concat(x).concat(h1))
+  v = hmacSha256(k, v)
+  Nonces { k: k, v: v }
+}
+
+/// The next candidate nonce, and the state after it (RFC 6979 3.2 h.3 when a candidate is refused).
+fn nextNonce(s: Nonces): (i64[], Nonces) {
+  let v = hmacSha256(s.k, s.v)
+  let cand = fromBytes(v)
+  let k2 = hmacSha256(s.k, v.concat(bytesOf([0])))
+  let v2 = hmacSha256(k2, v)
+  (cand, Nonces { k: k2, v: v2 })
+}
+
+/// Sign a 32-byte digest (already hashed: keccak256 for Ethereum, sha256 for Bitcoin) with a secret key. The nonce is
+/// RFC 6979's (the same digest and key always give the same signature), s is low (at most n/2) and v is the recovery
+/// id.
+fn sign(secret: Bytes, digest: Bytes): Result<Signature, string> {
+  if digest.len != 32 { return Err("sign takes a 32-byte digest, not {digest.len} bytes: hash the message first") }
+  let d = scalar(secret)?
+  let z = nreduce(fromBytes(digest))
+  var state = noncesFor(secret, digest)
+  var tries = 0
+  while tries < 64 {
+    let (k, next) = nextNonce(state)
+    state = next
+    tries += 1
+    if !isZero(k) && cmp(k, nM()) < 0 {
+      let (fx, y) = toAffine(gmul(k))
+      let x = f16(fx)
+      let r = nreduce(x)
+      if !isZero(r) {
+        var s = nmul(ninv(k), nadd(z, nmul(r, d)))
+        if !isZero(s) {
+          var v = (y[0] & i64(1)).lo32()
+          // x at or past n would need v 2 or 3: Ethereum cannot say that, so take the next nonce (odds about 2^-128)
+          if cmp(x, nM()) < 0 {
+            if cmp(s, nHalf()) > 0 {
+              s = subRaw(nM(), s)
+              v = 1 - v
+            }
+            return Ok(Signature { r: toBytes(r), s: toBytes(s), v: v })
+          }
+        }
+      }
+    }
+  }
+  Err("sign: no usable nonce (this does not happen with a real hash function)")
+}
+
+/// The public key (64 bytes, x and y) that made sig over digest, or Err when sig is not a valid signature of anyone's
+/// (r or s out of range, an s above n/2, an r that is no point's x). A valid result says who signed this digest; check
+/// it against the key or address you expect.
+fn recover(digest: Bytes, sig: Signature): Result<Bytes, string> {
+  if digest.len != 32 { return Err("recover takes a 32-byte digest, not {digest.len} bytes") }
+  if sig.r.len != 32 || sig.s.len != 32 { return Err("r and s are 32 bytes each") }
+  if sig.v != 0 && sig.v != 1 { return Err("the recovery id v is 0 or 1, not {sig.v}") }
+  let r = fromBytes(sig.r)
+  let s = fromBytes(sig.s)
+  if isZero(r) || cmp(r, nM()) >= 0 { return Err("r is out of range") }
+  if isZero(s) || cmp(s, nM()) >= 0 { return Err("s is out of range") }
+  if cmp(s, nHalf()) > 0 { return Err("s is above n/2 (a high-s signature: its low-s twin is the canonical one)") }
+  // R: x = r, y from the curve with the parity v names
+  let rx = f26(r)
+  var seven = fz()
+  seven[0] = i64(7)
+  let alpha = fadd(fmul(fsq(rx), rx), seven)
+  var y = fsqrt(alpha)
+  if fcmp(fsq(y), alpha) != 0 { return Err("r is not the x of a point on the curve") }
+  if (y[0] & i64(1)).lo32() != sig.v { y = fsub(fz(), y) }
+  let rinv = ninv(r)
+  let z = nreduce(fromBytes(digest))
+  let u1 = subMod(lz(), nmul(z, rinv), nM())
+  let u2 = nmul(s, rinv)
+  let q2 = add(gmul(u1), mul(u2, affine(rx, y)))
+  if fIsZero(q2.z) { return Err("the recovered key is the point at infinity") }
+  let (qx, qy) = toAffine(q2)
+  Ok(toBytes(f16(qx)).concat(toBytes(f16(qy))))
+}
+
+/// Whether sig is a valid low-s signature of digest by publicKey (64 bytes, x and y).
+fn verify(publicKey: Bytes, digest: Bytes, sig: Signature): bool => match recover(digest, sig) {
+  Ok(k) => constantTimeEquals(k, publicKey),
+  Err(_) => false,
+}
+
+/// r, s and v as 65 bytes, with v + 27 last (Ethereum's form: what eth_sign and x402 send).
+fn Signature.bytes(sig: Signature): Bytes => sig.r.concat(sig.s).concat(bytesOf([sig.v + 27]))
+
+/// A signature from 65 bytes r, s, v (v as 27 or 28, or 0 or 1).
+fn fromBytes65(b: Bytes): Result<Signature, string> {
+  if b.len != 65 { return Err("a signature is 65 bytes (r, s, v), not {b.len}") }
+  let v = b.at(64)
+  let id = if v >= 27 { v - 27 } else { v }
+  if id != 0 && id != 1 { return Err("the last byte of a signature is 27 or 28 (or 0 or 1), not {v}") }
+  Ok(Signature { r: b.slice(0, 32), s: b.slice(32, 64), v: id })
+}
+
+/// The signature as text: r, s and v, never anything secret.
+fn Signature.show(sig: Signature): string => "Signature(r: {sig.r.hex()}, s: {sig.s.hex()}, v: {sig.v})"

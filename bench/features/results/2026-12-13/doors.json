@@ -1,0 +1,1272 @@
+{
+  "date": "2026-12-13T19:37:43.667Z",
+  "machine": {
+    "cpu": "Apple M5 Pro",
+    "cores": 15,
+    "memoryGB": 24
+  },
+  "load": 3.19775390625,
+  "method": {
+    "seconds": 8,
+    "rounds": 3,
+    "conns": 64,
+    "agentConns": 16,
+    "model": "mock-model.mjs: OpenAI Chat Completions, answers at once"
+  },
+  "versions": {
+    "node": "v26.13.0",
+    "tin": "0.1.0",
+    "oha": "oha 1.17.0"
+  },
+  "sizes": {
+    "app-tin (native executable)": 3647224
+  },
+  "summary": {
+    "node": {
+      "startupMs": 152.836667,
+      "idleMiB": 108.546875,
+      "doors": {
+        "GET /": {
+          "rps": 100253.11445561414,
+          "p50ms": 0.5965830000000001,
+          "p99ms": 1.241833,
+          "ok": 1,
+          "peakMiB": 125.859375,
+          "rounds": 3
+        },
+        "GET /hello/:name": {
+          "rps": 95908.36457006703,
+          "p50ms": 0.626917,
+          "p99ms": 1.289458,
+          "ok": 1,
+          "peakMiB": 150.96875,
+          "rounds": 3
+        },
+        "GET /json": {
+          "rps": 98093.22961673872,
+          "p50ms": 0.613292,
+          "p99ms": 1.25875,
+          "ok": 1,
+          "peakMiB": 149.21875,
+          "rounds": 3
+        },
+        "POST /agents/Helper (agent: 2 model calls + 1 tool)": {
+          "rps": 5735.480669149639,
+          "p50ms": 2.5526250000000004,
+          "p99ms": 5.0446670000000005,
+          "ok": 1,
+          "peakMiB": 147.375,
+          "rounds": 3
+        },
+        "MCP tools/call Helper (the agent as a tool)": {
+          "rps": 4014.6482161701606,
+          "p50ms": 3.6635,
+          "p99ms": 7.138333,
+          "ok": 1,
+          "peakMiB": 298.296875,
+          "rounds": 3
+        },
+        "MCP tools/call clock (a plain tool)": {
+          "rps": 13140.797886636628,
+          "p50ms": 4.385417,
+          "p99ms": 9.532625,
+          "ok": 1,
+          "peakMiB": 310.53125,
+          "rounds": 3
+        },
+        "WS /echo round trip (1 connection)": {
+          "p50us": 18.667,
+          "p99us": 33.083,
+          "perSec": 51608.16459742859,
+          "peakMiB": 315.765625,
+          "rounds": 3
+        },
+        "WS /echo throughput (64 connections)": {
+          "msgsPerSec": 345956.625,
+          "peakMiB": 316.40625,
+          "rounds": 3
+        },
+        "WS /chat (the agent over a socket)": {
+          "p50ms": 0.248375,
+          "p99ms": 0.83475,
+          "runsPerSec": 3638.1241797773246,
+          "peakMiB": 316.40625,
+          "rounds": 3
+        }
+      }
+    },
+    "tin-native": {
+      "startupMs": 147.17658299999994,
+      "idleMiB": 5.28125,
+      "doors": {
+        "GET /": {
+          "rps": 1833.5147296154357,
+          "p50ms": 35.113083,
+          "p99ms": 37.240167,
+          "ok": 1,
+          "peakMiB": 6.40625,
+          "rounds": 3
+        },
+        "GET /hello/:name": {
+          "rps": 1825.5226520642345,
+          "p50ms": 35.1015,
+          "p99ms": 38.966625,
+          "ok": 1,
+          "peakMiB": 7.484375,
+          "rounds": 3
+        },
+        "GET /json": {
+          "rps": 1848.5311304910308,
+          "p50ms": 34.665834,
+          "p99ms": 39.246458999999994,
+          "ok": 1,
+          "peakMiB": 6.953125,
+          "rounds": 3
+        },
+        "POST /agents/Helper (agent: 2 model calls + 1 tool)": {
+          "rps": 1918.6218115810934,
+          "p50ms": 8.364417000000001,
+          "p99ms": 9.889417,
+          "ok": 1,
+          "peakMiB": 6.453125,
+          "rounds": 3
+        },
+        "MCP tools/call Helper (the agent as a tool)": {
+          "rps": 1877.939211248468,
+          "p50ms": 8.490915999999999,
+          "p99ms": 10.237875,
+          "ok": 1,
+          "peakMiB": 7.078125,
+          "rounds": 3
+        },
+        "WS /echo round trip (1 connection)": {
+          "p50us": 19.958,
+          "p99us": 32.583,
+          "perSec": 44992.33955927433,
+          "peakMiB": 4.328125,
+          "rounds": 3
+        },
+        "WS /echo throughput (64 connections)": {
+          "msgsPerSec": 351678.25,
+          "peakMiB": 6.421875,
+          "rounds": 3
+        },
+        "WS /chat (the agent over a socket)": {
+          "p50ms": 0.23575,
+          "p99ms": 0.8418329999999999,
+          "runsPerSec": 3586.1128068443973,
+          "peakMiB": 6.421875,
+          "rounds": 3
+        }
+      }
+    },
+    "tin-serve": {
+      "startupMs": 125.12729100000024,
+      "idleMiB": 146.484375,
+      "doors": {
+        "GET /": {
+          "rps": 10215.09670280011,
+          "p50ms": 4.4302079999999995,
+          "p99ms": 16.027583,
+          "ok": 1,
+          "peakMiB": 60.921875,
+          "rounds": 3
+        },
+        "GET /hello/:name": {
+          "rps": 10134.968731137758,
+          "p50ms": 4.330208000000001,
+          "p99ms": 16.506333,
+          "ok": 1,
+          "peakMiB": 231.75,
+          "rounds": 3
+        },
+        "GET /json": {
+          "rps": 9989.073969537125,
+          "p50ms": 4.402292,
+          "p99ms": 16.775708,
+          "ok": 1,
+          "peakMiB": 210.71875,
+          "rounds": 3
+        },
+        "POST /agents/Helper (agent: 2 model calls + 1 tool)": {
+          "rps": 2648.9893683513346,
+          "p50ms": 4.750125,
+          "p99ms": 16.421417,
+          "ok": 1,
+          "peakMiB": 216.328125,
+          "rounds": 3
+        },
+        "MCP tools/call Helper (the agent as a tool)": {
+          "rps": 2639.2460485893807,
+          "p50ms": 4.708875000000001,
+          "p99ms": 16.553625,
+          "ok": 1,
+          "peakMiB": 215.859375,
+          "rounds": 3
+        },
+        "MCP tools/call clock (a plain tool)": {
+          "rps": 9490.139757847066,
+          "p50ms": 4.524958,
+          "p99ms": 18.066084,
+          "ok": 1,
+          "peakMiB": 201.53125,
+          "rounds": 3
+        },
+        "WS /echo round trip (1 connection)": {
+          "p50us": 19.666,
+          "p99us": 44.541,
+          "perSec": 44010.276998218826,
+          "peakMiB": 233.984375,
+          "rounds": 3
+        },
+        "WS /echo throughput (64 connections)": {
+          "msgsPerSec": 319209.625,
+          "peakMiB": 235.65625,
+          "rounds": 3
+        },
+        "WS /chat (the agent over a socket)": {
+          "p50ms": 0.349875,
+          "p99ms": 2.086875,
+          "runsPerSec": 1883.482853619667,
+          "peakMiB": 249.578125,
+          "rounds": 3
+        }
+      }
+    },
+    "node-app on bun (bun build --compile)": {
+      "startupMs": 127.46437500000002,
+      "idleMiB": 53.15625,
+      "doors": {
+        "GET /": {
+          "rps": 144001.45450398294,
+          "p50ms": 0.397208,
+          "p99ms": 0.8824580000000001,
+          "ok": 1,
+          "peakMiB": 92.359375,
+          "rounds": 3
+        },
+        "GET /hello/:name": {
+          "rps": 140321.93609515377,
+          "p50ms": 0.41187500000000005,
+          "p99ms": 0.90225,
+          "ok": 1,
+          "peakMiB": 131.4375,
+          "rounds": 3
+        },
+        "GET /json": {
+          "rps": 136731.16324086263,
+          "p50ms": 0.42475,
+          "p99ms": 0.908375,
+          "ok": 1,
+          "peakMiB": 135.75,
+          "rounds": 3
+        },
+        "POST /agents/Helper (agent: 2 model calls + 1 tool)": {
+          "rps": 11731.015366456955,
+          "p50ms": 1.086875,
+          "p99ms": 3.432541,
+          "ok": 1,
+          "peakMiB": 137.921875,
+          "rounds": 3
+        },
+        "MCP tools/call Helper (the agent as a tool)": {
+          "rps": 7583.346658665896,
+          "p50ms": 1.730583,
+          "p99ms": 5.095458,
+          "ok": 1,
+          "peakMiB": 205.65625,
+          "rounds": 3
+        },
+        "MCP tools/call clock (a plain tool)": {
+          "rps": 22039.099166370743,
+          "p50ms": 2.6873750000000003,
+          "p99ms": 5.369542,
+          "ok": 1,
+          "peakMiB": 219.15625,
+          "rounds": 3
+        },
+        "WS /echo round trip (1 connection)": {
+          "p50us": 13.458,
+          "p99us": 26.333,
+          "perSec": 67614.49933978502,
+          "peakMiB": 221.015625,
+          "rounds": 3
+        },
+        "WS /echo throughput (64 connections)": {
+          "msgsPerSec": 340378.75,
+          "peakMiB": 223.703125,
+          "rounds": 3
+        },
+        "WS /chat (the agent over a socket)": {
+          "p50ms": 0.180375,
+          "p99ms": 0.873958,
+          "runsPerSec": 5102.341142902987,
+          "peakMiB": 223.6875,
+          "rounds": 3
+        }
+      }
+    }
+  },
+  "raw": {
+    "node": {
+      "GET /": [
+        {
+          "rps": 99438.80451864174,
+          "p50ms": 0.59925,
+          "p99ms": 1.241833,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 61
+          },
+          "peakMiB": 125.859375
+        },
+        {
+          "rps": 100253.11445561414,
+          "p50ms": 0.5965830000000001,
+          "p99ms": 1.2448750000000002,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 86.828125
+        },
+        {
+          "rps": 100916.23203480686,
+          "p50ms": 0.592,
+          "p99ms": 1.2387080000000001,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 62
+          },
+          "peakMiB": 138.84375
+        }
+      ],
+      "GET /hello/:name": [
+        {
+          "rps": 95373.96268200302,
+          "p50ms": 0.6299170000000001,
+          "p99ms": 1.2994160000000001,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 150.96875
+        },
+        {
+          "rps": 95908.36457006703,
+          "p50ms": 0.626917,
+          "p99ms": 1.289458,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 62
+          },
+          "peakMiB": 128.03125
+        },
+        {
+          "rps": 97111.26577429233,
+          "p50ms": 0.620208,
+          "p99ms": 1.271084,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 62
+          },
+          "peakMiB": 156.84375
+        }
+      ],
+      "GET /json": [
+        {
+          "rps": 98093.22961673872,
+          "p50ms": 0.613292,
+          "p99ms": 1.25875,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 157.28125
+        },
+        {
+          "rps": 97515.5142028686,
+          "p50ms": 0.6181249999999999,
+          "p99ms": 1.263625,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 147.59375
+        },
+        {
+          "rps": 98715.45640689423,
+          "p50ms": 0.60975,
+          "p99ms": 1.2481250000000002,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 62
+          },
+          "peakMiB": 149.21875
+        }
+      ],
+      "POST /agents/Helper (agent: 2 model calls + 1 tool)": [
+        {
+          "rps": 5679.7783161903535,
+          "p50ms": 2.57275,
+          "p99ms": 5.4745,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 179.171875
+        },
+        {
+          "rps": 5735.480669149639,
+          "p50ms": 2.5526250000000004,
+          "p99ms": 5.0446670000000005,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 15
+          },
+          "peakMiB": 143.203125
+        },
+        {
+          "rps": 5824.551791649898,
+          "p50ms": 2.5023329999999997,
+          "p99ms": 5.009042,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 147.375
+        }
+      ],
+      "MCP tools/call Helper (the agent as a tool)": [
+        {
+          "rps": 3942.2678429552634,
+          "p50ms": 3.733958,
+          "p99ms": 7.50025,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 323.390625
+        },
+        {
+          "rps": 4014.6482161701606,
+          "p50ms": 3.6635,
+          "p99ms": 7.138333,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 15
+          },
+          "peakMiB": 294.046875
+        },
+        {
+          "rps": 4055.4814261957304,
+          "p50ms": 3.639459,
+          "p99ms": 6.936458,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 298.296875
+        }
+      ],
+      "MCP tools/call clock (a plain tool)": [
+        {
+          "rps": 13140.797886636628,
+          "p50ms": 4.385417,
+          "p99ms": 9.532625,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 337.25
+        },
+        {
+          "rps": 13121.937529092407,
+          "p50ms": 4.404708,
+          "p99ms": 9.55025,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 310.53125
+        },
+        {
+          "rps": 13187.979051737964,
+          "p50ms": 4.377292,
+          "p99ms": 9.468709,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 308.609375
+        }
+      ],
+      "WS /echo round trip (1 connection)": [
+        {
+          "p50us": 21.541,
+          "p99us": 41.375,
+          "perSec": 40518.84510821371,
+          "peakMiB": 345.765625
+        },
+        {
+          "p50us": 17.792,
+          "p99us": 30.875,
+          "perSec": 52986.955766605875,
+          "peakMiB": 315.765625
+        },
+        {
+          "p50us": 18.667,
+          "p99us": 33.083,
+          "perSec": 51608.16459742859,
+          "peakMiB": 314.953125
+        }
+      ],
+      "WS /echo throughput (64 connections)": [
+        {
+          "msgsPerSec": 345956.625,
+          "peakMiB": 346.546875
+        },
+        {
+          "msgsPerSec": 346930.125,
+          "peakMiB": 316.40625
+        },
+        {
+          "msgsPerSec": 344381,
+          "peakMiB": 315.625
+        }
+      ],
+      "WS /chat (the agent over a socket)": [
+        {
+          "p50ms": 0.253125,
+          "p99ms": 0.8853329999999999,
+          "runsPerSec": 3607.4838262070157,
+          "peakMiB": 327.296875
+        },
+        {
+          "p50ms": 0.244417,
+          "p99ms": 0.83475,
+          "runsPerSec": 3638.1241797773246,
+          "peakMiB": 316.40625
+        },
+        {
+          "p50ms": 0.248375,
+          "p99ms": 0.7763329999999999,
+          "runsPerSec": 3674.0656511198135,
+          "peakMiB": 315.625
+        }
+      ]
+    },
+    "tin-native": {
+      "GET /": [
+        {
+          "rps": 1898.2163761793897,
+          "p50ms": 33.831624999999995,
+          "p99ms": 36.608250000000005,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 5.421875
+        },
+        {
+          "rps": 1827.2647602652353,
+          "p50ms": 35.164083999999995,
+          "p99ms": 38.675459000000004,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 6.453125
+        },
+        {
+          "rps": 1833.5147296154357,
+          "p50ms": 35.113083,
+          "p99ms": 37.240167,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 6.40625
+        }
+      ],
+      "GET /hello/:name": [
+        {
+          "rps": 1818.8704814859668,
+          "p50ms": 35.238083,
+          "p99ms": 38.966625,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 7.484375
+        },
+        {
+          "rps": 1906.5749039349887,
+          "p50ms": 33.66325,
+          "p99ms": 36.201375,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 6.453125
+        },
+        {
+          "rps": 1825.5226520642345,
+          "p50ms": 35.1015,
+          "p99ms": 40.195625,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 8.296875
+        }
+      ],
+      "GET /json": [
+        {
+          "rps": 1833.305340640358,
+          "p50ms": 34.77525,
+          "p99ms": 40.696666,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 6.09375
+        },
+        {
+          "rps": 1848.5311304910308,
+          "p50ms": 34.665834,
+          "p99ms": 39.246458999999994,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 7.125
+        },
+        {
+          "rps": 1878.822185151604,
+          "p50ms": 34.203167,
+          "p99ms": 36.720292,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 6.953125
+        }
+      ],
+      "POST /agents/Helper (agent: 2 model calls + 1 tool)": [
+        {
+          "rps": 1926.5762268028966,
+          "p50ms": 8.355917,
+          "p99ms": 9.7885,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 5.203125
+        },
+        {
+          "rps": 1880.886067428544,
+          "p50ms": 8.532665999999999,
+          "p99ms": 11.393625,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 15
+          },
+          "peakMiB": 6.453125
+        },
+        {
+          "rps": 1918.6218115810934,
+          "p50ms": 8.364417000000001,
+          "p99ms": 9.889417,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 8.203125
+        }
+      ],
+      "MCP tools/call Helper (the agent as a tool)": [
+        {
+          "rps": 1876.9270276154725,
+          "p50ms": 8.553791,
+          "p99ms": 10.237875,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 10.09375
+        },
+        {
+          "rps": 1905.6543063498602,
+          "p50ms": 8.407,
+          "p99ms": 9.837083999999999,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 15
+          },
+          "peakMiB": 6.90625
+        },
+        {
+          "rps": 1877.939211248468,
+          "p50ms": 8.490915999999999,
+          "p99ms": 12.696333000000001,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 7.078125
+        }
+      ],
+      "WS /echo round trip (1 connection)": [
+        {
+          "p50us": 20.083,
+          "p99us": 33.542,
+          "perSec": 44463.16007539746,
+          "peakMiB": 4.09375
+        },
+        {
+          "p50us": 19.958,
+          "p99us": 32.084,
+          "perSec": 44992.33955927433,
+          "peakMiB": 4.328125
+        },
+        {
+          "p50us": 19.875,
+          "p99us": 32.583,
+          "perSec": 45341.924769603414,
+          "peakMiB": 10.203125
+        }
+      ],
+      "WS /echo throughput (64 connections)": [
+        {
+          "msgsPerSec": 349758.375,
+          "peakMiB": 6.453125
+        },
+        {
+          "msgsPerSec": 351678.25,
+          "peakMiB": 6.421875
+        },
+        {
+          "msgsPerSec": 352269.25,
+          "peakMiB": 6.40625
+        }
+      ],
+      "WS /chat (the agent over a socket)": [
+        {
+          "p50ms": 0.23508400000000002,
+          "p99ms": 0.8418329999999999,
+          "runsPerSec": 3571.25302733631,
+          "peakMiB": 6.453125
+        },
+        {
+          "p50ms": 0.243084,
+          "p99ms": 0.830542,
+          "runsPerSec": 3586.1128068443973,
+          "peakMiB": 6.421875
+        },
+        {
+          "p50ms": 0.23575,
+          "p99ms": 0.8586670000000001,
+          "runsPerSec": 3593.482629919489,
+          "peakMiB": 6.40625
+        }
+      ]
+    },
+    "tin-serve": {
+      "GET /": [
+        {
+          "rps": 10423.406964323365,
+          "p50ms": 4.415292,
+          "p99ms": 15.245666,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 59.6875
+        },
+        {
+          "rps": 10150.945344260987,
+          "p50ms": 4.4836659999999995,
+          "p99ms": 16.050291,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 60.921875
+        },
+        {
+          "rps": 10215.09670280011,
+          "p50ms": 4.4302079999999995,
+          "p99ms": 16.027583,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 111.765625
+        }
+      ],
+      "GET /hello/:name": [
+        {
+          "rps": 10326.099566162611,
+          "p50ms": 4.283666,
+          "p99ms": 15.854083000000001,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 237.921875
+        },
+        {
+          "rps": 10134.968731137758,
+          "p50ms": 4.334125,
+          "p99ms": 16.506333,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 210.328125
+        },
+        {
+          "rps": 10118.056539377838,
+          "p50ms": 4.330208000000001,
+          "p99ms": 16.578083,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 231.75
+        }
+      ],
+      "GET /json": [
+        {
+          "rps": 10188.604511636717,
+          "p50ms": 4.322333,
+          "p99ms": 16.099584,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 228.859375
+        },
+        {
+          "rps": 9989.073969537125,
+          "p50ms": 4.435833000000001,
+          "p99ms": 16.775708,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 203.4375
+        },
+        {
+          "rps": 9986.72184725838,
+          "p50ms": 4.402292,
+          "p99ms": 16.944791000000002,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 210.71875
+        }
+      ],
+      "POST /agents/Helper (agent: 2 model calls + 1 tool)": [
+        {
+          "rps": 2648.9893683513346,
+          "p50ms": 4.765000000000001,
+          "p99ms": 15.899166999999998,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 227.03125
+        },
+        {
+          "rps": 2660.6130519400203,
+          "p50ms": 4.712916,
+          "p99ms": 16.565333000000003,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 204.171875
+        },
+        {
+          "rps": 2643.409109215555,
+          "p50ms": 4.750125,
+          "p99ms": 16.421417,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 216.328125
+        }
+      ],
+      "MCP tools/call Helper (the agent as a tool)": [
+        {
+          "rps": 2637.7022852511163,
+          "p50ms": 4.742083,
+          "p99ms": 16.327667,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 234.015625
+        },
+        {
+          "rps": 2645.0086492382634,
+          "p50ms": 4.70475,
+          "p99ms": 16.553625,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 212
+        },
+        {
+          "rps": 2639.2460485893807,
+          "p50ms": 4.708875000000001,
+          "p99ms": 16.653416,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 215.859375
+        }
+      ],
+      "MCP tools/call clock (a plain tool)": [
+        {
+          "rps": 9490.139757847066,
+          "p50ms": 4.507083000000001,
+          "p99ms": 18.066084,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 232.40625
+        },
+        {
+          "rps": 9554.430172104221,
+          "p50ms": 4.524958,
+          "p99ms": 17.913167,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 198.453125
+        },
+        {
+          "rps": 9387.641185373692,
+          "p50ms": 4.604625,
+          "p99ms": 18.3795,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 201.53125
+        }
+      ],
+      "WS /echo round trip (1 connection)": [
+        {
+          "p50us": 19.791,
+          "p99us": 36.083,
+          "perSec": 44010.276998218826,
+          "peakMiB": 247.875
+        },
+        {
+          "p50us": 19.666,
+          "p99us": 53.75,
+          "perSec": 42806.46074145001,
+          "peakMiB": 222.921875
+        },
+        {
+          "p50us": 19.125,
+          "p99us": 44.541,
+          "perSec": 45025.39247531499,
+          "peakMiB": 233.984375
+        }
+      ],
+      "WS /echo throughput (64 connections)": [
+        {
+          "msgsPerSec": 315848.5,
+          "peakMiB": 249.8125
+        },
+        {
+          "msgsPerSec": 319271.25,
+          "peakMiB": 224.75
+        },
+        {
+          "msgsPerSec": 319209.625,
+          "peakMiB": 235.65625
+        }
+      ],
+      "WS /chat (the agent over a socket)": [
+        {
+          "p50ms": 0.349875,
+          "p99ms": 1.582333,
+          "runsPerSec": 1906.7281106834305,
+          "peakMiB": 259.484375
+        },
+        {
+          "p50ms": 0.36225,
+          "p99ms": 2.086875,
+          "runsPerSec": 1850.642799494012,
+          "peakMiB": 244.625
+        },
+        {
+          "p50ms": 0.340375,
+          "p99ms": 2.095583,
+          "runsPerSec": 1883.482853619667,
+          "peakMiB": 249.578125
+        }
+      ]
+    },
+    "node-app on bun (bun build --compile)": {
+      "GET /": [
+        {
+          "rps": 146521.66321561096,
+          "p50ms": 0.390083,
+          "p99ms": 0.865167,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 53.40625
+        },
+        {
+          "rps": 144001.45450398294,
+          "p50ms": 0.397208,
+          "p99ms": 0.8824580000000001,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 92.359375
+        },
+        {
+          "rps": 141306.19158953358,
+          "p50ms": 0.404833,
+          "p99ms": 0.909875,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 98.734375
+        }
+      ],
+      "GET /hello/:name": [
+        {
+          "rps": 141210.54326985875,
+          "p50ms": 0.41187500000000005,
+          "p99ms": 0.8787499999999999,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 116.046875
+        },
+        {
+          "rps": 140321.93609515377,
+          "p50ms": 0.407625,
+          "p99ms": 0.90225,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 131.4375
+        },
+        {
+          "rps": 139383.80703251273,
+          "p50ms": 0.414208,
+          "p99ms": 0.903125,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 62
+          },
+          "peakMiB": 136.015625
+        }
+      ],
+      "GET /json": [
+        {
+          "rps": 136731.16324086263,
+          "p50ms": 0.42475,
+          "p99ms": 0.908375,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 127.203125
+        },
+        {
+          "rps": 139032.1679424366,
+          "p50ms": 0.415875,
+          "p99ms": 0.9047499999999999,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 61
+          },
+          "peakMiB": 135.75
+        },
+        {
+          "rps": 134009.3096197004,
+          "p50ms": 0.430875,
+          "p99ms": 0.939792,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 140.25
+        }
+      ],
+      "POST /agents/Helper (agent: 2 model calls + 1 tool)": [
+        {
+          "rps": 11731.015366456955,
+          "p50ms": 1.0860830000000001,
+          "p99ms": 3.440125,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 131.71875
+        },
+        {
+          "rps": 11677.340467188074,
+          "p50ms": 1.099917,
+          "p99ms": 3.39925,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 137.921875
+        },
+        {
+          "rps": 11752.614353580573,
+          "p50ms": 1.086875,
+          "p99ms": 3.432541,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 143.796875
+        }
+      ],
+      "MCP tools/call Helper (the agent as a tool)": [
+        {
+          "rps": 7665.078500874974,
+          "p50ms": 1.721917,
+          "p99ms": 5.0911669999999996,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 15
+          },
+          "peakMiB": 216.4375
+        },
+        {
+          "rps": 7583.346658665896,
+          "p50ms": 1.730583,
+          "p99ms": 5.095458,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 205.65625
+        },
+        {
+          "rps": 7546.715423633513,
+          "p50ms": 1.748459,
+          "p99ms": 5.11,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 16
+          },
+          "peakMiB": 195
+        }
+      ],
+      "MCP tools/call clock (a plain tool)": [
+        {
+          "rps": 22286.92987554089,
+          "p50ms": 2.670542,
+          "p99ms": 5.314166,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 63
+          },
+          "peakMiB": 237.03125
+        },
+        {
+          "rps": 22039.099166370743,
+          "p50ms": 2.6873750000000003,
+          "p99ms": 5.369542,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 215.015625
+        },
+        {
+          "rps": 21882.313154922766,
+          "p50ms": 2.716917,
+          "p99ms": 5.421125,
+          "ok": 1,
+          "errors": {
+            "aborted due to deadline": 64
+          },
+          "peakMiB": 219.15625
+        }
+      ],
+      "WS /echo round trip (1 connection)": [
+        {
+          "p50us": 13.416,
+          "p99us": 26.542,
+          "perSec": 68506.48880445724,
+          "peakMiB": 248.234375
+        },
+        {
+          "p50us": 13.458,
+          "p99us": 26.042,
+          "perSec": 67614.49933978502,
+          "peakMiB": 220.796875
+        },
+        {
+          "p50us": 14.416,
+          "p99us": 26.333,
+          "perSec": 64773.184968884954,
+          "peakMiB": 221.015625
+        }
+      ],
+      "WS /echo throughput (64 connections)": [
+        {
+          "msgsPerSec": 339605,
+          "peakMiB": 248.25
+        },
+        {
+          "msgsPerSec": 340378.75,
+          "peakMiB": 221.859375
+        },
+        {
+          "msgsPerSec": 340937.75,
+          "peakMiB": 223.703125
+        }
+      ],
+      "WS /chat (the agent over a socket)": [
+        {
+          "p50ms": 0.183959,
+          "p99ms": 0.875,
+          "runsPerSec": 4857.027486549958,
+          "peakMiB": 248.203125
+        },
+        {
+          "p50ms": 0.180375,
+          "p99ms": 0.746458,
+          "runsPerSec": 5102.341142902987,
+          "peakMiB": 221.859375
+        },
+        {
+          "p50ms": 0.179417,
+          "p99ms": 0.873958,
+          "runsPerSec": 5168.707651486034,
+          "peakMiB": 223.6875
+        }
+      ]
+    }
+  }
+}

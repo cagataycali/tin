@@ -1,0 +1,5 @@
+agent Judge { model: "mock" }
+
+fn main() {
+  let score: float = Judge("rate this from 0 to 1")
+}

@@ -1,0 +1,17 @@
+// run: --yes
+/// List the users.
+tool fn listUsers(): string[] => ["ada", "lin", "old-test-user"]
+
+/// Remove a user account. Cannot be undone.
+guarded tool fn removeUser(name: string): string => "removed {name}"
+
+agent Admin {
+  model: "mock"
+  tools: [listUsers, removeUser]
+  on toolCall(name, input) => print("  call {name} {input}")
+}
+
+fn main() {
+  print(Admin("use listUsers"))
+  print(Admin("removeUser 'old-test-user'"))
+}

@@ -1,0 +1,13 @@
+type Job = { title: string, done: bool }
+
+fn show(job: Job): string {
+  let mark = if job.done { "x" } else { " " }
+  "[{mark}] {job.title}"
+}
+
+fn main() {
+  let jobs = [Job { title: "write", done: true }, Job { title: "test", done: false }]
+  for job in jobs {
+    print(show(job))
+  }
+}

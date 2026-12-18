@@ -1,0 +1,12 @@
+import js "./shapes.mjs"
+
+extern fn hypot(a: float, b: float): float
+
+/// The length of a vector.
+tool fn length(x: float, y: float): float => hypot(x, y)
+
+agent Geometer { model: "mock", tools: [length] }
+
+fn main() {
+  print(Geometer("length 3 4"))
+}

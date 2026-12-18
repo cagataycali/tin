@@ -1,0 +1,13 @@
+robot Arm = so101
+type Where = { rad: float, left: bool }
+agent A { model: "mock" }
+
+fn main() {
+  var arm = Arm()
+  let w: Where = A.ask("where?")
+  let d = arm.drive(A, "wave", 3)
+  arm.act(Pose { shoulder_pan: 0rad })
+  arm.reach(Pose { elbow_flex: 10deg }, 1s)
+  let r = arm.run(hold(), 1s, 10Hz)
+  print(d.notes)
+}

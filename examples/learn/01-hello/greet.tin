@@ -1,0 +1,7 @@
+// A line starting with // is a comment. Tin ignores it.
+fn main() {
+  let name = "Ada"
+  print("Hello, {name}!")              // {name} is replaced by its value
+  print("{name} has {name.len} letters")
+  print("2 + 3 = {2 + 3}")             // any expression works inside { }
+}

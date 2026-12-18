@@ -1,0 +1,26 @@
+// The two-machine test's agent: answers every ask with a mock model (so a round trip measures the mesh, not a model),
+// for `minutes` minutes. Serves unsigned asks, so run it only on a network you trust: TIN_MESH_TRUSTED=1.
+//   TIN_MESH_TRUSTED=1 TIN_MESH_UNSIGNED_PER_MIN=6000 TIN_MESH_PER_PEER_PER_MIN=6000 tin run bench/mesh/two-machine/serve.tin -- 120
+import "std/mesh"
+
+agent Echo { model: "mock", system: "echo" }
+
+fn main() {
+  let a = args()
+  let minutes = if a.len > 0 { parseInt(a[0]).or(30) } else { 30 }
+  let s = mesh.serveOpen("helper").unwrap()
+  let until = now() + 60s * minutes
+  var answered = 0
+  while now() < until {
+    match s.next(5s) {
+      Ok(Some(q)) => {
+        s.reply(q, Echo.ask(q.text)).unwrap()
+        answered += 1
+        if answered % 100 == 1 { print("answered {answered} (last from {q.from})") }
+      }
+      Ok(None) => {}
+      Err(e) => print("serve: {e}")
+    }
+  }
+  print("done: {answered} asks answered")
+}

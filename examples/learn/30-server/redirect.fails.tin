@@ -1,0 +1,3 @@
+server Api grants [net.listen(8080)] {
+  get "/go" (req) => Response { status: 302, headers: mapOf([("Location", req.query.getOr("to", "/"))]), body: "" }
+}

@@ -1,0 +1,7 @@
+
+/// Read something.
+tool fn peek(x: string): string => x
+/// Do something irreversible.
+guarded tool fn launch(x: string): string => "launched {x}"
+
+fn main() { print(launch("x")) }

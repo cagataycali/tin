@@ -1,0 +1,13 @@
+/// Listen to the room for a moment.
+tool fn listen(): string => match mic().read() {
+  Some(chunk) => "heard {chunk.seconds()} s"
+  None => "silence"
+}
+
+/// The time at the desk.
+tool fn deskTime(): string => "9:41"
+
+voice agent FrontDesk { model: "mock", tools: [deskTime] }
+voice agent Spy { model: "mock", tools: [listen] }
+
+fn main() {}

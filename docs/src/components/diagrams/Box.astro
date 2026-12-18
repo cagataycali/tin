@@ -1,0 +1,35 @@
+---
+// A box of a diagram: a small plate (Wind-up: 2 px ink outline, 12 px corners) with a title and up to two lines under
+// it. tone: agent (a model or an agent, on the agents' sky fill), warm (what waits for a person: a tomato outline), no (a
+// refusal: tomato and dashed), ok (allowed: its title in green), off (a dashed, muted place). Motion (motion.ts): `on`
+// are the moments it is the active one (filled in the colour given), `dim` greys it outside its turn.
+interface Props {
+  x: number; y: number; w: number; h: number
+  title?: string; sub?: string; sub2?: string
+  /** the title is code */
+  code?: boolean
+  /** the second line is code */
+  codeSub?: boolean
+  tone?: 'agent' | 'warm' | 'no' | 'ok' | 'off'
+  on?: string
+  lit?: 'ok' | 'warm'
+  /** a second moment in another colour */
+  on2?: string
+  lit2?: 'ok' | 'warm'
+  dim?: string
+  r?: number
+}
+const { x, y, w, h, title, sub, sub2, code, codeSub, tone, on, lit, on2, lit2, dim, r = 12 } = Astro.props
+const lines = [title, sub, sub2].filter(Boolean).length
+const cx = x + w / 2
+const first = y + h / 2 + 5 - (lines - 1) * 9
+---
+<g class:list={[tone, dim]}>
+  <rect class="b" x={x} y={y} width={w} height={h} rx={r} />
+  {on && <rect class:list={['on', lit, on]} x={x} y={y} width={w} height={h} rx={r} />}
+  {on2 && <rect class:list={['on', lit2, on2]} x={x} y={y} width={w} height={h} rx={r} />}
+  {title && <text class={code ? 'c t mid' : 't mid'} x={cx} y={first}>{title}</text>}
+  {sub && <text class={codeSub ? 'c mid' : 'm mid'} x={cx} y={first + 19}>{sub}</text>}
+  {sub2 && <text class="m mid" x={cx} y={first + 37}>{sub2}</text>}
+  <slot />
+</g>

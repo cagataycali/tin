@@ -1,0 +1,33 @@
+// run: --replay tests/tapes/gallery-48-support-drafter.json
+// Support reply drafter: Claude drafts a reply to each customer email as a typed Draft (subject, body, the refund
+// it proposes in cents). Program rules, not the model, decide what may be sent: a refund over 50 EUR or an angry
+// customer goes to a person. Replays a recorded Claude Haiku run.
+
+type Mood = | Calm | Upset | Angry
+type Draft = { subject: string, body: string, mood: Mood, refundCents: int }
+
+/// Drafts short, friendly replies for the support team.
+agent Drafter {
+  model: "bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  system: "Draft a reply under 60 words. Propose a refund in cents only when the customer was charged wrongly, else 0. Judge the customer's mood."
+}
+
+fn route(d: Draft): string {
+  match d.mood {
+    Angry => return "to a person (angry customer)",
+    _ => {},
+  }
+  if d.refundCents > 5000 { "to a person (refund of {d.refundCents} cents)" } else { "send" }
+}
+
+fn main() {
+  let emails = [
+    "Hi, could you tell me when my order A-1001 will arrive? Thanks, Mia",
+    "I was charged twice for order A-0977 (34.00 EUR each). Please fix this.",
+    "THIRD time writing. My 180 EUR espresso machine arrived broken and nobody answers. I want my money back NOW.",
+  ]
+  for e in emails {
+    let d: Draft = Drafter(e)
+    print("[{route(d)}] {d.subject} (mood {d.mood}, refund {d.refundCents})")
+  }
+}

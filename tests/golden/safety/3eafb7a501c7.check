@@ -1,0 +1,8 @@
+error: the handler of GET / needs 'net.fetch', which server 'Api' does not grant
+ --> 3eafb7a501c7.tin:1:34
+  |
+1 | server Api grants [net.listen] { get "/" => match fetch("https://example.com") { Ok(b) => b, Err(e) => e } }
+  |                                  ^^^^^^^
+  = note: path: GET / → fetch (make outside HTTP calls (fetch))
+  = note: add it: `grants [net.listen, net.fetch]`
+[exit 1]

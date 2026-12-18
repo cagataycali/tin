@@ -1,0 +1,3 @@
+agent A { model: "mock" }
+fn go(base: string, r: string) { match fetch(base + encodeUri(r)) { Ok(b) => print(b), Err(e) => print(e) } }
+fn main() { go("https://api.example.com", A("x")) }

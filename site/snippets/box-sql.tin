@@ -1,0 +1,17 @@
+import "std/sqlite"
+
+type Row = { rowid: int, item: string }
+
+fn main() {
+  let db = sqlite.open(":memory:").unwrap()
+  db.exec("CREATE TABLE buy(item)").unwrap()
+  for item in ["milk", "eggs"] {
+    db.run("INSERT INTO buy VALUES (?)",
+      [SqlStr(item)]).unwrap()
+  }
+  let rs: Result<Row[], string> = db.query(
+    "SELECT rowid, item FROM buy", [])
+  for r in rs.unwrap() {
+    print("{r.rowid}. {r.item}")
+  }
+}

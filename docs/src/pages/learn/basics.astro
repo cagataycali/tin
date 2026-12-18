@@ -1,0 +1,23 @@
+---
+import LearnPage from '../../components/LearnPage.astro'
+import Learn from '../../components/Learn.astro'
+import Hello from '../../components/diagrams/Hello.astro'
+---
+<LearnPage slug="basics">
+
+<Hello />
+
+<p><a href="../../start/">Install first.</a></p>
+<Learn file="37-todo/hello" />
+
+<h2 id="names">Lists</h2>
+<Learn file="37-todo/list" />
+
+<h2 id="types">Types</h2>
+<Learn file="37-todo/types" />
+
+<h2 id="mistakes">Mistakes</h2>
+<p>Tin checks before it runs.</p>
+<Learn file="37-todo/mistake.fails" />
+
+</LearnPage>

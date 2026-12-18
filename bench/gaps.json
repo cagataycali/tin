@@ -1,0 +1,27 @@
+{
+  "_": "Why native Tin is behind Rust on a program: read by docs/src/pages/bench.astro, shown only for programs where the current results (bench/results/latest.json) have Tin native more than 5% slower than Rust. No numbers here: they come from the results. evidence: a path in this repo that reproduces the claim.",
+  "fib": {
+    "why": "Tin's int + panics on overflow; Rust's release build wraps, and wrapping is what lets LLVM turn the second recursive call into a loop. With overflow checks on (the Rust (overflow checks) column), Rust makes both calls, as Tin does.",
+    "evidence": "bench/run.mjs (the rust-checked lane)"
+  },
+  "sieve": {
+    "why": "The inner loop's m += n is an overflow-checked add in Tin and a wrapping one in release Rust; the Rust (overflow checks) column is the same loop with Tin's check.",
+    "evidence": "bench/run.mjs (the rust-checked lane)"
+  },
+  "spectral": {
+    "why": "Tin's int is 32-bit and checked, so a(i, j) = (i+j)(i+j+1)/2 + i + 1 is four checked operations and a signed divide; Rust's usize needs neither. Rust written with Tin's int semantics (i32, overflow checks on) closes part of the gap; the rest is the longer overflow-check instruction sequences Tin's code has after wasm2c.",
+    "evidence": "bench/experiments/why/run.sh (spectral-i32.rs)"
+  },
+  "nbody": {
+    "why": "Rust and C see that each body array has 5 elements and unroll the pair loop over registers; Tin's arrays carry their length at run time. Not the cause: one shared wasm memory (separate restrict buffers in C run at the same speed) or bounds checks (removing them changes little). The same C with the arrays inline at a known length of 5, still bounds-checked, runs at C speed: a fixed-length array layout, which Tin does not have yet.",
+    "evidence": "bench/experiments/why/run.sh (nbody-layout.c, nbody-inline.c)"
+  },
+  "words": {
+    "why": "Not fully explained yet. Known part: a Map lookup compares whole strings on every probe (the index keeps no hash), and counts.get then counts.set looks the word up twice.",
+    "evidence": ""
+  },
+  "fannkuch": {
+    "why": "Within a few percent; not investigated.",
+    "evidence": ""
+  }
+}

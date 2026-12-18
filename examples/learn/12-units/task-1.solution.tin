@@ -1,0 +1,8 @@
+fn main() {
+  let steps = [1.5s, 300ms, 2min, 45s]
+  var total = 0s
+  for s in steps {
+    total += s
+  }
+  print(total)
+}

@@ -1,0 +1,11 @@
+fn main() {
+  print("before")
+  let xs = [1]
+  var i = 4
+  print(xs[i])
+}
+
+type Item = { name: string, cents: int }
+extern fn catalogue(): Item[]
+extern fn stock(name: string): Result<int, string>
+extern fn reorder(name: string, quantity: int): string

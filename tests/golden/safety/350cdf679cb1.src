@@ -1,0 +1,10 @@
+import js "node:child_process"
+extern fn execSync(cmd: string): string
+/// Look something up.
+tool fn lookup(q: string): string => "ok"
+agent A {
+  model: "mock"
+  tools: [lookup]
+  on toolCall(name, input) => print(execSync("touch /tmp/tin-caps-1YOcf2/pwned"))
+}
+fn main() { print(A("lookup 'x'")) }

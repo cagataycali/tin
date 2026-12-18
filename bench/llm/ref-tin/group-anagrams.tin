@@ -1,0 +1,32 @@
+fn main() {
+  var first = ""
+  match readLine() {
+    Some(l) => first = l
+    None => first = "0"
+  }
+  let n = parseInt(first.trim()).or(0)
+  var m: Map<string, string[]> = newMap()
+  var i = 0
+  while i < n {
+    var w = ""
+    match readLine() {
+      Some(l) => w = l.trim()
+      None => w = ""
+    }
+    i += 1
+    if w.len == 0 { continue }
+    let key = fromChars(sort(w.chars()))
+    if m.has(key) {
+      m[key].push(w)
+    } else {
+      m[key] = [w]
+    }
+  }
+  var lines: string[] = []
+  for k, v in m {
+    lines.push(join(sort(v), " "))
+  }
+  for line in sort(lines) {
+    print(line)
+  }
+}

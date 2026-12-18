@@ -1,0 +1,44 @@
+// Expense report: a bank export (CSV with a header) read with fromCsv straight into a Tin type, then totals per
+// category and month, the biggest spends, and rows that fail to read reported by line instead of crashing.
+
+type Row = { date: string, description: string, category: string, amountCents: int }
+
+fn export(): string => [
+  "date,description,category,amountCents",
+  "2026-10-02,Coffee beans,groceries,1890",
+  "2026-10-05,Train to Porto,travel,4250",
+  "2026-10-09,Supermarket,groceries,6312",
+  "2026-10-21,Concert tickets,fun,8800",
+  "2026-11-01,Supermarket,groceries,5420",
+  "2026-11-03,Flight to Oslo,travel,18900",
+  "2026-11-07,Cinema,fun,2400",
+].join("\n")
+
+fn euros(cents: int): string => "{cents / 100}.{cents % 100:02}"
+
+fn main() {
+  let rows: Result<Row[], string> = fromCsv(export())
+  match rows {
+    Err(e) => print("cannot read the export: {e}"),
+    Ok(rows) => {
+      var byCat: Map<string, int> = newMap()
+      var byMonth: Map<string, int> = newMap()
+      for r in rows {
+        byCat.set(r.category, byCat.get(r.category).or(0) + r.amountCents)
+        let month = r.date.slice(0, 7)
+        byMonth.set(month, byMonth.get(month).or(0) + r.amountCents)
+      }
+      let total = sum(rows.map(r => r.amountCents))
+      print("{rows.len} expenses, {euros(total)} EUR")
+      for cat, c in byCat { print("  {cat:<10} {euros(c):>8}  {c * 100 / total:>2}%") }
+      for m, c in byMonth { print("  {m}    {euros(c):>8}") }
+      print("biggest:")
+      for r in rows.sortBy((a, b) => a.amountCents > b.amountCents).slice(0, 2) { print("  {r.date} {r.description} {euros(r.amountCents)}") }
+    },
+  }
+  let broken: Result<Row[], string> = fromCsv("date,description,category,amountCents\n2026-11-09,Taxi,travel,twelve")
+  match broken {
+    Ok(_) => print("?"),
+    Err(e) => print("a bad export says: {e}"),
+  }
+}

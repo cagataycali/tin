@@ -1,0 +1,7 @@
+                             
+agent Helper { model: "mock", tools: [files.read] }
+fn main() { print(Helper("hi")) }
+
+/// Read a file.
+tool fn read(path: string): Result<string, string> => readFile(path)
+fn helper(): int => 1

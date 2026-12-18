@@ -1,0 +1,7 @@
+import "./lib/temps.tin"
+
+fn main() {
+  print(toFahrenheit(100.0))
+  print(toCelsius(212.0))
+  print(toCelsius(toFahrenheit(21.5)))
+}

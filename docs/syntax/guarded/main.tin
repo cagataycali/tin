@@ -1,0 +1,13 @@
+/// Send money. A person approves every call.
+guarded tool fn wire(to: string, amount: int): string => "sent {amount} to {to}"
+
+agent Teller {
+  model: "mock"
+  tools: [wire]
+}
+
+fn main() {
+  // The loop stops and asks a person before wire runs.
+  // Calling wire("bob", 100) here directly would not compile.
+  print(Teller("wire 100 to 'bob'"))
+}

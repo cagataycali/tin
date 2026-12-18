@@ -1,0 +1,47 @@
+// Catalog API: a typed JSON REST API — list with paging and a price filter, one item by id, search, and errors
+// that say what was wrong. Handlers return Tin values; the server writes them as JSON. Build it natively for
+// production with  tin build examples/gallery/07-catalog-api.serve.tin --native
+
+type Item = { id: int, name: string, priceCents: int, tags: string[] }
+type Page = { items: Item[], total: int, next: Option<int> }
+
+fn catalog(): Item[] => [
+  Item { id: 1, name: "teapot", priceCents: 2400, tags: ["kitchen"] },
+  Item { id: 2, name: "kettle", priceCents: 3900, tags: ["kitchen", "electric"] },
+  Item { id: 3, name: "desk lamp", priceCents: 1800, tags: ["office", "electric"] },
+  Item { id: 4, name: "notebook", priceCents: 450, tags: ["office"] },
+  Item { id: 5, name: "mug", priceCents: 900, tags: ["kitchen"] },
+]
+
+fn intParam(q: Map<string, string>, name: string, fallback: int): Result<int, string> {
+  match q.get(name) {
+    Some(s) => parseInt(s).okOr("{name} must be a whole number, got '{s}'"),
+    None => Ok(fallback),
+  }
+}
+
+server Catalog grants [net.listen(8080)] {
+  get "/items" (req): Result<Page, string> {
+    let offset = intParam(req.query, "offset", 0)?
+    let limit = intParam(req.query, "limit", 2)?
+    let max = intParam(req.query, "maxCents", 1000000)?
+    if limit < 1 || limit > 100 { return Err("limit is 1 to 100") }
+    let all = catalog().filter(i => i.priceCents <= max)
+    let end = if offset + limit < all.len { offset + limit } else { all.len }
+    let items = if offset < all.len { all.slice(offset, end) } else { [] }
+    Ok(Page { items, total: all.len, next: if end < all.len { Some(end) } else { None } })
+  }
+
+  get "/items/:id" (req): Result<Item, string> {
+    let id = parseInt(req.params.getOr("id", "")).okOr("an item id is a number")?
+    for i in catalog() {
+      if i.id == id { return Ok(i) }
+    }
+    Err("no item {id}")
+  }
+
+  get "/search" (req) => {
+    let q = req.query.getOr("q", "").lower()
+    catalog().filter(i => i.name.contains(q) || i.tags.contains(q)).map(i => i.name)
+  }
+}

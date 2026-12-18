@@ -1,0 +1,22 @@
+// Our own model, in the playground's tab: no key, no server.
+//
+// In the playground press Run: tin:0.8b runs on your GPU with WebGPU (a 452 MB download the first time, asked
+// first, then cached); without WebGPU the page says so and the mock answers.
+// On the command line the same program runs tin:0.8b through MLX on Apple silicon: tin run examples/agents/16-tab-model.tin
+
+/// Add two integers and return the sum.
+tool fn add(a: int, b: int): int => a + b
+
+/// Multiply two integers and return the product.
+tool fn multiply(a: int, b: int): int => a * b
+
+agent Calc {
+  model: "tin:0.8b"
+  system: "You are a calculator. Use the tools for all arithmetic. Reply with just the number."
+  tools: [add, multiply]
+  on toolCall(name, input) => print("  call {name} {input}")
+}
+
+fn main() {
+  print(Calc("What is (17 + 25) * 3?"))
+}

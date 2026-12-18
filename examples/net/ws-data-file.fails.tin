@@ -1,0 +1,14 @@
+// Refused: the connection's data was built from the client's query, so it cannot name a file to write.
+type Me = { file: string }
+
+server Notes grants [net.listen, fs.write] {
+  ws "/notes" {
+    open(c): Me => Me { file: c.query.getOr("f", "notes.txt") }
+    message(c, m, me: inout Me) {
+      match m {
+        WsText(t) => { writeFile(me.file, t); {} }
+        _ => {}
+      }
+    }
+  }
+}

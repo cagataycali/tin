@@ -1,0 +1,21 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  var nums: int[] = []
+  for w in line.words() {
+    match parseInt(w.trim()) {
+      Some(n) => nums.push(n)
+      None => {}
+    }
+  }
+  var ok = true
+  for i in 1..nums.len {
+    if nums[i] < nums[i - 1] {
+      ok = false
+      break
+    }
+  }
+  print(if ok { "yes" } else { "no" })
+}

@@ -1,0 +1,20 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  var m: Map<string, string> = newMap()
+  var keys: string[] = []
+  for part in line.trim().split(";") {
+    let p = part.trim()
+    if p.len == 0 { continue }
+    let kv = p.split("=")
+    let k = kv[0]
+    let v = if kv.len > 1 { join(kv.slice(1, kv.len), "=") } else { "" }
+    if !m.has(k) { keys.push(k) }
+    m[k] = v
+  }
+  for k in sort(keys) {
+    print("{k}: {m[k]}")
+  }
+}

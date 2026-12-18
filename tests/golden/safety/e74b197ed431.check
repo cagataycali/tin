@@ -1,0 +1,6 @@
+error: an `extern fn` needs somewhere to come from: add `import js "./module.mjs"` (its exports provide it), `import mcp "command"` (its tools do) or `import py "module" { extern fn ... }`
+ --> e74b197ed431.tin:1:1
+  |
+1 | extern fn host(): int
+  | ^^^^^^^^^^^^^^
+[exit 1]

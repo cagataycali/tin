@@ -1,0 +1,6 @@
+fn isLeapYear(y: int): bool => (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
+
+test "every fourth year" { assert(isLeapYear(2024)) }
+test "but not every hundredth" { assert(!isLeapYear(1900)) }
+test "except every four hundredth" { assert(isLeapYear(2000)) }
+test "ordinary years" { assert(!isLeapYear(2023)) }

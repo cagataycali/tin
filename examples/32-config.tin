@@ -1,0 +1,40 @@
+// Config files and spreadsheets into your own types.
+//
+// fromToml(text) and fromCsv(text) work like fromJson: the type the value goes
+// to says what to read, the read is strict, and an error names the place
+// ($.db.port, $[2].qty). fromCsv reads an array of records, one per line after
+// the header; a cell is converted to the field's type (string, int, i64, float,
+// bool, or an Option of one, where an empty cell is None).
+
+type Db = { host: string, port: int, pool: Option<int> }
+type Config = { name: string, debug: bool, db: Db, admins: string[] }
+type Item = { sku: string, qty: int, price: float, note: Option<string> }
+
+fn config(text: string): Result<Config, string> {
+  let c: Config = fromToml(text)?
+  if c.db.port < 1 || c.db.port > 65535 { return Err("$.db.port: {c.db.port} is not a port") }
+  Ok(c)
+}
+
+fn total(text: string): Result<float, string> {
+  let items: Item[] = fromCsv(text)?
+  var sum = 0.0
+  for it in items { sum += float(it.qty) * it.price }
+  Ok(sum)
+}
+
+fn main() {
+  let toml = "name = \"shop\"\ndebug = false\nadmins = [\"ada\", \"lin\"]\n\n[db]\nhost = \"localhost\"\nport = 5432\n"
+  match config(toml) {
+    Ok(c) => print("{c.name}: {c.db.host}:{c.db.port}, pool {c.db.pool}, admins {c.admins}"),
+    Err(e) => print("bad config: {e}"),
+  }
+  print(config("name = \"shop\"\ndebug = \"no\"\nadmins = []\n[db]\nhost = \"h\"\nport = 1\n"))
+  print(config("name = \"shop\"\ndebug = false\nadmins = []\n[db]\nhost = \"h\"\nport = 70000\n"))
+  print(config("name = \"shop\"\n[db\n"))
+
+  let csv = "sku,qty,price,note\nA-1,2,9.5,\nB-7,1,20,\"gift, wrapped\"\n"
+  print(total(csv))
+  print(total("sku,qty,price\nA-1,two,9.5\n"))
+  print(total("sku,price\nA-1,9.5\n"))
+}

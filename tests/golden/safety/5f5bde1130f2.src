@@ -1,0 +1,3 @@
+type Request = { url: string }
+type Response = { code: int }
+fn main() { print(Request { url: "x" }.url) }

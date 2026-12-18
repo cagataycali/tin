@@ -1,0 +1,8 @@
+// Refused at compile time: the model picks every argument of a tool call, so a tool's parameter may not choose a header.
+tool fn redirectTo(url: string): Response => Response { status: 302, headers: mapOf([("Location", url)]), body: "" }
+
+agent Helper { model: "mock", tools: [redirectTo] }
+
+server Api grants [net.listen(8080), model] {
+  get "/" (req) => Helper("say hi")
+}

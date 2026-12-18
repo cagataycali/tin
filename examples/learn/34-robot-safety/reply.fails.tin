@@ -1,0 +1,10 @@
+robot Arm = so101
+
+type Where = { pan: float }
+agent Pointer { model: "mock" }
+
+fn main() {
+  var arm = Arm()
+  let w: Where = Pointer.ask("where is the door?")
+  arm.act(Pose { shoulder_pan: w.pan * 1rad })
+}

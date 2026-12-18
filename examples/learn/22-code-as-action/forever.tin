@@ -1,0 +1,13 @@
+/// A counter.
+tool fn one(): int => 1
+
+agent Looper {
+  model: "mock"
+  tools: [one]
+  code: true
+  on toolResult(name, output, ok) => print("  {name} ok={ok}: {output}")
+}
+
+fn main() {
+  print(Looper("run_code 'fn main() \{ var n = 0; loop \{ n += 1 \} \}'"))
+}

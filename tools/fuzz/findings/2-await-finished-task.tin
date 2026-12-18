@@ -1,0 +1,25 @@
+fn leaf(): int => 1
+fn waits(): int {
+  let h = spawn leaf()
+  let x = await h
+  print("waits done")
+  x
+}
+fn plain(): int {
+  print("plain done")
+  2
+}
+fn parent(): int {
+  spawn waits()
+  spawn plain()
+  0
+}
+fn main() {
+  print(await spawn parent())
+}
+
+// FUZZ finding 2 (gen3, 32 of 40 seeds; minimized from seed 1). No sleeps, so the order is the scheduler's alone.
+//   tin run:              plain done / waits done / 0
+//   --native, WASI, tinc: waits done / plain done / 0
+// `await h` on a task that already finished (leaf ran to its end inside spawn) yields under tin run (the JS host
+// awaits a promise, so `plain` runs first), and continues at once on native / WASI. The docs do not say which order.

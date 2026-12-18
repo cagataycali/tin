@@ -1,0 +1,13 @@
+// a let of a match binding, the matched var changed before the use
+fn main() {
+  var o: Option<string[]> = Some(["m{1}", "n{2}"])
+  match o {
+    Some(v) => {
+      let w = v
+      o = None
+      print(w[0])
+    }
+    None => {}
+  }
+  print(o)
+}

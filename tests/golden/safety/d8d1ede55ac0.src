@@ -1,0 +1,14 @@
+/// Look a word up.
+tool fn lookup(q: string): string => q
+agent A {
+  model: "claude-haiku-4-5"
+  tools: [lookup]
+  serverTools: {
+    webSearch: { maxUses: 3, allowedDomains: ["tin.ad", "github.com"], userLocation: { city: "Seattle", country: "US", timezone: "America/Los_Angeles" } }
+    webFetch: { maxUses: 2, blockedDomains: [env("BLOCK")], citations: true, maxContentTokens: 5000, version: "20260318", useCache: false }
+    codeExecution: {}
+    toolSearch: { kind: bm25 }
+  }
+  container: "cntr_011CZ"
+}
+fn main() { print(A("hi")) }

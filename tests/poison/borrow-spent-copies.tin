@@ -1,0 +1,17 @@
+// copies made for a hole of a string or an operand of == are freed once read: memory stays flat in a loop
+type St = { items: string[], name: string, hits: int }
+fn bump(s: inout St): string { s.hits += 1
+  "x" }
+fn start(): St { var items: string[] = []
+  for i in 0..100 { items.push("item-{i}-abcdefgh") }
+  St { items, name: "a-fairly-long-server-state-name-0123456789", hits: 0 } }
+fn main() { var st = start()
+  var total = 0
+  for i in 0..300 {
+    total += "{st} {bump(&st)}".len + "{st.items:>8} {bump(&st)}".len
+    if st.items == { let _a = bump(&st)
+      st.items } { total += 1 }
+    if st != { let _b = bump(&st)
+      st } { total += 1 }
+  }
+  print("{total} {st.hits}") }

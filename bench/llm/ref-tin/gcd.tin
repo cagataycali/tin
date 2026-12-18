@@ -1,0 +1,31 @@
+fn gcd(a: int, b: int): int {
+  var x = a
+  var y = b
+  while y != 0 {
+    let t = x % y
+    x = y
+    y = t
+  }
+  x
+}
+
+fn main() {
+  let text = "{readLine()}"
+  var nums: int[] = []
+  var cur = 0
+  var inNum = false
+  for c in text.chars() {
+    if c.isDigit() {
+      cur = cur * 10 + (int(c) - int('0'))
+      inNum = true
+    } else {
+      if inNum { nums.push(cur) }
+      cur = 0
+      inNum = false
+    }
+  }
+  if inNum { nums.push(cur) }
+  if nums.len >= 2 {
+    print(gcd(nums[0], nums[1]))
+  }
+}

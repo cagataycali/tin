@@ -1,0 +1,3 @@
+server S grants [net.listen(8080), net.fetch] {
+  post "/p" (req) => fetch("https://{encodeUri(req.body)}/").or("")
+}

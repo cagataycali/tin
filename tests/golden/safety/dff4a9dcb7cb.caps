@@ -1,0 +1,12 @@
+agent A
+  tools:           screen
+  can call freely: screen
+  needs approval:  nothing
+  capabilities:    model
+
+tools
+  screen  free     pure
+
+main
+  capabilities:    model, output
+[exit 0]

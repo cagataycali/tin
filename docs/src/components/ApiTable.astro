@@ -1,0 +1,11 @@
+---
+// A table of library calls, read from the library's source (lib/ref-api.ts).
+import { docHtml, type ApiFn } from '../lib/ref-api'
+import { highlight } from '../lib/highlight'
+interface Props { calls: ApiFn[] }
+const { calls } = Astro.props
+---
+<table class="entries">
+  <thead><tr><th>Call</th></tr></thead>
+  <tbody>{calls.map((c) => <tr><td><code set:html={highlight(c.sig)} />{c.doc && <><br /><span set:html={docHtml(c.doc)} /></>}</td></tr>)}</tbody>
+</table>

@@ -1,0 +1,57 @@
+// A local x402 facilitator: checks and settles payments on a ledger of test USDC kept in a SQLite file, with the
+// checks and error codes of the real one, no chain and no money. Run it, fund a buyer, point a seller at it:
+//
+//   X402_LEDGER=ledger.db tin serve examples/x402/facilitator.tin --port 8403
+//   curl -X POST localhost:8403/faucet -d '{"address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "amount": "1.00"}'
+//
+// /verify, /settle and /supported are a facilitator's; /faucet, /balance/:address and /clock (move its time, to test
+// expiry) are for tests. A server keeps nothing in memory between requests, so the ledger is in the file.
+
+import "std/x402"
+import "std/x402/facilitator"
+
+type Grant = { address: string, amount: string }
+type Clock = { skew: int }
+
+fn store(): Result<facilitator.Store, string> {
+  let path = env("X402_LEDGER")
+  facilitator.open(if path.len > 0 { path } else { "x402-ledger.db" })
+}
+
+fn verify(body: string): Result<string, string> => Ok(store()?.verify(body))
+fn settle(body: string): Result<string, string> => Ok(store()?.settle(body))
+
+fn fund(body: string): Result<string, string> {
+  let g: Grant = fromJson(body)?
+  let balance = store()?.fund(g.address, x402.usdc(g.amount)?)?
+  Ok("\{\"address\":{jsonQuote(g.address)},\"balance\":{jsonQuote(balance.show())}}")
+}
+
+fn balance(address: string): Result<string, string> {
+  let b = store()?.load()?.balance(address)
+  Ok("\{\"balance\":{jsonQuote(b.show())}}")
+}
+
+fn clock(body: string): Result<string, string> {
+  let c: Clock = fromJson(body)?
+  store()?.setSkew(i64(c.skew))?
+  Ok("\{\"skew\":{c.skew}}")
+}
+
+fn answer(r: Result<string, string>): Response {
+  var out = match r {
+    Ok(text) => respond(200, text),
+    Err(e) => respond(400, "\{\"error\":{jsonQuote(e)}}"),
+  }
+  out.headers["content-type"] = "application/json"
+  out
+}
+
+server Facilitator grants [net.listen(8403), db, env, fs.write] {
+  post "/verify" (req) => answer(verify(req.body))
+  post "/settle" (req) => answer(settle(req.body))
+  get "/supported" => answer(Ok(facilitator.supported(["eip155:84532"])))
+  post "/faucet" (req) => answer(fund(req.body))
+  get "/balance/:address" (req) => answer(balance(req.params.getOr("address", "")))
+  post "/clock" (req) => answer(clock(req.body))
+}

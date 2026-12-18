@@ -1,0 +1,8 @@
+error: Arm (so101) has no joint 'sholder_pan'
+ --> typo.fails.tin:5:18
+  |
+5 |   arm.act(Pose { sholder_pan: 0.5rad })
+  |                  ^^^^^^^^^^^
+  = note: Arm joints: shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll, gripper
+  = fix: use shoulder_pan
+[exit 1]

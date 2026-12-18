@@ -1,0 +1,21 @@
+agent A
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model, code, net.fetch
+
+agent B
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model, net.fetch
+
+agent C
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model
+
+main
+  capabilities:    code, model, net.fetch, output
+[exit 0]

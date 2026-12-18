@@ -1,0 +1,30 @@
+fn line(): string {
+  match readLine() {
+    Some(s) => s.trim()
+    None => ""
+  }
+}
+
+fn main() {
+  let a = line().chars()
+  let b = line().chars()
+  let n = a.len
+  let m = b.len
+  var prev: int[] = []
+  for j in 0..(m + 1) {
+    prev.push(j)
+  }
+  for i in 1..(n + 1) {
+    var cur: int[] = []
+    cur.push(i)
+    for j in 1..(m + 1) {
+      let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 }
+      let del = prev[j] + 1
+      let ins = cur[j - 1] + 1
+      let sub = prev[j - 1] + cost
+      cur.push(min(del, min(ins, sub)))
+    }
+    prev = cur
+  }
+  print(prev[m])
+}

@@ -1,0 +1,17 @@
+type Setting = { key: string, value: int }
+
+// "key=value", for example "volume=7"
+fn parseSetting(line: string): Result<Setting, string> {
+  let parts = line.split("=")
+  if parts.len != 2 { return Err("expected key=value, got '{line}'") }
+  match parseInt(parts[1]) {
+    Some(n) => Ok(Setting { key: parts[0], value: n })
+    None => Err("'{parts[1]}' is not a number")
+  }
+}
+
+fn main() {
+  print(parseSetting("volume=7"))
+  print(parseSetting("volume"))
+  print(parseSetting("volume=loud"))
+}

@@ -1,0 +1,7 @@
+error: agent 'Support' (it has an endpoint) needs 'model', which server 'Api' does not grant
+ --> grants.tin:2:1
+  |
+2 | agent Support { model: "mock" }
+  | ^^^^^^^^^^^^^
+  = note: call a model (agents and voice agents); or leave it out with `agents: [...]`
+  = note: add it: `grants [net.listen(8080), model]`

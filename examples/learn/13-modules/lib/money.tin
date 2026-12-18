@@ -1,0 +1,1 @@
+fn label(cents: int): string => "${cents / 100}.{str(cents % 100).padLeft(2, "0")}"

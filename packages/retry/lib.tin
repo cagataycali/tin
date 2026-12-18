@@ -1,0 +1,70 @@
+// Retry a fallible call with exponential backoff and full jitter. Reaches clock (sleep) and random (jitter).
+
+/// How to retry: at most `attempts` calls; waits grow from `base` by `factor` up to `max`; `jitter` picks a random
+/// wait between 0 and the computed one (AWS "full jitter"), which spreads out clients that failed together.
+type Policy = { attempts: int, base: Duration, factor: float, max: Duration, jitter: bool }
+
+/// 5 attempts, 100 ms doubling to at most 10 s, with jitter.
+fn standard(): Policy => Policy { attempts: 5, base: 100ms, factor: 2.0, max: 10s, jitter: true }
+
+/// The wait before retry number `n` (1 = after the first failure), without jitter.
+fn Policy.delay(p: Policy, n: int): Duration {
+  var d = p.base
+  for i in 1..n { d = d * p.factor; if d > p.max { return p.max } }
+  if d > p.max { p.max } else { d }
+}
+
+/// The waits between attempts (attempts - 1 of them), with jitter applied when the policy asks for it.
+fn Policy.waits(p: Policy): Duration[] {
+  var out: Duration[] = []
+  for n in 1..p.attempts {
+    let d = p.delay(n)
+    out.push(if p.jitter { d * random() } else { d })
+  }
+  out
+}
+
+/// Call `f` (with the attempt number, from 1) until it returns Ok or the attempts run out; the last error comes
+/// back with the attempt count. Give it a policy's waits: run(standard().waits(), f).
+fn run<T>(waits: Duration[], f: (int) => Result<T, string>): Result<T, string> => runIf(waits, (e) => true, f)
+
+/// Like run, but only retries errors for which `retryable` says true (a 400 is not worth retrying; a 503 is).
+fn runIf<T>(waits: Duration[], retryable: (string) => bool, f: (int) => Result<T, string>): Result<T, string> {
+  var last = "no attempts"
+  let attempts = waits.len + 1
+  for n in 1..(attempts + 1) {
+    match f(n) {
+      Ok(v) => return Ok(v)
+      Err(e) => {
+        if !retryable(e) { return Err(e) }
+        last = e
+      }
+    }
+    if n < attempts { sleep(waits[n - 1]) }
+  }
+  Err("failed after {attempts} attempts: {last}")
+}
+
+test "delays grow and cap" {
+  let p = Policy { attempts: 6, base: 100ms, factor: 2.0, max: 500ms, jitter: false }
+  assertEq(p.delay(1), 100ms)
+  assertEq(p.delay(2), 200ms)
+  assertEq(p.delay(3), 400ms)
+  assertEq(p.delay(4), 500ms)
+}
+
+fn flakyTwice(n: int): Result<int, string> => if n < 3 { Err("flaky") } else { Ok(n) }
+
+test "succeeds on the third try" {
+  let p = Policy { attempts: 4, base: 1ms, factor: 2.0, max: 5ms, jitter: true }
+  let r = run(p.waits(), flakyTwice)
+  assertEq(r, Ok(3))
+}
+
+test "gives up, and stops early on a fatal error" {
+  let p = Policy { attempts: 3, base: 1ms, factor: 1.0, max: 1ms, jitter: false }
+  let r: Result<int, string> = run(p.waits(), (n) => Err("down"))
+  assertEq(r, Err("failed after 3 attempts: down"))
+  let q: Result<int, string> = runIf(p.waits(), (e) => e.startsWith("5"), (n) => Err("404 on attempt {n}"))
+  assertEq(q, Err("404 on attempt 1"))
+}

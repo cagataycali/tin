@@ -1,0 +1,13 @@
+robot Arm = so101
+
+agent Driver {
+  model: "mock"
+  system: "You move a robot arm. Keep every joint inside its bounds."
+}
+
+fn main() {
+  var arm = Arm()
+  arm.safe("shoulder_pan", -0.5rad, 0.5rad)
+  let d = arm.drive(Driver, "point at the door", 5)
+  print("approved: {d.approved}, moved {d.moved}, refused {d.refused}")
+}

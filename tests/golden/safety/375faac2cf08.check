@@ -1,0 +1,8 @@
+error: server 'Api' listens, so it must grant net.listen
+ --> 375faac2cf08.tin:1:1
+  |
+1 | server Api { get "/" => "x" }
+  | ^^^^^^^^^^
+  = note: listening is a capability: only code that says so can open a port
+  = note: add it: `grants [net.listen]`
+[exit 1]

@@ -1,0 +1,46 @@
+POST /login '{"user":"ada","password":"correct horse"}'
+→ 200
+{
+  "token": "ada|1795136400|5875f20004d02ea8de39df315ded80118305cd5bbcc33c107dda3df0f5efb092",
+  "expires": 1795136400
+}
+
+POST /login '{"user":"ada","password":"wrong"}'
+→ 400
+{
+  "error": "wrong user or password"
+}
+
+POST /login '{"user":"mallory","password":"correct horse"}'
+→ 400
+{
+  "error": "wrong user or password"
+}
+
+POST /login '{"user":"ada"}'
+→ 400
+{
+  "error": "$.password is missing (expected a string)"
+}
+
+GET /me (authorization)
+→ 200
+"hello ada"
+
+GET /me (authorization)
+→ 400
+{
+  "error": "session expired"
+}
+
+GET /me (authorization)
+→ 400
+{
+  "error": "bad signature"
+}
+
+GET /me
+→ 400
+{
+  "error": "not a session token"
+}

@@ -1,0 +1,19 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s.trim()
+    None => ""
+  }
+  let cs = line.chars()
+  var out = ""
+  var i = 0
+  while i < cs.len {
+    let c = cs[i]
+    var j = i
+    while j < cs.len && cs[j] == c {
+      j += 1
+    }
+    out = out + "{c}{j - i}"
+    i = j
+  }
+  print(out)
+}

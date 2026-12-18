@@ -1,0 +1,5 @@
+fn deep(n: int): int {
+  if n == 0 { panic("bottom") }
+  return deep(n - 1) + 1
+}
+fn main() { print("{deep(1500)}") }

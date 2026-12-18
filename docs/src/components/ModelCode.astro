@@ -1,0 +1,66 @@
+---
+// A program with a model the reader picks: the model: string in the code is a menu (Tin, Anthropic, OpenAI, AWS Bedrock,
+// custom). Picking rewrites the string, which Copy copies, and shows what that model needs. The choice is remembered in
+// this browser. No key is asked for or stored. Without JavaScript it is the program with the first choice.
+import { highlight } from '../lib/highlight'
+import { modelChoices, modelVars, TIN_START, withModel } from '../lib/model-menu'
+import { CUSTOM } from '../lib/model-custom'
+interface Props { src: string; label: string }
+const { src, label } = Astro.props
+const choices = modelChoices()
+const first = choices.find((c) => c.id === TIN_START)!
+const program = withModel(src.trimEnd(), first.model)
+const at = /(\bmodel:\s*)"[^"]*"/.exec(program)!
+const head = program.slice(0, at.index + at[1].length), tail = program.slice(at.index + at[0].length)
+---
+<div class="model-code" data-choices={JSON.stringify(choices)} data-key={modelVars.key} data-base={modelVars.base}>
+  <pre tabindex="0" data-copy aria-label={label}><code><Fragment set:html={highlight(head)} /><span class="s model-string">"{first.model}"</span><Fragment set:html={highlight(tail)} /></code></pre>
+  <p class="model-custom" hidden>
+    <label><span>Base URL</span> <input type="url" name="base" placeholder={CUSTOM.base} autocomplete="off" spellcheck="false" /></label>
+    <label><span>Model</span> <input type="text" name="model" placeholder={CUSTOM.name} autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
+  </p>
+  <p class="model-need" role="status">{first.need}</p>
+  <pre tabindex="0" data-copy class="model-cmd" aria-label="set up the model"><code>{first.commands.join('\n')}</code></pre>
+</div>
+<script>
+  import { customChoice } from '../lib/model-custom'
+  type Choice = { id: string; group: string; model: string; need: string; commands: string[] }
+  const get = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+  const set = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch {} }
+  for (const box of document.querySelectorAll<HTMLElement>('.model-code')) {
+    const choices: Choice[] = JSON.parse(box.dataset.choices!)
+    const select = Object.assign(document.createElement('select'), { className: 'model-select' })
+    select.setAttribute('aria-label', 'Model: pick a provider')
+    for (const c of choices) {
+      let group = [...select.querySelectorAll('optgroup')].find((g) => g.label === c.group)
+      if (!group) select.append((group = Object.assign(document.createElement('optgroup'), { label: c.group })))
+      group.append(new Option(`"${c.model}"`, c.id))
+    }
+    const custom = box.querySelector<HTMLElement>('.model-custom')!
+    const base = custom.querySelector<HTMLInputElement>('[name=base]')!, name = custom.querySelector<HTMLInputElement>('[name=model]')!
+    const need = box.querySelector<HTMLElement>('.model-need')!, commands = box.querySelector<HTMLElement>('.model-cmd code')!
+    try { const typed = JSON.parse(get('tin.code.custom') ?? '{}'); base.value = typed.base ?? ''; name.value = typed.name ?? '' } catch {}
+    const show = () => {
+      let c = choices.find((x) => x.id === select.value)!
+      const own = c.id === 'custom'
+      if (own) c = { ...c, ...customChoice(base.value, name.value, box.dataset.key!, box.dataset.base!) }
+      // the closed menu reads as the model string in the code
+      select.querySelector<HTMLOptionElement>('option[value=custom]')!.text = own ? `"${c.model}"` : 'Custom…'
+      select.dataset.copy = `"${c.model}"`
+      select.style.width = `calc(${c.model.length + 2}ch + 40px)`
+      custom.hidden = !own
+      need.textContent = c.need
+      commands.textContent = c.commands.join('\n')
+    }
+    const saved = get('tin.code.model')
+    if (choices.some((c) => c.id === saved)) select.value = saved!
+    box.querySelector('.model-string')!.replaceWith(select)
+    select.addEventListener('change', () => { set('tin.code.model', select.value); show() })
+    for (const input of [base, name]) input.addEventListener('input', () => {
+      // an address with a password in it is not kept
+      set('tin.code.custom', JSON.stringify({ base: base.value.includes('@') ? '' : base.value, name: name.value }))
+      show()
+    })
+    show()
+  }
+</script>

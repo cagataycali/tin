@@ -1,0 +1,53 @@
+// Inventory on SQLite: stock levels in a database, a queue of orders and restocks applied to it, and an order that
+// would oversell refused by one atomic UPDATE (... AND qty >= ?), so two orders racing for the last teapot cannot
+// both win. Values reach SQL only as bound values. Uses ":memory:"; pass a file name to keep the stock.
+import "std/sqlite"
+
+type Item = { sku: string, name: string, qty: int }
+type Op = | Order(string, int) | Restock(string, int)
+
+fn one(d: sqlite.Db, sku: string): Result<Item, string> {
+  let rows: Item[] = d.query("SELECT sku, name, qty FROM stock WHERE sku = ?", [SqlStr(sku)])?
+  if rows.isEmpty() { Err("no item {sku}") } else { Ok(rows[0]) }
+}
+
+fn apply(d: sqlite.Db, op: Op): Result<string, string> {
+  match op {
+    Restock(sku, n) => {
+      if n < 1 || n > 1000 { return Err("restock 1 to 1000 units") }
+      one(d, sku)?
+      d.run("UPDATE stock SET qty = qty + ? WHERE sku = ?", [SqlInt(n), SqlStr(sku)])?
+      Ok("restocked {sku}, now {one(d, sku)?.qty}")
+    },
+    Order(sku, n) => {
+      if n < 1 { return Err("order at least 1") }
+      let before = one(d, sku)?
+      let c = d.run("UPDATE stock SET qty = qty - ? WHERE sku = ? AND qty >= ?", [SqlInt(n), SqlStr(sku), SqlInt(n)])?
+      if c.changes == 0 { return Err("only {before.qty} {before.name} left") }
+      Ok("{n} x {before.name} taken, {one(d, sku)?.qty} left")
+    },
+  }
+}
+
+fn run(): Result<bool, string> {
+  let d = sqlite.open(":memory:")?
+  d.exec("CREATE TABLE stock (sku TEXT PRIMARY KEY, name TEXT NOT NULL, qty INTEGER NOT NULL CHECK (qty >= 0))")?
+  d.exec("INSERT INTO stock VALUES ('TEA-01', 'teapot', 4), ('MUG-02', 'mug', 10)")?
+  let ops = [Order("TEA-01", 3), Order("TEA-01", 3), Restock("TEA-01", 10), Order("TEA-01", 3), Order("NOPE-9", 1), Restock("MUG-02", 5000), Order("MUG-02", 0)]
+  for op in ops {
+    match apply(d, op) {
+      Ok(m) => print("ok      {m}"),
+      Err(e) => print("refused {e}"),
+    }
+  }
+  let all: Item[] = d.query("SELECT sku, name, qty FROM stock ORDER BY sku", [])?
+  for i in all { print("{i.sku} {i.name:<7} {i.qty}") }
+  Ok(true)
+}
+
+fn main() {
+  match run() {
+    Ok(_) => {},
+    Err(e) => print("db: {e}"),
+  }
+}

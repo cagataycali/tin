@@ -1,0 +1,7 @@
+fn main() {
+  let seconds = 100000
+  let hours = seconds / 3600
+  let minutes = seconds % 3600 / 60
+  let rest = seconds % 60
+  print("{seconds}s is {hours}h {minutes}m {rest}s")
+}

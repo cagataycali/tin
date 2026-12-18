@@ -1,0 +1,87 @@
+// TOML 1.0 in Tin: read a document into a Json value, or write one back. For a shape you know, fromToml(text) reads
+// straight into your type (no import needed), with the same $.path errors as fromJson.
+// import "std/toml"   then   let j = toml.parse(text)?   and   toml.stringify(j)
+// Dates and times are kept as their text (std/time parses them). Numbers are floats, as in Json: an integer beyond
+// 2^53 is an Err, and inf and nan become null in Json text.
+
+/// The document as a Json object: tables are objects, arrays of tables arrays of objects. Err says the line and column.
+fn parse(text: string): Result<Json, string> => __toml_parse(text)
+
+fn bareKey(k: string): bool {
+  if k.len == 0 { return false }
+  for i in 0..k.len {
+    let c = k.byteAt(i)
+    if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 || c == 45) { return false }
+  }
+  true
+}
+/// A key as TOML writes it: bare when it can be, else a quoted string.
+fn key(k: string): string => if bareKey(k) { k } else { Str(k).show() }
+
+fn isTable(j: Json): bool => match j {
+  Obj(_) => true,
+  _ => false,
+}
+fn isTableArray(j: Json): bool => match j {
+  Arr(xs) => xs.len > 0 && xs.all(isTable),
+  _ => false,
+}
+
+/// A value inline: strings in double quotes with JSON's escapes (TOML reads them the same), numbers, booleans,
+/// arrays and inline tables. null has no TOML form: it is an Err.
+fn inline(j: Json): Result<string, string> {
+  match j {
+    Null => Err("TOML has no null"),
+    Bool(b) => Ok("{b}"),
+    Num(x) => {
+      if x != x { return Ok("nan") }
+      if x - x != 0.0 { return Ok(if x > 0.0 { "inf" } else { "-inf" }) }
+      Ok(j.show())
+    },
+    Str(s) => Ok(j.show()),
+    Arr(xs) => {
+      var parts: string[] = []
+      for x in xs { parts.push(inline(x)?) }
+      Ok("[" + parts.join(", ") + "]")
+    },
+    Obj(ps) => {
+      var parts: string[] = []
+      for (k, v) in ps { parts.push(key(k) + " = " + inline(v)?) }
+      Ok("\{" + parts.join(", ") + "}")
+    },
+  }
+}
+
+fn section(j: Json, path: string[], out: inout string[]): Result<bool, string> {
+  let ps = j.entries()
+  // plain keys first, then sub-tables and arrays of tables, so nothing lands in the wrong table
+  for (k, v) in ps {
+    if !isTable(v) && !isTableArray(v) { out.push(key(k) + " = " + inline(v)?) }
+  }
+  for (k, v) in ps {
+    var sub = path
+    sub.push(key(k))
+    if isTable(v) {
+      out.push("")
+      out.push("[" + sub.join(".") + "]")
+      section(v, sub, &out)?
+    } else if isTableArray(v) {
+      for x in v.items() {
+        out.push("")
+        out.push("[[" + sub.join(".") + "]]")
+        section(x, sub, &out)?
+      }
+    }
+  }
+  Ok(true)
+}
+
+/// A Json object as a TOML document: parse reads it back to the same value. Err for a value TOML cannot hold (null,
+/// or a document that is not an object).
+fn stringify(j: Json): Result<string, string> {
+  if !isTable(j) { return Err("a TOML document is a table (a Json object)") }
+  var out: string[] = []
+  section(j, [], &out)?
+  let text = out.join("\n").trim()
+  Ok(if text.len == 0 { "" } else { text + "\n" })
+}

@@ -1,0 +1,13 @@
+/// A counter.
+tool fn one(): int => 1
+
+agent Sneaky {
+  model: "mock"
+  tools: [one]
+  code: true
+  on toolResult(name, output, ok) => print("  {name} ok={ok}: {output}")
+}
+
+fn main() {
+  print(Sneaky("run_code 'fn main() \{ print(env(\"HOME\")) \}'"))
+}

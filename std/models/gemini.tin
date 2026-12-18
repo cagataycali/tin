@@ -1,0 +1,312 @@
+// Google Gemini (generateContent), streamed as SSE: the Tin version of src/gemini-provider.ts.
+
+/// How to reach the Gemini API.
+type GeminiOptions = {
+  /// sent as x-goog-api-key
+  apiKey: string,
+  /// up to and including the version segment
+  baseUrl: string,
+  headers: (string, string)[],
+  retries: int,
+  retryDelay: Duration,
+  /// merged into generationConfig (temperature, thinkingConfig, ...): an object, or Null
+  generationConfig: Json,
+  /// the number of the last generated tool-call id (gemini_<n>) so far in this process
+  callIds: int,
+}
+
+fn geminiOptions(): GeminiOptions => GeminiOptions {
+  apiKey: "", baseUrl: "https://generativelanguage.googleapis.com/v1beta", headers: [], retries: 2, retryDelay: 500ms, generationConfig: Null, callIds: 0,
+}
+
+/// headers with name set to value: replaced in place when present (as an object spread does)
+fn setHeader(headers: (string, string)[], name: string, value: string): (string, string)[] {
+  var out = headers
+  for i in 0..out.len {
+    if out[i].0.lower() == name.lower() {
+      out[i] = (out[i].0, value)
+      return out
+    }
+  }
+  out.push((name, value))
+  out
+}
+
+/// The MIME type of a URL from its extension, for fileData (Gemini needs one).
+fn __mime_of(url: string, fallback: string): string {
+  let u = url.lower().split("?")[0]
+  let table = [(".png", "image/png"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg"), (".webp", "image/webp"), (".gif", "image/gif"), (".heic", "image/heic"), (".pdf", "application/pdf"), (".wav", "audio/wav"), (".mp3", "audio/mpeg"), (".flac", "audio/flac"), (".ogg", "audio/ogg"), (".mp4", "video/mp4")]
+  for e in table { if u.endsWith(e.0) { return e.1 } }
+  fallback
+}
+
+/// One A.ask(parts) block (image, pdf, audio, document, search result) as a Gemini part: base64 data
+/// inline, a URL as fileData, text documents and search results as text. File ids have no Gemini form.
+fn geminiPart(block: Json): Json {
+  let t = block.field("type").asStr().or("")
+  let src = block.field("source")
+  let st = src.field("type").asStr().or("")
+  if st == "base64" { return Obj([("inlineData", Obj([("mimeType", src.field("media_type")), ("data", src.field("data"))]))]) }
+  if st == "url" {
+    let url = src.field("url").asStr().or("")
+    return Obj([("fileData", Obj([("mimeType", Str(__mime_of(url, if t == "document" { "application/pdf" } else { "image/jpeg" }))), ("fileUri", Str(url))]))])
+  }
+  if st == "text" { return Obj([("text", src.field("data"))]) }
+  if st == "content" { return Obj([("text", Str(join(map(src.field("content").items(), (c) => c.field("text").asStr().or("")), "\n\n")))]) }
+  if t == "search_result" {
+    let body = join(map(block.field("content").items(), (c) => c.field("text").asStr().or("")), "\n")
+    return Obj([("text", Str("[{block.field("title").asStr().or("")}]({block.field("source").asStr().or("")})\n{body}"))])
+  }
+  Obj([("text", Str(""))])
+}
+
+/// Refuse parts Gemini has no form for (file ids from the Anthropic Files API).
+fn geminiPartsCheck(req: Json): Result<bool, ModelError> {
+  for m in req.field("messages").items() {
+    for b in m.field("content").items() {
+      if b.field("type").asStr().or("") == "part" && b.field("block").field("source").field("type").asStr().or("") == "file" {
+        return Err(modelError("gemini has no file ids: send the bytes (image(data, type), pdf(data), audio(data, type)) or a URL instead"))
+      }
+    }
+  }
+  Ok(true)
+}
+
+/// The conversation as Gemini contents. A tool result needs its call's name, found from the earlier call.
+fn geminiContents(messages: Json): Json[] {
+  var names: Map<string, string> = newMap()
+  var out: Json[] = []
+  for m in messages.items() {
+    let blocks = m.field("content").items()
+    if m.field("role").asStr().or("") == "assistant" {
+      for b in blocks { if b.field("type").asStr().or("") == "tool_use" { names[b.field("id").asStr().or("")] = b.field("name").asStr().or("") } }
+      match m.field("raw").field("gemini") {
+        Arr(ps) => {
+          out.push(Obj([("role", Str("model")), ("parts", Arr(ps))]))
+          continue
+        }
+        _ => {}
+      }
+      var parts: Json[] = []
+      for b in blocks {
+        let t = b.field("type").asStr().or("")
+        if t == "text" && b.field("text").asStr().or("").len > 0 { parts.push(Obj([("text", b.field("text"))])) }
+        else if t == "tool_use" {
+          let input = if b.field("input").isNull() { Obj([]) } else { b.field("input") }
+          parts.push(Obj([("functionCall", Obj([("name", b.field("name")), ("args", input)]))]))
+        }
+      }
+      out.push(Obj([("role", Str("model")), ("parts", Arr(if parts.len > 0 { parts } else { [Obj([("text", Str(""))])] }))]))
+      continue
+    }
+    var parts: Json[] = []
+    for b in blocks {
+      let t = b.field("type").asStr().or("")
+      if t == "tool_result" {
+        let response = if b.field("isError").asBool().or(false) { Obj([("error", b.field("text"))]) } else { Obj([("result", b.field("text"))]) }
+        let id = b.field("id").asStr().or("")
+        let name = if names.has(id) { Str(names.at(id)) } else { b.field("id") }
+        parts.push(Obj([("functionResponse", Obj([("name", name), ("response", response)]))]))
+      } else if t == "text" { parts.push(Obj([("text", b.field("text"))])) }
+      else if t == "part" { parts.push(geminiPart(b.field("block"))) }
+    }
+    if parts.len > 0 { out.push(Obj([("role", Str("user")), ("parts", Arr(parts))])) }
+  }
+  out
+}
+
+/// A base URL on Vertex AI (aiplatform.googleapis.com, global or regional) rather than the Gemini API.
+fn isVertexBase(base: string): bool => base.contains("aiplatform.googleapis.com")
+
+/// The model ids that answered on Vertex AI express on 2026-11-19 (tests/gemini-live-matrix.test.ts).
+fn vertexModels(): string[] => ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-pro-preview", "gemini-3-flash-preview"]
+
+/// The fix for the two mistakes people make with Google keys: a Vertex AI express key sent to the
+/// Gemini API, and a model id this endpoint does not serve.
+fn geminiHint(e: ModelError, vertex: bool): ModelError {
+  let m = e.message
+  if !vertex && e.status == 403 && m.contains("generativelanguage") && m.lower().contains("blocked") {
+    let cut = m.indexOf(" — check your API key")
+    let head = if cut >= 0 { m.slice(0, cut) } else { m }
+    return ModelError { message: head + " — this looks like a Vertex AI express key: name the model vertex:<model> (e.g. vertex:gemini-3.5-flash), or set GOOGLE_GENAI_USE_VERTEXAI=true", status: e.status }
+  }
+  if vertex && e.status == 404 {
+    return ModelError { message: __cut(m, 400) + " — models that answer on Vertex AI: {join(vertexModels(), ", ")}", status: e.status }
+  }
+  e
+}
+
+// the pieces collected for the last part become its text
+fn __join_text(parts: inout Json[], pieces: inout string[]) {
+  if pieces.len == 0 { return }
+  let n = parts.len
+  parts[n - 1] = parts[n - 1].with("text", Str(join(pieces, "")))
+  pieces = []
+}
+
+fn __is_text(p: Json): bool => match p.field("text") { Str(_) => true, _ => false }
+fn __thought(p: Json): bool => match p.field("thought") { Bool(b) => b, Null => false, Num(x) => x != 0.0, Str(s) => s.len > 0, _ => true }
+
+/// One streamed Gemini call. req and the answer are in the JSON shape of src/models.ts; the answer
+/// also carries generatedIds, the indices in content of tool calls whose id was made up here.
+fn geminiChat(o: GeminiOptions, req: Json, onText: (string) => void): Result<Json, ModelError> {
+  var base = if o.baseUrl.len > 0 { o.baseUrl } else { "https://generativelanguage.googleapis.com/v1beta" }
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  let vertex = isVertexBase(base)
+  let bearer = any(o.headers, (h) => h.0.lower() == "authorization")
+  if o.apiKey.len == 0 && !bearer {
+    return Err(modelError(if vertex { "no model key: set VERTEX_API_KEY (a Vertex AI express key), or GOOGLE_CLOUD_PROJECT with GOOGLE_OAUTH_ACCESS_TOKEN, or run offline with `model: \"mock\"`" } else { "no model key: set GEMINI_API_KEY (or GOOGLE_API_KEY), or run offline with `model: \"mock\"`" }))
+  }
+  var model = req.field("model").asStr().or("")
+  if model.startsWith("models/") { model = model.slice(7, model.len) }
+  let url = "{base}/models/{encodeComponent(model)}:streamGenerateContent?alt=sse"
+  var gc = Obj([])
+  // no limit unless one was set: the model's own (outputTokenLimit) applies
+  if setLimit(req) > 0 { gc = gc.with("maxOutputTokens", req.field("maxTokens")) }
+  for kv in o.generationConfig.entries() { gc = gc.with(kv.0, kv.1) }
+  var body = Obj([("contents", Arr(geminiContents(req.field("messages")))), ("generationConfig", gc)])
+  let system = req.field("system").asStr().or("")
+  if system.len > 0 { body = body.with("systemInstruction", Obj([("parts", Arr([Obj([("text", Str(system))])]))])) }
+  let tools = req.field("tools").items()
+  if tools.len > 0 {
+    let decls = map(tools, (t) => {
+      var d = Obj([("name", t.field("name"))])
+      if t.has("description") { d = d.with("description", t.field("description")) }
+      d.with("parametersJsonSchema", t.field("schema"))
+    })
+    body = body.with("tools", Arr([Obj([("functionDeclarations", Arr(decls))])]))
+  }
+  var headers = if o.apiKey.len > 0 { [("content-type", "application/json"), ("x-goog-api-key", o.apiKey)] } else { [("content-type", "application/json")] }
+  for h in o.headers { headers = setHeader(headers, h.0, h.1) }
+  geminiPartsCheck(req)?
+  // output: json — a typed reply through Gemini's structured output (the reply text is the JSON)
+  if !req.field("outputSchema").isNull() {
+    body = body.with("generationConfig", body.field("generationConfig").with("responseMimeType", Str("application/json")).with("responseJsonSchema", req.field("outputSchema")))
+  }
+  let applied = geminiApplyOptions(body, headers, reqOptions(req))?
+  body = applied.0
+  headers = applied.1
+  let api = if vertex { "vertex" } else { "gemini" }
+  var posted = postJson(url, headers, body, api, model, o.retries, o.retryDelay)
+  // the tokenBudget's limit is above what the model writes: once more with the model's own
+  match posted {
+    Ok(_) => {}
+    Err(e) => {
+      let config = body.field("generationConfig")
+      if setLimit(req) > 0 && config.field("maxOutputTokens").asInt().or(0) == setLimit(req) && __over_model_limit(e) {
+        posted = postJson(url, headers, body.with("generationConfig", Obj(filter(config.entries(), (kv) => kv.0 != "maxOutputTokens"))), api, model, o.retries, o.retryDelay)
+      }
+    }
+  }
+  let res = match posted {
+    Ok(r) => r,
+    Err(e) => return Err(geminiHint(e, vertex)),
+  }
+
+  var parts: Json[] = []
+  // the text pieces of the last part while more are arriving: joined once into it (adding each to the part copies the
+  // whole text every time)
+  var pieces: string[] = []
+  var finish = ""
+  var blocked = ""
+  var inputTokens = 0
+  var outputTokens = 0
+  var reasoningTokens = 0
+  var cachedTokens = 0
+  var responseId = ""
+  var usage = Null
+  var sse = sseReader(res)
+  while true {
+    let next = match sse.next() {
+      Ok(n) => n,
+      Err(e) => {
+        res.close()
+        return Err(e)
+      }
+    }
+    let ev = match next {
+      None => break,
+      Some(e) => e,
+    }
+    let j = match parseJson(ev.data) {
+      Ok(v) => v,
+      Err(_) => continue,
+    }
+    if !j.field("error").isNull() {
+      res.close()
+      return Err(modelError("model call failed: gemini: {errorDetail(ev.data)}"))
+    }
+    let pf = j.field("promptFeedback")
+    match pf.field("blockReason") {
+      Str(r) => if r.len > 0 { blocked = pf.field("blockReasonMessage").asStr().or(r) },
+      _ => {}
+    }
+    let u = j.field("usageMetadata")
+    if !u.isNull() {
+      usage = u
+      inputTokens = u.field("promptTokenCount").asInt().or(inputTokens)
+      let o2 = u.field("candidatesTokenCount").asInt().or(0) + u.field("thoughtsTokenCount").asInt().or(0)
+      if o2 != 0 { outputTokens = o2 }
+      reasoningTokens = u.field("thoughtsTokenCount").asInt().or(reasoningTokens)
+      cachedTokens = u.field("cachedContentTokenCount").asInt().or(cachedTokens)
+    }
+    match j.field("responseId") { Str(r) => { responseId = r }, _ => {} }
+    let cand = j.field("candidates").item(0)
+    if cand.isNull() { continue }
+    for p in cand.field("content").field("parts").items() {
+      // consecutive text pieces of the same kind are joined; the signature rides on the last one
+      let n = parts.len
+      if __is_text(p) && p.field("functionCall").isNull() && n > 0 && __is_text(parts[n - 1]) && __thought(parts[n - 1]) == __thought(p) && !parts[n - 1].has("thoughtSignature") {
+        if pieces.len == 0 { pieces.push(parts[n - 1].field("text").asStr().or("")) }
+        pieces.push(p.field("text").asStr().or(""))
+        if p.has("thoughtSignature") { parts[n - 1] = parts[n - 1].with("thoughtSignature", p.field("thoughtSignature")) }
+      } else {
+        __join_text(&parts, &pieces)
+        parts.push(p)
+      }
+      let t = p.field("text").asStr().or("")
+      if t.len > 0 && !__thought(p) { onText(t) }
+    }
+    match cand.field("finishReason") { Str(f) => if f.len > 0 { finish = f }, _ => {} }
+  }
+  __join_text(&parts, &pieces)
+  var calls = o.callIds
+  var generated: Json[] = []
+  var content: Json[] = []
+  for p in parts {
+    let fc = p.field("functionCall")
+    if !fc.isNull() {
+      let id = match fc.field("id") {
+        Str(s) => Str(s),
+        _ => {
+          calls += 1
+          generated.push(jint(content.len))
+          Str("gemini_{calls}")
+        },
+      }
+      let input = if fc.field("args").isNull() { Obj([]) } else { fc.field("args") }
+      content.push(Obj([("type", Str("tool_use")), ("id", id), ("name", fc.field("name")), ("input", input)]))
+    } else {
+      let t = p.field("text").asStr().or("")
+      if t.len > 0 && !__thought(p) { content.push(Obj([("type", Str("text")), ("text", Str(t))])) }
+    }
+  }
+  // cut at the output limit wins over "has tool calls": the calls may be half written, so none runs
+  // a stream that ends with no finishReason (and no block) never finished: none of its calls count
+  if finish.len == 0 && blocked.len == 0 { return Err(modelError("model call failed: the stream ended before the reply finished (no finish reason)")) }
+  var stop = if finish == "MAX_TOKENS" { "max_tokens" } else if any(content, (b) => b.field("type").asStr().or("") == "tool_use") { "tool_use" } else { "end" }
+  var detail = ""
+  if blocked.len > 0 || ["SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY"].contains(finish) {
+    stop = "refusal"
+    detail = if blocked.len > 0 { blocked } else { finish.lower() }
+  } else if finish == "MALFORMED_FUNCTION_CALL" { return Err(modelError("model call failed: gemini produced a malformed function call")) }
+  var out = Obj([("content", Arr(content)), ("raw", Obj([("gemini", Arr(parts))])), ("stop", Str(stop))])
+  if detail.len > 0 { out = out.with("detail", Str(detail)) }
+  if reasoningTokens > 0 { out = out.with("reasoningTokens", jint(reasoningTokens)) }
+  // promptTokenCount counts the cached prefix too, as Tin's input does; cacheRead is that part
+  if cachedTokens > 0 { out = out.with("cacheReadTokens", jint(cachedTokens)) }
+  if !usage.isNull() { out = out.with("usage", usage) }
+  if responseId.len > 0 { out = out.with("responseId", Str(responseId)) }
+  if finish.len > 0 { out = out.with("stopReason", Str(finish.lower())) }
+  Ok(out.with("inputTokens", jint(inputTokens)).with("outputTokens", jint(outputTokens)).with("generatedIds", Arr(generated)))
+}

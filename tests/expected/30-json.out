@@ -1,0 +1,5 @@
+api on :8080 ["web", "v2"] cpu 0.5, note None
+{"name":"api","port":8080,"tags":["web","v2"],"limits":{"cpu":0.5,"mem":512},"note":null}
+error: $.port: expected an integer, got "8080"
+error: $.port: 0 is not a port
+error: JSON: expected a key in quotes at byte 1, found 'n'

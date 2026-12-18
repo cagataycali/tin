@@ -1,0 +1,7 @@
+error: 'openai:gpt-5.1' is not a speech-to-speech model
+ --> model.fails.tin:2:10
+  |
+2 |   model: "openai:gpt-5.1"
+  |          ^^^^^^^^^^^^^^^^
+  = note: a voice agent uses one of: openai-realtime:<model>, gemini-live:<model>, bedrock-sonic:<model>, or "mock"
+[exit 1]

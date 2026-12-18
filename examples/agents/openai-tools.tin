@@ -1,0 +1,18 @@
+// OpenAI's built-in tools: the API runs them, no tool fn needed. serverTools takes webSearch,
+// codeExecution, fileSearch { vectorStores } and imageGeneration on an openai: model.
+//   OPENAI_API_KEY=… tin run examples/agents/openai-tools.tin
+
+agent Researcher {
+  model: "openai:gpt-5.4-mini"
+  effort: low
+  serverTools: {
+    webSearch: { allowedDomains: ["nodejs.org"] }
+    codeExecution: {}
+  }
+}
+
+fn main() {
+  print(Researcher("Which Node.js major release line is Active LTS right now? One line."))
+  print("{Researcher.lastReply().citations.items().len > 0} (cited a page)")
+  print(Researcher("Use Python: what is the 30th Fibonacci number? The number only."))
+}

@@ -1,0 +1,118 @@
+// Splitting documents into pieces for search and retrieval: by paragraphs, then lines, then sentences, then words,
+// so a cut falls at the most natural place that fits. Sizes are in bytes of UTF-8 (about 4 per token of English
+// text), and a piece never ends inside a character. Pure: no capabilities.
+
+/// A piece of the text: text.slice(start, end) == piece.text.
+type Piece = { text: string, start: int, end: int }
+
+/// Pieces of at most `size` bytes, each starting with up to `overlap` bytes of the one before (cut at a word).
+/// A size under 4 counts as 4; an overlap is kept under half the size. Blank pieces are dropped.
+fn pieces(text: string, size: int, overlap: int): Piece[] {
+  let most = max(size, 4)
+  let back = max(0, min(overlap, most / 2))
+  var out: Piece[] = []
+  var start = 0
+  while start < text.len {
+    var end = if text.len - start <= most { text.len } else { cutAt(text, start, start + most) }
+    let piece = text.slice(start, end)
+    if piece.trim() != "" { out.push(Piece { text: piece, start, end }) }
+    if end >= text.len { break }
+    var next = end
+    if back > 0 {
+      // the first word that starts within the overlap
+      var i = end - back
+      while i < end && !(i > start && isSpace(text.byteAt(i - 1))) { i += 1 }
+      if i > start && i < end { next = i }
+    }
+    start = next
+  }
+  out
+}
+
+fn isSpace(c: int): bool => c == 32 || c == 10 || c == 9 || c == 13
+
+/// Where to end a piece that starts at `start` and may reach `limit`: after the last paragraph break in the second
+/// half, else line break, else sentence end, else space, else the last whole character.
+fn cutAt(text: string, start: int, limit: int): int {
+  let half = start + (limit - start) / 2
+  for kind in 0..4 {
+    var i = limit
+    while i > half {
+      let c = text.byteAt(i - 1)
+      let prev = if i - 2 >= start { text.byteAt(i - 2) } else { 0 }
+      let here = if kind == 0 { c == 10 && prev == 10 } else if kind == 1 { c == 10 } else if kind == 2 { isSpace(c) && (prev == 46 || prev == 33 || prev == 63) } else { isSpace(c) }
+      if here { return i }
+      i -= 1
+    }
+  }
+  var i = limit
+  while i > start && continuation(text.byteAt(i)) { i -= 1 }
+  if i > start { i } else { limit }
+}
+
+fn continuation(b: int): bool => b >= 128 && b < 192
+
+/// A Markdown document by its headings: (heading path like "Guide > Setup", the text under it).
+fn sections(markdown: string): (string, string)[] {
+  var out: (string, string)[] = []
+  var path: string[] = []
+  var levels: int[] = []
+  var body: string[] = []
+  var fenced = false
+  for line in markdown.split("\n") {
+    if line.startsWith("```") { fenced = !fenced }
+    var level = 0
+    while level < line.len && line.byteAt(level) == 35 { level += 1 }
+    if !fenced && level > 0 && level <= 6 && level < line.len && line.byteAt(level) == 32 {
+      let text = join(body, "\n").trim()
+      if text != "" { out.push((join(path, " > "), text)) }
+      body = []
+      while levels.len > 0 && levels[levels.len - 1] >= level {
+        levels = levels.slice(0, levels.len - 1)
+        path = path.slice(0, path.len - 1)
+      }
+      levels.push(level)
+      path.push(line.slice(level + 1, line.len).trim())
+    } else {
+      body.push(line)
+    }
+  }
+  let text = join(body, "\n").trim()
+  if text != "" { out.push((join(path, " > "), text)) }
+  out
+}
+
+test "short text is one piece" {
+  assertEq(pieces("hello", 100, 10).len, 1)
+  assertEq(pieces("   ", 100, 0).len, 0)
+}
+
+test "cuts at paragraphs and keeps offsets" {
+  let doc = "First paragraph here.\n\nSecond one is here.\n\nThird."
+  let ps = pieces(doc, 30, 0)
+  assertEq(ps[0].text, "First paragraph here.\n\n")
+  for p in ps {
+    assert(p.text.len <= 30)
+    assertEq(doc.slice(p.start, p.end), p.text)
+  }
+  assertEq(join(ps.map((p) => p.text), ""), doc)
+}
+
+test "overlap starts at a word" {
+  let ps = pieces("one two three four five six seven eight", 20, 8)
+  assert(ps.len > 1)
+  assert(ps[1].start < ps[0].end)
+  assert(ps[1].text.startsWith("four "))
+}
+
+test "never inside a character" {
+  for p in pieces("éééééééééé", 5, 0) { assertEq(p.text.len % 2, 0) }
+}
+
+test "sections by heading" {
+  let s = sections("intro\n# Guide\n## Setup\nrun it\n```\n# not a heading\n```\n## Use\ncall it")
+  assertEq(s[0], ("", "intro"))
+  assertEq(s[1].0, "Guide > Setup")
+  assert(s[1].1.contains("# not a heading"))
+  assertEq(s[2], ("Guide > Use", "call it"))
+}

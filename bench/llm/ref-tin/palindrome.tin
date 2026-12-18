@@ -1,0 +1,8 @@
+fn main() {
+  let s = readLine().or("").trim()
+  if s == s.reverse() {
+    print("yes")
+  } else {
+    print("no")
+  }
+}

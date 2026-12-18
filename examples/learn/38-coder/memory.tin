@@ -1,0 +1,53 @@
+// run: --yes
+fn goodName(name: string): bool => name.len >= 1 && name.len <= 64 && name.chars().all((c) => (c >= 'a' && c <= 'z') || c.isDigit() || c == '-' || c == '_')
+
+fn memoryFile(name: string): Result<string, string> {
+  if !goodName(name) { return Err("'{name}' is not a memory name: use a-z, 0-9, - and _") }
+  Ok(".tin-coder/memory/{name}.md")
+}
+
+/// The names of the saved memories.
+tool fn memoryList(): string[] => listDir(".tin-coder/memory").or([]).map((f) => f.replace(".md", ""))
+
+/// Read one memory.
+tool fn memoryRead(name: string): Result<string, string> => readFile(memoryFile(name)?)
+
+/// Save a new memory.
+guarded tool fn memoryCreate(name: string, text: string): Result<string, string> {
+  let file = memoryFile(name)?
+  if exists(file) { return Err("memory '{name}' already exists") }
+  mkdirAll(".tin-coder/memory")?
+  writeFile(file, text)?
+  Ok("saved {name}")
+}
+
+/// Replace a memory.
+guarded tool fn memoryUpdate(name: string, text: string): Result<string, string> {
+  let file = memoryFile(name)?
+  if !exists(file) { return Err("there is no memory '{name}'") }
+  writeFile(file, text)?
+  Ok("updated {name}")
+}
+
+/// Delete a memory.
+guarded tool fn memoryDelete(name: string): Result<string, string> {
+  remove(memoryFile(name)?)?
+  Ok("deleted {name}")
+}
+
+fn show(result: Result<Result<string, string>, string>) {
+  match result {
+    Ok(Ok(done)) => print(done),
+    Ok(Err(why)) => print(why),
+    Err(why) => print(why),
+  }
+}
+
+fn main() {
+  show(approve memoryCreate("style", "tabs"))
+  show(approve memoryUpdate("style", "two spaces"))
+  print(memoryList())
+  print(memoryRead("style").or(""))
+  show(approve memoryDelete("style"))
+  show(approve memoryCreate("../escape", "x"))
+}

@@ -1,0 +1,13 @@
+/// Add two integers.
+tool fn add(a: int, b: int): int => a + b
+
+/// Delete a file for good. A person approves every call.
+guarded tool fn deleteFile(path: string): string => "deleted {path}"
+
+agent Helper { model: "mock", tools: [add, deleteFile] }   // or "openai:gpt-6.2-sol"
+
+fn main() {
+  let sum: int = Helper("please add 19 and 23")   // a typed reply: a real int
+  print(sum + 1)
+  print(Helper("deleteFile 'notes.txt'"))         // nobody approved it, so it's denied
+}

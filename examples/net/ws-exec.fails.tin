@@ -1,0 +1,11 @@
+// Refused: a WebSocket message is the client's text, so it cannot become a program to run.
+server Shell grants [net.listen, proc] {
+  ws "/sh" {
+    message(c, m) {
+      match m {
+        WsText(t) => { exec(t, []); {} }
+        _ => {}
+      }
+    }
+  }
+}

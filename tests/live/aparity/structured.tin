@@ -1,0 +1,11 @@
+type City = { name: string, population: int }
+agent A {
+  model: "bedrock-anthropic:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  tokenBudget: 400
+  output: json
+}
+fn main() {
+  let c: City = A.ask("The largest city in Turkey, with its population (an integer).")
+  print("{c.name} {c.population > 1000000}")
+  print(A.lastReply().stopReason)
+}

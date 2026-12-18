@@ -1,0 +1,2 @@
+agent A { model: "mock" }
+fn main() { if A("which?") == "a" { match http("GET", "https://a.example", [], "".bytes()) { Ok(r) => print("{r.status}"), Err(e) => print(e) } } else { match http("GET", "https://b.example", [], "".bytes()) { Ok(r) => print("{r.status}"), Err(e) => print(e) } } }

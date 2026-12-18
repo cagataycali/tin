@@ -1,0 +1,7 @@
+error: toolSearch: 'nope' is not in this agent's tools
+ --> efa29175f237.tin:3:40
+  |
+3 |   serverTools: { toolSearch: { defer: [nope] } }
+  |                                        ^^^^
+  = note: add it: tools: [nope]
+[exit 1]

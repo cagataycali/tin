@@ -1,0 +1,11 @@
+// No result type: the function does something instead of computing a value.
+fn banner(title: string) {
+  let line = "=".repeat(title.len + 4)
+  print(line)
+  print("| {title} |")
+  print(line)
+}
+
+fn main() {
+  banner("Tin")
+}

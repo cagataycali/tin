@@ -1,0 +1,6 @@
+type Point={x:int,y:int}
+fn   add(a:Point,b:Point):Point=>Point{x:a.x+b.x,y:a.y+b.y}
+fn main(){
+let p=add(Point{x:1,y:2},Point{x:3,y:4})
+      print("{p.x}, {p.y}")
+}

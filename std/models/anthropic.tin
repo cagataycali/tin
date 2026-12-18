@@ -1,0 +1,623 @@
+// Anthropic Messages API, streamed: the Tin version of src/fetch-provider.ts.
+
+/// How to reach the Messages API.
+type AnthropicOptions = {
+  apiKey: string,
+  /// sent as `authorization: Bearer` when apiKey is empty (ANTHROPIC_AUTH_TOKEN)
+  authToken: string,
+  baseUrl: string,
+  /// send the header that lets a browser page call the API directly
+  browser: bool,
+  /// prompt caching: cache points on the system prompt, the tools and the latest user turn
+  cache: bool,
+  /// "" (off), "adaptive", or a token budget
+  thinking: string,
+  retries: int,
+  retryDelay: Duration,
+  /// the model's own output maximum, when an earlier call asked the API for it; 0 = not known
+  maxTokensLimit: int,
+}
+
+fn anthropicOptions(apiKey: string): AnthropicOptions => AnthropicOptions {
+  apiKey: apiKey, authToken: "", baseUrl: "https://api.anthropic.com", browser: true, cache: true, thinking: "", retries: 2, retryDelay: 500ms, maxTokensLimit: 0,
+}
+
+// the conversation in the Messages API's shape
+fn __anthropic_messages(messages: Json): Json {
+  var out: Json[] = []
+  for m in messages.items() {
+    let role = m.field("role")
+    // assistant turns go back exactly as the API produced them (thinking blocks included)
+    match m.field("raw") {
+      Arr(raw) => if role.asStr().or("") == "assistant" {
+        out.push(Obj([("role", role), ("content", Arr(raw))]))
+        continue
+      },
+      _ => {}
+    }
+    var content: Json[] = []
+    for b in m.field("content").items() {
+      let t = b.field("type").asStr().or("")
+      if t == "text" { content.push(Obj([("type", Str("text")), ("text", b.field("text"))])) }
+      else if t == "tool_use" { content.push(Obj([("type", Str("tool_use")), ("id", b.field("id")), ("name", b.field("name")), ("input", b.field("input"))])) }
+      else if t == "part" { content.push(b.field("block")) }
+      else { content.push(Obj([("type", Str("tool_result")), ("tool_use_id", b.field("id")), ("content", b.field("text")), ("is_error", b.field("isError"))])) }
+    }
+    out.push(Obj([("role", role), ("content", Arr(content))]))
+  }
+  Arr(out)
+}
+
+// clientTools (src/server-tools.ts): [{fn, def}] — the tool fn `fn(input: string)` (JSON text) answers the Anthropic-defined tool def.
+// In the request its custom definition becomes def; a tool_use history block without raw goes back under def's name.
+fn __client_tools_in(params: Json, client: Json[]): Json {
+  if client.len == 0 { return params }
+  var p = params
+  var tools = p.field("tools").items()
+  for i in 0..tools.len {
+    for c in client {
+      if tools[i].field("name").asStr().or("") == c.field("fn").asStr().or("") {
+        var d = c.field("def")
+        if tools[i].has("cache_control") { d = d.with("cache_control", tools[i].field("cache_control")) }
+        tools[i] = d
+      }
+    }
+  }
+  p = p.with("tools", Arr(tools))
+  var msgs = p.field("messages").items()
+  // ids of the client tool calls: their results may be screenshots (an image data URL)
+  var ids: string[] = []
+  for i in 0..msgs.len {
+    if msgs[i].field("role").asStr().or("") == "user" {
+      var rs = msgs[i].field("content").items()
+      for j in 0..rs.len {
+        if rs[j].field("type").asStr().or("") == "tool_result" && ids.contains(rs[j].field("tool_use_id").asStr().or("")) {
+          match __image_block(rs[j].field("content").asStr().or("")) {
+            Some(img) => { rs[j] = rs[j].with("content", Arr([img])) }
+            None => {}
+          }
+        }
+      }
+      msgs[i] = msgs[i].with("content", Arr(rs))
+      continue
+    }
+    if msgs[i].field("role").asStr().or("") != "assistant" { continue }
+    var blocks = msgs[i].field("content").items()
+    for j in 0..blocks.len {
+      if blocks[j].field("type").asStr().or("") != "tool_use" { continue }
+      for c in client {
+        let n = blocks[j].field("name").asStr().or("")
+        let ts = blocks[j].field("toolset_name").asStr().or("")
+        if n == c.field("fn").asStr().or("") || n == c.field("def").field("name").asStr().or("") || (ts.len > 0 && ts == c.field("toolset").asStr().or("")) {
+          ids.push(blocks[j].field("id").asStr().or(""))
+        }
+      }
+      for c in client {
+        if blocks[j].field("name").asStr().or("") == c.field("fn").asStr().or("") {
+          let text = blocks[j].field("input").field("input").asStr().or("\{}")
+          let given = parseJson(text).or(Obj([]))
+          blocks[j] = match c.field("toolset").asStr() {
+            Some(ts) => blocks[j].with("name", given.field("name")).with("input", given.field("input")).with("toolset_name", Str(ts)),
+            None => blocks[j].with("name", c.field("def").field("name")).with("input", given),
+          }
+        }
+      }
+    }
+    msgs[i] = msgs[i].with("content", Arr(blocks))
+  }
+  p.with("messages", Arr(msgs))
+}
+
+/// A tool_use the model made of an Anthropic-defined client tool, as a call of the tool fn that answers it:
+/// its name, and the API's input as JSON text in the fn's one parameter `input: string` (works on every host).
+fn anthropicClientCall(block: Json, toolsetName: string, opts: Json): Json {
+  for c in opts.field("clientTools").items() {
+    match c.field("toolset").asStr() {
+      // a member of a client toolset: {"name": member, "input": {...}}
+      Some(ts) => if toolsetName == ts {
+        let call = Obj([("name", block.field("name")), ("input", block.field("input"))])
+        return block.with("name", c.field("fn")).with("input", Obj([("input", Str(call.stringify()))]))
+      },
+      None => if block.field("name").asStr().or("") == c.field("def").field("name").asStr().or("") {
+        return block.with("name", c.field("fn")).with("input", Obj([("input", Str(block.field("input").stringify()))]))
+      },
+    }
+  }
+  block
+}
+
+/// "data:image/png;base64,…" (what anthropic.screenshot returns) → an image content block for a tool result.
+fn __image_block(text: string): Option<Json> {
+  if !text.startsWith("data:image/") { return None }
+  let comma = text.indexOf(";base64,")
+  if comma < 0 { return None }
+  Some(Obj([("type", Str("image")), ("source", Obj([("type", Str("base64")), ("media_type", Str(text.slice(5, comma))), ("data", Str(text.slice(comma + 8, text.len)))]))]))
+}
+
+fn __last_container(messages: Json): string {
+  var c = ""
+  for m in messages.items() {
+    match m.field("container").asStr() { Some(id) => if id.len > 0 { c = id }, None => {} }
+  }
+  c
+}
+
+fn __streams_input(t: string): bool => t == "tool_use" || t == "server_tool_use" || t == "mcp_tool_use"
+
+fn __cacheable(t: string): bool => t == "text" || t == "tool_use" || t == "tool_result" || t == "image" || t == "document" || t == "search_result"
+
+/// Prompt caching and thinking for a Messages request (applyAnthropicExtras in TypeScript).
+fn anthropicExtras(params: Json, o: AnthropicOptions): Result<Json, ModelError> => anthropicExtrasTtl(params, o, "")
+
+fn anthropicExtrasTtl(params: Json, o: AnthropicOptions, ttl: string): Result<Json, ModelError> {
+  var p = params
+  if o.cache {
+    let cc = if ttl.len > 0 { Obj([("type", Str("ephemeral")), ("ttl", Str(ttl))]) } else { Obj([("type", Str("ephemeral"))]) }
+    match p.field("system") {
+      Str(s) => if s.len > 0 { p = p.with("system", Arr([Obj([("type", Str("text")), ("text", Str(s)), ("cache_control", cc)])])) },
+      _ => {}
+    }
+    var tools = p.field("tools").items()
+    if tools.len > 0 {
+      tools[tools.len - 1] = tools[tools.len - 1].with("cache_control", cc)
+      p = p.with("tools", Arr(tools))
+    }
+    var msgs = p.field("messages").items()
+    var i = msgs.len - 1
+    var done = false
+    while i >= 0 && !done {
+      let content = msgs[i].field("content")
+      match content {
+        Arr(blocks) => if msgs[i].field("role").asStr().or("") == "user" {
+          var bs = blocks
+          var j = bs.len - 1
+          while j >= 0 {
+            if __cacheable(bs[j].field("type").asStr().or("")) {
+              bs[j] = bs[j].with("cache_control", cc)
+              msgs[i] = msgs[i].with("content", Arr(bs))
+              break
+            }
+            j -= 1
+          }
+          done = true
+        },
+        _ => {}
+      }
+      i -= 1
+    }
+    if p.has("messages") { p = p.with("messages", Arr(msgs)) }
+  }
+  let t = o.thinking.trim().lower()
+  if t == "adaptive" || t == "on" || t == "auto" {
+    p = p.with("thinking", Obj([("type", Str("adaptive"))]))
+  } else if t.len > 0 && t != "off" && t != "none" && t != "0" {
+    match parseInt(t) {
+      Some(budget) => {
+        if budget < 1024 { return Err(modelError("TIN_THINKING must be \"adaptive\", \"off\" or a token budget of at least 1024, not '{o.thinking}'")) }
+        p = p.with("thinking", Obj([("type", Str("enabled")), ("budget_tokens", Num(float(budget)))]))
+        // the budget is part of max_tokens, so leave room for the answer
+        let maxTokens = p.field("max_tokens").asInt().or(0)
+        if maxTokens > 0 && maxTokens <= budget { p = p.with("max_tokens", Num(float(budget + max(1024, maxTokens)))) }
+      }
+      None => return Err(modelError("TIN_THINKING must be \"adaptive\", \"off\" or a token budget of at least 1024, not '{o.thinking}'")),
+    }
+  }
+  Ok(p)
+}
+
+/// The agent's options (src/agent-opts.ts) on a Messages request: (body, headers). Shared with bedrock-anthropic.
+fn anthropicApplyOptions(params: Json, headers: (string, string)[], opts: Json): Result<((Json, (string, string)[])), ModelError> {
+  checkOptions(opts, "anthropic", ["thinking", "thinkingDisplay", "interleaved", "effort", "temperature", "topP", "topK", "stop", "toolChoice", "parallelTools", "cache", "headers", "betas", "body", "metadata", "serviceTier", "speed", "inferenceGeo", "serverTools", "mcpServers", "container", "serverBetas", "clientTools", "deferTools", "output", "strictTools", "toolFields", "compaction", "contextManagement", "fallbacks", "fallbackCreditToken", "thread", "diagnostics", "taskBudget"])?
+  var p = params
+  var betas: string[] = []
+  let th = opts.field("thinking")
+  if !th.isNull() {
+    let t = th.field("type").asStr().or("")
+    var cfg = Obj([("type", Str(t))])
+    if t == "enabled" {
+      let budget = th.field("budget").asInt().or(1024)
+      cfg = cfg.with("budget_tokens", jint(budget))
+      // the budget is part of max_tokens (except with interleaved thinking), so leave room for the answer
+      let maxTokens = p.field("max_tokens").asInt().or(0)
+      if maxTokens > 0 && maxTokens <= budget && !opts.field("interleaved").asBool().or(false) { p = p.with("max_tokens", jint(budget + max(1024, maxTokens))) }
+    }
+    match opts.field("thinkingDisplay").asStr() { Some(d) => { cfg = cfg.with("display", Str(d)) }, None => {} }
+    p = p.with("thinking", cfg)
+  }
+  if opts.field("interleaved").asBool().or(false) { betas.push("interleaved-thinking-2025-05-14") }
+  match opts.field("effort").asStr() {
+    Some(e) => {
+      if e == "none" || e == "minimal" { return Err(modelError("anthropic has effort low, medium, high, xhigh or max, not '{e}' (none and minimal are OpenAI's)")) }
+      p = p.with("output_config", p.field("output_config").with("effort", Str(e)))
+    }
+    None => {}
+  }
+  if opts.has("temperature") { p = p.with("temperature", opts.field("temperature")) }
+  if opts.has("topP") { p = p.with("top_p", opts.field("topP")) }
+  if opts.has("topK") { p = p.with("top_k", opts.field("topK")) }
+  if opts.has("stop") { p = p.with("stop_sequences", opts.field("stop")) }
+  let tc = opts.field("toolChoice")
+  let noParallel = !opts.field("parallelTools").asBool().or(true)
+  if !tc.isNull() || noParallel {
+    var choice = if tc.isNull() { Obj([("type", Str("auto"))]) } else { tc }
+    if noParallel && choice.field("type").asStr().or("") != "none" { choice = choice.with("disable_parallel_tool_use", Bool(true)) }
+    p = p.with("tool_choice", choice)
+  }
+  match opts.field("metadata").field("user_id").asStr() { Some(u) => { p = p.with("metadata", Obj([("user_id", Str(u))])) }, None => {} }
+  match opts.field("serviceTier").asStr() { Some(t) => { p = p.with("service_tier", Str(t)) }, None => {} }
+  match opts.field("speed").asStr() { Some(t) => { p = p.with("speed", Str(t)) }, None => {} }
+  match opts.field("inferenceGeo").asStr() { Some(t) => { p = p.with("inference_geo", Str(t)) }, None => {} }
+  // toolSearch: { defer: [f] }: those tool fns are sent with defer_loading, found by the tool search tool
+  let deferred = opts.field("deferTools").items()
+  if deferred.len > 0 {
+    p = p.with("tools", Arr(map(p.field("tools").items(), (t) => if any(deferred, (d) => d.asStr().or("") == t.field("name").asStr().or("")) { t.with("defer_loading", Bool(true)) } else { t })))
+  }
+  p = __client_tools_in(p, opts.field("clientTools").items())
+  // server tools and MCP toolsets (src/server-tools.ts made them in the API's shape): after the agent's own tools
+  let server = opts.field("serverTools").items()
+  for t in server {
+    if t.field("type").asStr().or("").endsWith("_openai") { return Err(modelError("anthropic has no {t.field("name").asStr().or("")} server tool (fileSearch and imageGeneration are OpenAI's)")) }
+  }
+  if server.len > 0 {
+    var all = p.field("tools").items()
+    for t in server { all.push(t) }
+    p = p.with("tools", Arr(all))
+  }
+  if opts.has("mcpServers") { p = p.with("mcp_servers", opts.field("mcpServers")) }
+  match opts.field("container").asStr() { Some(c) => { p = p.with("container", Str(c)) }, None => {} }
+  for b in opts.field("serverBetas").items() { betas.push(b.asStr().or("")) }
+  // tool definitions: strict on all of them, and each tool's own fields (toolFields)
+  if opts.field("strictTools").asBool().or(false) || opts.has("toolFields") {
+    var ts = p.field("tools").items()
+    for i in 0..ts.len {
+      let name = ts[i].field("name").asStr().or("")
+      if ts[i].has("input_schema") && opts.field("strictTools").asBool().or(false) { ts[i] = ts[i].with("strict", Bool(true)) }
+      for kv in opts.field("toolFields").field(name).entries() { ts[i] = ts[i].with(kv.0, kv.1) }
+    }
+    p = p.with("tools", Arr(ts))
+  }
+  // typed replies through structured outputs: the schema the agent loop sends as req.outputSchema
+  // (and cache: server, the top-level cache_control the API places itself)
+  if opts.field("cache").field("server").asBool().or(false) {
+    let ttl = opts.field("cache").field("ttl").asStr().or("5m")
+    p = p.with("cache_control", if ttl == "1h" { Obj([("type", Str("ephemeral")), ("ttl", Str("1h"))]) } else { Obj([("type", Str("ephemeral"))]) })
+  }
+  if opts.has("compaction") { p = p.with("compaction", opts.field("compaction")) }
+  if opts.has("contextManagement") { p = p.with("context_management", opts.field("contextManagement")) }
+  if opts.has("fallbacks") { p = p.with("fallbacks", opts.field("fallbacks")) }
+  if opts.has("fallbackCreditToken") { p = p.with("fallback_credit_token", opts.field("fallbackCreditToken")) }
+  if opts.has("thread") { p = p.with("thread", opts.field("thread")) }
+  if opts.has("diagnostics") { p = p.with("diagnostics", opts.field("diagnostics")) }
+  if opts.has("taskBudget") { p = p.with("output_config", p.field("output_config").with("task_budget", opts.field("taskBudget"))) }
+  for b in opts.field("betas").items() { betas.push(b.asStr().or("")) }
+  var hs = withOptionHeaders(headers, opts)
+  if betas.len > 0 {
+    // merged with an anthropic-beta given in headers:
+    var all: string[] = []
+    for h in hs { if h.0.lower() == "anthropic-beta" { for x in h.1.split(",") { if x.trim().len > 0 { all.push(x.trim()) } } } }
+    for b in betas { if !all.contains(b) { all.push(b) } }
+    hs = putHeader(hs, "anthropic-beta", join(all, ","))
+  }
+  Ok((withOptionBody(p, opts), hs))
+}
+
+fn __anthropic_describe(model: string, status: int, detail: string): string {
+  if status == 401 || status == 403 { return "model call failed: not authorised for {model} ({status}) — check your API key" }
+  if status == 404 { return "model call failed: model '{model}' was not found for this account" }
+  if status == 429 { return "model call failed: rate limited, even after retries" }
+  if status == 529 { return "model call failed: the API is overloaded, even after retries" }
+  if detail.len > 0 { "model call failed: {status} {detail}" } else { "model call failed: {status}" }
+}
+
+/// The Messages request for req: (body, headers), the agent's options applied last. base: the transport's headers.
+fn anthropicRequest(o: AnthropicOptions, req: Json, base: (string, string)[]): Result<((Json, (string, string)[])), ModelError> {
+  let model = req.field("model").asStr().or("")
+  // the Messages API has no video or audio input: say so by name instead of letting the API answer 400
+  for m in req.field("messages").items() {
+    for b in m.field("content").items() {
+      let kind = b.field("block").field("type").asStr().or("")
+      if b.field("type").asStr().or("") == "part" && (kind == "video" || kind == "audio") {
+        return Err(modelError("the Messages API takes no {kind} input: a {kind} part needs a model that hears or watches (openai:gpt-6.3-astra, gemini:, cosmos:, or a Chat Completions server)"))
+      }
+    }
+  }
+  var head = [("model", Str(model))]
+  // 0: no limit is known and none was set, so none is sent (__anthropic_limit)
+  if req.field("maxTokens").asInt().or(0) > 0 { head.push(("max_tokens", req.field("maxTokens"))) }
+  var params = Obj(head.concat([("messages", __anthropic_messages(req.field("messages"))), ("stream", Bool(true))]))
+  let system = req.field("system").asStr().or("")
+  if system.len > 0 { params = params.with("system", Str(system)) }
+  let tools = req.field("tools").items()
+  if tools.len > 0 {
+    params = params.with("tools", Arr(map(tools, (t) => Obj([("name", t.field("name")), ("description", t.field("description")), ("input_schema", t.field("schema"))]))))
+  }
+  let opts = reqOptions(req)
+  if !req.field("outputSchema").isNull() {
+    params = params.with("output_config", Obj([("format", Obj([("type", Str("json_schema")), ("schema", req.field("outputSchema"))]))]))
+  }
+  var ao = o
+  if opts.has("cache") { ao.cache = opts.field("cache").asBool().or(true) && !opts.field("cache").field("server").asBool().or(false) }
+  if opts.has("thinking") { ao.thinking = "" }
+  params = anthropicExtrasTtl(params, ao, opts.field("cache").field("ttl").asStr().or(""))?
+  let applied = anthropicApplyOptions(params, base, opts)?
+  var p = applied.0
+  // the container the latest assistant turn ran in (see container below): keep using it
+  let last = __last_container(req.field("messages"))
+  if last.len > 0 { p = p.with("container", Str(last)) }
+  Ok((p, applied.1))
+}
+
+/// A Messages reply rebuilt from its stream events (the same events over SSE and over Bedrock's event stream).
+type AnthropicStream = {
+  /// per block: what content_block_start sent, and the pieces its deltas added, joined once by finish (adding each to a
+  /// string copies the string every time)
+  starts: Json[], texts: string[][], inputs: string[][], thinks: string[][], sigs: string[][],
+  stopReason: string, stopDetail: string, inputTokens: int, outputTokens: int,
+  /// the code execution container the API ran in (response container.id): the next request of this
+  /// conversation goes back to it, so files and state survive across turns and pause_turn
+  container: string,
+  /// the agent's options (client toolsets: anthropicClientCall)
+  opts: Json,
+  /// the message id and model the API answered with, the stop sequence that matched, and the usage object
+  /// as sent (message_start's, updated by message_delta's)
+  id: string, model: string, stopSequence: string, usage: Json,
+  /// citations per block (citations_delta), in order
+  cites: Json[][],
+  /// message fields beyond content and usage (context_management, diagnostics, input_transformations)
+  extra: Json,
+}
+
+fn anthropicStream(opts: Json): AnthropicStream => AnthropicStream { starts: [], texts: [], inputs: [], thinks: [], sigs: [], stopReason: "", stopDetail: "", inputTokens: 0, outputTokens: 0, container: "", opts: opts, id: "", model: "", stopSequence: "", usage: Obj([]), cites: [], extra: Obj([]) }
+
+// a delta's string, when it has one, added to the pieces of block i
+fn __piece(parts: inout string[][], i: int, v: Json) {
+  match v.asStr() { Some(s) => if s.len > 0 { parts[i].push(s) }, None => {} }
+}
+
+/// One event (message_start, content_block_*, message_delta, error, ...).
+fn AnthropicStream.feed(st: inout AnthropicStream, j: Json, event: string, onText: (string) => void): Result<bool, ModelError> {
+  let type_ = j.field("type").asStr().or(event)
+  if type_ == "message_start" {
+    match j.field("message").field("container").field("id").asStr() { Some(c) => { st.container = c }, None => {} }
+    let u = j.field("message").field("usage")
+    st.id = j.field("message").field("id").asStr().or("")
+    st.model = j.field("message").field("model").asStr().or("")
+    st.usage = jsonMerge(st.usage, u)
+    for k in ["context_management", "diagnostics", "input_transformations"] { if j.field("message").has(k) { st.extra = st.extra.with(k, j.field("message").field(k)) } }
+    st.inputTokens = u.field("input_tokens").asInt().or(0) + u.field("cache_read_input_tokens").asInt().or(0) + u.field("cache_creation_input_tokens").asInt().or(0)
+    st.outputTokens = u.field("output_tokens").asInt().or(0)
+  } else if type_ == "content_block_start" {
+    let i = j.field("index").asInt().or(0)
+    while st.starts.len <= i {
+      st.starts.push(Null)
+      st.texts.push([])
+      st.inputs.push([])
+      st.thinks.push([])
+      st.sigs.push([])
+      st.cites.push([])
+    }
+    var b = j.field("content_block")
+    // tool_use, server_tool_use and mcp_tool_use stream their input as input_json_delta
+    if __streams_input(b.field("type").asStr().or("")) { b = b.with("input", Obj([])) }
+    st.starts[i] = b
+  } else if type_ == "content_block_delta" {
+    let i = j.field("index").asInt().or(0 - 1)
+    if i < 0 || i >= st.starts.len || st.starts[i].isNull() { return Ok(true) }
+    let d = j.field("delta")
+    let dt = d.field("type").asStr().or("")
+    if dt == "text_delta" {
+      let t = d.field("text").asStr().or("")
+      if t.len > 0 { st.texts[i].push(t) }
+      onText(t)
+    } else if dt == "input_json_delta" { __piece(&st.inputs, i, d.field("partial_json")) }
+    else if dt == "thinking_delta" { __piece(&st.thinks, i, d.field("thinking")) }
+    else if dt == "signature_delta" { __piece(&st.sigs, i, d.field("signature")) }
+    else if dt == "citations_delta" { st.cites[i].push(d.field("citation")) }
+    else if dt == "compaction_delta" {
+      // a compaction block streams its summary (and an encrypted form) to send back unchanged
+      __piece(&st.texts, i, d.field("content"))
+      __piece(&st.sigs, i, d.field("encrypted_content"))
+    }
+  } else if type_ == "message_delta" {
+    match j.field("delta").field("container").field("id").asStr() { Some(c) => { st.container = c }, None => {} }
+    let r = j.field("delta").field("stop_reason").asStr().or("")
+    if r.len > 0 { st.stopReason = r }
+    match j.field("delta").field("stop_sequence").asStr() { Some(q) => { st.stopSequence = q }, None => {} }
+    if !j.field("usage").isNull() { st.usage = jsonMerge(st.usage, j.field("usage")) }
+    for k in ["context_management", "diagnostics", "input_transformations"] { if j.field("delta").has(k) { st.extra = st.extra.with(k, j.field("delta").field(k)) } }
+    if j.has("context_management") { st.extra = st.extra.with("context_management", j.field("context_management")) }
+    let sd = j.field("delta").field("stop_details")
+    if !sd.isNull() { st.stopDetail = sd.field("explanation").asStr().or(sd.field("category").asStr().or("")) }
+    match j.field("usage").field("output_tokens").asInt() { Some(n) => { st.outputTokens = n }, None => {} }
+    // message_delta usage is cumulative: input_tokens there is the uncached part only, so the total
+    // is recounted from the merged usage (cache reads and writes included), as at message_start
+    if j.field("usage").has("input_tokens") {
+      let u = st.usage
+      st.inputTokens = u.field("input_tokens").asInt().or(0) + u.field("cache_read_input_tokens").asInt().or(0) + u.field("cache_creation_input_tokens").asInt().or(0)
+    }
+  } else if type_ == "error" {
+    return Err(modelError("model call failed: {j.field("error").field("message").asStr().or("stream error")}"))
+  }
+  Ok(true)
+}
+
+/// The reply in the JSON shape of src/models.ts; raw keeps every block (thinking too) to send back.
+fn AnthropicStream.finish(st: AnthropicStream): Result<Json, ModelError> {
+  // a stream that ends with no stop_reason never finished: none of its calls count
+  if st.stopReason.len == 0 { return Err(modelError("model call failed: the stream ended before the reply finished (no stop reason)")) }
+  var citations: Json[] = []
+  var raw: Json[] = []
+  var content: Json[] = []
+  for i in 0..st.starts.len {
+    var b = st.starts[i]
+    if b.isNull() { continue }
+    let t = b.field("type").asStr().or("")
+    let text = join(st.texts[i], "")
+    let sig = join(st.sigs[i], "")
+    if t == "compaction" {
+      if text.len > 0 { b = b.with("content", Str(b.field("content").asStr().or("") + text)) }
+      if sig.len > 0 { b = b.with("encrypted_content", Str(b.field("encrypted_content").asStr().or("") + sig)) }
+      raw.push(b)
+      continue
+    }
+    if t == "text" || text.len > 0 { b = b.with("text", Str(b.field("text").asStr().or("") + text)) }
+    let thought = join(st.thinks[i], "")
+    if thought.len > 0 { b = b.with("thinking", Str(b.field("thinking").asStr().or("") + thought)) }
+    if sig.len > 0 { b = b.with("signature", Str(b.field("signature").asStr().or("") + sig)) }
+    if st.cites[i].len > 0 {
+      var all = b.field("citations").items()
+      for c in st.cites[i] {
+        all.push(c)
+        citations.push(c)
+      }
+      b = b.with("citations", Arr(all))
+    }
+    var unread = false
+    if __streams_input(t) && st.inputs[i].len > 0 {
+      match parseJson(join(st.inputs[i], "")) {
+        Ok(v) => { b = b.with("input", v) }
+        Err(_) => {
+          // a call of ours is answered with an error (the mark); a server tool's cannot be, so the request fails
+          if t != "tool_use" { return Err(modelError("model call failed: the arguments for {b.field("name").asStr().or("")} were not valid JSON")) }
+          b = b.with("input", Obj([]))
+          unread = true
+        }
+      }
+    }
+    raw.push(b)
+    if t == "text" { content.push(Obj([("type", Str("text")), ("text", b.field("text"))])) }
+    else if t == "tool_use" {
+      var call = anthropicClientCall(Obj([("type", Str("tool_use")), ("id", b.field("id")), ("name", b.field("name")), ("input", b.field("input"))]), b.field("toolset_name").asStr().or(""), st.opts)
+      if unread { call = call.with("input", Obj([])).with("invalid", Bool(true)) }
+      content.push(call)
+    }
+  }
+  let stop = stopName(st.stopReason)
+  var out = Obj([("content", Arr(content)), ("raw", Arr(raw)), ("stop", Str(stop))])
+  if stop == "refusal" && st.stopDetail.len > 0 { out = out.with("detail", Str(st.stopDetail)) }
+  if st.container.len > 0 { out = out.with("container", Str(st.container)) }
+  if stop == "context" { out = out.with("detail", Str("the conversation filled the model's context window")) }
+  // what the API said about this reply (A.lastReply(), telemetry)
+  if st.id.len > 0 { out = out.with("responseId", Str(st.id)) }
+  if citations.len > 0 { out = out.with("citations", Arr(citations)) }
+  if st.extra.entries().len > 0 { out = out.with("extra", st.extra) }
+  if st.model.len > 0 { out = out.with("responseModel", Str(st.model)) }
+  if st.stopReason.len > 0 { out = out.with("stopReason", Str(st.stopReason)) }
+  if st.stopSequence.len > 0 { out = out.with("stopSequence", Str(st.stopSequence)) }
+  if st.usage.entries().len > 0 {
+    out = out.with("usage", st.usage)
+    out = out.with("cacheReadTokens", jint(st.usage.field("cache_read_input_tokens").asInt().or(0)))
+    out = out.with("cacheWriteTokens", jint(st.usage.field("cache_creation_input_tokens").asInt().or(0)))
+    match st.usage.field("output_tokens_details").field("thinking_tokens").asInt() { Some(n) => { out = out.with("reasoningTokens", jint(n)) }, None => {} }
+  }
+  Ok(out.with("inputTokens", Num(float(st.inputTokens))).with("outputTokens", Num(float(st.outputTokens))))
+}
+
+// the Claude id inside any name for a model: "us.anthropic.claude-sonnet-4-5-20250929-v1:0" → "claude-sonnet-4-5-20250929"
+fn __claude_id(model: string): string {
+  let at = model.indexOf("claude-")
+  var id = if at < 0 { model } else { model.slice(at, model.len) }
+  let v = id.indexOf("-v")
+  if v > 0 && v + 2 < id.len && id.byteAt(v + 2) >= 48 && id.byteAt(v + 2) <= 57 { id = id.slice(0, v) }
+  let r = id.indexOf("@")
+  if r > 0 { id.slice(0, r) } else { id }
+}
+
+/// The output maximum the model table (std/models/limits.tin) has for any name of a Claude model; 0 when it has none.
+fn claudeMaxOutput(model: string): int {
+  let id = __claude_id(model)
+  let n = __claude_max_output(id)
+  if n > 0 || id.len <= 9 || id.byteAt(id.len - 9) != 45 || !all(range(id.len - 8, id.len), (i) => id.byteAt(i) >= 48 && id.byteAt(i) <= 57) { return n }
+  __claude_max_output(id.slice(0, id.len - 9))
+}
+
+/// The output limit a Messages request carries (the API requires one), and what asking taught, for the caller to keep:
+/// the maximum, -1 when the API has none to give, 0 = nothing new. The agent's body: { max_tokens } wins; else a tokenBudget's limit, never more than the
+/// model writes; else the model's own maximum: known from an earlier call, the table, or the API's model list (ask).
+/// Tin picks no number of its own: when nobody can tell, the limit is 0 and the request goes without one.
+fn __anthropic_limit(req: Json, model: string, known: int, ask: () => int): (int, int) {
+  let own = reqOptions(req).field("body").field("max_tokens").asInt().or(0)
+  if own > 0 { return (own, 0) }
+  var most = if known > 0 { known } else { claudeMaxOutput(model) }
+  var learned = 0
+  if most == 0 && known == 0 {
+    learned = ask()
+    most = max(0, learned)
+  }
+  let set = setLimit(req)
+  if set > 0 { return (if most > 0 { min(set, most) } else { set }, learned) }
+  (most, learned)
+}
+
+// a request that went without a limit and was refused for it: what to write
+fn __anthropic_no_limit(e: ModelError, sent: int, model: string): ModelError {
+  if sent > 0 || e.status != 400 || !e.message.contains("max_tokens") { return e }
+  ModelError { message: e.message + " — tin does not know how many output tokens '{model}' can write, and its provider did not say: set it on the agent with body: \{ max_tokens: N }", status: e.status }
+}
+
+// the output maximum the Models API gives for a model (GET /v1/models/<id>: max_tokens); -1 when it answers that it has
+// none (404, or a model without max_tokens), 0 when it could not be asked, so a later call asks again
+fn __anthropic_model_max(base: string, headers: (string, string)[], model: string): int {
+  match http("GET", "{base}/v1/models/{encodeComponent(model)}", headers, "".bytes()) {
+    Ok(res) => {
+      if res.status != 200 {
+        res.close()
+        return if res.status == 404 { -1 } else { 0 }
+      }
+      let about = parseJson(res.text().or("")).or(Null)
+      let most = about.field("max_tokens").asInt().or(0)
+      if most > 0 { most } else if about.has("id") { -1 } else { 0 }
+    }
+    Err(_) => 0,
+  }
+}
+
+/// One streamed Messages call. req and the answer are in the JSON shape of src/models.ts.
+fn anthropicChat(o: AnthropicOptions, req: Json, onText: (string) => void): Result<Json, ModelError> {
+  if o.apiKey.len == 0 && o.authToken.len == 0 { return Err(modelError("no model key: set ANTHROPIC_API_KEY, or run offline with `model: \"mock\"` or `--replay <tape.json>`")) }
+  let model = req.field("model").asStr().or("")
+  let auth = if o.apiKey.len > 0 { ("x-api-key", o.apiKey) } else { ("authorization", "Bearer {o.authToken}") }
+  var hs = [("content-type", "application/json"), auth, ("anthropic-version", "2026-10-21")]
+  if o.browser { hs.push(("anthropic-dangerous-direct-browser-access", "true")) }
+  var base = o.baseUrl
+  if base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  let api = base
+  let asking = hs
+  let limit = __anthropic_limit(req, model, o.maxTokensLimit, () => __anthropic_model_max(api, asking, model))
+  let r = anthropicRequest(o, req.with("maxTokens", jint(limit.0)), hs)?
+  let headers = r.1
+  let res = match modelPost(base + "/v1/messages", headers, r.0.stringify(), o.retries, o.retryDelay, (status, detail) => __anthropic_describe(model, status, detail)) {
+    Ok(v) => v,
+    Err(e) => return Err(__anthropic_no_limit(e, limit.0, model)),
+  }
+  var st = anthropicStream(reqOptions(req))
+  var sse = sseReader(res)
+  while true {
+    let next = match sse.next() {
+      Ok(n) => n,
+      Err(e) => {
+        res.close()
+        return Err(e)
+      }
+    }
+    let ev = match next {
+      None => break,
+      Some(e) => e,
+    }
+    let j = match parseJson(ev.data) {
+      Ok(v) => v,
+      Err(_) => continue,
+    }
+    match st.feed(j, ev.event, onText) {
+      Ok(_) => {}
+      Err(e) => {
+        res.close()
+        return Err(e)
+      }
+    }
+  }
+  var out = st.finish()?
+  // the maximum the API's model list gave, for the caller to keep (src/fetch-provider.ts, route.tin ModelRouter)
+  if limit.1 != 0 { out = out.with("maxTokensLimit", jint(limit.1)) }
+  Ok(out)
+}

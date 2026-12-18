@@ -1,0 +1,6 @@
+fn encodeUri(s: string): string => s
+tool fn t(url: string): string => fetch(encodeUri(url)).or("")
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

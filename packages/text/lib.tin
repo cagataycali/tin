@@ -1,0 +1,32 @@
+// Small text helpers. Pure: no capabilities.
+
+/// The words of a text (split on spaces, empty pieces dropped).
+fn words(s: string): string[] => s.split(" ").filter((w) => w != "")
+
+/// A URL slug: lowercase words joined by "-", only letters and digits kept.
+fn slug(s: string): string {
+  var out: string[] = []
+  for w in words(s.lower()) {
+    var keep = ""
+    for c in w.chars() {
+      if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { keep = keep + str(c) }
+    }
+    if keep != "" { out.push(keep) }
+  }
+  join(out, "-")
+}
+
+/// At most `n` characters, with "…" when it was cut.
+fn truncate(s: string, n: int): string => if s.len <= n { s } else { s.slice(0, n) + "…" }
+
+/// Every word with its first letter in upper case.
+fn titleCase(s: string): string => join(words(s).map((w) => w.slice(0, 1).upper() + w.slice(1, w.len)), " ")
+
+test "slug" {
+  assertEq(slug("Hello, Tin World 2"), "hello-tin-world-2")
+}
+
+test "truncate" {
+  assertEq(truncate("abcdef", 3), "abc…")
+  assertEq(truncate("ab", 3), "ab")
+}

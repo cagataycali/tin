@@ -1,0 +1,14 @@
+// spawn on a closure variable with a borrowed argument, the variables reassigned
+fn say(xs: string[]): string { sleep(5ms)
+  "{xs}" }
+fn main() { var ts: Task<string>[] = []
+  var xs = ["a{1}"]
+  var f = say
+  ts.push(spawn f(xs))
+  xs = ["b"]
+  let pre = "pre{9}"
+  f = (v) => pre + "{v}"
+  ts.push(spawn f(xs))
+  f = say
+  var j = ["j{2}"]
+  for t in ts { print(await t) } }

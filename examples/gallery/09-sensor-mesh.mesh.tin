@@ -1,0 +1,48 @@
+// Sensor mesh: three room sensors publish temperature readings on lab/<room>/temp; a monitor subscribed to
+// lab/*/temp keeps a rolling average per room and raises an alert on lab/alerts when a room runs hot.
+// Readings are seeded so every run is the same. tin run joins the real mesh (zenoh, docs/design/mesh.md); in npm test
+// the mesh is in memory, so this one program plays the sensors and the monitor.
+import "std/mesh"
+
+type Reading = { room: string, celsius: float }
+
+fn sensor(room: string, base: float, seed: int): bool {
+  for i in 0..4 {
+    let c = base + float(seed * (i + 3) % 17) / 10.0
+    mesh.publish("lab/{room}/temp", Obj([("room", Str(room)), ("celsius", Num(c))])).unwrap()
+  }
+  true
+}
+
+fn main() {
+  let temps = mesh.subscribe("lab/*/temp")
+  let alerts = mesh.subscribe("lab/alerts")
+  sensor("kitchen", 21.0, 7)
+  sensor("server-room", 26.5, 11)
+  sensor("office", 19.5, 3)
+
+  var sums: Map<string, (float, int)> = newMap()
+  loop {
+    match temps.next(50ms) {
+      Ok(Some(j)) => {
+        let r = Reading { room: j.field("room").asStr().or("?"), celsius: j.field("celsius").asNum().or(0.0) }
+        let (s, n) = sums.get(r.room).or((0.0, 0))
+        sums.set(r.room, (s + r.celsius, n + 1))
+        let avg = (s + r.celsius) / float(n + 1)
+        if avg > 27.0 { mesh.publish("lab/alerts", Str("{r.room} averages {avg.fixed(2)}C")).unwrap() }
+      },
+      Ok(None) => break,
+      Err(e) => {
+        print("mesh: {e}")
+        break
+      },
+    }
+  }
+  for room, (s, n) in sums { print("{room:<12} {n} readings, average {(s / float(n)).fixed(2)}C") }
+  loop {
+    match alerts.next(20ms) {
+      Ok(Some(a)) => print("alert: {a.asStr().or("?")}"),
+      _ => break,
+    }
+  }
+}

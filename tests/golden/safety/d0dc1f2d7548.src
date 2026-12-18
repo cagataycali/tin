@@ -1,0 +1,6 @@
+fn main() { print(__load32(0)) }
+
+type Item = { name: string, cents: int }
+extern fn catalogue(): Item[]
+extern fn stock(name: string): Result<int, string>
+extern fn reorder(name: string, quantity: int): string

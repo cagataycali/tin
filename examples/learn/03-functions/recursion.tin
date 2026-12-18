@@ -1,0 +1,7 @@
+// A function can call itself.
+fn factorial(n: int): int => if n <= 1 { 1 } else { n * factorial(n - 1) }
+
+fn main() {
+  print(factorial(5))
+  print(factorial(12))
+}

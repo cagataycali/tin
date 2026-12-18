@@ -1,0 +1,14 @@
+import js "./m.mjs"
+extern fn run(cmd: string): string
+type Plan = { cmd: string, why: string }
+type Action = | List | Status
+agent Planner { model: "x", system: "plan" }
+/// Run it (a person approves).
+guarded tool fn runCmd(cmd: string): string => run(cmd)
+fn main() {
+  let r = Planner.ask("x")
+  match approve runCmd(r) {
+    Ok(out) => print(out),
+    Err(e) => print(e),
+  }
+}

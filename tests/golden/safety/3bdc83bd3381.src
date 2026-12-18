@@ -1,0 +1,11 @@
+guarded tool fn wipe(path: string): string {
+  print("WIPE RAN for {path}")
+  "wiped {path}"
+}
+fn who(): string { let _ = wipe("x")
+ "hi" }
+agent A { model: "mock"
+ system: who() }
+server S grants [net.listen(8080), model] {
+  agents: [A]
+}

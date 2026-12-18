@@ -1,0 +1,21 @@
+# Source of truth for repo labels. Apply with: node scripts/sync-labels.mjs (uses gh).
+- {name: bug, color: d73a4a, description: "Something is wrong"}
+- {name: needs-repro, color: fbca04, description: "Needs a smaller or working reproduction"}
+- {name: confirmed, color: 0e8a16, description: "Reproduced by a maintainer"}
+- {name: proposal, color: a2eeef, description: "Feature or language change proposal"}
+- {name: docs, color: 0075ca, description: "tin.ad, /docs, tutorial, README"}
+- {name: good first issue, color: 7057ff, description: "Small, well-scoped, has pointers"}
+- {name: help wanted, color: 008672, description: "Maintainers would welcome a PR"}
+- {name: perf, color: f9d0c4, description: "Speed or memory"}
+- {name: security, color: b60205, description: "Security-relevant (report privately first)"}
+- {name: "area:compiler", color: c5def5, description: "lexer, parser, checker, ir, codegen"}
+- {name: "area:tinc", color: c5def5, description: "self-hosted compiler / parity"}
+- {name: "area:native", color: c5def5, description: "native build + runtime"}
+- {name: "area:wasm", color: c5def5, description: "wasm / browser playground"}
+- {name: "area:std", color: c5def5, description: "standard library"}
+- {name: "area:agents", color: c5def5, description: "agents, tool fns, caps, approvals, providers"}
+- {name: "area:mesh", color: c5def5, description: "std/mesh, places, networking"}
+- {name: "area:pkg", color: c5def5, description: "tinpm registry (tin.ad/pkg)"}
+- {name: "area:editor", color: c5def5, description: "VS Code, tree-sitter, highlighting"}
+- {name: duplicate, color: cfd3d7, description: "Already reported"}
+- {name: wontfix, color: ffffff, description: "Intentional or out of scope"}

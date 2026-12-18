@@ -1,0 +1,30 @@
+---
+import LearnPage from '../../components/LearnPage.astro'
+import Learn from '../../components/Learn.astro'
+import { DEFAULT_LIMITS } from '../../../../cloud/platform.ts'
+const hours = DEFAULT_LIMITS.anonTtlMs / 3600_000
+import Ships from '../../components/diagrams/Ships.astro'
+---
+<LearnPage slug="ships">
+
+<Ships />
+
+<p>Save as <code>todo.tin</code>.</p>
+<Learn file="37-todo/todo" />
+
+<h2 id="test">Test</h2>
+<Learn file="37-todo/todo.test" outputOnly />
+
+<h2 id="serve">Serve</h2>
+<pre tabindex="0"><code>tin serve todo.tin</code></pre>
+<p>In a second terminal:</p>
+<pre tabindex="0"><code>curl -X POST http://127.0.0.1:8080/agents/Helper -d 'what is first?'</code></pre>
+<p><kbd>Ctrl+C</kbd> stops the server.</p>
+
+<h2 id="deploy">Deploy</h2>
+<p><code>tin serve</code> answers for every agent. A deployment answers for the agents the <code>server</code> lists: here, <code>Helper</code>.</p>
+<pre tabindex="0"><code>tin deploy todo.tin</code></pre>
+<p class="note">Anyone with the address can call your agent and spend your model money.</p>
+<p><code>tin undeploy &lt;name&gt;</code> removes it for good, after asking; without <code>tin login</code> it lasts {hours} hours.</p>
+
+</LearnPage>

@@ -1,0 +1,3 @@
+agent A { model: "mock" }
+type P = { url: string }
+fn main() { let p: P = A("url?"); match http("GET", p.url, [], "".bytes()) { Ok(r) => print("{r.status}"), Err(e) => print(e) } }

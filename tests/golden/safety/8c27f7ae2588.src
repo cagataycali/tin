@@ -1,0 +1,9 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  arm.validate((p, o) => if p.get("wrist_roll").isSome() { Some("no wrist") } else { None })
+  let r = arm.run(policy(o => Some(Pose { shoulder_pan: 1rad, wrist_roll: 1rad })), 1s, 50Hz)
+  print(r.stoppedBy)
+  print(arm.target())
+}

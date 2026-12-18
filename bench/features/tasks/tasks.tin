@@ -1,0 +1,28 @@
+// N tasks at once: KIND=sleep (each sleeps 10 ms), fetch (each GETs URL), none (each returns its number). Prints the sum.
+fn nap(i: int): int {
+  sleep(10ms)
+  i
+}
+fn get(url: string, i: int): int => match fetch(url) {
+  Ok(body) => if body == "ok" { i } else { 0 },
+  Err(_) => 0,
+}
+fn same(i: int): int => i
+
+fn main() grants [env, net.fetch] {
+  let n = parseInt(env("N")).or(1000)
+  let kind = env("KIND")
+  let url = env("URL")
+  var sum = 0
+  if kind == "sleep" {
+    let jobs = range(0, n).map(i => spawn nap(i))
+    for j in jobs { sum += await j }
+  } else if kind == "fetch" {
+    let jobs = range(0, n).map(i => spawn get(url, i))
+    for j in jobs { sum += await j }
+  } else {
+    let jobs = range(0, n).map(i => spawn same(i))
+    for j in jobs { sum += await j }
+  }
+  print("{sum}")
+}

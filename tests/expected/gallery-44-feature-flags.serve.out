@@ -1,0 +1,67 @@
+GET /flags/ada
+→ 200
+[
+  {
+    "flag": "new-checkout",
+    "on": true,
+    "why": "allow list"
+  },
+  {
+    "flag": "dark-mode",
+    "on": true,
+    "why": "bucket 89 of 100, rollout 100%"
+  },
+  {
+    "flag": "beta-search",
+    "on": false,
+    "why": "bucket 68 of 100, rollout 0%"
+  }
+]
+
+GET /flags/bob
+→ 200
+[
+  {
+    "flag": "new-checkout",
+    "on": false,
+    "why": "bucket 71 of 100, rollout 25%"
+  },
+  {
+    "flag": "dark-mode",
+    "on": true,
+    "why": "bucket 72 of 100, rollout 100%"
+  },
+  {
+    "flag": "beta-search",
+    "on": false,
+    "why": "bucket 5 of 100, rollout 0%"
+  }
+]
+
+GET /flags/grace
+→ 200
+[
+  {
+    "flag": "new-checkout",
+    "on": true,
+    "why": "bucket 1 of 100, rollout 25%"
+  },
+  {
+    "flag": "dark-mode",
+    "on": true,
+    "why": "bucket 51 of 100, rollout 100%"
+  },
+  {
+    "flag": "beta-search",
+    "on": true,
+    "why": "allow list"
+  }
+]
+
+GET /rollout
+→ 200
+[
+  "new-checkout: 234 of 1000",
+  "dark-mode: 1000 of 1000",
+  "beta-search: 0 of 1000"
+]

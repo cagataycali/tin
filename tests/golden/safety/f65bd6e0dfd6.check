@@ -1,0 +1,6 @@
+error: path parameter ':x' appears twice in "/a/:x/*x"
+ --> f65bd6e0dfd6.tin:2:7
+  |
+2 |   get "/a/:x/*x" (req) => "x"
+  |       ^^^^^^^^^^
+[exit 1]

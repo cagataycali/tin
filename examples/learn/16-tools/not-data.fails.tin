@@ -1,0 +1,4 @@
+/// Run a function twice.
+tool fn twice(f: (int) => int, x: int): int => f(f(x))
+
+fn main() {}

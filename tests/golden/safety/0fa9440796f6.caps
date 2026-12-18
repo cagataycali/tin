@@ -1,0 +1,10 @@
+error: tool 'look' lets the model choose the URL of fetch without anyone approving it
+ --> 0fa9440796f6.tin:1:1
+  |
+1 | tool fn look(host: string): string => fetch("https://{encodeUri(host)}/").or("")
+  | ^^^^^^^^^^^^
+  = note: the model picks every argument of a tool call, so its parameter 'host' is model output like a reply
+  = note: mark it `guarded tool fn look` so a person approves each call (tin caps then lists it under needs approval)
+  = note: or write the scheme, the host and a / yourself, then put the parameter through encodeUri(...) (https://api.example.com/search?q={encodeUri(q)}): encodeUri does not stop it from being the host name
+  = fix: mark look as guarded
+[exit 1]

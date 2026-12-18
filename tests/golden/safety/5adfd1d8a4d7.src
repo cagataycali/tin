@@ -1,0 +1,5 @@
+tool fn t(pid: int): Result<ExecResult, string> => exec("kill", ["-0", "{pid}"])
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

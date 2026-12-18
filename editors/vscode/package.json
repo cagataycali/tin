@@ -1,0 +1,123 @@
+{
+  "name": "tin-lang",
+  "displayName": "Tin",
+  "description": "Tin language support on the tin lsp language server: problems with quick fixes, hover types and docs, go to definition, references, rename, completion, outline, formatting, and Run / Run tests lenses.",
+  "version": "0.1.0",
+  "publisher": "cagataycali",
+  "private": true,
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "tin",
+        "aliases": [
+          "Tin",
+          "tin"
+        ],
+        "extensions": [
+          ".tin"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "tin",
+        "scopeName": "source.tin",
+        "path": "./syntaxes/tin.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "tin",
+        "path": "./snippets.json"
+      }
+    ],
+    "configuration": {
+      "title": "Tin",
+      "properties": {
+        "tin.nodePath": {
+          "type": "string",
+          "default": "",
+          "description": "Node.js 24+ used to run the Tin CLI. Empty: `node` on PATH."
+        },
+        "tin.cliPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to bin/tin. Empty: the CLI in the repo this extension ships with."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "tin.run",
+        "title": "Tin: Run File"
+      },
+      {
+        "command": "tin.test",
+        "title": "Tin: Run Tests in File"
+      },
+      {
+        "command": "tin.caps",
+        "title": "Tin: Show What Each Agent Can Reach"
+      },
+      {
+        "command": "tin.restartServer",
+        "title": "Tin: Restart Language Server"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "tin.run",
+          "when": "resourceLangId == tin"
+        }
+      ]
+    },
+    "semanticTokenTypes": [
+      {
+        "id": "tool",
+        "superType": "function",
+        "description": "A tool fn: a function an agent can call."
+      },
+      {
+        "id": "agent",
+        "superType": "class",
+        "description": "An agent."
+      }
+    ],
+    "semanticTokenModifiers": [
+      {
+        "id": "guarded",
+        "description": "A guarded tool: a person approves each call."
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "tin",
+        "scopes": {
+          "tool": [
+            "entity.name.function.tool.tin"
+          ],
+          "agent": [
+            "entity.name.type.agent.tin"
+          ],
+          "*.guarded": [
+            "storage.modifier.guarded.tin"
+          ]
+        }
+      }
+    ]
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:tin"
+  ]
+}

@@ -1,0 +1,5 @@
+agent W { model: "mock" }
+fn main() {
+  print(command("date", []).timeout(1s).run().isOk())
+  print(W.ask("x"))
+}

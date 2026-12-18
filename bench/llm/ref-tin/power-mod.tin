@@ -1,0 +1,26 @@
+fn main() {
+  var toks: string[] = []
+  loop {
+    if toks.len >= 3 { break }
+    match readLine() {
+      Some(line) => {
+        for w in line.words() { toks.push(w) }
+      }
+      None => break
+    }
+  }
+  let bi = parseInt(toks[0]).or(0)
+  var e = parseInt(toks[1]).or(0)
+  let mi = parseInt(toks[2]).or(1)
+  let m = i64(mi)
+  var b = i64(bi) % m
+  var result = i64(1) % m
+  while e > 0 {
+    if e % 2 == 1 {
+      result = (result * b) % m
+    }
+    b = (b * b) % m
+    e = e / 2
+  }
+  print(result)
+}

@@ -1,0 +1,5 @@
+fn main() {
+  let c = tcpConnect("example.com", 80).unwrap()
+  let u = c.readLine().unwrap().or("")
+  match fetch("https://{encodeUri(u)}/") { Ok(b) => print(b), Err(e) => print(e) }
+}

@@ -1,0 +1,12 @@
+agent A
+  tools:           lookup
+  can call freely: lookup
+  needs approval:  nothing
+  capabilities:    model, output
+
+tools
+  lookup  free     pure
+
+main
+  capabilities:    model, output
+[exit 0]

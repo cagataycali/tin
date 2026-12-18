@@ -1,0 +1,19 @@
+POST /slack/events '{"type":"url_verification","challenge":"3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P"}' (x-slack-request-timestamp, x-slack-signature)
+→ 200
+{"challenge":"3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P"}
+
+POST /slack/events '{"type":"event_callback","event":{"type":"app_mention","text":"who is oncall for 'payments'?","channel":"C024BE91L","user":"U2147483697"}}' (x-slack-request-timestamp, x-slack-signature)
+→ 200
+{"channel":"C024BE91L","text":"mock: @ada (until Friday)"}
+
+POST /slack/events '{"type":"block_actions"}' (x-slack-request-timestamp, x-slack-signature)
+→ 400
+unknown event type block_actions
+
+POST /slack/events '{"type":"event_callback","event":{"type":"app_mention","text":"who is oncall for 'payments'?","channel":"C024BE91L","user":"U2147483697"}}' (x-slack-request-timestamp, x-slack-signature)
+→ 401
+bad signature
+
+POST /slack/events '{"type":"event_callback","event":{"type":"app_mention","text":"who is oncall for 'payments'?","channel":"C024BE91L","user":"U2147483697"}}'
+→ 401
+no X-Slack-Request-Timestamp

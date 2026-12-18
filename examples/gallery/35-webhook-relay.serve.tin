@@ -1,0 +1,49 @@
+// Webhook relay: GitHub posts push and pull-request events (signed with X-Hub-Signature-256, an HMAC-SHA256 of
+// the body with GITHUB_WEBHOOK_SECRET); the relay checks the signature, turns the event into one line and posts it
+// to a Slack incoming webhook (SLACK_WEBHOOK_URL). npm test signs fixture events and stands in for Slack.
+
+fn text(j: Json, path: string[]): string {
+  var at = j
+  for p in path { at = at.field(p) }
+  match at.asStr() {
+    Some(s) => s,
+    None => match at.asNum() {
+      Some(n) => "{n.fixed(0)}",
+      None => "?",
+    },
+  }
+}
+
+fn summary(event: string, j: Json): Option<string> {
+  match event {
+    "push" => Some("{text(j, ["pusher", "name"])} pushed {j.field("commits").items().len} commit(s) to {text(j, ["repository", "full_name"])} {text(j, ["ref"]).replace("refs/heads/", "")}"),
+    "pull_request" => Some("PR #{text(j, ["number"])} {text(j, ["action"])}: {text(j, ["pull_request", "title"])} ({text(j, ["repository", "full_name"])})"),
+    _ => None,
+  }
+}
+
+fn plain(status: int, body: string): Response => Response { status, headers: mapOf([("Content-Type", "text/plain")]), body }
+
+server Relay grants [net.listen(8080), env, net.fetch] {
+  post "/github" (req): Response {
+    let secret = env("GITHUB_WEBHOOK_SECRET")
+    let want = "sha256=" + hmacSha256(secret.bytes(), req.bodyBytes).hex()
+    if secret.isEmpty() || !constantTimeEquals(want.bytes(), req.headers.getOr("x-hub-signature-256", "").bytes()) {
+      return plain(401, "bad signature")
+    }
+    let event = req.headers.getOr("x-github-event", "")
+    match parseJson(req.body) {
+      Err(e) => plain(400, e),
+      Ok(j) => match summary(event, j) {
+        None => plain(202, "ignored {event}"),
+        Some(line) => {
+          let body = Obj([("text", Str(line))]).stringify()
+          match http("POST", env("SLACK_WEBHOOK_URL"), [("Content-Type", "application/json")], body.bytes()) {
+            Ok(r) => plain(if r.status == 200 { 200 } else { 502 }, "slack answered {r.status}: {line}"),
+            Err(e) => plain(502, "slack unreachable: {e}"),
+          }
+        },
+      },
+    }
+  }
+}

@@ -1,0 +1,171 @@
+// Counters, gauges and histograms for a server or an agent, written in the Prometheus text format a /metrics route
+// returns. A registry is a value: keep it in your server's state and change it with inout methods. Pure.
+
+/// kind: "counter" | "gauge" | "histogram"
+type Family = { name: string, help: string, kind: string, buckets: float[], series: Series[] }
+
+/// labels: the rendered `a="x",b="y"`; counts[i]: observations in bucket i alone
+type Series = { labels: string, value: float, counts: float[], count: float }
+
+type Metrics = { families: Family[] }
+
+fn registry(): Metrics => Metrics { families: [] }
+
+/// A Prometheus metric or label name: letters, digits, "_" (and ":" in metric names), not starting with a digit.
+fn validName(name: string, colons: bool): bool {
+  if name == "" { return false }
+  for i in 0..name.len {
+    let c = name.byteAt(i)
+    let ok = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || (colons && c == 58) || (i > 0 && c >= 48 && c <= 57)
+    if !ok { return false }
+  }
+  true
+}
+
+fn escapeValue(s: string): string => s.replace("\\", "\\\\").replace("\n", "\\n").replace("\"", "\\\"")
+
+/// The labels sorted by name, so the same set is one series whatever order it is written in.
+fn renderLabels(labels: (string, string)[]): string {
+  var out: string[] = []
+  for l in sortBy(labels, (a: (string, string), b: (string, string)) => before(a.0, b.0)) {
+    if !validName(l.0, false) { panic("metrics: '{l.0}' is not a label name") }
+    out.push("{l.0}=\"{escapeValue(l.1)}\"")
+  }
+  join(out, ",")
+}
+
+fn before(a: string, b: string): bool {
+  for i in 0..min(a.len, b.len) {
+    if a.byteAt(i) != b.byteAt(i) { return a.byteAt(i) < b.byteAt(i) }
+  }
+  a.len < b.len
+}
+
+/// The family and series for a change, made when new. Panics on a bad name or a name used as another kind: both are
+/// mistakes in the program.
+fn Metrics.place(m: inout Metrics, name: string, kind: string, buckets: float[], labels: (string, string)[]): (int, int) {
+  var f = -1
+  for i in 0..m.families.len { if m.families[i].name == name { f = i } }
+  if f < 0 {
+    if !validName(name, true) { panic("metrics: '{name}' is not a metric name") }
+    m.families.push(Family { name, help: "", kind, buckets, series: [] })
+    f = m.families.len - 1
+  }
+  if m.families[f].kind != kind { panic("metrics: {name} is a {m.families[f].kind}, not a {kind}") }
+  let key = renderLabels(labels)
+  var family = m.families[f]
+  var s = -1
+  for i in 0..family.series.len { if family.series[i].labels == key { s = i } }
+  if s < 0 {
+    family.series.push(Series { labels: key, value: 0.0, counts: filled(family.buckets.len, 0.0), count: 0.0 })
+    s = family.series.len - 1
+    m.families[f] = family
+  }
+  (f, s)
+}
+
+/// Add to a counter (never down: a negative amount panics).
+fn Metrics.inc(m: inout Metrics, name: string, amount: float, labels: (string, string)[]) {
+  if amount < 0.0 { panic("metrics: counter {name} cannot go down (by {amount})") }
+  let at = m.place(name, "counter", [], labels)
+  var f = m.families[at.0]
+  var s = f.series[at.1]
+  s.value += amount
+  f.series[at.1] = s
+  m.families[at.0] = f
+}
+
+/// Set a gauge.
+fn Metrics.set(m: inout Metrics, name: string, value: float, labels: (string, string)[]) {
+  let at = m.place(name, "gauge", [], labels)
+  var f = m.families[at.0]
+  var s = f.series[at.1]
+  s.value = value
+  f.series[at.1] = s
+  m.families[at.0] = f
+}
+
+/// The default buckets, for durations in seconds.
+fn seconds(): float[] => [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]
+
+/// Count a value into a histogram. The buckets (increasing upper bounds) are fixed by the first observation.
+fn Metrics.observe(m: inout Metrics, name: string, value: float, buckets: float[], labels: (string, string)[]) {
+  let at = m.place(name, "histogram", buckets, labels)
+  var f = m.families[at.0]
+  var s = f.series[at.1]
+  s.value += value
+  s.count += 1.0
+  for i in 0..f.buckets.len {
+    if value <= f.buckets[i] {
+      s.counts[i] = s.counts[i] + 1.0
+      break
+    }
+  }
+  f.series[at.1] = s
+  m.families[at.0] = f
+}
+
+/// The HELP line of a metric that exists.
+fn Metrics.describe(m: inout Metrics, name: string, help: string) {
+  for i in 0..m.families.len {
+    if m.families[i].name == name {
+      var f = m.families[i]
+      f.help = help
+      m.families[i] = f
+    }
+  }
+}
+
+/// A whole number without ".0", as scrapers show it.
+fn number(x: float): string {
+  let s = "{x}"
+  if s.endsWith(".0") { s.slice(0, s.len - 2) } else { s }
+}
+
+fn braces(labels: string): string => if labels == "" { "" } else { "\{" + labels + "}" }
+
+/// The text a /metrics route answers with (content type "text/plain; version=0.0.4").
+fn Metrics.render(m: Metrics): string {
+  var out: string[] = []
+  for f in m.families {
+    if f.help != "" { out.push("# HELP {f.name} {f.help.replace("\\", "\\\\").replace("\n", "\\n")}\n") }
+    out.push("# TYPE {f.name} {f.kind}\n")
+    for s in f.series {
+      if f.kind != "histogram" {
+        out.push("{f.name}{braces(s.labels)} {number(s.value)}\n")
+        continue
+      }
+      let pre = if s.labels == "" { "" } else { s.labels + "," }
+      var below = 0.0
+      for i in 0..f.buckets.len {
+        below += s.counts[i]
+        out.push("{f.name}_bucket\{{pre}le=\"{number(f.buckets[i])}\"} {number(below)}\n")
+      }
+      out.push("{f.name}_bucket\{{pre}le=\"+Inf\"} {number(s.count)}\n")
+      out.push("{f.name}_sum{braces(s.labels)} {number(s.value)}\n")
+      out.push("{f.name}_count{braces(s.labels)} {number(s.count)}\n")
+    }
+  }
+  join(out, "")
+}
+
+test "counters and gauges" {
+  var m = registry()
+  m.inc("requests_total", 1.0, [("path", "/"), ("method", "GET")])
+  m.inc("requests_total", 2.0, [("method", "GET"), ("path", "/")])
+  m.set("queue", 3.5, [])
+  m.describe("queue", "Jobs waiting.")
+  assertEq(m.render(), "# TYPE requests_total counter\nrequests_total\{method=\"GET\",path=\"/\"} 3\n# HELP queue Jobs waiting.\n# TYPE queue gauge\nqueue 3.5\n")
+}
+
+test "histogram buckets add up" {
+  var m = registry()
+  for v in [0.05, 0.5, 20.0] { m.observe("took_seconds", v, [0.1, 1.0], []) }
+  assertEq(m.render(), "# TYPE took_seconds histogram\ntook_seconds_bucket\{le=\"0.1\"} 1\ntook_seconds_bucket\{le=\"1\"} 2\ntook_seconds_bucket\{le=\"+Inf\"} 3\ntook_seconds_sum 20.55\ntook_seconds_count 3\n")
+}
+
+test "label values are escaped" {
+  var m = registry()
+  m.inc("e", 1.0, [("why", "a \"b\"\nc\\")])
+  assert(m.render().contains("why=\"a \\\"b\\\"\\nc\\\\\""))
+}

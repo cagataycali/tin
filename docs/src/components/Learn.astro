@@ -1,0 +1,73 @@
+---
+// One runnable snippet in "Learn Tin today". The file is compiled and run with the
+// real compiler while the docs build; the build fails if its output (or, for a
+// .fails file, the compiler's message) differs from the .out / .err next to it.
+//
+//   <Learn file="01-hello/hello" />
+//   <Learn file="01-hello/typo.fails" />      shows the real compile error
+//   <Learn file="14-tests/x" outputOnly />     the command and its output only (same code shown just above)
+//   <Learn file="b" after={['a']} />           only the lines a reader has not seen in a, with the whole file under it
+//
+// A snippet that replays a tape (`// run: --replay …`) is captioned with the command the reader can type, without the
+// tape (it is not on their machine), and its output is labelled "recorded from <model>".
+// Playground contract: the figure has data-tin-play, and the exact source is in its
+// <script type="text/plain" data-tin-src> child. Optional: <script data-tin-tape> (a replay tape),
+// <script data-tin-stdin> (input lines), data-tin-test (run as tin test), data-tin-approve="yes" (--yes),
+// data-tin-view="caps"|"tools" (a tin caps / tin tools snippet: open that tab, compile only).
+import { source, expected, has } from '../lib/learn-files'
+import { runSnippet, fileName, usesFiles } from '../lib/learn-run'
+import { highlight } from '../lib/highlight'
+import { readFileSync, existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { REPO } from '../lib/learn-run'
+interface Props { file: string; note?: string; hideOutput?: boolean; outputOnly?: boolean; after?: string[] }
+const { file, note, hideOutput, outputOnly, after } = Astro.props
+const src = source(file)
+const lookup = (n: string) => (has(n) ? source(n) : undefined)
+// imports another file, or a JS module: the one-file playground can't run it
+const multi = /^import\s+(js\s+)?"/m.test(src) || file.endsWith('.serve')   // a server runs with tin serve, not in the page
+  // sockets (std TCP / UDP): a browser has none, so such a snippet runs with tin run, not in the page
+  || /\b(tcpListen|tcpListenOn|tcpConnect|tcpConnectWithin|udpBind|udpBindOn)\s*\(/.test(src)
+  // files and programs: a browser has neither
+  || usesFiles(src)
+const result = await runSnippet({ name: file, src, expected: expected(file), lookup })
+const strip = (t: string) => t.replace(/^\/\/ run:[^\n]*\n/, '').trimEnd()
+const shown = strip(src)
+// the lines that are new after the files in `after`; a skipped run is one "…" line
+const seen = new Set((after ?? []).flatMap((n) => strip(source(n)).split('\n').map((l) => l.trim())))
+const fresh = shown.split('\n').reduce<{ lines: string[]; gap: boolean }>((a, l) => {
+  const t = l.trim()
+  if (!t || !seen.has(t) || /^[}\])]+,?$/.test(t) && !a.gap) {
+    if (t || !a.gap) a.lines.push(l)
+    if (t) a.gap = false
+  } else if (!a.gap) { a.lines.push('…'); a.gap = true }
+  return a
+}, { lines: [], gap: false }).lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+// the output holds a mock's words (a caps or tools report holds none, nor does a compiler error)
+const spoken = !result.fails && !/\.(caps|tools)$/.test(file) && (result.mock || /\bmodel:\s*"mock"/.test(src))
+const flags = (/^\/\/ run:([^\n]*)/.exec(src)?.[1] ?? '').trim()
+// What the playground needs to reproduce this exact output (critic r5 #29-#31): the tape a
+// `--replay` snippet runs from, the .in lines it reads, test mode, and `--yes`.
+const tapePath = /--replay (\S+)/.exec(flags)?.[1]
+const tape = tapePath ? JSON.stringify(JSON.parse(readFileSync(resolve(REPO, tapePath), 'utf8'))) : undefined
+const inFile = resolve(REPO, 'examples/learn', file + '.in')
+const stdin = existsSync(inFile) ? readFileSync(inFile, 'utf8') : undefined
+const typed = flags.replace(/\s*--replay \S+/, '').trim()
+const cmd = `tin ${file.endsWith('.serve') ? 'serve' : file.endsWith('.test') ? 'test' : file.endsWith('.tools') ? 'tools' : file.endsWith('.caps') ? 'caps' : 'run'} ${fileName(file)}` + (typed ? ' ' + typed : '')
+// a replayed output is a real run's: say whose
+const named = /\bmodel:\s*"([^"]+)"/.exec(src)?.[1] ?? 'tin:2b'
+const recorded = tape && !result.fails ? `recorded from ${named.startsWith('tin') ? (named === 'tin' ? 'tin:2b' : named) : /claude/.test(named) ? 'Claude' : named}` : undefined
+---
+<figure class="ex learn-ex" data-tin-play={multi ? undefined : true} data-tin-file={`examples/learn/${file}.tin`}
+  data-tin-test={file.endsWith('.test') ? 'true' : undefined} data-tin-view={file.endsWith('.caps') ? 'caps' : file.endsWith('.tools') ? 'tools' : undefined} data-tin-approve={/--yes/.test(flags) ? 'yes' : undefined}>
+  <figcaption><span>{fileName(file)}</span><code class="cmd">{result.fails ? `tin check ${fileName(file)}` : cmd}</code></figcaption>
+  {!outputOnly && <pre class="code" tabindex="0"><code set:html={highlight(after ? fresh : shown)} /></pre>}
+  {!outputOnly && after && <details class="whole"><summary>Whole file</summary><pre class="code" tabindex="0"><code set:html={highlight(shown)} /></pre></details>}
+  {!hideOutput && (recorded ? <p class="out-label" data-recorded={recorded}>{recorded}</p> : spoken && <p class="out-label">mock output</p>)}
+  {!hideOutput && result.text !== '' && (<pre tabindex="0" class={result.fails ? 'out err' : 'out'} aria-label={result.fails ? 'compiler error' : 'output'}><code>{result.text}</code></pre>)}
+  {!multi && (!outputOnly || file.endsWith('.caps') || file.endsWith('.tools')) && <span class="learn-status" role="status"></span>}
+  {note && <p class="note">{note}</p>}
+  <script type="text/plain" data-tin-src set:html={src.replace(/<\//g, '<\\/')} />
+  {tape && <script type="application/json" data-tin-tape set:html={tape.replace(/</g, '\\u003c')} />}
+  {stdin !== undefined && <script type="text/plain" data-tin-stdin set:html={stdin.replace(/<\//g, '<\\/')} />}
+</figure>

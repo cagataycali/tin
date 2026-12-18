@@ -1,0 +1,269 @@
+// `tinc mesh ca | cert NAME [--serves a,b] [--ca DIR] [--out DIR] | whoami`: mesh identities in strands-robots'
+// format (src/mesh-cli.ts, src/mesh-pki.ts, identityDir and loadIdentity of src/mesh-identity.ts). openssl (LibreSSL
+// on macOS works too) makes the keys and certificates, as for the Node tin. Every private file is created under
+// umask 077 and set to 0600; a key goes from openssl to its file and is never read into this program's output.
+// Nothing here opens a mesh session or touches the network.
+
+/// openssl with these arguments, under umask 077 (what it writes with -out is private from the first byte).
+fn meshSsl(args: string[]): Result<string, string> {
+  var all: string[] = ["-c", "umask 077; exec openssl \"$@\"", "openssl"]
+  for a in args { all.push(a) }
+  let r = exec("sh", all)?
+  if r.status != 0 { return Err("openssl {args[0]} failed: " + r.stderr.trim()) }
+  Ok(r.stdout)
+}
+
+fn meshMode(mode: string, path: string): Result<int, string> {
+  let r = exec("chmod", [mode, path])?
+  if r.status != 0 { return Err("cannot set the mode of {path}: " + r.stderr.trim()) }
+  Ok(0)
+}
+
+/// A new private file at `path`: whatever was there is removed first, so the new one is never wider than 0600.
+fn meshSslTo(path: string, args: string[]): Result<int, string> {
+  if exists(path) { remove(path)? }
+  var all = args
+  all.push("-out")
+  all.push(path)
+  meshSsl(all)?
+  meshMode("600", path)
+}
+
+/// A new directory (and parents), 0700.
+fn meshDir(dir: string): Result<int, string> {
+  let r = exec("sh", ["-c", "umask 077; mkdir -p -- \"$1\"", "sh", dir])?
+  if r.status != 0 { return Err("cannot make {dir}: " + r.stderr.trim()) }
+  Ok(0)
+}
+
+fn meshTemp(): Result<string, string> {
+  let base = if env("TMPDIR") != "" { env("TMPDIR") } else { "/tmp" }
+  let r = exec("mktemp", ["-d", base + "/tin-mesh.XXXXXX"])?
+  if r.status != 0 { return Err("cannot make a temporary directory: " + r.stderr.trim()) }
+  Ok(r.stdout.trim())
+}
+
+/// [A-Za-z0-9_-]{1,64}, and the extra characters a serves pattern may have
+fn meshWord(s: string, extra: string): bool {
+  if s.len == 0 || s.len > 64 { return false }
+  for i in 0..s.len {
+    let c = s.byteAt(i)
+    let ok = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 || c == 45
+    if !ok && !extra.contains(s.slice(i, i + 1)) { return false }
+  }
+  true
+}
+
+/// A new P-256 key, PKCS#8 PEM (what strands writes and zenoh's TLS reads).
+fn meshNewKey(path: string): Result<int, string> {
+  let tmp = meshTemp()?
+  let ec = tmp + "/ec.pem"
+  let r = match meshSslTo(ec, ["ecparam", "-name", "prime256v1", "-genkey", "-noout"]) {
+    Ok(_) => meshSslTo(path, ["pkcs8", "-topk8", "-nocrypt", "-in", ec])
+    Err(e) => Err(e)
+  }
+  removeAll(tmp).or("")
+  r
+}
+
+fn meshMakeCa(dir: string): Result<string, string> {
+  if exists(dir + "/ca.key") || exists(dir + "/ca.pem") { return Err("{dir} already holds a mesh CA; remove it first to start a new mesh (every certificate it issued would stop verifying)") }
+  meshDir(dir)?
+  meshNewKey(dir + "/ca.key")?
+  let cnf = dir + "/.ca.cnf"
+  writeFile(cnf, "[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=tin-mesh-ca\n[ext]\nbasicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n")?
+  let r = meshSslTo(dir + "/ca.pem", ["req", "-x509", "-new", "-key", dir + "/ca.key", "-sha256", "-days", "3650", "-config", cnf, "-extensions", "ext"])
+  remove(cnf).or("")
+  r?
+  Ok(dir)
+}
+
+fn meshIssueIn(tmp: string, caDir: string, name: string, outDir: string, serves: string[]): Result<int, string> {
+  let key = outDir + "/key.pem"
+  meshNewKey(key)?
+  let san = if serves.len > 0 { join(map(serves, (p) => "URI:strands-serves:" + p), ",") } else { "DNS:" + name }
+  writeFile(tmp + "/req.cnf", "[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN={name}\n")?
+  writeFile(tmp + "/ext.cnf", "basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth,clientAuth\nsubjectAltName={san}\n")?
+  meshSsl(["req", "-new", "-key", key, "-config", tmp + "/req.cnf", "-out", tmp + "/req.csr"])?
+  meshSslTo(outDir + "/cert.pem", ["x509", "-req", "-in", tmp + "/req.csr", "-CA", caDir + "/ca.pem", "-CAkey", caDir + "/ca.key", "-CAcreateserial", "-CAserial", tmp + "/ca.srl", "-days", "825", "-sha256", "-extfile", tmp + "/ext.cnf"])?
+  let ca = readFile(caDir + "/ca.pem")?
+  let copy = outDir + "/ca.pem"
+  if exists(copy) { remove(copy)? }
+  let r = exec("sh", ["-c", "umask 077; cat -- \"$1\" > \"$2\"", "sh", caDir + "/ca.pem", copy])?
+  if r.status != 0 || readFile(copy).or("") != ca { return Err("cannot write {copy}: " + r.stderr.trim()) }
+  meshMode("600", copy)
+}
+
+fn meshIssue(caDir: string, name: string, outDir: string, serves: string[]): Result<string, string> {
+  if !meshWord(name, "") { return Err("mesh identity name {Str(name).stringify()} must be 1-64 letters, digits, _ or - (no dots)") }
+  var bad: Json[] = []
+  for p in serves { if !meshWord(p, ".:*?") { bad.push(Str(p)) } }
+  if bad.len > 0 { return Err("serves patterns {Arr(bad).stringify()} must be device ids, with * or ? as wildcards") }
+  if !exists(caDir + "/ca.key") { return Err("no mesh CA in {caDir}: make one with `{me()} mesh ca`") }
+  meshDir(outDir)?
+  let tmp = meshTemp()?
+  let r = meshIssueIn(tmp, caDir, name, outDir, serves)
+  removeAll(tmp).or("")
+  r?
+  Ok(outDir)
+}
+
+/// One DER element at `at`: (where its content starts, where it ends), or (-1, -1).
+fn meshDer(b: Bytes, at: int): (int, int) {
+  if at + 2 > b.len { return (-1, -1) }
+  var n = b.at(at + 1)
+  var from = at + 2
+  if n >= 128 {
+    let k = n - 128
+    if k < 1 || k > 3 || from + k > b.len { return (-1, -1) }
+    n = 0
+    for i in 0..k { n = n * 256 + b.at(from + i) }
+    from += k
+  }
+  if from + n > b.len { return (-1, -1) }
+  (from, from + n)
+}
+
+/// The signature of cert.pem holds under ca.pem's key: what the Node tin checks (X509Certificate.verify), no names and
+/// no dates. `openssl verify` is not used: LibreSSL refuses the strands-serves URIs these certificates carry. The
+/// certificate is (tbs, algorithm, signature); openssl checks the signature over the tbs bytes.
+fn meshIssuedBy(dir: string, tmp: string): Result<int, string> {
+  let no = "mesh: {dir}/cert.pem was not issued by {dir}/ca.pem"
+  var body = ""
+  var inside = false
+  for raw in readFile(dir + "/cert.pem")?.split("\n") {
+    let line = raw.trim()
+    if line == "-----BEGIN CERTIFICATE-----" { inside = true } else if line == "-----END CERTIFICATE-----" { break } else if inside { body += line }
+  }
+  let der = base64Bytes(body)?
+  let all = meshDer(der, 0)
+  if all.0 < 0 { return Err(no) }
+  let tbs = meshDer(der, all.0)
+  if tbs.0 < 0 { return Err(no) }
+  let alg = meshDer(der, tbs.1)
+  if alg.0 < 0 { return Err(no) }
+  let sig = meshDer(der, alg.1)
+  // a BIT STRING: the first content byte counts unused bits
+  if sig.0 < 0 || der.at(alg.1) != 3 || sig.1 <= sig.0 + 1 { return Err(no) }
+  writeBytes(tmp + "/tbs.der", der.slice(all.0, tbs.1))?
+  writeBytes(tmp + "/sig.der", der.slice(sig.0 + 1, sig.1))?
+  let text = meshSsl(["x509", "-in", dir + "/cert.pem", "-noout", "-text"])?
+  let hash = if text.contains("ecdsa-with-SHA384") || text.contains("sha384With") { "-sha384" } else if text.contains("ecdsa-with-SHA512") || text.contains("sha512With") { "-sha512" } else { "-sha256" }
+  let pub = meshSsl(["x509", "-in", dir + "/ca.pem", "-pubkey", "-noout"])?
+  let at = pub.indexOf("-----BEGIN PUBLIC KEY-----")
+  if at < 0 { return Err(no) }
+  writeFile(tmp + "/ca.pub", pub.slice(at, pub.len))?
+  match meshSsl(["dgst", hash, "-verify", tmp + "/ca.pub", "-signature", tmp + "/sig.der", tmp + "/tbs.der"]) {
+    Ok(said) => if said.trim() == "Verified OK" { Ok(0) } else { Err(no) }
+    Err(_) => Err(no)
+  }
+}
+
+/// (name, serves) of the identity in dir (ca.pem, cert.pem, key.pem).
+fn meshLoad(dir: string): Result<(string, string[]), string> {
+  for f in ["ca.pem", "cert.pem", "key.pem"] {
+    if !exists(dir + "/" + f) { return Err("mesh: no {f} in {dir} (make one with `{me()} mesh cert NAME` or `python -m strands_robots.mesh cert NAME`)") }
+  }
+  let cert = dir + "/cert.pem"
+  meshSsl(["x509", "-in", dir + "/ca.pem", "-noout"])?
+  let subject = meshSsl(["x509", "-in", cert, "-noout", "-subject", "-nameopt", "sep_multiline,utf8"])?
+  // the key must parse; -noout: nothing of it is printed
+  meshSsl(["pkey", "-in", dir + "/key.pem", "-noout"])?
+  var name = ""
+  for raw in subject.split("\n") {
+    let line = raw.trim()
+    if name == "" && line.startsWith("CN=") { name = line.slice(3, line.len) }
+  }
+  if !meshWord(name, "") { return Err("mesh: {dir}/cert.pem has CN {Str(name).stringify()}, not a mesh name") }
+  let tmp = meshTemp()?
+  let issued = meshIssuedBy(dir, tmp)
+  removeAll(tmp).or("")
+  issued?
+  let text = meshSsl(["x509", "-in", cert, "-noout", "-text"])?
+  var serves: string[] = []
+  var next = false
+  for raw in text.split("\n") {
+    let line = raw.trim()
+    if next {
+      for part in line.split(", ") {
+        if part.startsWith("URI:strands-serves:") { serves.push(part.slice(19, part.len)) }
+      }
+      break
+    }
+    if line.startsWith("X509v3 Subject Alternative Name") { next = true }
+  }
+  Ok((name, serves))
+}
+
+fn meshIdentityDir(): string {
+  let named = if env("TIN_MESH_IDENTITY") != "" { env("TIN_MESH_IDENTITY") } else { env("STRANDS_MESH_IDENTITY") }
+  if named != "" { return named }
+  for d in [env("HOME") + "/.tin/mesh/identity", env("HOME") + "/.strands/mesh/identity"] {
+    if exists(d + "/cert.pem") { return d }
+  }
+  ""
+}
+
+/// The word after a flag, else the default.
+fn meshOpt(args: string[], name: string, other: string): string {
+  let i = args.indexOf(name)
+  if i >= 0 && i + 1 < args.len { args[i + 1] } else { other }
+}
+
+fn meshFail(why: string): int {
+  eprint("{me()} mesh: {why}")
+  2
+}
+
+fn cmdMesh(args: string[]): int {
+  let sub = if args.len > 0 { args[0] } else { "" }
+  let rest = if args.len > 0 { args.slice(1, args.len) } else { args }
+  let home = env("HOME")
+  if (sub == "ca" || sub == "cert") && home == "" && !(rest.contains("--ca") && (sub == "ca" || rest.contains("--out"))) { return meshFail("HOME is not set; say where with --ca DIR and --out DIR") }
+  if sub == "ca" {
+    return match meshMakeCa(meshOpt(rest, "--ca", home + "/.tin/mesh/ca")) {
+      Ok(dir) => {
+        print("mesh CA in {dir} (keep ca.key on one machine); issue identities with `{me()} mesh cert NAME`")
+        0
+      }
+      Err(why) => meshFail(why)
+    }
+  }
+  if sub == "cert" {
+    var name = ""
+    for i in 0..rest.len {
+      if name == "" && !rest[i].startsWith("--") && !(i > 0 && ["--ca", "--out", "--serves"].contains(rest[i - 1])) { name = rest[i] }
+    }
+    if name == "" {
+      eprint("{me()} mesh cert: which name? {me()} mesh cert NAME [--serves arm-*,so101] [--ca DIR] [--out DIR]")
+      return 2
+    }
+    var serves: string[] = []
+    for s in meshOpt(rest, "--serves", "").split(",") { if s.trim() != "" { serves.push(s.trim()) } }
+    return match meshIssue(meshOpt(rest, "--ca", home + "/.tin/mesh/ca"), name, meshOpt(rest, "--out", home + "/.tin/mesh/identity"), serves) {
+      Ok(out) => {
+        let what = if serves.len > 0 { "answers for " + join(serves, ", ") } else { "answers for no device" }
+        print("identity {Str(name).stringify()} in {out} ({what}); strands-robots accepts it too")
+        0
+      }
+      Err(why) => meshFail(why)
+    }
+  }
+  if sub == "whoami" {
+    let dir = meshIdentityDir()
+    if dir == "" {
+      print("no mesh identity ({me()} mesh ca, then {me()} mesh cert NAME)")
+      return 1
+    }
+    return match meshLoad(dir) {
+      Ok(id) => {
+        let serves = if id.1.len > 0 { ", serves " + join(id.1, ", ") } else { "" }
+        print("{id.0} ({dir}){serves}")
+        0
+      }
+      Err(why) => meshFail(why)
+    }
+  }
+  eprint("usage: {me()} mesh ca [--ca DIR] | {me()} mesh cert NAME [--serves PATTERNS] [--ca DIR] [--out DIR] | {me()} mesh whoami")
+  2
+}

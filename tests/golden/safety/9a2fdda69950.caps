@@ -1,0 +1,14 @@
+agent A
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model
+
+robots
+  Arm = so101  6 joints: shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll, gripper
+  world:           built-in kinematic sim (no hardware); moving it is robot.move
+  from a model:    only through arm.drive (every step refused outside the bounds, one approval per drive)
+
+main
+  capabilities:    clock, model, output, robot.move
+[exit 0]

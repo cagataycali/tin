@@ -1,0 +1,65 @@
+// live-targets: anthropic
+// Request options on api.anthropic.com: adaptive + interleaved thinking (Haiku 5.5 refuses budget(n)) with a tool round trip (thinking
+// blocks and signatures go back unchanged), betas and custom headers on the wire (live.mjs logs them as
+// `wire …` lines; the checker reads them), the 1-hour prompt cache (write, then read) and structured output
+// through body: (output_config.format, no typed option yet).
+
+/// Multiply two integers.
+tool fn mul(a: int, b: int): int => a * b
+
+agent Thinker {
+  model: "$MODEL"
+  tokenBudget: 6000
+  thinking: adaptive
+  thinkingDisplay: summarized
+  effort: high
+  interleaved: true
+  headers: { "x-tin-live": "options-23" }
+  betas: ["token-efficient-tools-2025-02-19"]
+  tools: [mul]
+}
+
+fn longSystem(): string {
+  var s = "You answer in one short sentence. "
+  for i in 0..600 { s = s + "Rule {i}: stay polite, precise and brief; never invent facts. " }
+  s
+}
+
+agent Cached {
+  model: "$MODEL"
+  system: longSystem()
+  tokenBudget: 64
+  cache: { ttl: 1h }
+}
+
+agent Shaped {
+  model: "$MODEL"
+  tokenBudget: 300
+  body: { output_config: { format: { type: "json_schema", schema: { type: "object", properties: { city: { type: "string" }, country: { type: "string" } }, required: ["city", "country"], additionalProperties: false } } } }
+}
+
+fn check(name: string, pass: bool, why: string) {
+  if pass { print("ok {name}") } else { print("not ok {name}: {why}") }
+}
+
+fn main() {
+  let t = Thinker("Think it through first: what is 17 times 23? Check with the tool, then say the number.")
+  let st = "{Thinker.save()}"
+  check("anthropic.thinking.tool_round_trip", t.contains("391") && st.contains("signature") && st.contains("tool_result"), t)
+  check("anthropic.thinking.tokens", Thinker.lastReply().usage.output > 0, "{Thinker.lastReply().usage.output}")
+
+  let a = Cached("Say hello.")
+  let w = Cached.lastReply()
+  let one = w.raw.field("cache_creation").field("ephemeral_1h_input_tokens").asInt().or(0)
+  Cached.reset()
+  let b = Cached("Say hello again.")
+  let r = Cached.lastReply()
+  // the first call writes the 1h cache (or finds it from a run within the hour); the second reads it
+  check("anthropic.cache_1h", (one > 1000 || w.usage.cacheRead > 1000) && r.usage.cacheRead > 1000, "write1h={one} read1={w.usage.cacheRead} read2={r.usage.cacheRead}")
+
+  let j = Shaped("Where is the Eiffel Tower? Give city and country.")
+  match parseJson(j) {
+    Ok(v) => check("anthropic.structured_output", v.field("city").asStr().or("") == "Paris" && v.field("country").asStr().or("").len > 0, j),
+    Err(e) => check("anthropic.structured_output", false, "not JSON: {j}"),
+  }
+}

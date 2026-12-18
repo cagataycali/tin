@@ -1,0 +1,13 @@
+/// Move money. Cannot be undone.
+guarded fn wire(to: string, cents: int): string => "sent {cents} to {to}"
+
+fn payInvoice(id: int): string => wire("vendor-{id}", 100)
+
+/// Pay an invoice by id.
+guarded tool fn pay(id: int): string => payInvoice(id)    // now a person approves every payment
+
+agent Clerk { model: "mock", tools: [pay] }
+
+fn main() {
+  print(Clerk("pay 7"))
+}

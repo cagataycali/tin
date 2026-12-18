@@ -1,0 +1,6 @@
+error: 'bonus' must return int, but its body ends without a value
+ --> missing-value.tin:1:1
+  |
+1 | fn bonus(score: int): int {
+  | ^^^^^^^^
+  = note: the last expression of a block is its value; or use `return`

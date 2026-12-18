@@ -1,0 +1,10 @@
+fn main() {
+  let text = match readFile("/dev/stdin") {
+    Ok(t) => t
+    Err(e) => ""
+  }
+  let n = parseInt(text.trim()).or(0)
+  for i in 1..n + 1 {
+    print("*".repeat(i))
+  }
+}

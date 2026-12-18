@@ -1,0 +1,7 @@
+extern fn secret(): string
+fn main() { print(secret()) }
+
+type Item = { name: string, cents: int }
+extern fn catalogue(): Item[]
+extern fn stock(name: string): Result<int, string>
+extern fn reorder(name: string, quantity: int): string

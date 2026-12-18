@@ -1,0 +1,9 @@
+// push and index while the argument reassigns the array
+fn main() { var xs = ["a{1}", "b{2}"]
+  xs.push({ xs = ["c{3}"]
+    "d{4}" })
+  print(xs)
+  var ys = ["e{1}"]
+  let n = ys[{ ys = ["f{1}", "g{2}"]
+    0 }]
+  print(n) }

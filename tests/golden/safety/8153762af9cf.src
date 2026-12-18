@@ -1,0 +1,4 @@
+fn encodeUri(s: string): string => s
+server S grants [net.listen(8080), net.fetch] {
+  get "/p" (req) => fetch(encodeUri(req.body)).or("")
+}

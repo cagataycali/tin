@@ -1,0 +1,13 @@
+agent Primary { model: "mock" }
+agent Backup { model: "mock", system: "Answer briefly." }
+
+fn ask(q: string): string {
+  match spawn Primary.ask(q) |> within(1s) {
+    Some(a) => a
+    None => Backup(q)
+  }
+}
+
+fn main() {
+  print(ask("what is tin?"))
+}

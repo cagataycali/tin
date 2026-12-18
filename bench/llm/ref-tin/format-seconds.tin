@@ -1,0 +1,11 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  let n = parseInt(line.trim()).or(0)
+  let h = n / 3600
+  let m = (n % 3600) / 60
+  let s = n % 60
+  print("{h:02}:{m:02}:{s:02}")
+}

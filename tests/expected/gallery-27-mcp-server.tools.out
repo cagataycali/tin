@@ -1,0 +1,54 @@
+[
+  {
+    "name": "temperature",
+    "description": "Convert a temperature between units.",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "number",
+          "description": "the value to convert"
+        },
+        "from": {
+          "type": "string",
+          "enum": [
+            "Celsius",
+            "Fahrenheit",
+            "Kelvin"
+          ]
+        },
+        "to": {
+          "type": "string",
+          "enum": [
+            "Celsius",
+            "Fahrenheit",
+            "Kelvin"
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "length",
+    "description": "Convert a length given in metres.",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "metres": {
+          "type": "number",
+          "description": "metres, 0 or more"
+        }
+      },
+      "required": [
+        "metres"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

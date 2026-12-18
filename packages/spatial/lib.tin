@@ -1,0 +1,177 @@
+// 3D math for robots and simulation: vectors, unit quaternions and rigid transforms. Angles are in radians.
+// Right-handed frames; a Transform maps a point from its child frame into its parent frame. Pure: no capabilities.
+
+type Vec3 = { x: float, y: float, z: float }
+
+/// A rotation as a unit quaternion w + xi + yj + zk.
+type Quat = { w: float, x: float, y: float, z: float }
+
+/// Rotate, then translate.
+type Transform = { rot: Quat, pos: Vec3 }
+
+fn halfTurn(): float => 3.141592653589793
+
+fn vec(x: float, y: float, z: float): Vec3 => Vec3 { x, y, z }
+fn Vec3.add(a: Vec3, b: Vec3): Vec3 => vec(a.x + b.x, a.y + b.y, a.z + b.z)
+fn Vec3.sub(a: Vec3, b: Vec3): Vec3 => vec(a.x - b.x, a.y - b.y, a.z - b.z)
+fn Vec3.scale(a: Vec3, k: float): Vec3 => vec(a.x * k, a.y * k, a.z * k)
+fn Vec3.dot(a: Vec3, b: Vec3): float => a.x * b.x + a.y * b.y + a.z * b.z
+fn Vec3.cross(a: Vec3, b: Vec3): Vec3 => vec(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+fn Vec3.norm(a: Vec3): float => sqrt(a.dot(a))
+fn Vec3.distance(a: Vec3, b: Vec3): float => a.sub(b).norm()
+
+/// The same direction with length 1; None for the zero vector.
+fn Vec3.unit(a: Vec3): Option<Vec3> {
+  let n = a.norm()
+  if n == 0.0 { None } else { Some(a.scale(1.0 / n)) }
+}
+
+/// atan of x, to about 1e-15: halve the angle twice, then the series.
+fn arctan(x: float): float {
+  if x < 0.0 { return -arctan(-x) }
+  if x > 1.0 { return halfTurn() / 2.0 - arctan(1.0 / x) }
+  var t = x
+  t = t / (1.0 + sqrt(1.0 + t * t))
+  t = t / (1.0 + sqrt(1.0 + t * t))
+  let t2 = t * t
+  var term = t
+  var sum = t
+  var k = 1
+  while k <= 16 {
+    term = -term * t2
+    sum += term / float(2 * k + 1)
+    k += 1
+  }
+  4.0 * sum
+}
+
+/// The angle of the point (x, y) from the x axis, in (-pi, pi].
+fn atan2(y: float, x: float): float {
+  if x > 0.0 { return arctan(y / x) }
+  if x < 0.0 { return if y >= 0.0 { arctan(y / x) + halfTurn() } else { arctan(y / x) - halfTurn() } }
+  if y > 0.0 { halfTurn() / 2.0 } else if y < 0.0 { -halfTurn() / 2.0 } else { 0.0 }
+}
+
+/// No rotation.
+fn identity(): Quat => Quat { w: 1.0, x: 0.0, y: 0.0, z: 0.0 }
+
+/// A turn of `angle` about `axis` (any length but zero; a zero axis is no rotation).
+fn axisAngle(axis: Vec3, angle: float): Quat => match axis.unit() {
+  Some(a) => {
+    let s = sin(angle / 2.0)
+    Quat { w: cos(angle / 2.0), x: a.x * s, y: a.y * s, z: a.z * s }
+  }
+  None => identity()
+}
+
+/// Roll about x, then pitch about y, then yaw about z, in the fixed frame (ROS: q = yaw * pitch * roll).
+fn fromEuler(roll: float, pitch: float, yaw: float): Quat => axisAngle(vec(0.0, 0.0, 1.0), yaw).mul(axisAngle(vec(0.0, 1.0, 0.0), pitch)).mul(axisAngle(vec(1.0, 0.0, 0.0), roll))
+
+/// This rotation after `b`: (a.mul(b)).rotate(v) == a.rotate(b.rotate(v)).
+fn Quat.mul(a: Quat, b: Quat): Quat => Quat {
+  w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+  x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+  y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+  z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+}
+
+/// The opposite rotation (of a unit quaternion).
+fn Quat.inverse(q: Quat): Quat => Quat { w: q.w, x: -q.x, y: -q.y, z: -q.z }
+
+/// Back to length 1 after many multiplications.
+fn Quat.normalized(q: Quat): Quat {
+  let n = sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z)
+  if n == 0.0 { identity() } else { Quat { w: q.w / n, x: q.x / n, y: q.y / n, z: q.z / n } }
+}
+
+fn Quat.rotate(q: Quat, v: Vec3): Vec3 {
+  let u = vec(q.x, q.y, q.z)
+  let t = u.cross(v).scale(2.0)
+  v.add(t.scale(q.w)).add(u.cross(t))
+}
+
+/// (roll, pitch, yaw), the inverse of fromEuler. At pitch = ±pi/2 roll and yaw share one angle.
+fn Quat.euler(q: Quat): (float, float, float) {
+  let roll = atan2(2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))
+  var s = 2.0 * (q.w * q.y - q.z * q.x)
+  if s > 1.0 { s = 1.0 }
+  if s < -1.0 { s = -1.0 }
+  let pitch = atan2(s, sqrt(1.0 - s * s))
+  let yaw = atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+  (roll, pitch, yaw)
+}
+
+/// The angle of the shortest turn from a to b.
+fn Quat.angleTo(a: Quat, b: Quat): float {
+  let d = a.inverse().mul(b)
+  let s = sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
+  2.0 * atan2(s, if d.w < 0.0 { -d.w } else { d.w })
+}
+
+/// Between a (t = 0) and b (t = 1) at constant angular speed, the short way round.
+fn Quat.slerp(a: Quat, b: Quat, t: float): Quat {
+  var c = b
+  var d = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z
+  if d < 0.0 {
+    c = Quat { w: -b.w, x: -b.x, y: -b.y, z: -b.z }
+    d = -d
+  }
+  var ka = 1.0 - t
+  var kb = t
+  if d < 0.9995 {
+    let angle = atan2(sqrt(1.0 - d * d), d)
+    let s = sin(angle)
+    ka = sin((1.0 - t) * angle) / s
+    kb = sin(t * angle) / s
+  }
+  Quat { w: ka * a.w + kb * c.w, x: ka * a.x + kb * c.x, y: ka * a.y + kb * c.y, z: ka * a.z + kb * c.z }.normalized()
+}
+
+fn transform(rot: Quat, pos: Vec3): Transform => Transform { rot, pos }
+
+/// A point of the child frame, in the parent frame.
+fn Transform.apply(t: Transform, p: Vec3): Vec3 => t.rot.rotate(p).add(t.pos)
+
+/// parent-from-mid composed with mid-from-child: (a.then(b)).apply(p) == a.apply(b.apply(p)).
+fn Transform.then(a: Transform, b: Transform): Transform => Transform { rot: a.rot.mul(b.rot).normalized(), pos: a.apply(b.pos) }
+
+fn Transform.inverse(t: Transform): Transform {
+  let back = t.rot.inverse()
+  Transform { rot: back, pos: back.rotate(t.pos).scale(-1.0) }
+}
+
+fn near(a: float, b: float): bool {
+  let d = a - b
+  d < 0.000000001 && d > -0.000000001
+}
+
+fn nearVec(a: Vec3, b: Vec3): bool => near(a.x, b.x) && near(a.y, b.y) && near(a.z, b.z)
+
+test "atan2 in every quadrant" {
+  assert(near(atan2(1.0, 1.0), halfTurn() / 4.0))
+  assert(near(atan2(1.0, -1.0), 3.0 * halfTurn() / 4.0))
+  assert(near(atan2(-1.0, -1.0), -3.0 * halfTurn() / 4.0))
+  assert(near(atan2(0.0, -1.0), halfTurn()))
+  assert(near(arctan(1000.0), 1.5697963271282298))
+  assert(near(arctan(0.5), 0.4636476090008061))
+}
+
+test "a quarter turn about z takes x to y" {
+  let q = axisAngle(vec(0.0, 0.0, 1.0), halfTurn() / 2.0)
+  assert(nearVec(q.rotate(vec(1.0, 0.0, 0.0)), vec(0.0, 1.0, 0.0)))
+  assert(near(identity().angleTo(q), halfTurn() / 2.0))
+  assert(near(identity().angleTo(identity().slerp(q, 0.5)), halfTurn() / 4.0))
+}
+
+test "euler angles go there and back" {
+  let e = fromEuler(0.3, -0.7, 2.1).euler()
+  assert(near(e.0, 0.3) && near(e.1, -0.7) && near(e.2, 2.1))
+}
+
+test "transforms compose and invert" {
+  let a = transform(fromEuler(0.0, 0.0, halfTurn() / 2.0), vec(1.0, 0.0, 0.0))
+  let b = transform(fromEuler(0.2, 0.1, 0.0), vec(0.0, 2.0, 0.5))
+  let p = vec(0.3, -0.4, 1.0)
+  assert(nearVec(a.then(b).apply(p), a.apply(b.apply(p))))
+  assert(nearVec(a.inverse().apply(a.apply(p)), p))
+}

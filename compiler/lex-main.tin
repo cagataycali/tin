@@ -1,0 +1,22 @@
+// Lex sources read from stdin and print each one's token dump.
+//
+// Protocol (one line each): `file <name>`, then the source's lines each between two `|`
+// (so no runtime trims a trailing \r),
+// then `.`; an empty line or the end of input stops. tests/selfhost-lexer.test.ts feeds it.
+
+import "./lexer.tin"
+
+fn main() {
+  while true {
+    let head = input("")
+    if !head.startsWith("file ") { break }
+    var lines: string[] = []
+    while true {
+      let l = input("")
+      if l == "." || l == "" { break }
+      lines.push(l.slice(1, l.len - 1))
+    }
+    print("@@ {head.slice(5, head.len)}")
+    print(lexDump(join(lines, "\n")))
+  }
+}

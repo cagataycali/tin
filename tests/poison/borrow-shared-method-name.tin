@@ -1,0 +1,12 @@
+// a method that only reads its receiver shares its name with one that changes it
+type S = { items: string[] }
+fn S.contains(s: S, x: int): bool { var j = ["j{9}", "k"]
+  s.items.len > x && j.len > 0 }
+type B = { items: string[] }
+fn B.add(b: inout B, x: string) { b.items.push(x) }
+type R = { items: string[] }
+fn R.add(r: R, n: int): string { var j = ["j{8}", "k"]
+  "{r.items} {n} {j}" }
+fn main() { var r = R { items: ["a{1}"] }
+  print(r.add({ r = R { items: ["b{1}"] }
+    3 })) }

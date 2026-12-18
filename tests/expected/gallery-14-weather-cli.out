@@ -1,0 +1,6 @@
+  [http] GET https://api.open-meteo.com/v1/forecast?latitude=38.72&longitude=-9.14&current=temperature_2m,wind_speed_10m,weather_code -> 200
+Lisbon    17.4C  wind 11.2 km/h  cloudy
+  [http] GET https://api.open-meteo.com/v1/forecast?latitude=59.91&longitude=10.75&current=temperature_2m,wind_speed_10m,weather_code -> 200
+Oslo      -2.1C  wind 6.5 km/h  snow
+  [http] GET https://api.open-meteo.com/v1/forecast?latitude=47.61&longitude=-122.33&current=temperature_2m,wind_speed_10m,weather_code -> 200
+Seattle  unavailable: $.current: missing fields "wind_speed_10m", "weather_code"; got unknown field "time" instead (the fields are "temperature_2m", "wind_speed_10m", "weather_code")

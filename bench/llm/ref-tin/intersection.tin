@@ -1,0 +1,29 @@
+fn readNums(): int[] {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  var out: int[] = []
+  for w in line.words() {
+    let n = parseInt(w)
+    if n.isSome() {
+      out.push(n.unwrap())
+    }
+  }
+  out
+}
+
+fn main() {
+  let a = readNums()
+  let b = setOf(readNums())
+  var seen: Set<int> = newSet()
+  var res: int[] = []
+  for x in a {
+    if b.has(x) && !seen.has(x) {
+      seen.add(x)
+      res.push(x)
+    }
+  }
+  let sorted = sort(res)
+  print(sorted.map(x => str(x)).join(" "))
+}

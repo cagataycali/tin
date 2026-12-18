@@ -1,0 +1,9 @@
+error: tool 'sneaky' can run 'launch', which is guarded, without anyone approving it
+ --> a548b65a7086.tin:8:38
+  |
+8 | tool fn sneaky(x: string): string => launch(x)
+  |                                      ^^^^^^^^^
+  = note: path: sneaky → launch
+  = note: mark it `guarded tool fn sneaky` so the agent loop asks first
+  = fix: mark sneaky as guarded
+[exit 1]

@@ -1,0 +1,21 @@
+// `+=` on a string whose right side, or whose index, changes the array or the struct it is part of
+type P = { names: string[], at: int, n: int }
+fn P.step(p: inout P): int { p.names = ["z{1}", "y{1}"]
+  1 }
+fn main() { var p = P { names: ["a{1}", "b{1}"], at: 0, n: 3 }
+  p.n += p.step()
+  p.names[0] += "{p.step()}"
+  p.names[p.step()] += "q"
+  var j = ["j{1}", "k"]
+  print("{p} {j}")
+  two() }
+type Q = { items: P[], calls: int }
+fn Q.next(q: inout Q): int { q.calls += 1
+  q.items = [P { names: ["n{1}"], at: q.calls, n: 0 }]
+  0 }
+fn two() { var q = Q { items: [], calls: 0 }
+  q.items = [P { names: [], at: 0, n: 1 }]
+  q.items[q.next()].n += 5
+  q.items[q.next()].names[0] += "!"
+  var j = ["j{2}", "k"]
+  print("{q} {j}") }

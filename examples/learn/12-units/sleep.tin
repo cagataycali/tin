@@ -1,0 +1,6 @@
+fn main() {
+  let start = now()             // time since the program started, a Duration
+  sleep(20ms)
+  let took = now() - start
+  print(took >= 20ms)
+}

@@ -1,0 +1,6 @@
+
+type PolicyHandle = { h: int }
+fn __policy_ext_none(): PolicyHandle => PolicyHandle { h: 0 }
+fn __policy_ext_open(kind: string, spec: string, model: string, w: int): PolicyHandle => PolicyHandle { h: 0 }
+fn __policy_ext_act(e: inout PolicyHandle, w: int, o: Observation, period: float): Option<Pose> => None
+fn __policy_ext_close(e: PolicyHandle) {}

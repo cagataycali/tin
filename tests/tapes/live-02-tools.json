@@ -1,0 +1,388 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "4dec0e4e7b0b2e01",
+   "agent": "One",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "tooluse_jKIEUPdGZvQjeEUQr73aSC",
+      "name": "add",
+      "input": {
+       "a": 1234,
+       "b": 4321
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 597,
+    "outputTokens": 71
+   }
+  },
+  {
+   "key": "b1f1458e94958daf",
+   "agent": "One",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "5555"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 682,
+    "outputTokens": 5
+   }
+  },
+  {
+   "key": "0b380177db718509",
+   "agent": "Many",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I'll compute (12 + 30) * 3 using the available tools.\n\nFirst, let me add 12 + 30:"
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_1tIx1ENj7humAEWkftcwiJ",
+      "name": "add",
+      "input": {
+       "a": 12,
+       "b": 30
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 670,
+    "outputTokens": 101
+   }
+  },
+  {
+   "key": "9b35c2f32423d512",
+   "agent": "Many",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Now, let me multiply the result by 3:"
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_TJyacQnR17IE0tVXQsktiD",
+      "name": "times",
+      "input": {
+       "a": 42,
+       "b": 3
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 784,
+    "outputTokens": 80
+   }
+  },
+  {
+   "key": "8427b161ceb9f8ad",
+   "agent": "Many",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "126"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 877,
+    "outputTokens": 4
+   }
+  },
+  {
+   "key": "6ab2d4c83259d8b7",
+   "agent": "Par",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "tooluse_T9l5bsfl8UsZnrjJztEQaI",
+      "name": "weather",
+      "input": {
+       "city": "Paris"
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_sUMtVquemkrn4R1xnXdOEH",
+      "name": "weather",
+      "input": {
+       "city": "Oslo"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 609,
+    "outputTokens": 86
+   }
+  },
+  {
+   "key": "b7381e0d3a41abbb",
+   "agent": "Par",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Here are the temperatures:\n\n- Paris = 17°C\n- Oslo = 4°C"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 756,
+    "outputTokens": 24
+   }
+  },
+  {
+   "key": "3e2cbfaad64c6f58",
+   "agent": "Store",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I'll check the stock for product x42:"
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_WZCZsZOdNp3S4qWTRTbt2r",
+      "name": "stock",
+      "input": {
+       "code": "x42"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 613,
+    "outputTokens": 63
+   }
+  },
+  {
+   "key": "3f11b3c4cd16cfbe",
+   "agent": "Store",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I see - the code needs to be formatted as `X-42` instead of `x42`. Let me try again:"
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_zacQH9ERrpjNzKA2IxjS2c",
+      "name": "stock",
+      "input": {
+       "code": "X-42"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 711,
+    "outputTokens": 80
+   }
+  },
+  {
+   "key": "1e0d3b6359cb0d27",
+   "agent": "Store",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "7"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 804,
+    "outputTokens": 4
+   }
+  },
+  {
+   "key": "238a4f3aca228024",
+   "agent": "Primes",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "tooluse_yw8rgSVlcdBg7q51TNBNhZ",
+      "name": "prime",
+      "input": {
+       "n": 10
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 602,
+    "outputTokens": 52
+   }
+  },
+  {
+   "key": "cf398b60f98209d2",
+   "agent": "Primes",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "FAILED - The tool returned an error: \"index 9 is out of bounds for an array of length 6\". This indicates that the prime function only has access to a limited array of primes (6 primes in total), so it cannot retrieve the 10th prime number since index 9 (the 10th position in 0-based indexing) is beyond the available data."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 691,
+    "outputTokens": 88
+   }
+  },
+  {
+   "key": "40fb8d19acf90879",
+   "agent": "Conv",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "tooluse_x5EkX8RCeZvrTeaLwAjf3C",
+      "name": "convert",
+      "input": {
+       "degrees": 100,
+       "to": "Fahrenheit"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 611,
+    "outputTokens": 71
+   }
+  },
+  {
+   "key": "a07b0b1c593346e4",
+   "agent": "Conv",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "212"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 695,
+    "outputTokens": 4
+   }
+  },
+  {
+   "key": "71be8f312c2a3d10",
+   "agent": "Chain",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I'll get the temperature in Paris and convert it to Fahrenheit for you."
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_B5HEFqw1wNRHU5m2eOaGOk",
+      "name": "weather",
+      "input": {
+       "city": "Paris"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 689,
+    "outputTokens": 69
+   }
+  },
+  {
+   "key": "a7c58c8848b9fbda",
+   "agent": "Chain",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Now let me convert 17°C to Fahrenheit:"
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_Ew2fWWrL2TMU6Laflr5tdG",
+      "name": "convert",
+      "input": {
+       "degrees": 17,
+       "to": "Fahrenheit"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 771,
+    "outputTokens": 84
+   }
+  },
+  {
+   "key": "4ee75fc9b8eef5ce",
+   "agent": "Chain",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "62"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 868,
+    "outputTokens": 4
+   }
+  },
+  {
+   "key": "48c618747fc77b8f",
+   "agent": "Capped",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I'll start adding 1 and 1, then keep adding 1 to each result:"
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_jzQle0wbtJJYno4zGgmWm6",
+      "name": "add",
+      "input": {
+       "a": 1,
+       "b": 1
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 602,
+    "outputTokens": 90
+   }
+  },
+  {
+   "key": "f48fe9a31574a229",
+   "agent": "Capped",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Now adding the result (2) and 1:"
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_4oUfbbpz4cDOclMVse90IR",
+      "name": "add",
+      "input": {
+       "a": 2,
+       "b": 1
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 705,
+    "outputTokens": 80
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

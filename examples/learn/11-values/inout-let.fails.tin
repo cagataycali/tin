@@ -1,0 +1,8 @@
+fn addZero(xs: inout int[]) {
+  xs.push(0)
+}
+
+fn main() {
+  let fixed = [1, 2]
+  addZero(&fixed)
+}

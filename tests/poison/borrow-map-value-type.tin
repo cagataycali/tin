@@ -1,0 +1,29 @@
+// `m[k] = v` where v changes m: the value still gets the map's value type (i64, float, [], None, a lambda)
+fn big(m: inout Map<string, i64>): int { m.set("t", 2)
+  1 }
+fn flo(m: inout Map<string, float>): int { m.set("t", 2.0)
+  1 }
+fn opt(m: inout Map<string, Option<int>>): int { m.set("t", None)
+  1 }
+fn arr(m: inout Map<string, string[]>): int { m.set("t", ["t"])
+  1 }
+fn fun(m: inout Map<string, (int) => int>): int { m.set("t", x => x)
+  1 }
+fn main() {
+  var a: Map<string, i64> = newMap()
+  a["a"] = { let _n = big(&a)
+    5000000000 }
+  var b: Map<string, float> = newMap()
+  b["a"] = { let _n = flo(&b)
+    1 }
+  var c: Map<string, Option<int>> = newMap()
+  c["a"] = { let _n = opt(&c)
+    None }
+  var d: Map<string, string[]> = newMap()
+  d["a"] = { let _n = arr(&d)
+    [] }
+  var e: Map<string, (int) => int> = newMap()
+  e["a"] = { let _n = fun(&e)
+    x => x + 1 }
+  print("{a} {b} {c} {d} {e["a"](41)} {e.len}")
+}

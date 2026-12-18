@@ -1,0 +1,6 @@
+// a closure called with an argument that reassigns the variable holding it
+fn main() { let p = "cap{1}"
+  var f = (n: int) => "{p}{n}"
+  print(f({ f = (n: int) => "other"
+    var j = ["j{1}", "k"]
+    j.len })) }

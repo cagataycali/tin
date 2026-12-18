@@ -1,0 +1,10 @@
+[package]
+name = "@tin/redis"
+version = "0.1.0"
+description = "A Redis client (RESP2 over TCP): any command, plus get/set/incr/del/expire, lists, hashes and pipelines."
+license = "Apache-2.0"
+repository = "https://github.com/cagataycali/tin"
+
+# caps: net.connect
+# (Capabilities are computed from the code by the compiler; tin publish prints them. This line is the
+#  declared expectation, checked by tests/packages.test.ts.)

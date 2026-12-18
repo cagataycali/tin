@@ -1,0 +1,9 @@
+fn main() {
+  let port = parseInt("8080")      // parseInt returns an Option<int>
+  let bad = parseInt("eighty")
+  print(port)
+  print(bad)
+  print(port.or(80))               // the value, or a fallback
+  print(bad.or(80))
+  print(bad.isNone())
+}

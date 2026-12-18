@@ -1,0 +1,128 @@
+---
+// The live race. Same sources as the native benchmark; times are measured in your browser when you press Run.
+import { race, pyodideVersion } from '../lib/race'
+import { programs, ms } from '../lib/bench'
+import { highlight } from '../lib/highlight'
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const native = Object.fromEntries(race.map((r) => {
+  const p = programs.find((x) => x.name === r.name)!
+  return [r.name, { tin: ms(p.run.tin.median), js: ms(p.run.js.median), py: ms(p.run.python.median) }]
+}))
+const data = { base, pyodide: `https://cdn.jsdelivr.net/pyodide/v${pyodideVersion}/full/`, race: race.map(({ name, expected, js, py }) => ({ name, expected, js, py })), native }
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+---
+<section class="race" id="race" aria-labelledby="race-h">
+  <h2 id="race-h">Race it in your browser</h2>
+    <fieldset class="race-controls">
+    <legend class="label">Program</legend>
+    {race.map((r, i) => <label><input type="radio" name="race-prog" value={r.name} checked={i === 0} /> {r.name}</label>)}
+    <label><input type="checkbox" id="race-py" /> Python too (Pyodide, about 10 MB, once)</label>
+    <label><input type="checkbox" id="race-seq" /> one at a time</label>
+  </fieldset>
+  <p class="label" id="race-what">{race[0].title}</p>
+  <p><button id="race-go" class="go" type="button">Run</button></p>
+  <div class="lanes" aria-live="polite">
+    {[['tin', 'Tin', 'WebAssembly'], ['js', 'JavaScript', 'your JS engine'], ['py', 'Python', `Pyodide ${pyodideVersion}`]].map(([id, name, how]) => (
+      <div class={`lane ${id}`} data-lane={id} hidden={id === 'py'}>
+        <span class="lane-name">{name} <small>{how}</small></span>
+        <span class="lane-time"><span class="t">—</span> <small class="st">ready</small></span>
+        <span class="lane-track" aria-hidden="true"><span class="lane-bar"></span></span>
+      </div>
+    ))}
+  </div>
+  <pre tabindex="0" class="out" id="race-out"></pre>
+  <p class="label">On the benchmark machine: <span id="race-native"></span></p>
+  <details class="race-src">
+    <summary>The three sources</summary>
+    {race.map((r, i) => (
+      <div class="race-src-set" data-src={r.name} hidden={i !== 0}>
+        <p class="label">Tin</p><pre tabindex="0"><code set:html={highlight(r.tin)} /></pre>
+        <p class="label">JavaScript</p><pre tabindex="0" data-lang="js"><code set:html={esc(r.js)} /></pre>
+        <p class="label">Python</p><pre tabindex="0" data-lang="python"><code set:html={esc(r.py)} /></pre>
+      </div>
+    ))}
+  </details>
+  <script type="application/json" id="race-data" set:html={JSON.stringify(data)} />
+  <script type="application/json" id="race-titles" set:html={JSON.stringify(Object.fromEntries(race.map((r) => [r.name, r.title])))} />
+</section>
+
+<script>
+  import RaceWorker from '../lib/race-worker.ts?worker'
+  const data = JSON.parse(document.getElementById('race-data')!.textContent!)
+  const titles = JSON.parse(document.getElementById('race-titles')!.textContent!)
+  const $ = (s: string) => document.querySelector(s) as HTMLElement
+  const go = $('#race-go') as HTMLButtonElement, py = $('#race-py') as HTMLInputElement, seq = $('#race-seq') as HTMLInputElement
+  const fmt = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${Math.round(v)} ms`)
+  const prog = () => (document.querySelector('input[name=race-prog]:checked') as HTMLInputElement).value
+  const lane = (id: string) => document.querySelector(`.lane[data-lane=${id}]`) as HTMLElement
+  const showNative = () => {
+    const n = data.native[prog()]
+    $('#race-native').textContent = `Tin on Node ${n.tin} · JavaScript ${n.js} · Python ${n.py}`
+    $('#race-what').textContent = titles[prog()]
+    document.querySelectorAll<HTMLElement>('.race-src-set').forEach((e) => (e.hidden = e.dataset.src !== prog()))
+  }
+  document.querySelectorAll('input[name=race-prog]').forEach((r) => r.addEventListener('change', showNative))
+  py.addEventListener('change', () => (lane('py').hidden = !py.checked))
+  showNative()
+
+  type State = { start?: number; ms?: number; done: boolean }
+  let workers: Worker[] = []
+  let timer = 0
+  const states: Record<string, State> = {}
+
+  function paint() {
+    const now = performance.now()
+    const el = (s: State) => (s.ms ?? (s.start ? now - s.start : 0))
+    const max = Math.max(1, ...Object.values(states).map(el))
+    for (const [id, s] of Object.entries(states)) {
+      const l = lane(id)
+      ;(l.querySelector('.lane-bar') as HTMLElement).style.width = `${(el(s) / max) * 100}%`
+      if (s.start) l.querySelector('.t')!.textContent = fmt(el(s))
+    }
+    if (Object.values(states).some((s) => !s.done)) timer = requestAnimationFrame(paint)
+  }
+
+  function runOne(id: string, name: string): Promise<void> {
+    const r = data.race.find((x: any) => x.name === name)
+    const l = lane(id), st = l.querySelector('.st')!
+    return new Promise((resolve) => {
+      const w = new RaceWorker()
+      workers.push(w)
+      st.textContent = 'starting'
+      w.onmessage = ({ data: m }) => {
+        if (m.type === 'loading') st.textContent = 'loading Pyodide…'
+        if (m.type === 'start') { states[id].start = performance.now(); st.textContent = 'running'; l.classList.add('running') }
+        if (m.type === 'done' || m.type === 'failed') {
+          const s = states[id]; s.done = true; l.classList.remove('running'); w.terminate()
+          if (m.type === 'done') {
+            s.ms = m.ms
+            const ok = m.out === r.expected
+            st.textContent = ok ? 'same output as native' : 'output differs'
+            l.classList.toggle('bad', !ok)
+            if (id === 'tin') $('#race-out').textContent = m.out.trim()
+            if (m.version) l.querySelector('.lane-name small')!.textContent = `Pyodide · CPython ${m.version}`
+          } else { st.textContent = 'failed: ' + m.message; l.classList.add('bad') }
+          resolve()
+        }
+      }
+      if (id === 'tin') w.postMessage({ lang: 'tin', wasmUrl: `${data.base}/race/${name}.wasm` })
+      else if (id === 'js') w.postMessage({ lang: 'js', src: r.js })
+      else w.postMessage({ lang: 'py', src: r.py, pyodide: data.pyodide })
+    })
+  }
+
+  go.addEventListener('click', async () => {
+    if (go.dataset.running) { workers.forEach((w) => w.terminate()); workers = []; cancelAnimationFrame(timer); for (const s of Object.values(states)) s.done = true; reset(); return }
+    const name = prog()
+    const ids = ['tin', 'js', ...(py.checked ? ['py'] : [])]
+    for (const k of Object.keys(states)) delete states[k]
+    document.querySelectorAll<HTMLElement>('.lane').forEach((l) => { l.classList.remove('bad', 'running'); l.querySelector('.t')!.textContent = '—'; (l.querySelector('.lane-bar') as HTMLElement).style.width = '0' ; l.querySelector('.st')!.textContent = 'waiting' })
+    ids.forEach((id) => (states[id] = { done: false }))
+    $('#race-out').textContent = ''
+    go.dataset.running = '1'; go.textContent = 'Stop'
+    timer = requestAnimationFrame(paint)
+    if (seq.checked) { for (const id of ids) await runOne(id, name) } else await Promise.all(ids.map((id) => runOne(id, name)))
+    reset()
+  })
+  function reset() { delete go.dataset.running; go.textContent = 'Run again'; workers = [] }
+</script>

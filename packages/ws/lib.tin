@@ -1,0 +1,104 @@
+// WebSocket client helpers on the built-in wsConnect: JSON in and out, a call that waits for the reply with the same
+// id (JSON-RPC style), and a listen loop that reconnects with exponential backoff. Reaches net.fetch and clock.
+
+/// Open a connection (ws:// or wss://) with extra headers, e.g. [("authorization", "Bearer …")].
+fn connect(url: string, headers: (string, string)[]): Result<WsConn, string> => wsConnect(url, headers)
+
+/// Send a JSON value as one text message.
+fn sendJson(c: WsConn, j: Json): Result<int, string> => c.send(j.stringify())
+
+/// The next text message parsed as JSON (binary messages are skipped); Ok(None) once the connection closes.
+fn recvJson(c: WsConn): Result<Option<Json>, string> {
+  while true {
+    match c.recv()? {
+      Some(WsText(t)) => return Ok(Some(parseJson(t)?))
+      Some(WsBinary(_)) => {}
+      None => return Ok(None)
+    }
+  }
+  Ok(None)
+}
+
+/// A JSON-RPC 2.0 request object.
+fn request(id: int, method: string, params: Json): Json => Obj([("jsonrpc", Str("2.0")), ("id", Num(float(id))), ("method", Str(method)), ("params", params)])
+
+/// The result of a JSON-RPC response, or its error message.
+fn resultOf(resp: Json): Result<Json, string> {
+  if resp.has("error") { Err(resp.field("error").field("message").asStr().or(resp.field("error").stringify())) } else { Ok(resp.field("result")) }
+}
+
+/// Send a JSON-RPC request and wait for the response with the same id (other messages are passed to `other`).
+fn call(c: WsConn, id: int, method: string, params: Json, other: (Json) => bool): Result<Json, string> {
+  sendJson(c, request(id, method, params))?
+  while true {
+    match recvJson(c)? {
+      Some(m) => {
+        if m.field("id").asInt() == Some(id) { return resultOf(m) }
+        other(m)
+      }
+      None => return Err("connection closed before the reply to {method}")
+    }
+  }
+  Err("unreachable")
+}
+
+/// The wait before reconnect attempt n (1, 2, …): 500 ms doubling, at most 30 s.
+fn backoff(n: int): Duration {
+  var d = 500ms
+  for i in 1..n {
+    d = d * 2.0
+    if d > 30s { return 30s }
+  }
+  d
+}
+
+/// Connect and pass every text message to `onMessage` until it returns false. When the connection drops, reconnect
+/// after backoff(n) (n resets after a message arrives); give up after `maxRetries` failures in a row.
+fn listen(url: string, headers: (string, string)[], maxRetries: int, onMessage: (string) => bool): Result<bool, string> {
+  var fails = 0
+  var last = ""
+  while fails <= maxRetries {
+    match wsConnect(url, headers) {
+      Ok(c) => {
+        var open = true
+        while open {
+          match c.recv() {
+            Ok(Some(WsText(t))) => {
+              fails = 0
+              if !onMessage(t) {
+                c.close()
+                return Ok(true)
+              }
+            }
+            Ok(Some(WsBinary(_))) => {}
+            Ok(None) => open = false
+            Err(e) => {
+              last = e
+              open = false
+            }
+          }
+        }
+      }
+      Err(e) => last = e
+    }
+    fails = fails + 1
+    if fails <= maxRetries { sleep(backoff(fails)) }
+  }
+  Err("gave up after {maxRetries} reconnects: {last}")
+}
+
+test "json-rpc shapes" {
+  assertEq(request(7, "sum", Arr([Num(1.0), Num(2.0)])).stringify(), "\{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"sum\",\"params\":[1,2]\}")
+  assertEq(resultOf(parseJson("\{\"id\":7,\"result\":3\}").unwrap()), Ok(Num(3.0)))
+  assertEq(resultOf(parseJson("\{\"id\":7,\"error\":\{\"code\":-32601,\"message\":\"no such method\"\}\}").unwrap()), Err("no such method"))
+}
+
+test "backoff" {
+  assertEq(backoff(1), 500ms)
+  assertEq(backoff(3), 2s)
+  assertEq(backoff(20), 30s)
+}
+
+test "listen gives up on a dead server" {
+  assert(listen("ws://127.0.0.1:1/", [], 1, (m) => true).isErr())
+}

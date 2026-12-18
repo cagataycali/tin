@@ -1,0 +1,801 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "fe7973a0f789f3e2",
+   "agent": "Any",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_01Cq1iqcXvfnfaspQD9Xkhbh",
+      "name": "mul",
+      "input": {}
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_011Ch72Rk9Be5PVUPmxkpqN7",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 514,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 15,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 514,
+    "outputTokens": 15,
+    "streamed": true
+   }
+  },
+  {
+   "key": "3af57af30f75b101",
+   "agent": "Serial",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_017fL9ub3MFAK9U5KJf44GfK",
+      "name": "mul",
+      "input": {
+       "a": 6,
+       "b": 7
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_011Ch72Ro4o8DwZt2NXzRA3X",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 413,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 65,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 413,
+    "outputTokens": 65,
+    "streamed": true
+   }
+  },
+  {
+   "key": "04cd01cf883cedaf",
+   "agent": "Serial",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_016tyqHANv3iovYWf2sPsXZQ",
+      "name": "mul",
+      "input": {
+       "a": 8,
+       "b": 9
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_011Ch72RrJX5oPPXB7ZWh51J",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 486,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 65,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 486,
+    "outputTokens": 65,
+    "streamed": true
+   }
+  },
+  {
+   "key": "57b1b0d06e7a57df",
+   "agent": "Serial",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "The two products are 42 (6 × 7) and 72 (8 × 9)."
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch72RuCeP88hifSZT6iXm",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 2,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 557,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 27,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 557,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 559,
+    "outputTokens": 27,
+    "streamed": true
+   }
+  },
+  {
+   "key": "052da970f7be43e4",
+   "agent": "Between",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_01UtzbRBKngpRYLxBxS3DwSF",
+      "name": "mul",
+      "input": {
+       "a": 17,
+       "b": 23
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_011Ch72RxoSoeFjee5PsniTb",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-sonnet-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 406,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 67,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 406,
+    "outputTokens": 67,
+    "streamed": true
+   }
+  },
+  {
+   "key": "17e3031535ebf94e",
+   "agent": "Between",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "391"
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch72S6pPrZ1x4pdcVGFVJ",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-sonnet-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 479,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 3,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 479,
+    "outputTokens": 3,
+    "streamed": true
+   }
+  },
+  {
+   "key": "1c5fa1a7ad9e8e1d",
+   "agent": "Budget",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "391"
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch72SCYgWoNL3bRKmV2mf",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-4-5-20251001",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 51,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 62,
+     "service_tier": "standard",
+     "inference_geo": "not_available",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 56
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 56,
+    "inputTokens": 51,
+    "outputTokens": 62,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "thinking",
+      "thinking": "17 * 23 = ?\n\nI can calculate this:\n17 * 23 = 17 * 20 + 17 * 3\n       = 340 + 51\n       = 391",
+      "signature": "EvcCCrgBCBMYAipAaucU1uF683dgF6yGnZLfSjife5iVyjQMLmsfNLpwDRH7L+qI03ilAB5gRTeIUH5IxGrHkkhD1nuPdVcteOpERzIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okMzk4MGQyZjMtOTUzOS00NzFkLWFkMjUtZGExMWI5OGU5MmNmmgEbChljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxqAGDg+3XBhIMpfMcw4EsJaqn/+k5GgxbrlJqPzveflgdMyQiMLGFtr/wABJeVXvszoXtmP6WQH7tKndqESJabZV02A2PJ5FAIowwyfmOhzLHoODswCpsoBKqVH+zzQqlPNfRuYnboKBlddcpVJzxS6RwnDnjszxu8GjwSJPl4zUxlTS/EF3wXMy0RpCge27cuVfDIQJmxXxL+6llwq8sQOt6j9jVoWgUYDl8sgFS3vsoaREs3mohv/U/m8SNZP0dawjgGAE="
+     },
+     {
+      "type": "text",
+      "text": "391"
+     }
+    ]
+   }
+  },
+  {
+   "key": "96c02fe916c7a33a",
+   "agent": "ServerCache",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Hi there! How can I help you today?"
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch72SGUpqmbKpku532ik5",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 13820,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 14,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 13820,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 13824,
+    "outputTokens": 14,
+    "streamed": true
+   }
+  },
+  {
+   "key": "cd266baa1385626b",
+   "agent": "ServerCache",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Goodbye, and take care!"
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch72SKgZBJHzP5UQdNabg",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 13841,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 12,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 13841,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 13845,
+    "outputTokens": 12,
+    "streamed": true
+   }
+  },
+  {
+   "key": "cec117e9a09dbb9f",
+   "agent": "Geo",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch72SNgsWn4thuBPyJw3s",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 16,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 4,
+     "service_tier": "standard",
+     "inference_geo": "us",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 16,
+    "outputTokens": 4,
+    "streamed": true
+   }
+  },
+  {
+   "key": "240658fb112a0ea4",
+   "agent": "Fielded",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_01YXyVBKcvgnkyKTMznfqnKp",
+      "name": "mul",
+      "input": {
+       "a": 12,
+       "b": 12
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_011Ch72SR2WkxhtHjzRLqiCF",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 511,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 67,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 511,
+    "outputTokens": 67,
+    "streamed": true
+   }
+  },
+  {
+   "key": "3e4a694775d5de23",
+   "agent": "Fielded",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "144"
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch72SX9sKzcnCizveUYrz",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 2,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 582,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 3,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 582,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 584,
+    "outputTokens": 3,
+    "streamed": true
+   }
+  },
+  {
+   "key": "3e85074790cfbffc",
+   "agent": "Doc",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Anvil"
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch72SbXo7arPKVdUYgGZB",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 100,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 6,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 100,
+    "outputTokens": 6,
+    "streamed": true
+   }
+  },
+  {
+   "key": "f0fb4abb59281f28",
+   "agent": "Pic",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Google"
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch72Sfq1xtpHPpB1Kj59W",
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 168,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 4,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 168,
+    "outputTokens": 4,
+    "streamed": true
+   }
+  },
+  {
+   "key": "4d069e403eb9fa98",
+   "agent": "Web",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Australia's national government operates from Canberra, which lies within the Australian Capital Territory "
+     },
+     {
+      "type": "text",
+      "text": "Canberra occupies part of the Australian Capital Territory (ACT), in southeastern Australia"
+     },
+     {
+      "type": "text",
+      "text": "."
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch72SkfTyoXCy9fsLLriA",
+    "citations": [
+     {
+      "type": "web_search_result_location",
+      "cited_text": "Canberra occupies part of the Australian Capital Territory (ACT), in southeastern Australia, and lies astride the Molonglo River, which is a tributary...",
+      "url": "https://www.britannica.com/question/What-is-the-capital-of-Australia",
+      "title": "What is the capital of Australia?",
+      "encrypted_index": "Eo8BCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDOzr5HLYGxfkt8Ks9xoM2+6ZnSiur12JPY6WIjCPRxUD9ZNIfGUZbnPrxWc52OtLm+ejlbmaN3VzP4VifjZgyHp+20UMP113MfhOfW4qEztmTvUIyeSKahoEG4eHN3XvtvUYBA=="
+     }
+    ],
+    "extra": {
+     "diagnostics": null
+    },
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 6,
+     "cache_creation_input_tokens": 7355,
+     "cache_read_input_tokens": 5716,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 758,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 623
+     },
+     "server_tool_use": {
+      "web_search_requests": 1,
+      "web_fetch_requests": 0
+     }
+    },
+    "cacheReadTokens": 5716,
+    "cacheWriteTokens": 7355,
+    "reasoningTokens": 623,
+    "inputTokens": 13077,
+    "outputTokens": 758,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "CAQSogUKEAgTGAI4AUIIdGhpbmtpbmcSDN74PYrG+LBUQ4QlehoMnTXeRk2V1uReLBP/IjAHA8fJwrH1QIqE6zZ0syHpRmAKA5+eF75Oz9iTltHAiFk0G2hK1mWKuuU2Re56VeEqvwQHNez+NcH92sFOXCure19qKaVo2DhBCKpZ9QjxOwIh8HnPXShQ7kl/0iE4OkyBeuoeGVOjaaCU+IP0YXSkGFpKWuO5PwuXyvuWwS6yUOAWQVTjQxjo/BIL2HbxQTSLZEuO9xL5ACDxHU8gdqYup6dChIvDLFZnQ4dL0eWhb8r1Sp1px6MCFIS2/GC/WsFFCS0Rnd0QazlUGjFoIVjmzGrRPnjXiQAHCroGxVcJZpvV+KAF90Lgn7gzmlB52W2KWOkj1w1fP7Dz9kSi5Od0Wh857cS9sUwCucKnfht4DULeL7Cio0LJl32JloZ9GJEf1ik64s6k8jc5NBbaRJPmyXz8Q2CjC9t3KUQzRW6B6bKE01R/IQ1jdCvLpe551+jxH7/h5TU0nNyP1mfPLsP3ZUg5ylLnQPS3VsNfLz9wha4YQAWCO6KJP3ANF3dVxILOsZTzPUVVSacJQz6dIwXSvfBWEi4TX/TXNt25lSrtRadnQVQ1Cd9OBpB86GBbOzEE2jCwO54yD6Doxi7y1QOEN4xfVuTKIU9Qh67HpWp/ZI0GhuOs7/u3RW0RtmlkYEUVAbQtrq8sPGhP0BUhZECeTHAqwFxKWwi4KzG18zSWDkemzTpxTTN7CNAv11UE+EmX5s9dcUJA/fFJsiSae4IVxno8QLjatDLjAEg5krWv1r0Gm1pQrnaCFGmWbEm/MTHSpV8Wt5QkpEqlq43/XmJgjyaSJSgmBNkbeAGMYL5puoIHZyb5N9OI/OtiunZTZCtBEhgB"
+     },
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_01UgKnrUjSuu3Xxxyf4stkz4",
+      "name": "web_search",
+      "input": {
+       "query": "capital of Australia"
+      }
+     },
+     {
+      "type": "web_search_tool_result",
+      "tool_use_id": "srvtoolu_01UgKnrUjSuu3Xxxyf4stkz4",
+      "content": [
+       {
+        "type": "web_search_result",
+        "title": "What is the capital of Australia?",
+        "url": "https://www.britannica.com/question/What-is-the-capital-of-Australia",
+        "encrypted_content": "EqEGCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDG2gIY/ZLtaMydn0HBoMa60Fap5rrdW+l9suIjAB4+TrrVXK4ukvFQ3bkzMJ3KVZ7nO3W2NHc513F4mpUWvskSg48or3n705UmAfseUqpAWNwWY63O+RCwiawhKCUZetrEhUvFEmfzidMqdDK4p1NbRo0bEHR4w4+JV/7YFKiKrxXFxFy6pY1B3Wi23SEk+0sCcpHrknOoC9qAwpffHfvws/TD2FFtcr/Mkq+sSGmK7gI/lntXk9Ke/IqhnPFaveaW1iDvLaCWnU46ObimJj6L5EG4jW3MKZKCSwoBuN6aTGN1xAeXhAPiG/oU+OXyL/MEEryavAoBHjDICPkHKL2AXArhPghNYCLiIipfbswTjQ2CXmVyWy/f55pRnsjzs5YrBD5Bxc7BcVnLEkcY4ckApZSudjf6Bbz7f88dKtpBjvzniDvq2G7K+eSku4+LxyurI4c7Lj7LeYFFz1tk1EU2aQZCYwR3ifkSkOcdrE6XLs/hp69XBNrVUpXXRWRszjzBflstPSa9D09vzODi+yZqVes0rwnxcxfCwrqlmVKl60+7idXX2aBxBjHFgnsergHYt7dQzRFQbPtOSLx19USHKZ/xzIIt2s5BskI40zVoCiTQUcej70mgFwnSBu7VmjDxMhG+T7db3goBCeZFTxKnQaFiEmk32qODkAVwg/cgnIwxhFeZX8x9sOlwimL/IhpxFxHZUWAwiyaK02qglxMxXDDmM7M7dwrZpe0edLCX7vic77z381dD/GoyuDg94JOOctY26y+nPY/3Ju/JJ4CKtf7VrVjYn4X4vZxU0HSfrPMqhDKlWvM9/CJgkokUqumcXLC4kcOMKMNUq3TMUMO777WVBsX5sknBBJKiwqcb5uvttH7451Y6WQ92mXPpALxVAdIzwj3kNOMlcWKG0291pigSQNupZmGvKpjVXJZedsqf6gh/5N6FIukBtMoBMp8M0SR8SZTgq1AxLaoa2pYJExMco/Q1Z9sCEBim5ZXtpHrsHVGAM=",
+        "page_age": "146 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "What Is The Capital Of Australia?",
+        "url": "https://www.worldatlas.com/articles/what-is-the-capital-of-australia.html",
+        "encrypted_content": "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",
+        "page_age": "3063 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Canberra, Australia",
+        "url": "https://www.ebsco.com/research-starters/geography-and-cartography/canberra-australia",
+        "encrypted_content": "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",
+        "page_age": null
+       },
+       {
+        "type": "web_search_result",
+        "title": "What's the Capital of Australia? Not Sydney or Melbourne!",
+        "url": "https://ovolohotels.com/ovolo/blog/sydney-isnt-the-capital-of-australia/",
+        "encrypted_content": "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",
+        "page_age": "795 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Canberra: Capital City of Australia - YouTube",
+        "url": "https://www.youtube.com/watch?v=0P3MNjyVyRE",
+        "encrypted_content": "EtYDCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDO8Z1vQQYzvi/bRqQxoMdvn0FRBP+0uU4zT9IjCc9tLGTIGoIgY3vl4plFwlkem2coF+rQOe1p/AcNEbH29YIV6cIPDiSsNY81hvAB0q2QLKU1wGLH2jiCKpCe2Xxlc/B+IVEI3jrEnHa7DWCCSclM3f1QKmZBHCn1u1TX77kGbMDxW0LHdj65b9LtDcmmfNWTts+ULdm96VQjUGlZXfyVwz3AxYX/dZlw2wCj9weBw6UfFtcq/9q3NaFPqZ2bu4r5U6ben9V4RoJG/8WRYo1p8x3Tnd8c2sj4gnQdg8KC0l+u2vPX5oZeYza4wjW/zp1/5KmjwF34h4/U2wqLeFTI5FErTi96gFwhkUnoq0VzwhJiaZOdmFQ15xxgmdPhEHuLBQzifNW+sz5Axm8X/4TmPMlcla1L8FbxjpwMYvEysuxz0Chtlu9bmuTIoWMptD13nBgFdNHt+zCiH3QxCDotUUvXz6EO/W1zSHsOd0GxhMx/n5taZyrcZcaaVu2Aqp19uKMqEpHwDcShSINTRnGlyUZxPyQc1CNB66pzDw+dwpdjOSeAg3q/oYAw==",
+        "page_age": "1015 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Canberra Australias Surprising Capital City",
+        "url": "https://www.adventures-abroad.com/blog/2026/10/canberra-australias-surprising-capital-city",
+        "encrypted_content": "EscNCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDBsUmMHnueGh4Q8+RhoMqyqRtW2H8CITAJcFIjDywVzbNdGefH+rEuV6bidJKwftIhXYE5cyYFZ68gDX1Hj2N39d8XDiAvD9VyAzth8qygyQD2y8DPdlf4I9PwdLm/aogg6UpwybEAHAaikN/ee2/SaKTia5VVQL3zaWpq+pOCEEqCqgImx1FuseA6+j680u5bPBgbj0I7vbxXOm68hSPUjpoK/saq6RTi89Uyd6gjuGdSI5GvMXoJuGBDZOr2Wmi0fUMlxm7IzxrTHJo+JWpLMiBf8pU6LZb3hrXB4BDZlgjKGmgyi2vi1peG3d5TbvoH802Oatu/sDOYcKbCR1WBCvJDQracB5yiIPResD5daQK2hLrNXn/Y8jygEwbFUnXBJJPfcNw3QsngIbOI5SrJQqpiR/lQM7iQsP2s+3DlMyIP5839SXOxVxdrPa03/VPdT0vC28Xh622x6JN1AutENf1v5y4ayWPQzsRQfjIq8Dne3hpgNoucBxZ031ZPZXFbTYYMiD53OythPgZapFxe4LSW9CcYl8FdSpG4eA6eI5qsrJXuyT+z912jRvNtzsNVajHuF93OzFu9wNX/1Ja/wTD0m17INv6dLlma+UYLTSqQOPgjSc5srMNv+EOCD/JVz2bOYPbGGN7An0ERHe9AtRX1DcDHm7YWN24pBjs44pkdsuzz7tby6cd4eaEEJwN36rvERmqroyolmY+/uhhpm0TDGTJUEWGMbtKJai8VZJgi9rdEenBVEb/CzXhxLTrdeXfJdfrtmxjMqqc2jCotOMAPz1LNoimP3E4vDVnp6GLk01plUFZCi621aOPAv+GP+SkCCLGbs0pysQc9syn86MmLuDukhnZ0yVl2+w4L4VSBCJMEb4zFquh/qvhbFPdcItgAlb58sYXtl1/+kGHyCUTGRGXsnztDLcooNzOtsIdohmld+iRaZCbeqt3xVCMSCs0GINNi5zDUMLh7RBiPAnUkDmdUkAsQf5h3S7xFdkDBF4Lt5abotJFhrmwElVmCPIACAJ1RDpWc+gq/TEKHKCOvxJP+cJx07/GsnwhNsklN9f+3HxoLkS99ug6MG3c+vSm0jSQzMdKWmgXgOfepNyAai0xCugUsFmPamc+DxL3RlEu6vlNSgzD9U17UuqtzDr3Jokr6dQScz8Up5rF62b551Fq5i0bj15wqNHH9XguXskHF1c2RSeUmY6VA2r7KA8Kazt24n6tFA9LxUm3CHvlFyKVTJufKuMP6Do66YlE07dmoWxSjgkKgE7RnOzgQb6Wi2iMTudET0PTMmifWvD6NpgQMeQYkQWLp7di1RUJJcVwdiec9Wnbp0Gvy2um374oyf6M5S1coPdDfpIMcrzL9HQzZr2VBfhxH/FLGGsN2ann4yoQxxBY7OX2EKlVqvPWwa2keYBlcRIod9+p0wEBnI/MRDAX6EvuOiFJr8/Fva/ve+w1gpgu67OrrUrllSZsOlNWtkv+PTOPnery4Yodf6U2x6Xnu5ULYJKY0QBKrp2rU+Z4YCrTz4jbC/YgFg+h9NZ4b7vGTFweOTibkZfXc6ubBQBr3uhZGFyzOGMJLpUDJ3t2JrAXG3BBTdEihPj0yjFhRJS5T7CkJdwgzIfmZkiPo03FkjeOIMgo7P5UisPTdBpwPHvcZe76DIN3silHgYtZMHnjmIwL9mmGSwZvL3PoSZv1vz/enEaE2RuDBS+Eok9Wb0ftV20+r3RnLaS+XU3OGuEa5nj39HTJQC2xDi37dChgLJ8sOlBt4nFgAQI0kyXFihJAu6Pabsw+UmI9mMpJTzZVzNxBBt6RGtna8BdcKGpj55Uh7BjoD3GhKh7zitJquBOfd57aWbJuYSr3YoxcgQ/W1UPPGybBK9WU07A+yNR8CdtYicFf1I+/mly8SDKKtvNExQbbXcwaA1B/vm3fGOYKsAVyglkXTC0wP2NibOwzZui+8KspqbXxqJGCzBn7UJN9WW/rHZXN1mC04WnYh1Hf6QvYMJ6dhA2sUrPs0N7uYv+QkAakzZzb99eFkwdfgrdXJfP1GuwSsLYN10IxOHP6Pnk8MEobVsGvGBQRRfFnxLQzTAul7QSYt3p9BqKWheui563P3DnRaK4qHggPyl/g4p5Ru2MM2rm/3ToP2ezCfco6GO0Yeh5GpIOGivgCYpHxJi07zA2TEXlyGX4DQESzN0q6Eiyh2hNgoVU5BW8p9vGAq/+yM2h9mJU3wrQY8S70CLLEsCkDdIba15TF9QoHhgD",
+        "page_age": "28 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Canberra: Australia’s Capital City Icons - AAT Kings",
+        "url": "https://www.aatkings.com/storybook/canberra-australias-capital-city-icons/",
+        "encrypted_content": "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",
+        "page_age": "361 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "What is the capital of Australia? If you thought it was Sydney, keep on reading",
+        "url": "https://youtooproject.com/en/blog/australia-en/capital-of-australia-canberra/",
+        "encrypted_content": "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",
+        "page_age": "785 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "What Is the Capital City of Australia?",
+        "url": "https://www.insideaustraliatravel.com/faqs/australia-capital-city",
+        "encrypted_content": "EsENCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDGbwWrDDWAjsPFOGUhoMEPfY75Bgd5RDRpteIjAEgn1FooJ5jm52p6DrEsd8XL5jj11sJJJWyzaZ7m3ogiP8WRM7X3NCUja53zANMikqxAxau77NPISRVf4cRIXkU+3Xc6NSboOJokXQUL6UV8qIRhzcdyUSh6hrer7Y/dd/O7/tpgKebIoo9GE/8BMkOHPOuvSK1/BJlnk/17nZacooXXeG4aw8kKGsJ/2xkvpY2wsqPfZGwcIURS3nLk20orenDljy13YL1GW5llwIt8RQ3BHsT8rAkca7VaQERkZW7zLzWm0+VOJmWNAnzZMi68zgiWAUb+gQzv+D/mQUJwRxxtJp7Ic9enAopusHSOQWJgv1fSN84tXN+48+0f7HXZ25TudX20cdFYp6CbBgjOE2uKvcjce2D2ckx+YI2a5V6OXdLvYjWDgr7tU0ZjiPQ69+V4rayBnVtTe3cR6wXxbIXJLovsSEXKrkBSUfBZq3sR1sZ7rk1E8fF+TvJKQHaVfC1bFcB+npIlU+FGzhp6ekOTSx0jBxjvgAy26FRJORPWSbhexaVxfiS8A9WgrWQW/Tkn0+vuOi299376aNStmXRy5pjP1EYOAjs7VI9vg289eDov9iKn7HX8eKRv+uPSOcp1PyopQc2//Y+HS/ticF8ksD1z0wI9aYrQ3GHpwzAzqgHHvH4bUAJN5nANY8myQS3PYI/CRTTSXPkYUDlNEWGzLzzGHRRq8mX+omYsRuXSRSypv4W18P/9f5i8tFvZQLwgcd05VXAuw5r4rz9WNPTknENf3vMO2snmdC84JRPnwU5Wwd8st5bCLn7tPjyuw2n/hPaT68Em/cOSDRMz1g1go1DE3pnMfHrMRjCBQ8bLo6bFcBFWgaZMb1jrVMySd5qcgpMOHnWh3LUy4Q6QWkayBH7wEFEpAf2nk2EFUj0UUyRDKv6R2MrWuJeqFtToEIMQXp9Z3dme1Cbg5HAWgrMViIlrkYd0No/j3EHqy1Pz7idEI8vkVFGFwISuB8Co71Yel5JTui2XdfMIgFQ/himxfNIgOJJhhrC7a5718j4uZR07iqQRS51YDeZuk2ZFhzBPrBCJ7m/N8wdRZaj+ONc/rB7mvG9uRqvYGb4gBM4dVaZlqC8wHW87Z4vVY+4zflnFqO7E2cs4kn6d43qtxIPEl3iLsqc1Uv2Kfw1IOsefKrC/SEgPH98AvPmvPsxALGYBVIeVEB0O87HghN4DuVCaBZu1BWgP+sNqZvkyaT/S9qmFqp8UDETtuJxawPQJfaObF2BXiR6OOPbLMzUupdNLEiR74CBd4v2fUZpDNRwUEsoh3D6/ls9t2KhwpGevYRbjMcOYFjlo/n5PQTre7v3uHmrtZcX1l9O2hq5MN+9zzjlgu84SMB0zx/dih9qleWxM6LkRuRA5i3ataJxoFAdEu76GZgt7r6V3nrdR/A0xm+B5T9QF8fB5QpUWiTQ4Kdi1/vDOTcSBXYDZO6wNRHb8R3jL3wPntBoDvvKmFFaZvkRhhXhoXRsoTy7D8R+OmYNiIwNNHcLdsvL2Y1UmBHcyoLB6VHwu9j5gUv2T7BZItjL8ZnlnWWopWDrNYV6ZUzF69A0iYMz3oJM+5PMPWGITM16I3/RdBIk7sIiRImBxZVlm25njS1nRhdDx+2HcGl5MXt787LNTb2SW/NvuGR6WFhCTniMeyxIczqolTEMo3XrLDcsc+B9x/gtOMk5MbzeW5uoHH+eJcvZAvYKiHeRoYKXc8j6s51X7fYjiCXO5Ru5b6rFfT+DZ27MWTEnib7e63wimci7yYW06ZrxVWbz66lWr//x3Nd/9wsbUp9bDqv6SNhUfTFJv83/gXAbcX0TWtIynYNPgzXPTUvPUbufdBFCtqgNjppjrjRnBToSRtYzws0UMkPkMxiZ0RbxtGnlse31HcfofYyZzVkQ1CpklsqUTeXUPzYAI4iKE4eI4bJ5jIPXkXwhIdhjpWAhxGUAEkuMXxndB+cGf50wwOUbk6tmDwz+8hRgv2GwXszWLhJVJYrmdpzR3VSbsbPdwj2DKzk1zDaR6Rye/vHWHmmIcocBHQr/tKjcWwSAKPY5UqaoD1IVC7s65tWScOXfFOqDUCEZ4pK8QqLwVezx5eMunfVZ27BnqIg8sIM1ys5w3++Q0LL9ZdauCIwKAhsqUupRSiJMjdlHdKu/toqJ1gYFFhTe64bkYareSlufmsFSCSUTS9f669kn3Llht8sf+/3ARLJ8RgD",
+        "page_age": "160 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "キャンベラ - Wiktionary, the free dictionary",
+        "url": "https://en.wiktionary.org/wiki/%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%99%E3%83%A9",
+        "encrypted_content": "EqIDCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDB3jhYLKMGs7LKj3RRoMPrqW1ejEsnF0r3LFIjDwDYaObduanA6L6SkT+tiGtAHFMnfL22kzQc5B9O3fYvl5DSfTUaEyEuCX/76ZveMqpQJnmasgAV4GhSYuoM7L2N7HKJNdEfseyEbBBWmlqGyWSTtvVFG5dcRjBr5JfmDb0NT7jautGn+R/PDb2Zm+xfPKcqUvTaea4WyAKheXsz3sb4E/hdW3GM8nyQMkE8IaK/erJB+EjUhlSXoa1wfUb3xT1udGiKQwb2ez6bsasdf9XIAN4M55y5OpyW8M6vKQuzZ1UFKo5RlnyH3FgL8GQyPTx+yMCKhQENEm1BwXP55pXMUqecFQiIrSP+Oc75F3wPFqSlyVK9ak8GkDhrMAwvogi9nbxfxaJnGGouMQeZukiOtLyHc00zIim/j++4CXbYOoGFhM3WsOElzjuxtczbXyZTUGEAb3r9lmHa7twuV8+MAMCIcnkrT7vzBnXrF961KH0NpdoxgD",
+        "page_age": null
+       }
+      ],
+      "caller": {
+       "type": "direct"
+      }
+     },
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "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"
+     },
+     {
+      "type": "text",
+      "text": "Australia's national government operates from Canberra, which lies within the Australian Capital Territory "
+     },
+     {
+      "citations": [
+       {
+        "type": "web_search_result_location",
+        "cited_text": "Canberra occupies part of the Australian Capital Territory (ACT), in southeastern Australia, and lies astride the Molonglo River, which is a tributary...",
+        "url": "https://www.britannica.com/question/What-is-the-capital-of-Australia",
+        "title": "What is the capital of Australia?",
+        "encrypted_index": "Eo8BCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDOzr5HLYGxfkt8Ks9xoM2+6ZnSiur12JPY6WIjCPRxUD9ZNIfGUZbnPrxWc52OtLm+ejlbmaN3VzP4VifjZgyHp+20UMP113MfhOfW4qEztmTvUIyeSKahoEG4eHN3XvtvUYBA=="
+       }
+      ],
+      "type": "text",
+      "text": "Canberra occupies part of the Australian Capital Territory (ACT), in southeastern Australia"
+     },
+     {
+      "type": "text",
+      "text": "."
+     }
+    ]
+   }
+  }
+ ],
+ "fetch": [
+  "{\"http\":1,\"status\":200,\"headers\":\"accept-ranges: bytes\\nalt-svc: h3=\\\":443\\\"; ma=2592000,h3-29=\\\":443\\\"; ma=2592000\\ncache-control: private, max-age=31536000\\ncontent-length: 13504\\ncontent-type: image/png\\ncross-origin-opener-policy-report-only: same-origin; report-to=\\\"static-on-bigtable\\\"\\ncross-origin-resource-policy: cross-origin\\ndate: Mon, 16 Nov 2026 17:46:49 GMT\\nexpires: Mon, 16 Nov 2026 17:46:49 GMT\\nlast-modified: Tue, 22 Oct 2019 18:30:00 GMT\\nreport-to: {\\\"group\\\":\\\"static-on-bigtable\\\",\\\"max_age\\\":2592000,\\\"endpoints\\\":[{\\\"url\\\":\\\"https://csp.withgoogle.com/csp/report-to/static-on-bigtable\\\"}]}\\nserver: sffe\\nx-content-type-options: nosniff\\nx-xss-protection: 0\\n\",\"body\":\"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\"}",
+  "{\"http\":1,\"status\":200,\"headers\":\"anthropic-workspace-id: wrkspc_000000000000000000000000\\ncf-cache-status: DYNAMIC\\ncf-ray: 0000000000000000-XXX\\ncontent-encoding: br\\ncontent-security-policy: default-src 'none'; frame-ancestors 'none'\\ncontent-type: application/json\\ndate: Mon, 16 Nov 2026 17:46:49 GMT\\nrequest-id: req_011Ch72SdoU6s5Kf4mGEwyiC\\nserver: cloudflare\\nserver-timing: x-originResponse;dur=315\\nstrict-transport-security: max-age=31536000; includeSubDomains; preload\\nvary: Accept-Encoding\\nx-robots-tag: none\\n\",\"body\":\"eyJ0eXBlIjoiZmlsZSIsImlkIjoiZmlsZV8wMVBLU0F2SHJmVGoyejlmaWRRU256UTEiLCJzaXplX2J5dGVzIjoxMzUwNCwiY3JlYXRlZF9hdCI6IjIwMjYtMTEtMTZUMTc6NDY6NDkuMjQ5OTMzWiIsImV4cGlyZXNfYXQiOm51bGwsImZpbGVuYW1lIjoibG9nby5wbmciLCJtaW1lX3R5cGUiOiJpbWFnZS9wbmciLCJkb3dubG9hZGFibGUiOmZhbHNlfQ==\"}",
+  "{\"http\":1,\"status\":200,\"headers\":\"anthropic-workspace-id: wrkspc_000000000000000000000000\\ncf-cache-status: DYNAMIC\\ncf-ray: 0000000000000000-XXX\\ncontent-encoding: br\\ncontent-security-policy: default-src 'none'; frame-ancestors 'none'\\ncontent-type: application/json\\ndate: Mon, 16 Nov 2026 17:46:50 GMT\\nrequest-id: req_011Ch72SipLsbxFbzzMJiwNu\\nserver: cloudflare\\nserver-timing: x-originResponse;dur=303\\nstrict-transport-security: max-age=31536000; includeSubDomains; preload\\nvary: Accept-Encoding\\nx-robots-tag: none\\n\",\"body\":\"eyJpZCI6ImZpbGVfMDFQS1NBdkhyZlRqMno5ZmlkUVNuelExIiwidHlwZSI6ImZpbGVfZGVsZXRlZCJ9\"}"
+ ],
+ "input": [],
+ "random": []
+}

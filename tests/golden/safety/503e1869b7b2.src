@@ -1,0 +1,10 @@
+
+fn __robot_world_open(kind: string, model: string, world: string): int => 0
+fn __robot_world_q(w: int, i: int): float => 0.0
+fn __robot_world_base(w: int, i: int): float => 0.0 / 0.0
+fn __robot_world_camera(w: int, name: string, cw: int, ch: int): Bytes => Bytes { __s: "" }
+fn __robot_world_body(w: int, name: string): string => ""
+fn __robot_world_error(): string => "no camera in the built-in kinematic world"
+fn __robot_world_watch(w: int, seconds: float) {}
+fn __robot_world_gains(w: int, j: int, kp: float, kd: float) {}
+fn __robot_world_step<R>(r: inout Robot<R>, seconds: float) {}

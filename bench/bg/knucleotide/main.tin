@@ -1,0 +1,42 @@
+// k-nucleotide (Benchmarks Game): read the >THREE sequence of a FASTA file from stdin, count every
+// substring of length k in a hash map, print the 1- and 2-letter frequencies and five specific counts.
+
+fn counts(seq: string, k: int): Map<string, int> {
+  var m: Map<string, int> = newMap()
+  for i in 0..seq.len - k + 1 {
+    let key = seq.slice(i, i + k)
+    m.set(key, m.get(key).or(0) + 1)
+  }
+  m
+}
+
+fn frequencies(seq: string, k: int) {
+  let m = counts(seq, k)
+  let total = float(seq.len - k + 1)
+  let ranked = sortBy(m.keys(), (a, b) => {
+    let ca = m.get(a).or(0)
+    let cb = m.get(b).or(0)
+    ca > cb || (ca == cb && a < b)
+  })
+  for key in ranked {
+    print("{key} {(100.0 * float(m.get(key).or(0)) / total).fixed(3)}")
+  }
+  print()
+}
+
+fn main() {
+  var inThree = false
+  var parts: string[] = []
+  while true {
+    match readLine() {
+      Some(l) => if l.startsWith(">") { inThree = l.startsWith(">THREE") } else if inThree { parts.push(l) },
+      None => break,
+    }
+  }
+  let seq = join(parts, "").upper()
+  frequencies(seq, 1)
+  frequencies(seq, 2)
+  for s in ["GGT", "GGTA", "GGTATT", "GGTATTTTAATT", "GGTATTTTAATTTATAGT"] {
+    print("{counts(seq, s.len).get(s).or(0)}\t{s}")
+  }
+}

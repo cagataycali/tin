@@ -1,0 +1,9 @@
+agent A
+  tools:           wipe (guarded)
+  can call freely: nothing
+  needs approval:  wipe  (pre-approve: TIN_APPROVE=wipe)
+  capabilities:    model, output
+
+tools
+  wipe  guarded  output
+[exit 0]

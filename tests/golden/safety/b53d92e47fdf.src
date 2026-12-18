@@ -1,0 +1,3 @@
+agent A { model: "mock" }
+fn at(path: string) { match fetch("https://example.com/{path}") { Ok(b) => print(b), Err(e) => print(e) } }
+fn main() { at(encodeUri(A("x"))) }

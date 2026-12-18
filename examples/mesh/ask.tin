@@ -1,0 +1,17 @@
+// Ask another agent on the mesh (a tiny-tech daemon, devduck or a Tin agent) one thing.
+// tin run examples/mesh/ask.tin -- <peer-id> "<question>"     (tin run examples/mesh/peers.tin lists the ids)
+import "std/mesh"
+
+fn main() {
+  let a = args()
+  if a.len < 2 {
+    print("usage: tin run examples/mesh/ask.tin -- <peer-id> \"<question>\"")
+    return
+  }
+  let t0 = now()
+  match mesh.askWithin(a[0], a[1], 120s) {
+    Ok(answer) => print(answer.trim())
+    Err(e) => print("error: {e}")
+  }
+  print("({now() - t0})")
+}

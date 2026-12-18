@@ -1,0 +1,23 @@
+// The clip gpt-6.3-astra watches on the home page (site/snippets/watch.tin): the simulated SO-101 in its MuJoCo world
+// lifts its arm and waves, filmed by the world's free camera, 10 frames a second for 3 seconds.
+// site/media-run.mjs runs it and makes the frames an MP4 (site/media/mp4.swift, macOS).
+robot Arm = so101 { world: mujoco }
+
+fn wave(o: Observation): Option<Pose> {
+  let up = min(1.0, o.t / 600ms)
+  Some(Pose {
+    shoulder_lift: -1.0rad * up,
+    elbow_flex: -0.9rad * up,
+    wrist_flex: -0.5rad * up,
+    shoulder_pan: 0.6rad * up * sin(o.t / 1s * 4.2),
+  })
+}
+
+fn main() {
+  var arm = Arm()
+  for i in 0..30 {
+    let _ = arm.run(policy(wave), 100ms, 50Hz)
+    let im = arm.camera("free", 480, 360).unwrap()
+    let _ = im.save("frames/f{i}.png")
+  }
+}

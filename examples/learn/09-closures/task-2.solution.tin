@@ -1,0 +1,7 @@
+fn main() {
+  let n = range(1, 11)
+    |> filter((x) => x % 2 == 0)
+    |> map((x) => x * x)
+    |> sum()
+  print(n)
+}

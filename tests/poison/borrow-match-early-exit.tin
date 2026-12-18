@@ -1,0 +1,35 @@
+// return, ?, break and continue leave a match that works on a copy: the copy is freed once, and what leaves is whole
+type Q = { head: Option<string[]>, n: int }
+fn Q.drop(q: inout Q) { q.head = None
+  q.n += 1 }
+fn first(q: inout Q): string[] {
+  match q.head { Some(v) => { q.drop()
+      return v }
+    None => {} }
+  []
+}
+fn tried(q: inout Q): Option<string> {
+  match q.head { Some(v) => { q.drop()
+      let x = (if v.len > 0 { Some(v[0]) } else { None })?
+      Some(x + "!") }
+    None => None }
+}
+fn main() {
+  var out: string[] = []
+  for i in 0..4 {
+    var q = Q { head: Some(["a{i}"]), n: 0 }
+    match q.head { Some(v) => { q.drop()
+        if i == 1 { continue }
+        if i == 3 { break }
+        out.push(v[0]) }
+      None => {} }
+  }
+  var a = Q { head: Some(["b{1}"]), n: 0 }
+  var b = Q { head: Some(["c{1}"]), n: 0 }
+  var c = Q { head: Some([]), n: 0 }
+  let x = first(&a)
+  let y = tried(&b)
+  let z = tried(&c)
+  var j = ["j{2}", "k"]
+  print("{out} {x} {y} {z} {a.n} {j}")
+}

@@ -1,0 +1,23 @@
+fn capWord(w: string): string {
+  let cs = w.chars()
+  if cs.len == 0 { return w }
+  var out = str(cs[0].upper())
+  for i in 1..cs.len {
+    out = out + str(cs[i])
+  }
+  out
+}
+
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let words = line.trimEnd().split(" ")
+  var result = ""
+  for i, w in words {
+    if i > 0 { result = result + " " }
+    result = result + capWord(w)
+  }
+  print(result)
+}

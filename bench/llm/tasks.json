@@ -1,0 +1,2138 @@
+{
+ "version": 1,
+ "count": 100,
+ "tasks": [
+  {
+   "id": "sum-two",
+   "prompt": "Read two integers a and b separated by a space on one line. Print a + b.",
+   "tests": [
+    {
+     "stdin": "1 2\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "-5 5\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "1000000 2345678\n",
+     "stdout": "3345678\n"
+    },
+    {
+     "stdin": "0 0\n",
+     "stdout": "0\n"
+    }
+   ]
+  },
+  {
+   "id": "abs-diff",
+   "prompt": "Read two integers on one line. Print the absolute difference.",
+   "tests": [
+    {
+     "stdin": "3 10\n",
+     "stdout": "7\n"
+    },
+    {
+     "stdin": "10 3\n",
+     "stdout": "7\n"
+    },
+    {
+     "stdin": "-4 4\n",
+     "stdout": "8\n"
+    },
+    {
+     "stdin": "7 7\n",
+     "stdout": "0\n"
+    }
+   ]
+  },
+  {
+   "id": "factorial",
+   "prompt": "Read an integer n (0 <= n <= 20). Print n! (factorial).",
+   "tests": [
+    {
+     "stdin": "0\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "5\n",
+     "stdout": "120\n"
+    },
+    {
+     "stdin": "10\n",
+     "stdout": "3628800\n"
+    },
+    {
+     "stdin": "20\n",
+     "stdout": "2432902008176640000\n"
+    }
+   ]
+  },
+  {
+   "id": "fib-n",
+   "prompt": "Read n (0 <= n <= 80). Print the n-th Fibonacci number, with fib(0)=0, fib(1)=1.",
+   "tests": [
+    {
+     "stdin": "0\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "1\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "10\n",
+     "stdout": "55\n"
+    },
+    {
+     "stdin": "50\n",
+     "stdout": "12586269025\n"
+    },
+    {
+     "stdin": "80\n",
+     "stdout": "23416728348467685\n"
+    }
+   ]
+  },
+  {
+   "id": "is-prime",
+   "prompt": "Read an integer n (1 <= n <= 10^9). Print `yes` if n is prime, else `no`.",
+   "tests": [
+    {
+     "stdin": "1\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "2\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "15\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "97\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "999999937\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "1000000000\n",
+     "stdout": "no\n"
+    }
+   ]
+  },
+  {
+   "id": "gcd",
+   "prompt": "Read two positive integers on one line. Print their greatest common divisor.",
+   "tests": [
+    {
+     "stdin": "12 18\n",
+     "stdout": "6\n"
+    },
+    {
+     "stdin": "17 5\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "100 10\n",
+     "stdout": "10\n"
+    },
+    {
+     "stdin": "1071 462\n",
+     "stdout": "21\n"
+    }
+   ]
+  },
+  {
+   "id": "lcm",
+   "prompt": "Read two positive integers on one line (each <= 10^6). Print their least common multiple.",
+   "tests": [
+    {
+     "stdin": "4 6\n",
+     "stdout": "12\n"
+    },
+    {
+     "stdin": "7 13\n",
+     "stdout": "91\n"
+    },
+    {
+     "stdin": "10 10\n",
+     "stdout": "10\n"
+    },
+    {
+     "stdin": "999999 1000000\n",
+     "stdout": "999999000000\n"
+    }
+   ]
+  },
+  {
+   "id": "digit-sum",
+   "prompt": "Read a non-negative integer n. Print the sum of its decimal digits.",
+   "tests": [
+    {
+     "stdin": "0\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "9\n",
+     "stdout": "9\n"
+    },
+    {
+     "stdin": "12345\n",
+     "stdout": "15\n"
+    },
+    {
+     "stdin": "999999999\n",
+     "stdout": "81\n"
+    }
+   ]
+  },
+  {
+   "id": "reverse-int",
+   "prompt": "Read a non-negative integer n. Print its digits reversed as an integer (no leading zeros, so 120 -> 21).",
+   "tests": [
+    {
+     "stdin": "123\n",
+     "stdout": "321\n"
+    },
+    {
+     "stdin": "120\n",
+     "stdout": "21\n"
+    },
+    {
+     "stdin": "0\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "1000\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "908070\n",
+     "stdout": "70809\n"
+    }
+   ]
+  },
+  {
+   "id": "collatz-steps",
+   "prompt": "Read a positive integer n. Count the steps of the Collatz process (n even -> n/2, odd -> 3n+1) until n becomes 1. Print the count.",
+   "tests": [
+    {
+     "stdin": "1\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "6\n",
+     "stdout": "8\n"
+    },
+    {
+     "stdin": "27\n",
+     "stdout": "111\n"
+    },
+    {
+     "stdin": "97\n",
+     "stdout": "118\n"
+    }
+   ]
+  },
+  {
+   "id": "sum-range",
+   "prompt": "Read two integers a <= b. Print the sum of all integers from a to b inclusive.",
+   "tests": [
+    {
+     "stdin": "1 10\n",
+     "stdout": "55\n"
+    },
+    {
+     "stdin": "-3 3\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "5 5\n",
+     "stdout": "5\n"
+    },
+    {
+     "stdin": "1 100000\n",
+     "stdout": "5000050000\n"
+    }
+   ]
+  },
+  {
+   "id": "count-divisors",
+   "prompt": "Read a positive integer n (<= 10^6). Print how many positive divisors it has.",
+   "tests": [
+    {
+     "stdin": "1\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "12\n",
+     "stdout": "6\n"
+    },
+    {
+     "stdin": "13\n",
+     "stdout": "2\n"
+    },
+    {
+     "stdin": "720720\n",
+     "stdout": "240\n"
+    }
+   ]
+  },
+  {
+   "id": "perfect-number",
+   "prompt": "Read a positive integer n (<= 10^6). Print `yes` if n equals the sum of its proper divisors, else `no`.",
+   "tests": [
+    {
+     "stdin": "6\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "28\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "12\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "1\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "8128\n",
+     "stdout": "yes\n"
+    }
+   ]
+  },
+  {
+   "id": "power-mod",
+   "prompt": "Read three integers b, e, m (m >= 1, e >= 0, all <= 10^9). Print b^e mod m.",
+   "tests": [
+    {
+     "stdin": "2 10 1000\n",
+     "stdout": "24\n"
+    },
+    {
+     "stdin": "3 0 7\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "123456789 987654321 1000000007\n",
+     "stdout": "652541198\n"
+    },
+    {
+     "stdin": "5 3 1\n",
+     "stdout": "0\n"
+    }
+   ]
+  },
+  {
+   "id": "to-binary",
+   "prompt": "Read a non-negative integer n. Print its binary representation without leading zeros (0 prints `0`).",
+   "tests": [
+    {
+     "stdin": "0\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "1\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "10\n",
+     "stdout": "1010\n"
+    },
+    {
+     "stdin": "255\n",
+     "stdout": "11111111\n"
+    },
+    {
+     "stdin": "1024\n",
+     "stdout": "10000000000\n"
+    }
+   ]
+  },
+  {
+   "id": "from-binary",
+   "prompt": "Read a string of 0s and 1s (at most 60 chars). Print its value as a decimal integer.",
+   "tests": [
+    {
+     "stdin": "0\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "1\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "1010\n",
+     "stdout": "10\n"
+    },
+    {
+     "stdin": "11111111\n",
+     "stdout": "255\n"
+    },
+    {
+     "stdin": "100000000000000000000000000000000000000\n",
+     "stdout": "274877906944\n"
+    }
+   ]
+  },
+  {
+   "id": "count-bits",
+   "prompt": "Read a non-negative integer n (< 2^62). Print the number of 1 bits in its binary form.",
+   "tests": [
+    {
+     "stdin": "0\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "7\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "1024\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "4611686018427387903\n",
+     "stdout": "62\n"
+    }
+   ]
+  },
+  {
+   "id": "primes-below",
+   "prompt": "Read n (2 <= n <= 100000). Print how many primes are strictly less than n.",
+   "tests": [
+    {
+     "stdin": "2\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "10\n",
+     "stdout": "4\n"
+    },
+    {
+     "stdin": "100\n",
+     "stdout": "25\n"
+    },
+    {
+     "stdin": "100000\n",
+     "stdout": "9592\n"
+    }
+   ]
+  },
+  {
+   "id": "armstrong",
+   "prompt": "Read a positive integer n. It is an Armstrong number if the sum of each digit raised to the number of digits equals n. Print `yes` or `no`.",
+   "tests": [
+    {
+     "stdin": "153\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "9474\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "10\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "1\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "9475\n",
+     "stdout": "no\n"
+    }
+   ]
+  },
+  {
+   "id": "mean-rounded",
+   "prompt": "Read a line of integers separated by spaces (at least one). Print their mean with exactly 2 digits after the decimal point.",
+   "tests": [
+    {
+     "stdin": "1 2 3 4\n",
+     "stdout": "2.50\n"
+    },
+    {
+     "stdin": "5\n",
+     "stdout": "5.00\n"
+    },
+    {
+     "stdin": "1 2\n",
+     "stdout": "1.50\n"
+    },
+    {
+     "stdin": "-1 -2 -4\n",
+     "stdout": "-2.33\n"
+    },
+    {
+     "stdin": "10 20 30\n",
+     "stdout": "20.00\n"
+    }
+   ]
+  },
+  {
+   "id": "reverse-string",
+   "prompt": "Read one line. Print it reversed (ASCII only).",
+   "tests": [
+    {
+     "stdin": "hello\n",
+     "stdout": "olleh\n"
+    },
+    {
+     "stdin": "a\n",
+     "stdout": "a\n"
+    },
+    {
+     "stdin": "racecar\n",
+     "stdout": "racecar\n"
+    },
+    {
+     "stdin": "Hello, World!\n",
+     "stdout": "!dlroW ,olleH\n"
+    }
+   ]
+  },
+  {
+   "id": "palindrome",
+   "prompt": "Read one line of lowercase letters. Print `yes` if it reads the same backwards, else `no`.",
+   "tests": [
+    {
+     "stdin": "racecar\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "abba\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "abc\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "a\n",
+     "stdout": "yes\n"
+    }
+   ]
+  },
+  {
+   "id": "vowel-count",
+   "prompt": "Read one line. Print how many characters are vowels (a, e, i, o, u, upper or lower case).",
+   "tests": [
+    {
+     "stdin": "hello world\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "AEIOU\n",
+     "stdout": "5\n"
+    },
+    {
+     "stdin": "rhythm\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "Programming In Tin\n",
+     "stdout": "5\n"
+    }
+   ]
+  },
+  {
+   "id": "word-count",
+   "prompt": "Read one line. Print the number of words (words are separated by one or more spaces; leading/trailing spaces may exist).",
+   "tests": [
+    {
+     "stdin": "hello world\n",
+     "stdout": "2\n"
+    },
+    {
+     "stdin": "  many   spaces here \n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "one\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "a b c d e f\n",
+     "stdout": "6\n"
+    }
+   ]
+  },
+  {
+   "id": "capitalize-words",
+   "prompt": "Read one line of lowercase words separated by single spaces. Print it with the first letter of every word upper-cased.",
+   "tests": [
+    {
+     "stdin": "hello world\n",
+     "stdout": "Hello World\n"
+    },
+    {
+     "stdin": "the quick brown fox\n",
+     "stdout": "The Quick Brown Fox\n"
+    },
+    {
+     "stdin": "a\n",
+     "stdout": "A\n"
+    }
+   ]
+  },
+  {
+   "id": "count-char",
+   "prompt": "The first line is a string s, the second line a single character c. Print how many times c appears in s.",
+   "tests": [
+    {
+     "stdin": "banana\na\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "hello\nz\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "aaaa\na\n",
+     "stdout": "4\n"
+    },
+    {
+     "stdin": "mississippi\ns\n",
+     "stdout": "4\n"
+    }
+   ]
+  },
+  {
+   "id": "anagram",
+   "prompt": "Read two lowercase words on one line separated by a space. Print `yes` if they are anagrams of each other, else `no`.",
+   "tests": [
+    {
+     "stdin": "listen silent\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "abc abd\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "aab aba\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "abc ab\n",
+     "stdout": "no\n"
+    }
+   ]
+  },
+  {
+   "id": "longest-word",
+   "prompt": "Read one line of words separated by single spaces. Print the longest word; if tied, the first one.",
+   "tests": [
+    {
+     "stdin": "the quick brown fox\n",
+     "stdout": "quick\n"
+    },
+    {
+     "stdin": "a bb cc\n",
+     "stdout": "bb\n"
+    },
+    {
+     "stdin": "hello\n",
+     "stdout": "hello\n"
+    },
+    {
+     "stdin": "one three five seven\n",
+     "stdout": "three\n"
+    }
+   ]
+  },
+  {
+   "id": "rle",
+   "prompt": "Read a line of lowercase letters. Print its run-length encoding: each run as the letter followed by the run length (aaabcc -> a3b1c2).",
+   "tests": [
+    {
+     "stdin": "aaabcc\n",
+     "stdout": "a3b1c2\n"
+    },
+    {
+     "stdin": "a\n",
+     "stdout": "a1\n"
+    },
+    {
+     "stdin": "abc\n",
+     "stdout": "a1b1c1\n"
+    },
+    {
+     "stdin": "zzzzzzzzzzzz\n",
+     "stdout": "z12\n"
+    }
+   ]
+  },
+  {
+   "id": "rle-decode",
+   "prompt": "Read a run-length string like a3b1c2 (a letter followed by a positive count, counts may have several digits). Print the decoded string.",
+   "tests": [
+    {
+     "stdin": "a3b1c2\n",
+     "stdout": "aaabcc\n"
+    },
+    {
+     "stdin": "x1\n",
+     "stdout": "x\n"
+    },
+    {
+     "stdin": "q12\n",
+     "stdout": "qqqqqqqqqqqq\n"
+    },
+    {
+     "stdin": "a2b10c1\n",
+     "stdout": "aabbbbbbbbbbc\n"
+    }
+   ]
+  },
+  {
+   "id": "caesar",
+   "prompt": "The first line is an integer k (0..25), the second a line of text. Shift every lowercase and uppercase letter forward by k in the alphabet (wrapping around); keep other characters. Print the result.",
+   "tests": [
+    {
+     "stdin": "3\nabc xyz\n",
+     "stdout": "def abc\n"
+    },
+    {
+     "stdin": "1\nHello, World!\n",
+     "stdout": "Ifmmp, Xpsme!\n"
+    },
+    {
+     "stdin": "0\nsame\n",
+     "stdout": "same\n"
+    },
+    {
+     "stdin": "25\nAbZ\n",
+     "stdout": "ZaY\n"
+    }
+   ]
+  },
+  {
+   "id": "remove-dupes-chars",
+   "prompt": "Read one line. Print it with every repeated character removed, keeping the first occurrence of each (banana -> ban).",
+   "tests": [
+    {
+     "stdin": "banana\n",
+     "stdout": "ban\n"
+    },
+    {
+     "stdin": "abc\n",
+     "stdout": "abc\n"
+    },
+    {
+     "stdin": "aaaa\n",
+     "stdout": "a\n"
+    },
+    {
+     "stdin": "hello world\n",
+     "stdout": "helo wrd\n"
+    }
+   ]
+  },
+  {
+   "id": "is-pangram",
+   "prompt": "Read one line. Print `yes` if it contains every letter a-z at least once (ignoring case), else `no`.",
+   "tests": [
+    {
+     "stdin": "The quick brown fox jumps over the lazy dog\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "hello\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "abcdefghijklmnopqrstuvwxyZ\n",
+     "stdout": "yes\n"
+    }
+   ]
+  },
+  {
+   "id": "char-freq",
+   "prompt": "Read a line of lowercase letters. For each distinct letter in alphabetical order, print a line `letter count`.",
+   "tests": [
+    {
+     "stdin": "banana\n",
+     "stdout": "a 3\nb 1\nn 2\n"
+    },
+    {
+     "stdin": "abc\n",
+     "stdout": "a 1\nb 1\nc 1\n"
+    },
+    {
+     "stdin": "zzza\n",
+     "stdout": "a 1\nz 3\n"
+    }
+   ]
+  },
+  {
+   "id": "first-unique",
+   "prompt": "Read a line of lowercase letters. Print the first character that appears exactly once, or `none`.",
+   "tests": [
+    {
+     "stdin": "leetcode\n",
+     "stdout": "l\n"
+    },
+    {
+     "stdin": "aabb\n",
+     "stdout": "none\n"
+    },
+    {
+     "stdin": "abcabd\n",
+     "stdout": "c\n"
+    },
+    {
+     "stdin": "z\n",
+     "stdout": "z\n"
+    }
+   ]
+  },
+  {
+   "id": "acronym",
+   "prompt": "Read one line of words separated by spaces. Print the upper-cased first letters of the words joined together.",
+   "tests": [
+    {
+     "stdin": "portable network graphics\n",
+     "stdout": "PNG\n"
+    },
+    {
+     "stdin": "as soon as possible\n",
+     "stdout": "ASAP\n"
+    },
+    {
+     "stdin": "tin\n",
+     "stdout": "T\n"
+    }
+   ]
+  },
+  {
+   "id": "snake-to-camel",
+   "prompt": "Read one identifier in snake_case (lowercase letters and underscores, no leading/trailing/double underscores). Print it in camelCase.",
+   "tests": [
+    {
+     "stdin": "hello_world\n",
+     "stdout": "helloWorld\n"
+    },
+    {
+     "stdin": "a_b_c\n",
+     "stdout": "aBC\n"
+    },
+    {
+     "stdin": "single\n",
+     "stdout": "single\n"
+    },
+    {
+     "stdin": "make_it_work_now\n",
+     "stdout": "makeItWorkNow\n"
+    }
+   ]
+  },
+  {
+   "id": "camel-to-snake",
+   "prompt": "Read one identifier in camelCase (ASCII letters). Print it in snake_case (lowercase, an underscore before each former capital).",
+   "tests": [
+    {
+     "stdin": "helloWorld\n",
+     "stdout": "hello_world\n"
+    },
+    {
+     "stdin": "aBC\n",
+     "stdout": "a_b_c\n"
+    },
+    {
+     "stdin": "single\n",
+     "stdout": "single\n"
+    },
+    {
+     "stdin": "makeItWorkNow\n",
+     "stdout": "make_it_work_now\n"
+    }
+   ]
+  },
+  {
+   "id": "collapse-spaces",
+   "prompt": "Read one line. Collapse every run of spaces into one space and remove leading and trailing spaces. Print the result.",
+   "tests": [
+    {
+     "stdin": "  hello    world  \n",
+     "stdout": "hello world\n"
+    },
+    {
+     "stdin": "a b\n",
+     "stdout": "a b\n"
+    },
+    {
+     "stdin": "   x\n",
+     "stdout": "x\n"
+    },
+    {
+     "stdin": "no-spaces\n",
+     "stdout": "no-spaces\n"
+    }
+   ]
+  },
+  {
+   "id": "count-substring",
+   "prompt": "The first line is a text, the second a pattern (non-empty). Print how many times the pattern occurs in the text, counting overlapping occurrences.",
+   "tests": [
+    {
+     "stdin": "aaaa\naa\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "abcabc\nabc\n",
+     "stdout": "2\n"
+    },
+    {
+     "stdin": "hello\nz\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "abababa\naba\n",
+     "stdout": "3\n"
+    }
+   ]
+  },
+  {
+   "id": "reverse-words",
+   "prompt": "Read one line of words separated by single spaces. Print the words in reverse order separated by single spaces.",
+   "tests": [
+    {
+     "stdin": "hello world\n",
+     "stdout": "world hello\n"
+    },
+    {
+     "stdin": "one two three\n",
+     "stdout": "three two one\n"
+    },
+    {
+     "stdin": "single\n",
+     "stdout": "single\n"
+    }
+   ]
+  },
+  {
+   "id": "is-digits",
+   "prompt": "Read one line. Print `yes` if it is non-empty and consists only of characters 0-9, else `no`.",
+   "tests": [
+    {
+     "stdin": "12345\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "12a45\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "0\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "-1\n",
+     "stdout": "no\n"
+    }
+   ]
+  },
+  {
+   "id": "hamming",
+   "prompt": "Read two lowercase strings of equal length on two lines. Print the number of positions where they differ.",
+   "tests": [
+    {
+     "stdin": "karolin\nkathrin\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "abc\nabc\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "aaaa\nbbbb\n",
+     "stdout": "4\n"
+    }
+   ]
+  },
+  {
+   "id": "common-prefix",
+   "prompt": "The first line is n, followed by n lines of lowercase words. Print the longest common prefix of all words (print an empty line if none).",
+   "tests": [
+    {
+     "stdin": "3\nflower\nflow\nflight\n",
+     "stdout": "fl\n"
+    },
+    {
+     "stdin": "2\ndog\ncar\n",
+     "stdout": "\n"
+    },
+    {
+     "stdin": "1\nalone\n",
+     "stdout": "alone\n"
+    },
+    {
+     "stdin": "3\ninterview\ninternet\ninterval\n",
+     "stdout": "inter\n"
+    }
+   ]
+  },
+  {
+   "id": "balanced-parens",
+   "prompt": "Read one line made of the characters ()[]{}. Print `yes` if the brackets are balanced and properly nested, else `no`.",
+   "tests": [
+    {
+     "stdin": "()[]{}\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "([)]\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "{[()]}\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "((\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "]\n",
+     "stdout": "no\n"
+    }
+   ]
+  },
+  {
+   "id": "max-of-list",
+   "prompt": "Read a line of integers separated by spaces. Print the largest.",
+   "tests": [
+    {
+     "stdin": "3 1 4 1 5\n",
+     "stdout": "5\n"
+    },
+    {
+     "stdin": "-7 -3 -9\n",
+     "stdout": "-3\n"
+    },
+    {
+     "stdin": "42\n",
+     "stdout": "42\n"
+    }
+   ]
+  },
+  {
+   "id": "min-max",
+   "prompt": "Read a line of integers. Print the minimum and the maximum separated by a space.",
+   "tests": [
+    {
+     "stdin": "3 1 4 1 5\n",
+     "stdout": "1 5\n"
+    },
+    {
+     "stdin": "7\n",
+     "stdout": "7 7\n"
+    },
+    {
+     "stdin": "-1 0 1\n",
+     "stdout": "-1 1\n"
+    }
+   ]
+  },
+  {
+   "id": "sort-ints",
+   "prompt": "Read a line of integers. Print them sorted ascending, separated by single spaces.",
+   "tests": [
+    {
+     "stdin": "3 1 2\n",
+     "stdout": "1 2 3\n"
+    },
+    {
+     "stdin": "5 -1 3 -1\n",
+     "stdout": "-1 -1 3 5\n"
+    },
+    {
+     "stdin": "1\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "9 8 7 6 5 4 3 2 1 0\n",
+     "stdout": "0 1 2 3 4 5 6 7 8 9\n"
+    }
+   ]
+  },
+  {
+   "id": "sort-desc",
+   "prompt": "Read a line of integers. Print them sorted descending, separated by single spaces.",
+   "tests": [
+    {
+     "stdin": "3 1 2\n",
+     "stdout": "3 2 1\n"
+    },
+    {
+     "stdin": "5 -1 3 -1\n",
+     "stdout": "5 3 -1 -1\n"
+    },
+    {
+     "stdin": "1\n",
+     "stdout": "1\n"
+    }
+   ]
+  },
+  {
+   "id": "second-largest",
+   "prompt": "Read a line of integers with at least two distinct values. Print the second largest distinct value.",
+   "tests": [
+    {
+     "stdin": "3 1 4 1 5\n",
+     "stdout": "4\n"
+    },
+    {
+     "stdin": "5 5 4\n",
+     "stdout": "4\n"
+    },
+    {
+     "stdin": "-1 -2\n",
+     "stdout": "-2\n"
+    },
+    {
+     "stdin": "10 10 10 9\n",
+     "stdout": "9\n"
+    }
+   ]
+  },
+  {
+   "id": "count-even",
+   "prompt": "Read a line of integers. Print how many are even.",
+   "tests": [
+    {
+     "stdin": "1 2 3 4\n",
+     "stdout": "2\n"
+    },
+    {
+     "stdin": "1 3 5\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "0 -2 7\n",
+     "stdout": "2\n"
+    }
+   ]
+  },
+  {
+   "id": "dedupe-ordered",
+   "prompt": "Read a line of integers. Print them with duplicates removed, keeping first occurrences in order, separated by spaces.",
+   "tests": [
+    {
+     "stdin": "1 2 1 3 2\n",
+     "stdout": "1 2 3\n"
+    },
+    {
+     "stdin": "5 5 5\n",
+     "stdout": "5\n"
+    },
+    {
+     "stdin": "4 3 2 1\n",
+     "stdout": "4 3 2 1\n"
+    }
+   ]
+  },
+  {
+   "id": "running-sum",
+   "prompt": "Read a line of integers. Print the running (prefix) sums, separated by spaces.",
+   "tests": [
+    {
+     "stdin": "1 2 3 4\n",
+     "stdout": "1 3 6 10\n"
+    },
+    {
+     "stdin": "5\n",
+     "stdout": "5\n"
+    },
+    {
+     "stdin": "-1 1 -1 1\n",
+     "stdout": "-1 0 -1 0\n"
+    }
+   ]
+  },
+  {
+   "id": "rotate-left",
+   "prompt": "The first line is k (k >= 0), the second a line of integers. Rotate the list left by k positions (k may exceed the length) and print it, space separated.",
+   "tests": [
+    {
+     "stdin": "1\n1 2 3 4\n",
+     "stdout": "2 3 4 1\n"
+    },
+    {
+     "stdin": "5\n1 2 3\n",
+     "stdout": "3 1 2\n"
+    },
+    {
+     "stdin": "0\n9 8\n",
+     "stdout": "9 8\n"
+    },
+    {
+     "stdin": "4\n1 2 3 4\n",
+     "stdout": "1 2 3 4\n"
+    }
+   ]
+  },
+  {
+   "id": "reverse-list",
+   "prompt": "Read a line of integers. Print them in reverse order, space separated.",
+   "tests": [
+    {
+     "stdin": "1 2 3\n",
+     "stdout": "3 2 1\n"
+    },
+    {
+     "stdin": "7\n",
+     "stdout": "7\n"
+    },
+    {
+     "stdin": "5 4 3 2 1\n",
+     "stdout": "1 2 3 4 5\n"
+    }
+   ]
+  },
+  {
+   "id": "max-subarray",
+   "prompt": "Read a line of integers (at least one). Print the largest sum of a non-empty contiguous subarray.",
+   "tests": [
+    {
+     "stdin": "-2 1 -3 4 -1 2 1 -5 4\n",
+     "stdout": "6\n"
+    },
+    {
+     "stdin": "-3 -1 -2\n",
+     "stdout": "-1\n"
+    },
+    {
+     "stdin": "5\n",
+     "stdout": "5\n"
+    },
+    {
+     "stdin": "1 2 3\n",
+     "stdout": "6\n"
+    }
+   ]
+  },
+  {
+   "id": "two-sum",
+   "prompt": "The first line is a target t, the second a line of integers. Print the indices i<j (0-based) of the first pair (smallest j, then smallest i) whose values sum to t, as `i j`, or `none`.",
+   "tests": [
+    {
+     "stdin": "9\n2 7 11 15\n",
+     "stdout": "0 1\n"
+    },
+    {
+     "stdin": "6\n3 2 4\n",
+     "stdout": "1 2\n"
+    },
+    {
+     "stdin": "10\n1 2 3\n",
+     "stdout": "none\n"
+    },
+    {
+     "stdin": "6\n3 3\n",
+     "stdout": "0 1\n"
+    }
+   ]
+  },
+  {
+   "id": "median",
+   "prompt": "Read a line of integers. Print the median; for an even count, the mean of the two middle values with one digit after the decimal point (e.g. 2.5); for an odd count, the integer itself.",
+   "tests": [
+    {
+     "stdin": "3 1 2\n",
+     "stdout": "2\n"
+    },
+    {
+     "stdin": "4 1 3 2\n",
+     "stdout": "2.5\n"
+    },
+    {
+     "stdin": "5\n",
+     "stdout": "5\n"
+    },
+    {
+     "stdin": "1 2\n",
+     "stdout": "1.5\n"
+    },
+    {
+     "stdin": "10 20 30 40\n",
+     "stdout": "25.0\n"
+    }
+   ]
+  },
+  {
+   "id": "mode",
+   "prompt": "Read a line of integers. Print the value that appears most often; if tied, the smallest such value.",
+   "tests": [
+    {
+     "stdin": "1 2 2 3 3\n",
+     "stdout": "2\n"
+    },
+    {
+     "stdin": "5\n",
+     "stdout": "5\n"
+    },
+    {
+     "stdin": "4 4 1 1 1\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "-1 -1 2 2\n",
+     "stdout": "-1\n"
+    }
+   ]
+  },
+  {
+   "id": "merge-sorted",
+   "prompt": "Read two lines, each a sorted list of integers. Print the merged sorted list, space separated.",
+   "tests": [
+    {
+     "stdin": "1 3 5\n2 4 6\n",
+     "stdout": "1 2 3 4 5 6\n"
+    },
+    {
+     "stdin": "1 1\n1\n",
+     "stdout": "1 1 1\n"
+    },
+    {
+     "stdin": "-5 0\n3 9 12\n",
+     "stdout": "-5 0 3 9 12\n"
+    }
+   ]
+  },
+  {
+   "id": "binary-search",
+   "prompt": "The first line is a sorted list of distinct integers, the second a target. Print the 0-based index of the target, or -1.",
+   "tests": [
+    {
+     "stdin": "1 3 5 7 9\n7\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "1 3 5\n4\n",
+     "stdout": "-1\n"
+    },
+    {
+     "stdin": "2\n2\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "-10 -5 0 5\n-10\n",
+     "stdout": "0\n"
+    }
+   ]
+  },
+  {
+   "id": "chunk",
+   "prompt": "The first line is a size k >= 1, the second a line of integers. Print the list split into chunks of k (last may be shorter), one chunk per line, values space separated.",
+   "tests": [
+    {
+     "stdin": "2\n1 2 3 4 5\n",
+     "stdout": "1 2\n3 4\n5\n"
+    },
+    {
+     "stdin": "3\n1 2 3\n",
+     "stdout": "1 2 3\n"
+    },
+    {
+     "stdin": "5\n1 2\n",
+     "stdout": "1 2\n"
+    }
+   ]
+  },
+  {
+   "id": "pairs-product",
+   "prompt": "Read a line of integers a1..an. Print the dot product of the list with its reverse (sum of a[i]*a[n-1-i]).",
+   "tests": [
+    {
+     "stdin": "1 2 3\n",
+     "stdout": "10\n"
+    },
+    {
+     "stdin": "4\n",
+     "stdout": "16\n"
+    },
+    {
+     "stdin": "1 -1\n",
+     "stdout": "-2\n"
+    },
+    {
+     "stdin": "2 3 4 5\n",
+     "stdout": "44\n"
+    }
+   ]
+  },
+  {
+   "id": "missing-number",
+   "prompt": "Read a line containing every integer from 0 to n exactly once except one. Print the missing one.",
+   "tests": [
+    {
+     "stdin": "3 0 1\n",
+     "stdout": "2\n"
+    },
+    {
+     "stdin": "0 1\n",
+     "stdout": "2\n"
+    },
+    {
+     "stdin": "9 6 4 2 3 5 7 0 1\n",
+     "stdout": "8\n"
+    },
+    {
+     "stdin": "1\n",
+     "stdout": "0\n"
+    }
+   ]
+  },
+  {
+   "id": "move-zeros",
+   "prompt": "Read a line of integers. Print them with all zeros moved to the end, other values keeping their order.",
+   "tests": [
+    {
+     "stdin": "0 1 0 3 12\n",
+     "stdout": "1 3 12 0 0\n"
+    },
+    {
+     "stdin": "0\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "1 2\n",
+     "stdout": "1 2\n"
+    },
+    {
+     "stdin": "0 0 1\n",
+     "stdout": "1 0 0\n"
+    }
+   ]
+  },
+  {
+   "id": "is-sorted",
+   "prompt": "Read a line of integers. Print `yes` if they are in non-decreasing order, else `no`.",
+   "tests": [
+    {
+     "stdin": "1 2 2 3\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "3 2\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "5\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "-1 0 -1\n",
+     "stdout": "no\n"
+    }
+   ]
+  },
+  {
+   "id": "longest-increasing-run",
+   "prompt": "Read a line of integers. Print the length of the longest run of strictly increasing consecutive values.",
+   "tests": [
+    {
+     "stdin": "1 3 5 4 7\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "2 2 2\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "1 2 3 4\n",
+     "stdout": "4\n"
+    },
+    {
+     "stdin": "5\n",
+     "stdout": "1\n"
+    }
+   ]
+  },
+  {
+   "id": "matrix-transpose",
+   "prompt": "The first line has r and c. Then r lines of c integers. Print the transpose: c lines of r integers, space separated.",
+   "tests": [
+    {
+     "stdin": "2 3\n1 2 3\n4 5 6\n",
+     "stdout": "1 4\n2 5\n3 6\n"
+    },
+    {
+     "stdin": "1 1\n7\n",
+     "stdout": "7\n"
+    },
+    {
+     "stdin": "3 2\n1 2\n3 4\n5 6\n",
+     "stdout": "1 3 5\n2 4 6\n"
+    }
+   ]
+  },
+  {
+   "id": "matrix-diag-sum",
+   "prompt": "The first line is n, then n lines of n integers. Print the sum of both diagonals (the centre counted once when n is odd).",
+   "tests": [
+    {
+     "stdin": "3\n1 2 3\n4 5 6\n7 8 9\n",
+     "stdout": "25\n"
+    },
+    {
+     "stdin": "2\n1 2\n3 4\n",
+     "stdout": "10\n"
+    },
+    {
+     "stdin": "1\n5\n",
+     "stdout": "5\n"
+    }
+   ]
+  },
+  {
+   "id": "product-except-self",
+   "prompt": "Read a line of integers. For each position print the product of all the other values, space separated.",
+   "tests": [
+    {
+     "stdin": "1 2 3 4\n",
+     "stdout": "24 12 8 6\n"
+    },
+    {
+     "stdin": "2 3\n",
+     "stdout": "3 2\n"
+    },
+    {
+     "stdin": "0 4 5\n",
+     "stdout": "20 0 0\n"
+    },
+    {
+     "stdin": "-1 1 0 -3 3\n",
+     "stdout": "0 0 9 0 0\n"
+    }
+   ]
+  },
+  {
+   "id": "word-freq",
+   "prompt": "Read one line of lowercase words separated by spaces. Print each distinct word with its count as `word count`, sorted by count descending, then word ascending.",
+   "tests": [
+    {
+     "stdin": "the cat the dog the end\n",
+     "stdout": "the 3\ncat 1\ndog 1\nend 1\n"
+    },
+    {
+     "stdin": "a b a b\n",
+     "stdout": "a 2\nb 2\n"
+    },
+    {
+     "stdin": "one\n",
+     "stdout": "one 1\n"
+    }
+   ]
+  },
+  {
+   "id": "group-anagrams",
+   "prompt": "The first line is n, then n lowercase words. Group words that are anagrams. Sort words inside each group; sort groups by their first word; print one group per line, space separated.",
+   "tests": [
+    {
+     "stdin": "6\neat\ntea\ntan\nate\nnat\nbat\n",
+     "stdout": "ate eat tea\nbat\nnat tan\n"
+    },
+    {
+     "stdin": "1\nx\n",
+     "stdout": "x\n"
+    },
+    {
+     "stdin": "3\nab\nba\ncd\n",
+     "stdout": "ab ba\ncd\n"
+    }
+   ]
+  },
+  {
+   "id": "isomorphic",
+   "prompt": "Read two lowercase strings of equal length on one line. Print `yes` if there is a one-to-one letter mapping turning the first into the second, else `no`.",
+   "tests": [
+    {
+     "stdin": "egg add\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "foo bar\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "paper title\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "ab aa\n",
+     "stdout": "no\n"
+    }
+   ]
+  },
+  {
+   "id": "majority",
+   "prompt": "Read a line of integers. Print the value that appears more than half the time, or `none`.",
+   "tests": [
+    {
+     "stdin": "3 2 3\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "2 2 1 1 1 2 2\n",
+     "stdout": "2\n"
+    },
+    {
+     "stdin": "1 2 3\n",
+     "stdout": "none\n"
+    },
+    {
+     "stdin": "7\n",
+     "stdout": "7\n"
+    }
+   ]
+  },
+  {
+   "id": "char-histogram",
+   "prompt": "Read one line of lowercase letters. For each distinct letter, in order of first appearance, print `letter` followed by a space and as many `*` as its count.",
+   "tests": [
+    {
+     "stdin": "banana\n",
+     "stdout": "b *\na ***\nn **\n"
+    },
+    {
+     "stdin": "abc\n",
+     "stdout": "a *\nb *\nc *\n"
+    },
+    {
+     "stdin": "zz\n",
+     "stdout": "z **\n"
+    }
+   ]
+  },
+  {
+   "id": "unique-count",
+   "prompt": "Read a line of integers. Print how many distinct values there are.",
+   "tests": [
+    {
+     "stdin": "1 2 2 3\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "5 5 5\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "1 2 3 4\n",
+     "stdout": "4\n"
+    }
+   ]
+  },
+  {
+   "id": "intersection",
+   "prompt": "Read two lines of integers. Print the distinct values present in both, ascending, space separated (print an empty line if none).",
+   "tests": [
+    {
+     "stdin": "1 2 2 3\n2 3 4\n",
+     "stdout": "2 3\n"
+    },
+    {
+     "stdin": "1 2\n3 4\n",
+     "stdout": "\n"
+    },
+    {
+     "stdin": "5 1 5\n5\n",
+     "stdout": "5\n"
+    }
+   ]
+  },
+  {
+   "id": "phonebook",
+   "prompt": "The first line is n, then n lines `name number`, then one line with a name. Print that name's number, or `not found`. Later entries override earlier ones.",
+   "tests": [
+    {
+     "stdin": "2\nada 123\nbob 456\nbob\n",
+     "stdout": "456\n"
+    },
+    {
+     "stdin": "1\nada 1\neve\n",
+     "stdout": "not found\n"
+    },
+    {
+     "stdin": "2\nx 1\nx 2\nx\n",
+     "stdout": "2\n"
+    }
+   ]
+  },
+  {
+   "id": "letters-sorted-by-freq",
+   "prompt": "Read a line of lowercase letters. Print the distinct letters sorted by count descending, ties alphabetically, as one string.",
+   "tests": [
+    {
+     "stdin": "tree\n",
+     "stdout": "ert\n"
+    },
+    {
+     "stdin": "banana\n",
+     "stdout": "anb\n"
+    },
+    {
+     "stdin": "abc\n",
+     "stdout": "abc\n"
+    }
+   ]
+  },
+  {
+   "id": "top-k",
+   "prompt": "The first line is k, the second a line of integers. Print the k most frequent values (ties: smaller value first), ordered by frequency then value, space separated.",
+   "tests": [
+    {
+     "stdin": "2\n1 1 1 2 2 3\n",
+     "stdout": "1 2\n"
+    },
+    {
+     "stdin": "1\n5\n",
+     "stdout": "5\n"
+    },
+    {
+     "stdin": "3\n4 4 1 1 2 3\n",
+     "stdout": "1 4 2\n"
+    }
+   ]
+  },
+  {
+   "id": "csv-sum-column",
+   "prompt": "The first line is a CSV header, then rows (until end of input). The column named `amount` holds integers. Print the sum of that column.",
+   "tests": [
+    {
+     "stdin": "name,amount\nada,10\nbob,5\n",
+     "stdout": "15\n"
+    },
+    {
+     "stdin": "amount,x\n1,a\n2,b\n3,c\n",
+     "stdout": "6\n"
+    },
+    {
+     "stdin": "id,amount,note\n1,-4,hi\n",
+     "stdout": "-4\n"
+    }
+   ]
+  },
+  {
+   "id": "parse-time",
+   "prompt": "Read a time `HH:MM:SS`. Print the total number of seconds since midnight.",
+   "tests": [
+    {
+     "stdin": "00:00:00\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "01:02:03\n",
+     "stdout": "3723\n"
+    },
+    {
+     "stdin": "23:59:59\n",
+     "stdout": "86399\n"
+    },
+    {
+     "stdin": "12:00:00\n",
+     "stdout": "43200\n"
+    }
+   ]
+  },
+  {
+   "id": "format-seconds",
+   "prompt": "Read a number of seconds n (0 <= n < 360000). Print it as `HH:MM:SS` with two digits each.",
+   "tests": [
+    {
+     "stdin": "0\n",
+     "stdout": "00:00:00\n"
+    },
+    {
+     "stdin": "3661\n",
+     "stdout": "01:01:01\n"
+    },
+    {
+     "stdin": "86399\n",
+     "stdout": "23:59:59\n"
+    },
+    {
+     "stdin": "359999\n",
+     "stdout": "99:59:59\n"
+    }
+   ]
+  },
+  {
+   "id": "kv-parse",
+   "prompt": "Read one line of `key=value` pairs separated by `;`. Print the keys sorted alphabetically, each as `key: value` on its own line.",
+   "tests": [
+    {
+     "stdin": "b=2;a=1\n",
+     "stdout": "a: 1\nb: 2\n"
+    },
+    {
+     "stdin": "name=tin;lang=yes;x=y=z\n",
+     "stdout": "lang: yes\nname: tin\nx: y=z\n"
+    },
+    {
+     "stdin": "only=one\n",
+     "stdout": "only: one\n"
+    }
+   ]
+  },
+  {
+   "id": "ipv4-valid",
+   "prompt": "Read one line. Print `yes` if it is a valid IPv4 address (four decimal parts 0-255 separated by dots, no leading zeros except `0` itself), else `no`.",
+   "tests": [
+    {
+     "stdin": "192.168.0.1\n",
+     "stdout": "yes\n"
+    },
+    {
+     "stdin": "256.1.1.1\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "1.2.3\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "01.2.3.4\n",
+     "stdout": "no\n"
+    },
+    {
+     "stdin": "0.0.0.0\n",
+     "stdout": "yes\n"
+    }
+   ]
+  },
+  {
+   "id": "eval-rpn",
+   "prompt": "Read one line: a Reverse Polish Notation expression of integers and + - * separated by spaces. Print its value.",
+   "tests": [
+    {
+     "stdin": "2 1 + 3 *\n",
+     "stdout": "9\n"
+    },
+    {
+     "stdin": "5 1 2 + 4 * + 3 -\n",
+     "stdout": "14\n"
+    },
+    {
+     "stdin": "7\n",
+     "stdout": "7\n"
+    },
+    {
+     "stdin": "3 4 -\n",
+     "stdout": "-1\n"
+    }
+   ]
+  },
+  {
+   "id": "simple-calc",
+   "prompt": "Read one line `a op b` where a, b are integers and op is one of + - * /. Print the result; `/` is integer division truncating toward zero, and dividing by zero prints `error`.",
+   "tests": [
+    {
+     "stdin": "3 + 4\n",
+     "stdout": "7\n"
+    },
+    {
+     "stdin": "10 / 3\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "-7 / 2\n",
+     "stdout": "-3\n"
+    },
+    {
+     "stdin": "5 / 0\n",
+     "stdout": "error\n"
+    },
+    {
+     "stdin": "6 * -7\n",
+     "stdout": "-42\n"
+    }
+   ]
+  },
+  {
+   "id": "grade-letter",
+   "prompt": "Read lines `name score` until end of input. Print each as `name letter` where letter is A (>=90), B (>=80), C (>=70), D (>=60) or F.",
+   "tests": [
+    {
+     "stdin": "ada 95\nbob 81\ncy 59\n",
+     "stdout": "ada A\nbob B\ncy F\n"
+    },
+    {
+     "stdin": "x 70\ny 60\n",
+     "stdout": "x C\ny D\n"
+    },
+    {
+     "stdin": "z 100\n",
+     "stdout": "z A\n"
+    }
+   ]
+  },
+  {
+   "id": "bank-balance",
+   "prompt": "Read lines `deposit N` or `withdraw N` until end of input, starting from balance 0. A withdraw that would go below 0 is ignored. Print the final balance.",
+   "tests": [
+    {
+     "stdin": "deposit 100\nwithdraw 30\n",
+     "stdout": "70\n"
+    },
+    {
+     "stdin": "withdraw 5\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "deposit 10\nwithdraw 20\ndeposit 5\nwithdraw 15\n",
+     "stdout": "0\n"
+    }
+   ]
+  },
+  {
+   "id": "roman-to-int",
+   "prompt": "Read a Roman numeral (I V X L C D M, value 1..3999). Print its integer value.",
+   "tests": [
+    {
+     "stdin": "III\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "IV\n",
+     "stdout": "4\n"
+    },
+    {
+     "stdin": "MCMXCIV\n",
+     "stdout": "1994\n"
+    },
+    {
+     "stdin": "MMMCMXCIX\n",
+     "stdout": "3999\n"
+    },
+    {
+     "stdin": "LVIII\n",
+     "stdout": "58\n"
+    }
+   ]
+  },
+  {
+   "id": "int-to-roman",
+   "prompt": "Read an integer 1..3999. Print it as a Roman numeral.",
+   "tests": [
+    {
+     "stdin": "3\n",
+     "stdout": "III\n"
+    },
+    {
+     "stdin": "4\n",
+     "stdout": "IV\n"
+    },
+    {
+     "stdin": "1994\n",
+     "stdout": "MCMXCIV\n"
+    },
+    {
+     "stdin": "3999\n",
+     "stdout": "MMMCMXCIX\n"
+    },
+    {
+     "stdin": "58\n",
+     "stdout": "LVIII\n"
+    }
+   ]
+  },
+  {
+   "id": "fizzbuzz-n",
+   "prompt": "Read n. Print the numbers 1..n one per line, but Fizz for multiples of 3, Buzz for multiples of 5, FizzBuzz for both.",
+   "tests": [
+    {
+     "stdin": "15\n",
+     "stdout": "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n"
+    },
+    {
+     "stdin": "1\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "5\n",
+     "stdout": "1\n2\nFizz\n4\nBuzz\n"
+    }
+   ]
+  },
+  {
+   "id": "pascal-row",
+   "prompt": "Read n (0 <= n <= 30). Print row n of Pascal's triangle, space separated (row 0 is `1`).",
+   "tests": [
+    {
+     "stdin": "0\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "1\n",
+     "stdout": "1 1\n"
+    },
+    {
+     "stdin": "4\n",
+     "stdout": "1 4 6 4 1\n"
+    },
+    {
+     "stdin": "30\n",
+     "stdout": "1 30 435 4060 27405 142506 593775 2035800 5852925 14307150 30045015 54627300 86493225 119759850 145422675 155117520 145422675 119759850 86493225 54627300 30045015 14307150 5852925 2035800 593775 142506 27405 4060 435 30 1\n"
+    }
+   ]
+  },
+  {
+   "id": "triangle-stars",
+   "prompt": "Read n >= 1. Print a right triangle of `*`: line i (1..n) has i stars.",
+   "tests": [
+    {
+     "stdin": "1\n",
+     "stdout": "*\n"
+    },
+    {
+     "stdin": "3\n",
+     "stdout": "*\n**\n***\n"
+    },
+    {
+     "stdin": "5\n",
+     "stdout": "*\n**\n***\n****\n*****\n"
+    }
+   ]
+  },
+  {
+   "id": "climb-stairs",
+   "prompt": "Read n (1 <= n <= 80). Print the number of ways to climb n stairs taking 1 or 2 steps at a time.",
+   "tests": [
+    {
+     "stdin": "1\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "2\n",
+     "stdout": "2\n"
+    },
+    {
+     "stdin": "5\n",
+     "stdout": "8\n"
+    },
+    {
+     "stdin": "80\n",
+     "stdout": "37889062373143906\n"
+    }
+   ]
+  },
+  {
+   "id": "coin-change",
+   "prompt": "The first line is an amount (0..10000), the second a line of coin values. Print the fewest coins that make the amount, or -1 if impossible.",
+   "tests": [
+    {
+     "stdin": "11\n1 2 5\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "3\n2\n",
+     "stdout": "-1\n"
+    },
+    {
+     "stdin": "0\n1\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "10000\n7 13 29\n",
+     "stdout": "348\n"
+    }
+   ]
+  },
+  {
+   "id": "lcs-length",
+   "prompt": "Read two lowercase strings on two lines. Print the length of their longest common subsequence.",
+   "tests": [
+    {
+     "stdin": "abcde\nace\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "abc\ndef\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "aggtab\ngxtxayb\n",
+     "stdout": "4\n"
+    }
+   ]
+  },
+  {
+   "id": "edit-distance",
+   "prompt": "Read two lowercase strings on two lines. Print their Levenshtein edit distance.",
+   "tests": [
+    {
+     "stdin": "kitten\nsitting\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "abc\nabc\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "\nabc\n",
+     "stdout": "3\n"
+    },
+    {
+     "stdin": "flaw\nlawn\n",
+     "stdout": "2\n"
+    }
+   ]
+  },
+  {
+   "id": "grid-paths",
+   "prompt": "Read r and c (1..15). Print the number of paths from the top-left to the bottom-right of an r x c grid moving only right or down.",
+   "tests": [
+    {
+     "stdin": "1 1\n",
+     "stdout": "1\n"
+    },
+    {
+     "stdin": "2 2\n",
+     "stdout": "2\n"
+    },
+    {
+     "stdin": "3 7\n",
+     "stdout": "28\n"
+    },
+    {
+     "stdin": "15 15\n",
+     "stdout": "40116600\n"
+    }
+   ]
+  },
+  {
+   "id": "bfs-grid",
+   "prompt": "The first line has r and c, then r lines of `.` (open) and `#` (wall). Print the length of the shortest path (steps between 4-neighbour cells) from top-left to bottom-right, or -1. Both corners are open.",
+   "tests": [
+    {
+     "stdin": "3 3\n...\n.#.\n...\n",
+     "stdout": "4\n"
+    },
+    {
+     "stdin": "2 2\n.#\n#.\n",
+     "stdout": "-1\n"
+    },
+    {
+     "stdin": "1 1\n.\n",
+     "stdout": "0\n"
+    },
+    {
+     "stdin": "3 4\n..#.\n#...\n.#..\n",
+     "stdout": "5\n"
+    }
+   ]
+  }
+ ]
+}

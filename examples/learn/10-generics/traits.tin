@@ -1,0 +1,16 @@
+trait Shape {
+  fn area(s: Self): float
+}
+
+type Circle = { r: float }
+type Square = { side: float }
+
+fn Circle.area(c: Circle): float => PI * c.r * c.r
+fn Square.area(s: Square): float => s.side * s.side
+
+fn bigger<T: Shape>(a: T, b: T): T => if a.area() > b.area() { a } else { b }
+
+fn main() {
+  print(bigger(Square { side: 2.0 }, Square { side: 3.0 }))
+  print(bigger(Circle { r: 1.0 }, Circle { r: 0.5 }).r)
+}

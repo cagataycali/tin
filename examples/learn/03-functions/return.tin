@@ -1,0 +1,11 @@
+fn describe(n: int): string {
+  if n < 0 { return "negative" }    // return leaves the function early
+  if n == 0 { return "zero" }
+  "positive"
+}
+
+fn main() {
+  print(describe(-4))
+  print(describe(0))
+  print(describe(9))
+}

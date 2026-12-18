@@ -1,0 +1,14 @@
+// N PAYMENT-SIGNATURE headers for one offer, one per line (each with its own nonce). TIN_APPROVE=x402.sign says yes.
+import "std/x402"
+
+fn main() {
+  let w = x402.wallet(env("TIN_WALLET_KEY")).unwrap()
+  let offer = w.quote(args()[0], x402.usd(0.01)).unwrap()
+  let n = parseInt(env("N")).or(10)
+  for i in 0..n {
+    match approve x402.sign(w, offer) {
+      Ok(Ok(h)) => print(h)
+      _ => print("not signed")
+    }
+  }
+}

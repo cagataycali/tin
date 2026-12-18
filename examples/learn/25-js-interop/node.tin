@@ -1,0 +1,9 @@
+import js "node:path" {
+  extern fn basename(path: string): string
+  extern fn extname(path: string): string
+}
+
+fn main() {
+  print(basename("/robots/arm/pose.tin"))
+  print(extname("/robots/arm/pose.tin"))
+}

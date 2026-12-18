@@ -1,0 +1,82 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "07b9ee1bfbab9aeb",
+   "agent": "A",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Red."
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_bdrk_qx3bod2s2grwh4et3ug6nljmpwtknazoanafs3ej6dvwyjgdknoa",
+    "responseModel": "anthropic.claude-haiku-4-5-20251001-v1:0",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 20,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 5,
+     "service_tier": "standard"
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 20,
+    "outputTokens": 5,
+    "streamed": true
+   }
+  },
+  {
+   "key": "9e5fd1a020127797",
+   "agent": "A",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "The Tin compiler was first committed on 15 November 2026."
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_bdrk_cltzpa7hnjyaqjjydlystkfyfhql6ih4f2blmngvwid74cdn6fcq",
+    "citations": [
+     {
+      "type": "char_location",
+      "cited_text": "The Tin compiler was first committed on 15 November 2026. ",
+      "document_index": 0,
+      "document_title": "Tin notes",
+      "start_char_index": 0,
+      "end_char_index": 58
+     }
+    ],
+    "responseModel": "anthropic.claude-haiku-4-5-20251001-v1:0",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 633,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 35,
+     "service_tier": "standard"
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 633,
+    "outputTokens": 35,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

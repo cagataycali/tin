@@ -1,0 +1,23 @@
+fn main() {
+  let line = readLine().or("")
+  var stack: int[] = []
+  for tok in line.words() {
+    if tok == "+" || tok == "-" || tok == "*" {
+      let b = stack.pop()
+      let a = stack.pop()
+      let r = match tok {
+        "+" => a + b
+        "-" => a - b
+        _ => a * b
+      }
+      stack.push(r)
+    } else {
+      stack.push(parseInt(tok.trim()).or(0))
+    }
+  }
+  if stack.len > 0 {
+    print(stack[stack.len - 1])
+  } else {
+    print(0)
+  }
+}

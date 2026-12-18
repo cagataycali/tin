@@ -1,0 +1,11 @@
+trait Shape {
+  fn area(s: Self): float
+}
+
+type Tri = { b: float, h: float }
+
+fn bigger<T: Shape>(a: T, b: T): T => if a.area() > b.area() { a } else { b }
+
+fn main() {
+  print(bigger(Tri { b: 1.0, h: 2.0 }, Tri { b: 2.0, h: 2.0 }))
+}

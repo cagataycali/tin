@@ -1,0 +1,15 @@
+// Ask the agent in ws-agent.tin one question.
+//   tin run examples/net/ws-agent-client.tin
+fn main() {
+  let ws = wsConnect("ws://localhost:8080/chat", []).unwrap()
+  ws.send("hello").unwrap()
+  for msg in ws {
+    match msg {
+      WsText(t) => {
+        print(t)
+        if t.contains("\"done\"") { ws.close() }
+      }
+      WsBinary(_) => {}
+    }
+  }
+}

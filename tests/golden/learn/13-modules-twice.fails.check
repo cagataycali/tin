@@ -1,0 +1,8 @@
+error: 'Joint' is already defined
+ --> lib/joints.tin:3:1
+  |
+3 | type Joint = { name: string, angle: float, limit: float }
+  | ^^^^^^^^^^
+  = note: the other one is at twice.fails.tin:4
+  = note: rename one, or import one of the files as a name (`import "./x.tin" as x`) so both can stay
+[exit 1]

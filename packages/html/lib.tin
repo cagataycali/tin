@@ -1,0 +1,137 @@
+// HTML templates on JSON data, a small Mustache-like language:
+//   {{name}} {{user.name}}  the value, HTML-escaped        {{{name}}}  the value as it is (trusted HTML only)
+//   {{#each items}}…{{/each}}  once per item; inside, {{.}} is the item and {{field}} reads the item first
+//   {{#if x}}…{{else}}…{{/if}}  x is true, a non-empty string/list, a non-zero number    {{! a comment }}
+// Missing values render as "". Unclosed sections are an Err. Pure.
+
+fn lookup(scopes: Json[], path: string): Json {
+  if path == "." { return scopes[scopes.len - 1] }
+  let parts = path.split(".")
+  var i = scopes.len - 1
+  while i >= 0 {
+    if scopes[i].has(parts[0]) {
+      var cur = scopes[i]
+      for p in parts { cur = cur.field(p) }
+      return cur
+    }
+    i = i - 1
+  }
+  Null
+}
+
+fn plain(j: Json): string => match j {
+  Null => ""
+  Str(s) => s
+  Num(n) => if n == float(int(n)) && n < 2147483647.0 && n > 0.0 - 2147483647.0 { "{int(n)}" } else { "{n}" }
+  Bool(b) => if b { "true" } else { "false" }
+  _ => j.stringify()
+}
+
+fn truthy(j: Json): bool => match j {
+  Null => false
+  Bool(b) => b
+  Num(n) => n != 0.0
+  Str(s) => s != ""
+  Arr(xs) => xs.len > 0
+  Obj(_) => true
+}
+
+/// Where the section that opens just before `from` ends: (start of its {{/name}}, start of a top-level {{else}} or -1, index after {{/name}}).
+fn closing(t: string, from: int, name: string): Result<(int, int, int), string> {
+  var depth = 0
+  var at = from
+  var elseAt = 0 - 1
+  while true {
+    let rest = t.slice(at, t.len)
+    let o = rest.indexOf("\{\{")
+    if o < 0 { return Err("\{\{#{name}\}\} is never closed with \{\{/{name}\}\}") }
+    let s = at + o
+    let e = t.slice(s, t.len).indexOf("\}\}")
+    if e < 0 { return Err("a tag at {s} is never closed with \}\}") }
+    let tag = t.slice(s + 2, s + e).trim()
+    if tag.startsWith("#each ") || tag.startsWith("#if ") { depth = depth + 1 }
+    else if tag == "/each" || tag == "/if" {
+      if depth == 0 {
+        if tag.slice(1, tag.len) != name { return Err("\{\{#{name}\}\} is closed by \{\{{tag}\}\}") }
+        return Ok((s, elseAt, s + e + 2))
+      }
+      depth = depth - 1
+    } else if tag == "else" && depth == 0 { elseAt = s }
+    at = s + e + 2
+  }
+  Err("unreachable")
+}
+
+fn renderIn(t: string, scopes: Json[]): Result<string, string> {
+  var out: string[] = []
+  var at = 0
+  while at < t.len {
+    let rest = t.slice(at, t.len)
+    let o = rest.indexOf("\{\{")
+    if o < 0 { out.push(rest); break }
+    out.push(rest.slice(0, o))
+    let s = at + o
+    if t.slice(s, s + 3) == "\{\{\{" {
+      let e = t.slice(s, t.len).indexOf("\}\}\}")
+      if e < 0 { return Err("\{\{\{ at {s} is never closed with \}\}\}") }
+      out.push(plain(lookup(scopes, t.slice(s + 3, s + e).trim())))
+      at = s + e + 3
+      continue
+    }
+    let e = t.slice(s, t.len).indexOf("\}\}")
+    if e < 0 { return Err("\{\{ at {s} is never closed with \}\}") }
+    let tag = t.slice(s + 2, s + e).trim()
+    let after = s + e + 2
+    if tag.startsWith("!") { at = after }
+    else if tag.startsWith("#each ") {
+      let (end, elseAt, next) = closing(t, after, "each")?
+      let body = t.slice(after, if elseAt >= 0 { elseAt } else { end })
+      let items = lookup(scopes, tag.slice(6, tag.len).trim()).items()
+      if items.len == 0 && elseAt >= 0 { out.push(renderIn(t.slice(elseAt + 8, end), scopes)?) }
+      for item in items { out.push(renderIn(body, scopes.concat([item]))?) }
+      at = next
+    } else if tag.startsWith("#if ") {
+      let (end, elseAt, next) = closing(t, after, "if")?
+      let yes = truthy(lookup(scopes, tag.slice(4, tag.len).trim()))
+      let part = if elseAt >= 0 { if yes { t.slice(after, elseAt) } else { t.slice(elseAt + 8, end) } } else if yes { t.slice(after, end) } else { "" }
+      out.push(renderIn(part, scopes)?)
+      at = next
+    } else if tag.startsWith("/") || tag == "else" {
+      return Err("\{\{{tag}\}\} without an opening section")
+    } else {
+      out.push(escapeHtml(plain(lookup(scopes, tag))))
+      at = after
+    }
+  }
+  Ok(join(out, ""))
+}
+
+/// The template filled in from `data`.
+fn render(template: string, data: Json): Result<string, string> => renderIn(template, [data])
+
+/// Escape text for HTML (& < > " ').
+fn escape(s: string): string => escapeHtml(s)
+
+fn data(): Json => parseJson("\{\"title\":\"<Tin>\",\"user\":\{\"name\":\"Ada\"\},\"items\":[\{\"n\":\"a\"\},\{\"n\":\"b\"\}],\"tags\":[\"x\",\"y\"],\"n\":3,\"none\":[]\}").unwrap()
+
+test "values are escaped, triple braces are not" {
+  assertEq(render("<h1>\{\{title\}\}</h1>\{\{\{title\}\}\}", data()), Ok("<h1>&lt;Tin&gt;</h1><Tin>"))
+  assertEq(render("hi \{\{user.name\}\} \{\{missing\}\}! \{\{n\}\}", data()), Ok("hi Ada ! 3"))
+}
+
+test "each, if, else, nesting" {
+  assertEq(render("<ul>\{\{#each items\}\}<li>\{\{n\}\} of \{\{user.name\}\}</li>\{\{/each\}\}</ul>", data()), Ok("<ul><li>a of Ada</li><li>b of Ada</li></ul>"))
+  assertEq(render("\{\{#each tags\}\}[\{\{.\}\}]\{\{/each\}\}", data()), Ok("[x][y]"))
+  assertEq(render("\{\{#each none\}\}x\{\{else\}\}empty\{\{/each\}\}", data()), Ok("empty"))
+  assertEq(render("\{\{#if user\}\}\{\{#if none\}\}A\{\{else\}\}B\{\{/if\}\}\{\{/if\}\}\{\{! note \}\}", data()), Ok("B"))
+}
+
+test "escape" {
+  assertEq(escape("<a href=\"x\">'&'</a>"), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;")
+}
+
+test "errors" {
+  assert(render("\{\{#each items\}\}x", data()).isErr())
+  assert(render("\{\{#if n\}\}x\{\{/each\}\}", data()).isErr())
+  assert(render("\{\{/if\}\}", data()).isErr())
+}

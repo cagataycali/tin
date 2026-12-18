@@ -1,0 +1,64 @@
+// fasta (Benchmarks Game): write DNA sequences, one copied from a fixed string and two drawn
+// from weighted random letters with the game's linear congruential generator. N = first argument.
+let IM = 139968
+let IA = 3877
+let IC = 29573
+let WIDTH = 60
+
+let ALU = "GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCACTTTGGGAGGCCGAGGCGGGCGGATCACCTGAGGTCAGGAGTTCGAGACCAGCCTGGCCAACATGGTGAAACCCCGTCTCTACTAAAAATACAAAAATTAGCCGGGCGTGGTGGCGCGCGCCTGTAATCCCAGCTACTCGGGAGGCTGAGGCAGGAGAATCGCTTGAACCCGGGAGGCGGAGGTTGCAGTGAGCCGAGATCGCGCCACTGCACTCCAGCCTGGGCGACAGAGCGAGACTCCGTCTCAAAAA"
+
+fn repeatFasta(src: string, n: int) {
+  let s = src + src.slice(0, WIDTH)
+  var pos = 0
+  var left = n
+  while left > 0 {
+    let w = if left < WIDTH { left } else { WIDTH }
+    print(s.slice(pos, pos + w))
+    pos += w
+    if pos >= src.len { pos -= src.len }
+    left -= w
+  }
+}
+
+fn randomFasta(letters: string[], probs: float[], n: int, seed0: int): int {
+  // cumulative probabilities
+  var cum: float[] = []
+  var acc = 0.0
+  for p in probs {
+    acc += p
+    cum.push(acc)
+  }
+  let last = cum.len - 1
+  var seed = seed0
+  var left = n
+  var line: string[] = []
+  while left > 0 {
+    let w = if left < WIDTH { left } else { WIDTH }
+    line = []
+    for i in 0..w {
+      seed = (seed * IA + IC) % IM
+      let r = float(seed) / float(IM)
+      var k = 0
+      while k < last && r >= cum[k] { k += 1 }
+      line.push(letters[k])
+    }
+    print(join(line, ""))
+    left -= w
+  }
+  seed
+}
+
+fn main() {
+  let a = args()
+  let n = if a.len > 0 { parseInt(a[0]).or(1000) } else { 1000 }
+  print(">ONE Homo sapiens alu")
+  repeatFasta(ALU, n * 2)
+  print(">TWO IUB ambiguity codes")
+  let iub = ["a", "c", "g", "t", "B", "D", "H", "K", "M", "N", "R", "S", "V", "W", "Y"]
+  let iubP = [0.27, 0.12, 0.12, 0.27, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02]
+  let seed = randomFasta(iub, iubP, n * 3, 42)
+  print(">THREE Homo sapiens frequency")
+  let hs = ["a", "c", "g", "t"]
+  let hsP = [0.3029549426680, 0.1979883004921, 0.1975473066391, 0.3015094502008]
+  randomFasta(hs, hsP, n * 5, seed)
+}

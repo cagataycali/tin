@@ -1,0 +1,5 @@
+agent A {
+  model: "bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  mcpServers: { x: { url: "https://x.example" } }
+}
+fn main() { print(A("q")) }

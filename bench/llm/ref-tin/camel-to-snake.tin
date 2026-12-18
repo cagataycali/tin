@@ -1,0 +1,17 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  let s = line.trim()
+  var out: char[] = []
+  for i, c in s.chars() {
+    if c.isUpper() {
+      if i > 0 { out.push('_') }
+      out.push(c.lower())
+    } else {
+      out.push(c)
+    }
+  }
+  print(fromChars(out))
+}

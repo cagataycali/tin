@@ -1,0 +1,29 @@
+// TechEmpower-style tests: GET /plaintext, /json and /db (one random row of a 10,000-row World table).
+// The db test reads SQLite (world.db, made by make-db.py), not the PostgreSQL server TechEmpower uses.
+import "std/sqlite"
+
+type Message = { message: string }
+type World = { id: int, randomNumber: int }
+
+server Tfb grants [net.listen(8080), fs.read, fs.write, db] {
+  get "/plaintext" (req) => "Hello, World!"
+  get "/json" (req) => Message { message: "Hello, World!" }
+  get "/db" (req): Response {
+    let id = int(random() * 10000.0) + 1
+    match sqlite.open("world.db") {
+      Ok(d) => {
+        let rows: Result<World[], string> = d.query("SELECT id, randomNumber FROM World WHERE id = ?", [SqlInt(id)])
+        d.close()
+        match rows {
+          Ok(rs) => if rs.len == 1 {
+            var r = respond(200, "\{\"id\":{rs[0].id},\"randomNumber\":{rs[0].randomNumber}\}")
+            r.headers.set("content-type", "application/json")
+            r
+          } else { respond(404, "no row") },
+          Err(e) => respond(500, e),
+        }
+      },
+      Err(e) => respond(500, e),
+    }
+  }
+}

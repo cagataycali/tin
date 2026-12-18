@@ -1,0 +1,8 @@
+fn main() {
+  let a = agent { model: "mock" }
+  let b = a.fresh()       // a copy with an empty conversation
+  print(a("one"))
+  print(a("two"))
+  print(b("three"))
+  print("a: {a.turns()}, b: {b.turns()}")
+}

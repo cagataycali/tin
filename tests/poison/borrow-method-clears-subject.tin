@@ -1,0 +1,16 @@
+// an inout method changes what a match is looking at
+type Box = { items: Option<string[]> }
+fn Box.clear(self: inout Box) { self.items = None }
+fn main() {
+  var b = Box { items: Some(["x{1}"]) }
+  match b.items {
+    Some(v) => {
+      let w = v
+      b.clear()
+      var junk = ["j{2}"]
+      junk.push("k")
+      print(("{w}"))
+    }
+    None => {}
+  }
+}

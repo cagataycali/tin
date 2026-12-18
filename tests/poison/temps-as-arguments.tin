@@ -1,0 +1,41 @@
+// New values passed straight into a call are freed after it: the callee must have copied
+// whatever it kept or returned. Each case keeps or returns part of the temporary.
+type Tree =
+  | Leaf(int)
+  | Node { left: Tree, right: Tree }
+type Bag = { items: int[], name: string }
+
+fn make(d: int): Tree => if d == 0 { Leaf(d) } else { Node { left: make(d - 1), right: make(d - 1) } }
+fn count(t: Tree): int => match t {
+  Leaf(_) => 1
+  Node { left, right } => count(left) + count(right)
+}
+fn leftOf(t: Tree): Tree => match t {
+  Leaf(n) => Leaf(n)
+  Node { left, right } => left
+}
+fn firstRow(rows: int[][]): int[] => rows[0]
+fn wrap(xs: int[]): Bag => Bag { items: xs, name: "bag" }
+fn keepInto(out: inout int[][], xs: int[]) { out.push(xs) }
+fn items(b: Bag): int[] => b.items
+fn grow(xs: int[], n: int): int[] {
+  var ys = xs
+  ys.push(n)
+  ys
+}
+
+fn main() {
+  var kept: int[][] = []
+  var total = 0
+  for i in 0..50 {
+    total += count(make(4))
+    let l = leftOf(make(3))
+    total += count(l)
+    let r = firstRow([[i, i], [0]])
+    keepInto(&kept, [i, i + 1])
+    let b = wrap(grow([i], i + 2))
+    total += r.len + b.items.len + items(Bag { items: [1, 2, 3], name: "t{i}" }).len
+    total += count(leftOf(leftOf(make(2))))
+  }
+  print("{total} {kept.len} {kept[49]} {kept[0]}")
+}

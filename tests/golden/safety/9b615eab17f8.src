@@ -1,0 +1,6 @@
+/// Run it.
+guarded tool fn t(prog: string): Result<ExecResult, string> => exec(prog, [])
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

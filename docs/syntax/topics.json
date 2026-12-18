@@ -1,0 +1,8 @@
+[
+  { "id": "hello", "title": "Hello", "note": "String interpolation is the same idea everywhere." },
+  { "id": "structs", "title": "Structs", "note": "Tin records are values: copying one copies the data." },
+  { "id": "errors", "title": "Errors", "note": "Tin and Rust return a Result and pass failures up with ?. Python and JavaScript throw." },
+  { "id": "concurrency", "title": "Concurrency", "note": "Tin has no async keyword: any function may suspend, spawn starts a task, await waits for it." },
+  { "id": "agent", "title": "Agent with a tool", "note": "Tin writes the tool schema from the function's types and runs the loop. Elsewhere you write both. Python, JavaScript and Rust use an offline stand-in for the model client, with the same behaviour as Tin's model: \"mock\"." },
+  { "id": "guarded", "title": "Guarded tool", "note": "In Tin a guarded tool cannot run without a person's yes, and code that calls it directly does not compile. Elsewhere the check is a line you must remember." }
+]

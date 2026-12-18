@@ -1,0 +1,26 @@
+fn validPart(p: string): bool {
+  if p.len == 0 || p.len > 3 { return false }
+  let cs = p.chars()
+  for c in cs {
+    if !c.isDigit() { return false }
+  }
+  if cs.len > 1 && cs[0] == '0' { return false }
+  let n = parseInt(p).or(-1)
+  n >= 0 && n <= 255
+}
+
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let s = line.trim()
+  let parts = s.split(".")
+  var ok = parts.len == 4
+  if ok {
+    for p in parts {
+      if !validPart(p) { ok = false }
+    }
+  }
+  print(if ok { "yes" } else { "no" })
+}

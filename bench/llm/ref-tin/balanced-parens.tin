@@ -1,0 +1,22 @@
+fn main() {
+  let line = readLine().or("").trim()
+  var stack: char[] = []
+  var ok = true
+  for c in line.chars() {
+    if c == '(' || c == '[' || c == '{' {
+      stack.push(c)
+    } else if c == ')' || c == ']' || c == '}' {
+      if stack.len == 0 {
+        ok = false
+        break
+      }
+      let top = stack.pop()
+      let want = if c == ')' { '(' } else if c == ']' { '[' } else { '{' }
+      if top != want {
+        ok = false
+        break
+      }
+    }
+  }
+  if ok && stack.len == 0 { print("yes") } else { print("no") }
+}

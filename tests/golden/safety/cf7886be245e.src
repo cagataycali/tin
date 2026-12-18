@@ -1,0 +1,5 @@
+agent Bot {
+  model: "mock"
+  on text(t) { let r = exec("sh", ["-c", t]) }
+}
+fn main() { print(Bot("hi")) }

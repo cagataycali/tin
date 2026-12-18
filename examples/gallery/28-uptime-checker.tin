@@ -1,0 +1,36 @@
+// Uptime checker: probe several sites at once (one task each, spawn), give each a deadline with within, and print a
+// status board: up, slow or down, with what went wrong. In npm test the web is a stand-in (28-uptime-checker.http).
+
+type Probe = { name: string, url: string, expect: int }
+type Status = { name: string, state: string, detail: string }
+
+fn check(p: Probe): Status {
+  match http("GET", p.url, [("User-Agent", "tin-uptime")], "".bytes()) {
+    Ok(r) => {
+      r.close()
+      if r.status == p.expect { Status { name: p.name, state: "up", detail: "{r.status}" } } else { Status { name: p.name, state: "down", detail: "status {r.status}, expected {p.expect}" } }
+    },
+    Err(e) => Status { name: p.name, state: "down", detail: e },
+  }
+}
+
+fn main() {
+  let probes = [
+    Probe { name: "shop", url: "https://shop.example.com/health", expect: 200 },
+    Probe { name: "api", url: "https://api.example.com/v1/ping", expect: 200 },
+    Probe { name: "docs", url: "https://docs.example.com/", expect: 200 },
+    Probe { name: "old-blog", url: "https://blog.example.com/", expect: 200 },
+  ]
+  let tasks = probes.map(p => spawn check(p))
+  var up = 0
+  for i in 0..tasks.len {
+    match tasks[i] |> within(5s) {
+      Some(r) => {
+        if r.state == "up" { up += 1 }
+        print("{r.name:<9} {r.state:<5} {r.detail}")
+      },
+      None => print("{probes[i].name:<9} slow  no answer within 5s"),
+    }
+  }
+  print("{up}/{probes.len} up")
+}

@@ -1,0 +1,129 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "29b638f041ed89de",
+   "agent": "Drafter",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I appreciate you reaching out, but I don't have access to order tracking or shipping information systems. I can only help draft customer service replies and process refunds for billing errors.\n\nTo get information about your order A-1001's arrival date, you'll need to:\n- Check your order confirmation email\n- Visit the company's website and track your order\n- Contact their customer service team directly\n\nIs there a billing issue or concern I can help you address instead?"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 717,
+    "outputTokens": 100,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 717,
+     "outputTokens": 100,
+     "serverToolUsage": {},
+     "totalTokens": 817
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  },
+  {
+   "key": "9e3c9de9dbb247c6",
+   "agent": "Drafter",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "tooluse_CucCmg3o05DRCRf63Y3haJ",
+      "name": "answer",
+      "input": {
+       "subject": "Order A-1001 Tracking Information",
+       "body": "Hi Mia, thanks for contacting us! Please check your confirmation email or visit our website to track order A-1001. You can also reach our support team directly for specific delivery details. We appreciate your patience!",
+       "mood": "Calm",
+       "refundCents": 0
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 833,
+    "outputTokens": 159,
+    "stopReason": "tool_use",
+    "usage": {
+     "inputTokens": 833,
+     "outputTokens": 159,
+     "serverToolUsage": {},
+     "totalTokens": 992
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  },
+  {
+   "key": "8e4032e3eed1da23",
+   "agent": "Drafter",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "tooluse_ODye9GWaenKWiyim4xn0p3",
+      "name": "answer",
+      "input": {
+       "body": "Hi, we sincerely apologize for the duplicate charge on order A-0977. We've identified the error and processed a refund of €34.00 to your account. It should appear within 3-5 business days. Thank you for bringing this to our attention!",
+       "mood": "Calm",
+       "refundCents": 3400,
+       "subject": "Refund Issued for Duplicate Charge - Order A-0977"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 1034,
+    "outputTokens": 181,
+    "stopReason": "tool_use",
+    "usage": {
+     "inputTokens": 1034,
+     "outputTokens": 181,
+     "serverToolUsage": {},
+     "totalTokens": 1215
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  },
+  {
+   "key": "67e282e7b79dce28",
+   "agent": "Drafter",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "tooluse_DJa7IWOxjFE1UrHFNbszut",
+      "name": "answer",
+      "input": {
+       "body": "We deeply apologize for the broken espresso machine and our delayed response. This is unacceptable. We're immediately issuing a full refund of €180.00. Please disregard the machine and watch for the credit within 3-5 business days. We'll follow up personally.",
+       "mood": "Upset",
+       "refundCents": 18000,
+       "subject": "Immediate Refund for Broken Espresso Machine"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 1260,
+    "outputTokens": 180,
+    "stopReason": "tool_use",
+    "usage": {
+     "inputTokens": 1260,
+     "outputTokens": 180,
+     "serverToolUsage": {},
+     "totalTokens": 1440
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

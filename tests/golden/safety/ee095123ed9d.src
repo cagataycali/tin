@@ -1,0 +1,2 @@
+agent A { model: "mock" }
+fn main() { let n = parseInt(A("n?")).or(1); match wsConnect("https://example.com/items/{n}", []) { Ok(_) => print("open"), Err(e) => print(e) } }

@@ -1,0 +1,27 @@
+---
+// The docs home's card "A server in one file": requests arrive, each runs in a fresh instance of the program, and
+// the answers go back.
+import Figure from '../diagrams/Figure.astro'
+import Box from '../diagrams/Box.astro'
+import Token from '../diagrams/Token.astro'
+import { motion } from '../diagrams/motion'
+const m = motion('build-server', 9)
+const reqs = [0.5, 1.6].map((t) => m.travel([[110, 46], [148, 46]], t, t + 0.9, t + 1.0))
+const resps = [2.4, 3.5].map((t) => m.travel([[148, 86], [110, 86]], t, t + 0.9, t + 1.1))
+const runs = [[1.4, 2.6], [2.5, 3.7]].map((w) => m.show(w as [number, number]))
+---
+<Figure id="build-server" motion={m} bare title="A server answering requests"
+  desc="Requests to POST /ask arrive at the server. Each runs in a fresh instance of the program, which asks the agent, and its answer goes back with status 200."
+  wide={[320, 132]}>
+  <Fragment slot="wide">
+    <Box x={2} y={30} w={62} h={72} title="web" sub="visitors" />
+    <g class="bubble"><rect class="b" x="196" y="16" width="122" height="100" rx="12" /></g>
+    <text class="t mid" x="257" y="38">Api</text>
+    <Box x={210} y={50} w={44} h={52} title="1" />
+    <Box x={260} y={50} w={44} h={52} title="2" />
+    {runs.map((r, i) => <rect class:list={['on', r]} x={210 + i * 50} y="50" width="44" height="52" rx="12" />)}
+    <text class="m mid" x="104" y="126">a fresh instance each</text>
+    {reqs.map((r) => <Token text="POST /ask" move={r} />)}
+    {resps.map((r) => <Token text="200" tone="ok" move={r} />)}
+  </Fragment>
+</Figure>

@@ -1,0 +1,20 @@
+type Kind = | Fact | Guess
+type Note = { text: string, kind: Kind, tags: string[] }
+/// Look up a word.
+tool fn define(word: string): Note => Note { text: "{word} means {word.upper()}", kind: Fact, tags: [word, "dict"] }
+agent Clerk {
+  model: "mock"
+  tools: [define]
+  on toolResult(name, output, ok) => print("  {name}: {output}")
+}
+fn main() {
+  var notes: Note[] = []
+  for w in ["tin", "zinc"] {
+    print(Clerk("define '{w}'"))
+    notes.push(define(w))
+  }
+  let first = notes[0]
+  notes[0] = Note { text: "replaced", kind: Guess, tags: [] }
+  print("{first.text} {first.kind} {first.tags}")
+  print(notes[0])
+}

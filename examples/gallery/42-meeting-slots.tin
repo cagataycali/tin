@@ -1,0 +1,34 @@
+// Meeting slots: given three people's busy times on one day and their working hours, find every free slot of at
+// least 30 minutes that suits all of them — the core of every scheduling assistant, on std/time dates.
+import "std/time"
+
+type Busy = { who: string, from: int, to: int }
+
+fn hm(s: string): int => parseInt(s.slice(0, 2)).or(0) * 60 + parseInt(s.slice(3, 5)).or(0)
+
+fn clock(m: int): string => "{m / 60:02}:{m % 60:02}"
+
+fn main() {
+  let day = time.parseDate("2026-11-23").unwrap()
+  let busy = [
+    Busy { who: "ada", from: hm("09:00"), to: hm("10:30") },
+    Busy { who: "ada", from: hm("13:00"), to: hm("14:00") },
+    Busy { who: "bob", from: hm("10:00"), to: hm("11:00") },
+    Busy { who: "bob", from: hm("15:30"), to: hm("17:00") },
+    Busy { who: "cy", from: hm("11:30"), to: hm("12:15") },
+  ]
+  // working hours shared by all three: 09:00 to 17:30
+  let start = hm("09:00")
+  let end = hm("17:30")
+  let sorted = busy.sortBy((a, b) => a.from < b.from)
+  var free: (int, int)[] = []
+  var at = start
+  for b in sorted {
+    if b.from > at { free.push((at, b.from)) }
+    if b.to > at { at = b.to }
+  }
+  if at < end { free.push((at, end)) }
+  let weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][day.weekday()]
+  print("free for ada, bob and cy on {weekday} {day}:")
+  for (a, b) in free.filter(s => s.1 - s.0 >= 30) { print("  {clock(a)}-{clock(b)} ({b - a} min)") }
+}

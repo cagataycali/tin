@@ -1,0 +1,7 @@
+---
+// The tokens of one drawing: what is said, and the motion.ts travel class of each.
+import Token from './Token.astro'
+interface Props { said: [text: string, tone?: 'ok' | 'warm'][]; moves: string[] }
+const { said, moves } = Astro.props
+---
+{said.map(([text, tone], i) => <Token text={text} tone={tone} move={moves[i]} />)}

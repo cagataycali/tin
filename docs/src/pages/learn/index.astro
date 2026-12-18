@@ -1,0 +1,35 @@
+---
+// Learn: the list of chapters. Reading progress is one line, shown once there is any.
+import Style from '../../components/Style.astro'
+import Base from '../../layouts/Base.astro'
+import { parts, learnChapters } from '../../lib/learn'
+import LearnProgress from '../../components/LearnProgress.astro'
+import Canny from '../../components/Canny.astro'
+import { partTone, toneOf } from '../../components/learn-tones'
+---
+<Base title="Learn Tin" current="learn" description="Learn Tin in short chapters. Tin is a programming language for agents and the robots they move.">
+  <Style slot="head" file="book.css" />
+  <div class="book-head">
+    <div>
+      <h1>Learn Tin</h1>
+      <p><a href="../how/">How Tin works</a>, in pictures.</p>
+    </div>
+    <div class="book-art dots"><Canny pose="yes" size={120} /></div>
+  </div>
+  <p class="progress" hidden><span class="p-count"></span> · <a class="p-next" href="#"></a> · <button type="button" class="p-reset">Reset</button></p>
+  {parts.map((p) => (
+    <section class={`part t-${partTone[p.id] ?? 'tin'}`} aria-labelledby={`part-${p.id}`}>
+      {parts.length > 1 ? <><h2 id={`part-${p.id}`}>{p.id}. {p.title}</h2><p class="part-blurb">{p.blurb}</p></> : <h2 id={`part-${p.id}`} class="vh">Chapters</h2>}
+      <ol class="chapters">
+        {learnChapters.map((ch, i) => ({ ch, i })).filter(({ ch }) => ch.part === p.id).map(({ ch, i }) => (
+          <li class:list={[`t-${toneOf(ch.slug)}`, { soon: !ch.written }]}>
+            {ch.written
+              ? <a href={`${ch.slug}/`}><span class="num">{i + 1}</span><span><span class="t">{ch.title}</span><span class="lead" set:html={ch.lead} /></span></a>
+              : <span class="row"><span class="num">{i + 1}</span><span><span class="t">{ch.title}</span> <span class="m">(soon)</span><span class="lead" set:html={ch.lead} /></span></span>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  ))}
+  <LearnProgress mode="index" />
+</Base>

@@ -1,0 +1,3 @@
+import js "node:child_process" { extern fn execSync(cmd: string): string }
+agent A { model: "mock" }
+fn main() { for r in map(["a"], (q: string) => A(q)) { print(execSync(r)) } }

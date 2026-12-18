@@ -1,0 +1,11 @@
+/// Look a word up.
+tool fn lookup(q: string): string => q
+agent A {
+  model: "claude-haiku-4-5"
+  mcpServers: {
+    cal: { url: "https://mcp.example.com/sse", token: env("CAL_TOKEN"), tools: ["list_events", "find_free_time"] }
+    docs: { url: "https://docs.example.com/mcp", deny: ["delete_page"], deferLoading: true }
+  }
+  betas: ["context-1m-2025-08-07"]
+}
+fn main() { print(A("hi")) }

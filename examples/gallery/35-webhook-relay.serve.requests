@@ -1,0 +1,12 @@
+POST /github {"ref":"refs/heads/main","pusher":{"name":"ada"},"commits":[{"id":"a"},{"id":"b"}],"repository":{"full_name":"acme/shop"}}
+  x-github-event: push
+  x-hub-signature-256: sha256=c275644b409ef803b3852360826582e97104e53e3b3e14b8cfdd4e7f97bbb2c9
+POST /github {"action":"opened","number":57,"pull_request":{"title":"Coupons in the cart"},"repository":{"full_name":"acme/shop"}}
+  x-github-event: pull_request
+  x-hub-signature-256: sha256=e62d98ab75c94889e1ff1993735290ab1960d095d9b67d06574616c399a9d8b8
+POST /github {"action":"created","repository":{"full_name":"acme/shop"}}
+  x-github-event: star
+  x-hub-signature-256: sha256=a4e6753de853d07ed92bda2c3286b2d61ecc32c0cf7dc2795091e90bf4a7ae74
+POST /github {"ref":"refs/heads/main","pusher":{"name":"ada"},"commits":[{"id":"a"},{"id":"b"}],"repository":{"full_name":"acme/shop"}}
+  x-github-event: push
+  x-hub-signature-256: sha256=e62d98ab75c94889e1ff1993735290ab1960d095d9b67d06574616c399a9d8b8

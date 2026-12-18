@@ -1,0 +1,11 @@
+{
+ "commit": "d3dab7b+bench",
+ "machine": "Mac mini (M-series, 14 cores), load ~14-30 (other builds running)",
+ "path": "zenohMesh().estop (Tin's own path) -> strands/tinbench/@estop -> strands_robots peer_robot.py (sim SO-101, state 50 Hz) hold line",
+ "design": "3 arms interleaved stop by stop, shuffled order each round; QOS2 = a second identical QOS host (A/A); resume after each stop; observe+act flood on a separate session",
+ "n_per_arm": 1000, "lost": 0, "flood_ops": 76886,
+ "QOS": { "landed": 1000, "p50_ms": 0.552, "p90_ms": 2.609, "p99_ms": 30.602, "max_ms": 49.146 },
+ "QOS2": { "landed": 1000, "p50_ms": 0.583, "p90_ms": 3.811, "p99_ms": 33.286, "max_ms": 50.915 },
+ "DEFAULT": { "landed": 1000, "p50_ms": 0.558, "p90_ms": 3.513, "p99_ms": 35.046, "max_ms": 72.646 },
+ "reading": "On one machine the e-stop QoS does not measurably change p50/p90/p99: QOS vs DEFAULT p99 differ by 4.4 ms, the A/A pair by 2.7 ms. The default arm has the worst max (72.6 vs 49-51 ms). Supersedes an earlier sequential run (p99 41.5 vs 23.0 ms), whose difference came from the arms' order, not QoS."
+}

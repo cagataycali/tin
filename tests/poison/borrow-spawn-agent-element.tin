@@ -1,0 +1,24 @@
+// spawn on an agent held by an array, a field of an element and a map: the task holds a reference of its own
+agent A { model: "mock" }
+type H = { bot: Agent }
+fn main() {
+  var agents = [A.fresh(), A.fresh()]
+  var hs = [H { bot: A.fresh() }]
+  var m: Map<string, Agent> = newMap()
+  m["k"] = A.fresh()
+  var prompt = "p{1}"
+  var ts: Task<string>[] = []
+  ts.push(spawn agents[0].ask(prompt))
+  ts.push(spawn agents[1](prompt))
+  ts.push(spawn hs[0].bot.ask(prompt))
+  ts.push(spawn m["k"].ask(prompt))
+  let one = agents[0]
+  ts.push(spawn one.ask(prompt))
+  ts.push(spawn A.fresh().ask(prompt))
+  ts.push(spawn A.ask(prompt))
+  agents = [A.fresh()]
+  hs = []
+  m = newMap()
+  prompt = "q{2}"
+  for t in ts { print(await t) }
+  print(agents[0].ask(prompt)) }

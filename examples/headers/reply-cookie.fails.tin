@@ -1,0 +1,6 @@
+// Refused at compile time: a model's reply may not choose a cookie the server sets (session fixation).
+agent Clerk { model: "mock" }
+
+server Api grants [net.listen(8080), model] {
+  get "/login" (req) => respond(200, "hi").setCookie(cookie("sid", Clerk("pick a session id")))
+}

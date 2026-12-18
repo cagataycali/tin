@@ -1,0 +1,10 @@
+// spawn print of a var, and show() of a string
+fn main() { var ts: Task<void>[] = []
+  var s = "sp{1}"
+  ts.push(spawn print(s))
+  var u = s.show()
+  u += "!"
+  s = "zz"
+  var j = "q{2}" + "r"
+  for t in ts { await t }
+  print("{s} {u} {j}") }

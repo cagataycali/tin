@@ -1,0 +1,999 @@
+{
+ "recorded": "2026-12-12",
+ "commit": "2af31598",
+ "machine": "Apple M5 Pro, darwin",
+ "sources": {
+  "hear": "bde39136ed801520bfc3aa283cf8e31469c014604655beecdb588b7ba11087d8",
+  "watch": "b66a460d1950d7ab7496c92f25938d25cff62ab71ecddd4d1b4a8b2e24bfec08",
+  "talk": "7f4683b4d967727fe235774da4d26311b5c00b7d6f6ec8fe5f979d594030ac1e",
+  "draw": "b7e5339f775a22420cd75b1f7e38055ace6be1512b48a454a250b6095d5c99f4"
+ },
+ "hear": {
+  "model": "gpt-6.3-astra",
+  "exe": 1619320,
+  "wall": 3672.2,
+  "cpu": 4.8,
+  "rss": 4079616,
+  "waiting": 3660.2,
+  "own": 12,
+  "instant": {
+   "wall": 4.3,
+   "cpu": 2.7,
+   "rss": 4128768
+  },
+  "printed": "It’s currently clear and 18°C (64°F) in Paris.",
+  "events": [
+   {
+    "t": 8,
+    "kind": "send",
+    "path": "/responses",
+    "bytes": 98156,
+    "kinds": [
+     "input_audio"
+    ]
+   },
+   {
+    "t": 1469.1,
+    "kind": "first"
+   },
+   {
+    "t": 2468.8,
+    "kind": "tool",
+    "name": "weather",
+    "input": "{\"city\":\"Paris, France\"}",
+    "call": "call_4f9e8ee04c7b4f4e9eefafc487588bcb"
+   },
+   {
+    "t": 2470.4,
+    "kind": "done",
+    "usage": {
+     "input_tokens": 110,
+     "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+       "ttl_30m_tokens": 0,
+       "ttl_12h_tokens": 0
+      }
+     },
+     "output_tokens": 19,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 129
+    }
+   },
+   {
+    "t": 2470.4,
+    "kind": "answered"
+   },
+   {
+    "t": 2471.5,
+    "kind": "result",
+    "output": "18C and clear in Paris, France"
+   },
+   {
+    "t": 2471.5,
+    "kind": "send",
+    "path": "/responses",
+    "bytes": 98415,
+    "kinds": [
+     "input_audio"
+    ]
+   },
+   {
+    "t": 3133,
+    "kind": "first"
+   },
+   {
+    "t": 3539.7,
+    "kind": "text",
+    "text": "It"
+   },
+   {
+    "t": 3539.7,
+    "kind": "text",
+    "text": "’s"
+   },
+   {
+    "t": 3539.7,
+    "kind": "text",
+    "text": " currently"
+   },
+   {
+    "t": 3540.1,
+    "kind": "text",
+    "text": " clear"
+   },
+   {
+    "t": 3540.1,
+    "kind": "text",
+    "text": " and"
+   },
+   {
+    "t": 3540.1,
+    "kind": "text",
+    "text": " "
+   },
+   {
+    "t": 3620.6,
+    "kind": "text",
+    "text": "18"
+   },
+   {
+    "t": 3620.6,
+    "kind": "text",
+    "text": "°C"
+   },
+   {
+    "t": 3620.6,
+    "kind": "text",
+    "text": " ("
+   },
+   {
+    "t": 3620.6,
+    "kind": "text",
+    "text": "64"
+   },
+   {
+    "t": 3620.6,
+    "kind": "text",
+    "text": "°F"
+   },
+   {
+    "t": 3621,
+    "kind": "text",
+    "text": ")"
+   },
+   {
+    "t": 3621,
+    "kind": "text",
+    "text": " in"
+   },
+   {
+    "t": 3621,
+    "kind": "text",
+    "text": " Paris"
+   },
+   {
+    "t": 3621,
+    "kind": "text",
+    "text": "."
+   },
+   {
+    "t": 3669.3,
+    "kind": "done",
+    "usage": {
+     "input_tokens": 147,
+     "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+       "ttl_30m_tokens": 0,
+       "ttl_12h_tokens": 0
+      }
+     },
+     "output_tokens": 19,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 166
+    }
+   },
+   {
+    "t": 3669.3,
+    "kind": "answered"
+   },
+   {
+    "t": 3670,
+    "kind": "print",
+    "text": "It’s currently clear and 18°C (64°F) in Paris."
+   },
+   {
+    "t": 3672.2,
+    "kind": "exit"
+   }
+  ],
+  "input": {
+   "audio": "hear-ask.m4a",
+   "seconds": 2.16,
+   "peaks": [
+    0.28,
+    0.55,
+    0.86,
+    0.92,
+    0.84,
+    0.57,
+    0.2,
+    0.62,
+    0.67,
+    0.68,
+    0.42,
+    0.22,
+    0.07,
+    0.01,
+    0.03,
+    0.4,
+    0.71,
+    0.64,
+    0.55,
+    0.33,
+    0.45,
+    0.68,
+    0.68,
+    0.64,
+    0.64,
+    0.58,
+    0.46,
+    0.18,
+    0.69,
+    0.7,
+    0.67,
+    0.7,
+    0.77,
+    0.85,
+    0.93,
+    0.66,
+    0.66,
+    0.62,
+    0.56,
+    0.13,
+    0.06,
+    0.09,
+    0.32,
+    0.59,
+    0.9,
+    0.9,
+    0.71,
+    0.74,
+    0.75,
+    0.74,
+    0.81,
+    0.79,
+    0.58,
+    0.28,
+    0.14,
+    0.11,
+    0.18,
+    0.13,
+    0.47,
+    0.61,
+    0.95,
+    0.97,
+    0.91,
+    0.88,
+    0.69,
+    0.73,
+    0.74,
+    0.31,
+    0.09,
+    0.18,
+    0.64,
+    0.65,
+    0.66,
+    0.74,
+    0.68,
+    0.84,
+    1,
+    0.92,
+    0.84,
+    0.81,
+    0.79,
+    0.75,
+    0.58,
+    0.5,
+    0.23,
+    0.08,
+    0.05,
+    0.01,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "watch": {
+  "model": "gpt-6.3-astra",
+  "exe": 1618712,
+  "wall": 5751.2,
+  "cpu": 66.5,
+  "rss": 8749056,
+  "waiting": 5725.9,
+  "own": 25.3,
+  "instant": {
+   "wall": 14.9,
+   "cpu": 13.4,
+   "rss": 8716288
+  },
+  "printed": "The robotic arm bends and straightens repeatedly.",
+  "events": [
+   {
+    "t": 8.9,
+    "kind": "send",
+    "path": "/files",
+    "bytes": 120767
+   },
+   {
+    "t": 1022.5,
+    "kind": "first"
+   },
+   {
+    "t": 1022.8,
+    "kind": "file",
+    "bytes": 120230
+   },
+   {
+    "t": 1022.8,
+    "kind": "answered"
+   },
+   {
+    "t": 1024.7,
+    "kind": "send",
+    "path": "/responses",
+    "bytes": 380,
+    "kinds": [
+     "input_video_reference",
+     "input_text"
+    ]
+   },
+   {
+    "t": 1333.8,
+    "kind": "first"
+   },
+   {
+    "t": 2268.9,
+    "kind": "video_metadata_call"
+   },
+   {
+    "t": 2951.2,
+    "kind": "video_metadata_call_output"
+   },
+   {
+    "t": 4180.1,
+    "kind": "video_read_call",
+    "fps": 3,
+    "size": {
+     "width": 294,
+     "height": 220
+    }
+   },
+   {
+    "t": 4834.7,
+    "kind": "video_read_call_output",
+    "frames": 9
+   },
+   {
+    "t": 5436.2,
+    "kind": "text",
+    "text": "The"
+   },
+   {
+    "t": 5436.4,
+    "kind": "text",
+    "text": " robotic"
+   },
+   {
+    "t": 5436.4,
+    "kind": "text",
+    "text": " arm"
+   },
+   {
+    "t": 5436.4,
+    "kind": "text",
+    "text": " bends"
+   },
+   {
+    "t": 5646.4,
+    "kind": "text",
+    "text": " and"
+   },
+   {
+    "t": 5646.4,
+    "kind": "text",
+    "text": " straight"
+   },
+   {
+    "t": 5646.4,
+    "kind": "text",
+    "text": "ens"
+   },
+   {
+    "t": 5646.4,
+    "kind": "text",
+    "text": " repeatedly"
+   },
+   {
+    "t": 5646.4,
+    "kind": "text",
+    "text": "."
+   },
+   {
+    "t": 5736.7,
+    "kind": "done",
+    "usage": {
+     "input_tokens": 1505,
+     "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+       "ttl_30m_tokens": 0,
+       "ttl_12h_tokens": 0
+      }
+     },
+     "output_tokens": 124,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 1629
+    }
+   },
+   {
+    "t": 5736.7,
+    "kind": "answered"
+   },
+   {
+    "t": 5750.1,
+    "kind": "print",
+    "text": "The robotic arm bends and straightens repeatedly."
+   },
+   {
+    "t": 5751.2,
+    "kind": "exit"
+   }
+  ],
+  "input": {
+   "video": "arm.mp4",
+   "poster": "arm-poster.jpg",
+   "seconds": 3,
+   "bytes": 120230,
+   "read": [
+    {
+     "at": 0,
+     "image": "read-0.jpg"
+    },
+    {
+     "at": 0.3333333333333333,
+     "image": "read-1.jpg"
+    },
+    {
+     "at": 0.6666666666666666,
+     "image": "read-2.jpg"
+    },
+    {
+     "at": 1,
+     "image": "read-3.jpg"
+    },
+    {
+     "at": 1.3333333333333333,
+     "image": "read-4.jpg"
+    },
+    {
+     "at": 1.6666666666666667,
+     "image": "read-5.jpg"
+    },
+    {
+     "at": 2,
+     "image": "read-6.jpg"
+    },
+    {
+     "at": 2.3333333333333335,
+     "image": "read-7.jpg"
+    },
+    {
+     "at": 2.6666666666666665,
+     "image": "read-8.jpg"
+    }
+   ]
+  }
+ },
+ "talk": {
+  "model": "gpt-realtime-2.1",
+  "exe": 970520,
+  "wall": 8682.7,
+  "cpu": 77.7,
+  "rss": 15286272,
+  "printed": "you:  Hi, is the workshop open on Saturday?\n  hours {\"day\":\"Saturday\"}\ndesk: Let me quickly check the schedule for Saturday.\ndesk: Yes, it’s open on Saturday from 10 to 4.",
+  "events": [
+   {
+    "t": 5030.3,
+    "kind": "sound"
+   },
+   {
+    "t": 5168.2,
+    "kind": "print",
+    "text": "you:  Hi, is the workshop open on Saturday?"
+   },
+   {
+    "t": 5512.9,
+    "kind": "print",
+    "text": "  hours {\"day\":\"Saturday\"}"
+   },
+   {
+    "t": 5512.9,
+    "kind": "print",
+    "text": "desk: Let me quickly check the schedule for Saturday."
+   },
+   {
+    "t": 6671.4,
+    "kind": "print",
+    "text": "desk: Yes, it’s open on Saturday from 10 to 4."
+   },
+   {
+    "t": 8682.7,
+    "kind": "exit"
+   }
+  ],
+  "growth": [
+   [
+    5030.3,
+    400
+   ],
+   [
+    5113,
+    800
+   ],
+   [
+    5246,
+    1200
+   ],
+   [
+    5284.4,
+    1600
+   ],
+   [
+    5319,
+    2000
+   ],
+   [
+    5362.7,
+    2550
+   ],
+   [
+    6103.2,
+    2950
+   ],
+   [
+    6220.9,
+    3350
+   ],
+   [
+    6267.5,
+    3750
+   ],
+   [
+    6360.6,
+    4150
+   ],
+   [
+    6478.4,
+    4550
+   ],
+   [
+    6547.9,
+    4950
+   ],
+   [
+    6612.6,
+    5350
+   ],
+   [
+    6641.8,
+    5750
+   ],
+   [
+    6656.2,
+    5950
+   ]
+  ],
+  "input": {
+   "audio": "talk-ask.m4a",
+   "seconds": 3.6,
+   "peaks": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.02,
+    0.09,
+    0.86,
+    1,
+    0.98,
+    0.83,
+    0.46,
+    0.39,
+    0.17,
+    0.08,
+    0.01,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.61,
+    0.64,
+    0.45,
+    0.38,
+    0.25,
+    0.73,
+    0.47,
+    0.1,
+    0.32,
+    0.83,
+    0.85,
+    0.25,
+    0.07,
+    0.3,
+    0.34,
+    0.3,
+    0.37,
+    0.35,
+    0.31,
+    0.01,
+    0.2,
+    0.01,
+    0.54,
+    0.53,
+    0.45,
+    0.05,
+    0.15,
+    0.51,
+    0.5,
+    0.17,
+    0.17,
+    0.06,
+    0.33,
+    0.37,
+    0.26,
+    0.25,
+    0.3,
+    0.42,
+    0.28,
+    0.34,
+    0.35,
+    0.35,
+    0.32,
+    0.39,
+    0.36,
+    0.39,
+    0.52,
+    0.46,
+    0.4,
+    0.15,
+    0.02,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "output": {
+   "audio": "talk-reply.m4a",
+   "seconds": 5.95,
+   "peaks": [
+    0.22,
+    0.43,
+    0.42,
+    0.34,
+    0.46,
+    0.46,
+    0.39,
+    0.02,
+    0.2,
+    0.71,
+    0.43,
+    0.29,
+    0.4,
+    0.3,
+    0.37,
+    0.55,
+    0.2,
+    0.58,
+    0.55,
+    0.57,
+    1,
+    0.9,
+    0.25,
+    0.64,
+    0.64,
+    0.52,
+    0.13,
+    0.53,
+    0.48,
+    0.55,
+    0.99,
+    0.59,
+    0.32,
+    0.37,
+    0.23,
+    0.07,
+    0.01,
+    0.01,
+    0,
+    0,
+    0,
+    0.81,
+    0.96,
+    0.44,
+    0.31,
+    0.37,
+    0.37,
+    0.09,
+    0.01,
+    0.01,
+    0.01,
+    0,
+    0,
+    0.01,
+    0.13,
+    0.61,
+    0.33,
+    0.64,
+    0.48,
+    0.71,
+    0.42,
+    0.59,
+    0.41,
+    0.24,
+    0.61,
+    0.55,
+    0.33,
+    0.57,
+    0.72,
+    0.54,
+    0.71,
+    0.49,
+    0.52,
+    0.47,
+    0.36,
+    0.06,
+    0.84,
+    0.47,
+    0.35,
+    0.33,
+    0.56,
+    0.52,
+    0.35,
+    0.15,
+    0.59,
+    0.57,
+    0.68,
+    0.14,
+    0.02,
+    0.01,
+    0.01,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "draw": {
+  "model": "gpt-6.3-astra",
+  "painter": "gpt-image-2.6-flare",
+  "exe": 1669656,
+  "wall": 21497.3,
+  "cpu": 61.8,
+  "rss": 16728064,
+  "waiting": 21442.4,
+  "own": 54.8,
+  "instant": {
+   "wall": 30.5,
+   "cpu": 28.2,
+   "rss": 18415616
+  },
+  "printed": "Here’s your charming little wind-up tin robot!",
+  "events": [
+   {
+    "t": 6.5,
+    "kind": "send",
+    "path": "/responses",
+    "bytes": 446,
+    "kinds": [
+     "input_text"
+    ]
+   },
+   {
+    "t": 347.1,
+    "kind": "first"
+   },
+   {
+    "t": 4251,
+    "kind": "tool",
+    "name": "draw",
+    "input": "{\"scene\":\"A charming vintage wind-up tin toy robot, full body in three-quarter view, with a big brass butterfly winding key protruding from its back, a boxy sky-blue enamel body, red accordion arms, chunky red boots, round yellow eyes and a friendly little grille smile. Lithographed dials, folded tin seams, tiny rivets and worn paint edges. Playful mid-step pose on a warm cream backdrop with a soft grounding shadow, beautifully detailed retro gouache illustration.\"}",
+    "call": "call_ac5f511dcb3e4a9d8c5eb09de0f458bb"
+   },
+   {
+    "t": 4260.6,
+    "kind": "done",
+    "usage": {
+     "input_tokens": 59,
+     "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+       "ttl_30m_tokens": 0,
+       "ttl_12h_tokens": 0
+      }
+     },
+     "output_tokens": 111,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 170
+    }
+   },
+   {
+    "t": 4260.6,
+    "kind": "answered"
+   },
+   {
+    "t": 4261.4,
+    "kind": "send",
+    "path": "/images/generations",
+    "bytes": 501,
+    "kinds": []
+   },
+   {
+    "t": 19794,
+    "kind": "first"
+   },
+   {
+    "t": 20184.9,
+    "kind": "image",
+    "bytes": 2769054,
+    "size": "1024x1536",
+    "quality": "xhigh",
+    "usage": {
+     "input_tokens": 101,
+     "input_tokens_details": {
+      "image_tokens": 0,
+      "text_tokens": 101
+     },
+     "output_tokens": 2459,
+     "output_tokens_details": {
+      "image_tokens": 2459,
+      "text_tokens": 0
+     },
+     "total_tokens": 2560
+    }
+   },
+   {
+    "t": 20184.9,
+    "kind": "answered"
+   },
+   {
+    "t": 20228.7,
+    "kind": "result",
+    "output": "drawn.png"
+   },
+   {
+    "t": 20228.7,
+    "kind": "send",
+    "path": "/responses",
+    "bytes": 1127,
+    "kinds": [
+     "input_text"
+    ]
+   },
+   {
+    "t": 20586.6,
+    "kind": "first"
+   },
+   {
+    "t": 21225.1,
+    "kind": "text",
+    "text": "Here"
+   },
+   {
+    "t": 21225.1,
+    "kind": "text",
+    "text": "’s"
+   },
+   {
+    "t": 21225.1,
+    "kind": "text",
+    "text": " your"
+   },
+   {
+    "t": 21225.1,
+    "kind": "text",
+    "text": " charming"
+   },
+   {
+    "t": 21493.2,
+    "kind": "text",
+    "text": " little"
+   },
+   {
+    "t": 21493.4,
+    "kind": "text",
+    "text": " wind"
+   },
+   {
+    "t": 21493.4,
+    "kind": "text",
+    "text": "-up"
+   },
+   {
+    "t": 21493.4,
+    "kind": "text",
+    "text": " tin"
+   },
+   {
+    "t": 21493.4,
+    "kind": "text",
+    "text": " robot"
+   },
+   {
+    "t": 21493.4,
+    "kind": "text",
+    "text": "!"
+   },
+   {
+    "t": 21493.5,
+    "kind": "done",
+    "usage": {
+     "input_tokens": 183,
+     "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+       "ttl_30m_tokens": 0,
+       "ttl_12h_tokens": 0
+      }
+     },
+     "output_tokens": 14,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 197
+    }
+   },
+   {
+    "t": 21493.5,
+    "kind": "answered"
+   },
+   {
+    "t": 21494.5,
+    "kind": "print",
+    "text": "Here’s your charming little wind-up tin robot!"
+   },
+   {
+    "t": 21497.3,
+    "kind": "exit"
+   }
+  ],
+  "output": {
+   "image": "drawn.jpg"
+  }
+ }
+}

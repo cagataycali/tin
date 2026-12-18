@@ -1,0 +1,790 @@
+// `--target wasi` / `--native` linking, in Tin: a port of src/wasi.ts. A Tin module imports its host functions as
+// `tin.<name>`; for WASI and native builds a prebuilt runtime shim (wasi-shim/, the bytes in compiler/shims.tin)
+// answers them. This is a static linker for exactly those two modules, then (WASI 0.2) the component wrapper:
+//
+//   functions  [shim's WASI imports][Tin's functions][shim's functions]
+//   tables     [Tin's table][shim's table], or one table when Tin's slots start above the shim's
+//   globals    [Tin's globals][shim's globals]
+//   memory     one: the shim's stack and data sit low, Tin's data starts above them
+//   exports    memory and the shim's entry points
+//
+// Every index in both code sections is rewritten by an instruction walker. Same bytes as src/wasi.ts.
+
+import "./shims.tin"
+
+type WImp = { module: string, name: string, ty: int }
+type WLim = { min: int, max: int }
+type WTable = { ref: int, lim: WLim }
+type WGlobal = { ty: int[], init: int[] }
+type WExport = { name: string, kind: int, index: int }
+type WElem = { table: int, offset: int[], funcs: int[] }
+type WCode = { locals: int[], expr: int[] }
+type WData = { passive: bool, offset: int[], bytes: int[] }
+type WMod = {
+  types: int[][], imports: WImp[], funcs: int[], tables: WTable[], memories: WLim[], globals: WGlobal[], exports: WExport[],
+  elems: WElem[], code: WCode[], data: WData[], dataCount: bool, start: int,
+  /// exception tags (their type indices): a Tin module that catches panics in tools has one
+  tags: int[],
+}
+
+/// An index immediate in an expression: kind (0 func, 1 type, 2 global, 3 table, 4 elem, 5 data), where its LEB is, its value.
+type WSite = { kind: int, at: int, end: int, v: int, callIndirect: bool }
+
+type WRd = { b: int[], at: int, end: int }
+
+fn wFail(msg: string): int {
+  panic("internal: wasm link: " + msg)
+  0
+}
+
+fn wByte(r: inout WRd): int {
+  if r.at >= r.end { return wFail("unexpected end of module") }
+  let v = r.b[r.at]
+  r.at += 1
+  v
+}
+
+fn wU32(r: inout WRd): int {
+  var result = 0
+  var shift = 0
+  while true {
+    let byte = wByte(&r)
+    if shift < 32 { result = result | (byte & 127).shl(shift) }
+    shift += 7
+    if (byte & 128) == 0 { break }
+  }
+  result
+}
+
+fn wSleb(r: inout WRd) {
+  while (wByte(&r) & 128) != 0 {}
+}
+
+fn wS33(r: inout WRd): int {
+  var result = 0
+  var shift = 0
+  var byte = 0
+  while true {
+    byte = wByte(&r)
+    result = result | ((byte & 127).shl(min(shift, 31)))
+    shift += 7
+    if (byte & 128) == 0 { break }
+  }
+  if (byte & 64) != 0 && shift < 32 { result = result | (-1).shl(shift) }
+  result
+}
+
+fn wName(r: inout WRd): string {
+  let n = wU32(&r)
+  var s: int[] = []
+  for i in 0..n { s.push(r.b[r.at + i]) }
+  r.at += n
+  match bytesOf(s).text() {
+    Ok(t) => t
+    Err(_) => ""
+  }
+}
+
+fn wLimits(r: inout WRd): WLim {
+  let flag = wByte(&r)
+  let lo = wU32(&r)
+  if (flag & 1) != 0 { WLim { min: lo, max: wU32(&r) } } else { WLim { min: lo, max: -1 } }
+}
+
+/// Walk one expression from r.at to its final `end`, collecting every index immediate.
+fn wWalk(r: inout WRd, sites: inout WSite[], constant: bool) {
+  var depth = 1
+  while depth > 0 {
+    let op = wByte(&r)
+    if op == 2 || op == 3 || op == 4 {
+      depth += 1
+      let b = r.b[r.at]
+      if b == 64 || (b >= 111 && b <= 127) { r.at += 1 } else {
+        let at = r.at
+        let v = wS33(&r)
+        sites.push(WSite { kind: 1, at, end: r.at, v, callIndirect: false })
+      }
+      continue
+    }
+    if op == 11 {
+      depth -= 1
+      continue
+    }
+    // exceptions: try_table bt vec(catch), throw tag, throw_ref (tags are Tin's alone: never remapped)
+    if op == 31 {
+      depth += 1
+      let b = r.b[r.at]
+      if b == 64 || (b >= 111 && b <= 127) { r.at += 1 } else {
+        let at = r.at
+        let v = wS33(&r)
+        sites.push(WSite { kind: 1, at, end: r.at, v, callIndirect: false })
+      }
+      let n = wU32(&r)
+      for i in 0..n {
+        let kind = wByte(&r)
+        if kind <= 1 { wU32(&r) }
+        wU32(&r)
+      }
+      continue
+    }
+    if op == 8 {
+      wU32(&r)
+      continue
+    }
+    if op == 10 { continue }
+    if op <= 1 || op == 5 || op == 15 || op == 26 || op == 27 || op == 209 { continue }
+    if op == 12 || op == 13 {
+      wU32(&r)
+      continue
+    }
+    if op == 14 {
+      let n = wU32(&r)
+      for i in 0..n + 1 { wU32(&r) }
+      continue
+    }
+    if op == 16 || op == 18 || op == 210 {
+      wIdx(&r, &sites, 0, false)
+      continue
+    }
+    if op == 17 || op == 19 {
+      wIdx(&r, &sites, 1, true)
+      wIdx(&r, &sites, 3, false)
+      continue
+    }
+    if op == 28 {
+      let n = wU32(&r)
+      r.at += n
+      continue
+    }
+    if op >= 32 && op <= 34 {
+      wU32(&r)
+      continue
+    }
+    if op == 35 || op == 36 {
+      wIdx(&r, &sites, 2, false)
+      continue
+    }
+    if op == 37 || op == 38 {
+      wIdx(&r, &sites, 3, false)
+      continue
+    }
+    if op >= 40 && op <= 62 {
+      let align = wU32(&r)
+      if (align & 64) != 0 { wU32(&r) }
+      wU32(&r)
+      continue
+    }
+    if op == 63 || op == 64 {
+      wU32(&r)
+      continue
+    }
+    if op == 65 || op == 66 {
+      wSleb(&r)
+      continue
+    }
+    if op == 67 {
+      r.at += 4
+      continue
+    }
+    if op == 68 {
+      r.at += 8
+      continue
+    }
+    if op >= 69 && op <= 196 { continue }
+    if op == 208 {
+      wByte(&r)
+      continue
+    }
+    if op == 252 {
+      let sub = wU32(&r)
+      if sub <= 7 { continue }
+      if sub == 8 {
+        wIdx(&r, &sites, 5, false)
+        wU32(&r)
+        continue
+      }
+      if sub == 9 {
+        wIdx(&r, &sites, 5, false)
+        continue
+      }
+      if sub == 10 {
+        wU32(&r)
+        wU32(&r)
+        continue
+      }
+      if sub == 11 {
+        wU32(&r)
+        continue
+      }
+      if sub == 12 {
+        wIdx(&r, &sites, 4, false)
+        wIdx(&r, &sites, 3, false)
+        continue
+      }
+      if sub == 13 {
+        wIdx(&r, &sites, 4, false)
+        continue
+      }
+      if sub == 14 {
+        wIdx(&r, &sites, 3, false)
+        wIdx(&r, &sites, 3, false)
+        continue
+      }
+      if sub >= 15 && sub <= 17 {
+        wIdx(&r, &sites, 3, false)
+        continue
+      }
+    }
+    wFail("unsupported instruction {op}" + (if constant { " in a constant expression" } else { "" }))
+  }
+}
+
+fn wIdx(r: inout WRd, sites: inout WSite[], kind: int, ci: bool) {
+  let at = r.at
+  let v = wU32(&r)
+  sites.push(WSite { kind, at, end: r.at, v, callIndirect: ci })
+}
+
+/// The bytes of a constant expression up to and including its `end`.
+fn wConstExpr(r: inout WRd): int[] {
+  let start = r.at
+  var sites: WSite[] = []
+  wWalk(&r, &sites, true)
+  r.b.slice(start, r.at)
+}
+
+fn wParse(bytes: int[]): WMod {
+  var m = WMod { types: [], imports: [], funcs: [], tables: [], memories: [], globals: [], exports: [], elems: [], code: [], data: [], dataCount: false, start: -1, tags: [] }
+  if bytes.len < 8 || bytes[0] != 0 || bytes[1] != 97 || bytes[2] != 115 || bytes[3] != 109 { wFail("not a wasm module") }
+  var r = WRd { b: bytes, at: 8, end: bytes.len }
+  while r.at < r.end {
+    let id = wByte(&r)
+    let size = wU32(&r)
+    var s = WRd { b: bytes, at: r.at, end: r.at + size }
+    r.at += size
+    let count = if id == 0 || id == 8 { 0 } else { wU32(&s) }
+    if id == 1 {
+      for i in 0..count {
+        let start = s.at
+        if wByte(&s) != 96 { wFail("unsupported type form") }
+        let ps = wU32(&s)
+        s.at += ps
+        let rs = wU32(&s)
+        s.at += rs
+        m.types.push(bytes.slice(start, s.at))
+      }
+    } else if id == 2 {
+      for i in 0..count {
+        let module = wName(&s)
+        let name = wName(&s)
+        let kind = wByte(&s)
+        if kind != 0 { wFail("import {module}.{name}: only function imports are supported") }
+        m.imports.push(WImp { module, name, ty: wU32(&s) })
+      }
+    } else if id == 3 {
+      for i in 0..count { m.funcs.push(wU32(&s)) }
+    } else if id == 4 {
+      for i in 0..count {
+        let rf = wByte(&s)
+        m.tables.push(WTable { ref: rf, lim: wLimits(&s) })
+      }
+    } else if id == 5 {
+      for i in 0..count { m.memories.push(wLimits(&s)) }
+    } else if id == 6 {
+      for i in 0..count {
+        let a = wByte(&s)
+        let b = wByte(&s)
+        m.globals.push(WGlobal { ty: [a, b], init: wConstExpr(&s) })
+      }
+    } else if id == 7 {
+      for i in 0..count {
+        let name = wName(&s)
+        let kind = wByte(&s)
+        m.exports.push(WExport { name, kind, index: wU32(&s) })
+      }
+    } else if id == 8 {
+      m.start = wU32(&s)
+    } else if id == 9 {
+      for i in 0..count {
+        let flag = wU32(&s)
+        if flag != 0 && flag != 2 { wFail("element segment kind {flag} is not supported") }
+        let table = if flag == 2 { wU32(&s) } else { 0 }
+        let offset = wConstExpr(&s)
+        if flag == 2 && wByte(&s) != 0 { wFail("only funcref element segments are supported") }
+        let n = wU32(&s)
+        var fs: int[] = []
+        for j in 0..n { fs.push(wU32(&s)) }
+        m.elems.push(WElem { table, offset, funcs: fs })
+      }
+    } else if id == 10 {
+      for i in 0..count {
+        let sz = wU32(&s)
+        let end = s.at + sz
+        let ls = s.at
+        let groups = wU32(&s)
+        for j in 0..groups {
+          wU32(&s)
+          wByte(&s)
+        }
+        m.code.push(WCode { locals: bytes.slice(ls, s.at), expr: bytes.slice(s.at, end) })
+        s.at = end
+      }
+    } else if id == 11 {
+      for i in 0..count {
+        let flag = wU32(&s)
+        if flag == 1 {
+          let n = wU32(&s)
+          m.data.push(WData { passive: true, offset: [], bytes: bytes.slice(s.at, s.at + n) })
+          s.at += n
+        } else {
+          if flag == 2 && wU32(&s) != 0 { wFail("only memory 0 is supported") }
+          let offset = wConstExpr(&s)
+          let n = wU32(&s)
+          m.data.push(WData { passive: false, offset, bytes: bytes.slice(s.at, s.at + n) })
+          s.at += n
+        }
+      }
+    } else if id == 12 {
+      m.dataCount = true
+    } else if id == 13 {
+      for i in 0..count {
+        if wByte(&s) != 0 { wFail("unsupported tag kind") }
+        m.tags.push(wU32(&s))
+      }
+    } else if id != 0 {
+      wFail("unsupported section {id}")
+    }
+  }
+  m
+}
+
+// ── writing ──
+
+fn wUleb(out: inout int[], n0: int) {
+  var n = n0
+  while true {
+    var byte = n & 127
+    n = n.ushr(7)
+    if n != 0 { byte = byte | 128 }
+    out.push(byte)
+    if n == 0 { break }
+  }
+}
+
+fn wUlebOf(n: int): int[] {
+  var out: int[] = []
+  wUleb(&out, n)
+  out
+}
+
+/// a block type index is a signed LEB (s33): keep the sign bit clear
+fn wSleb33(n0: int): int[] {
+  var out: int[] = []
+  var n = n0
+  while true {
+    let byte = n & 127
+    n = n.ushr(7)
+    if n == 0 && (byte & 64) == 0 {
+      out.push(byte)
+      return out
+    }
+    out.push(byte | 128)
+  }
+  out
+}
+
+fn wNameBytes(s: string): int[] {
+  let b = utf8(s)
+  var out = wUlebOf(b.len)
+  for x in b { out.push(x) }
+  out
+}
+
+fn wVec(items: int[][]): int[] {
+  var out = wUlebOf(items.len)
+  for it in items {
+    for x in it { out.push(x) }
+  }
+  out
+}
+
+fn wSection(out: inout int[], id: int, body: int[]) {
+  out.push(id)
+  wUleb(&out, body.len)
+  for x in body { out.push(x) }
+}
+
+/// index maps for relocate: each is a full table (old index → new), or empty for "keep"
+type WRemap = { func: int[], ty: int, global: int, table: int, oneTable: bool, elem: int, data: int }
+
+fn wMapped(rm: WRemap, kind: int, v: int): int {
+  if kind == 0 { return if rm.func.len > 0 { rm.func[v] } else { v } }
+  if kind == 1 { return v + rm.ty }
+  if kind == 2 { return v + rm.global }
+  if kind == 3 { return if rm.oneTable { 0 } else { v + rm.table } }
+  if kind == 4 { return v + rm.elem }
+  v + rm.data
+}
+
+/// Copy an expression, rewriting every index through rm (only the kinds rm.all says; Tin's own code remaps only funcs).
+fn wRelocate(expr: int[], rm: WRemap, onlyFuncs: bool): int[] {
+  var r = WRd { b: expr, at: 0, end: expr.len }
+  var sites: WSite[] = []
+  wWalk(&r, &sites, false)
+  if r.at != expr.len { wFail("trailing bytes after an expression") }
+  var out: int[] = []
+  var copied = 0
+  for st in sites {
+    if onlyFuncs && st.kind != 0 { continue }
+    for i in copied..st.at { out.push(expr[i]) }
+    let v = wMapped(rm, st.kind, st.v)
+    let enc = if st.kind == 1 && !st.callIndirect { wSleb33(v) } else { wUlebOf(v) }
+    for x in enc { out.push(x) }
+    copied = st.end
+  }
+  for i in copied..expr.len { out.push(expr[i]) }
+  out
+}
+
+// ── shims ──
+
+fn shimBytes(flavor: string): int[] {
+  match base64Bytes(shimBase64(flavor)) {
+    Ok(b) => b.toArray()
+    Err(e) => {
+      panic("internal: the {flavor} shim does not decode: {e}")
+      []
+    }
+  }
+}
+
+fn templateBytes(flavor: string): int[] => shimBytes("tpl:" + flavor)
+
+fn hasTemplate(flavor: string): bool => flavor == "p2" || flavor == "p2http" || flavor == "p2serve" || flavor == "p2sql"
+
+fn wConstI32(init: int[]): int {
+  // i32.const <sleb> end, read unsigned the way src/wasi.ts does (data offsets and heap bases are positive)
+  var v = 0
+  var shift = 0
+  var i = 1
+  while true {
+    let byte = init[i]
+    i += 1
+    v = v | ((byte & 127).shl(shift))
+    shift += 7
+    if (byte & 128) == 0 { break }
+  }
+  v
+}
+
+fn wSleb32(b: int[], at0: int): int {
+  var v = 0
+  var shift = 0
+  var at = at0
+  var byte = 0
+  while true {
+    byte = b[at]
+    at += 1
+    v = v | ((byte & 127).shl(min(shift, 31)))
+    shift += 7
+    if (byte & 128) == 0 { break }
+  }
+  if shift < 32 && (byte & 64) != 0 { v | (-1).shl(shift) } else { v }
+}
+
+/// The first address above the shim's stack, data and statics: Tin's data starts here (its exported __heap_base).
+fn shimDataEndOf(shim: WMod): int {
+  for e in shim.exports {
+    if e.kind == 3 && e.name == "__heap_base" && e.index < shim.globals.len {
+      let init = shim.globals[e.index].init
+      if init[0] != 65 { break }
+      return (wConstI32(init) + 15) & -16
+    }
+  }
+  wFail("wasi shim does not export __heap_base")
+}
+
+/// What a `--target wasi` build compiles Tin with (`p2` leaves room for p2http too, buildWasi may pick it).
+fn shimDataEnd(flavor: string): int {
+  if flavor == "p2" { return max(shimDataEndOf(wParse(shimBytes("p2"))), shimDataEndOf(wParse(shimBytes("p2http")))) }
+  shimDataEndOf(wParse(shimBytes(flavor)))
+}
+
+fn shimTableEnd(flavor: string): int {
+  let t = wParse(shimBytes(flavor)).tables
+  if t.len == 1 { t[0].lim.min } else { 0 }
+}
+
+// ── what each shim answers (src/wasi.ts NOT_ON_WASI / ANSWERED_BY) ──
+
+fn httpHosts(): string[] => ["http_start", "http_head", "http_headers", "http_read", "http_error", "http_close"]
+fn robotHosts(): string[] => ["robot_open", "robot_error", "robot_set", "robot_step", "robot_q", "robot_qd", "robot_time", "robot_base", "robot_close", "robot_cmd"]
+fn sqliteHosts(): string[] => ["sqlite_open", "sqlite_answer", "sqlite_run", "sqlite_close"]
+fn policyHosts(): string[] => ["policy_open", "policy_error", "policy_set", "policy_act", "policy_out", "policy_name", "policy_close"]
+fn meshHosts(): string[] => ["mesh_peers", "mesh_ask", "mesh_put", "mesh_sub", "mesh_next", "mesh_estop", "mesh_serve", "mesh_take", "mesh_answer", "mesh_devices", "mesh_rpc", "mesh_act", "mesh_events", "mesh_mount", "mesh_emit"]
+fn voiceHosts(): string[] => ["voice_new", "voice_open", "voice_talk", "voice_say", "voice_see", "voice_send", "voice_next", "voice_interrupt", "voice_stop", "voice_save", "audio_mic", "audio_read", "audio_speaker", "audio_play", "audio_clear", "audio_seconds", "audio_rate", "audio_tone", "audio_silence", "audio_level"]
+
+fn answeredBy(flavor: string, h: string): bool {
+  let net = h == "fetch" || h == "fetch_ok" || httpHosts().contains(h)
+  if flavor == "abi" { return net || meshHosts().contains(h) || robotHosts().contains(h) || sqliteHosts().contains(h) || h.startsWith("tcp_") || h.startsWith("udp_") || h == "dns_resolve" || h.startsWith("wsc_") || h == "fs_wav_sizes" }
+  if flavor == "abiserve" { return net || meshHosts().contains(h) || sqliteHosts().contains(h) || h.startsWith("wsp_") || h.startsWith("tcp_") || h.startsWith("udp_") || h == "dns_resolve" || h.startsWith("wsc_") || h == "ws_recv_within" || h == "ws_send_bin" || h == "ws_max" || h == "ws_close" }
+  if flavor == "p2http" || flavor == "p2serve" { return net }
+  if flavor == "wasisql" || flavor == "p2sql" { return sqliteHosts().contains(h) }
+  false
+}
+
+fn notOnWasi(h: string): string {
+  if h == "agent_ask" { return "agents (without the agent runtime: build with tin build)" }
+  if h == "agent_try" { return "A.try (agents)" }
+  if h == "agent_save" { return "A.save (without the agent runtime: build with tin build)" }
+  if h == "agent_restore" { return "A.restore (without the agent runtime: build with tin build)" }
+  if h == "fetch" || h == "fetch_ok" { return "fetch()" }
+  if sqliteHosts().contains(h) { return "std/sqlite" }
+  if httpHosts().contains(h) { return "http()" }
+  if voiceHosts().contains(h) || h == "wsc_poll" || h == "fs_wav_sizes" || h == "ws_send_bin" || h == "ws_max" || h == "ws_close" { return "voice agents and audio" }
+  if h == "js_call" { return "import js / extern fn" }
+  if h == "extern_call" { return "extern fn" }
+  if h == "fuel" { return "agent-written code" }
+  if robotHosts().contains(h) { return "robot worlds other than the built-in kinematic one (MuJoCo)" }
+  if policyHosts().contains(h) { return "learned robot policies other than onnx(\"<file>.onnx\") with a literal path and onnx(\"holosoma\") (microduck, hub, remote, agidiy, cosmos, lerobot)" }
+  if h == "robot_camera" { return "robot camera images (arm.camera, arm.look)" }
+  if h == "robot_body" { return "robot scene bodies (arm.body)" }
+  if meshHosts().contains(h) { return "the mesh (std/mesh)" }
+  if h.startsWith("wsc_") { return "wsConnect (a WebSocket client)" }
+  if h.startsWith("tcp_") { return "TCP sockets (tcpConnect, tcpListen)" }
+  if h.startsWith("udp_") || h == "dns_resolve" { return "UDP sockets and DNS (udpBind, resolve)" }
+  if h.startsWith("wsp_") { return "ws routes with handlers (ws \"/p\" \{ ... })" }
+  if h == "ws_recv_within" { return "WebSocket routes" }
+  ""
+}
+
+/// A host function the Tin module answers itself (src/wasi.ts OWN_HOST: the voice runtime of a native build): its export
+/// __tin_host_<name>, a function the module defines, or -1
+fn ownHost(tin: WMod, name: string): int {
+  for e in tin.exports {
+    if e.kind == 0 && e.name == "__tin_host_" + name && e.index >= tin.imports.len { return e.index }
+  }
+  -1
+}
+
+fn unsupportedOnWasi(tin: WMod, flavor: string): string[] {
+  var out: string[] = []
+  for i in tin.imports {
+    let why = notOnWasi(i.name)
+    if why != "" && !answeredBy(flavor, i.name) && ownHost(tin, i.name) < 0 && !out.contains(why) { out.push(why) }
+  }
+  out
+}
+
+/// `p2` becomes `p2http` when the program reaches fetch() or http().
+fn p2Flavor(tin: WMod): string {
+  for i in tin.imports {
+    if i.module == "tin" && (i.name == "fetch" || i.name == "fetch_ok" || httpHosts().contains(i.name)) { return "p2http" }
+  }
+  "p2"
+}
+
+fn wSame(a: int[], b: int[]): bool {
+  if a.len != b.len { return false }
+  for i in 0..a.len {
+    if a[i] != b[i] { return false }
+  }
+  true
+}
+
+fn wTypeOf(m: WMod, f: int): int[] => m.types[if f < m.imports.len { m.imports[f].ty } else { m.funcs[f - m.imports.len] }]
+
+fn wLimBytes(l: WLim): int[] => if l.max < 0 { cat([[0], wUlebOf(l.min)]) } else { cat([[1], wUlebOf(l.min), wUlebOf(l.max)]) }
+
+/// Link a Tin module (compiled with dataStart = shimDataEnd) and the shim into one module.
+fn linkWasi(tinBytes: int[], flavor: string): Result<int[], string> {
+  let tin = wParse(tinBytes)
+  let shim = wParse(shimBytes(flavor))
+  let missing = unsupportedOnWasi(tin, flavor)
+  if missing.len > 0 {
+    if flavor != "abi" && flavor != "abiserve" && unsupportedOnWasi(tin, "abi").len == 0 { return Err("--target wasi does not support " + join(missing, ", ") + " yet (tin build --native does); use `tin run` or --native") }
+    return Err("--target wasi and --native do not support " + join(missing, ", ") + " yet; use `tin run`")
+  }
+  let floor = shimDataEndOf(shim)
+  for d in tin.data {
+    if d.passive || d.offset.len == 0 || d.offset[0] != 65 { continue }
+    let v = wConstI32(d.offset)
+    if v < floor { return Err("internal: this module's data starts at {v}, inside the WASI shim's (which ends at {floor}); compile it with \{ dataStart: shimDataEnd() }") }
+  }
+  var wasiIdx: int[] = []
+  var i = 0
+  while i < shim.imports.len {
+    if shim.imports[i].module != "tin" { wasiIdx.push(i) }
+    i += 1
+  }
+  let W = wasiIdx.len
+  let T = tin.funcs.len
+  let nTinImports = tin.imports.len
+  let shimFunc = (k: int) => W + T + (k - shim.imports.len)
+  // Tin's host imports → the shim's tin_<name> exports (or the module's own __tin_host_<name>)
+  var tinFunc: int[] = []
+  i = 0
+  while i < tin.imports.len {
+    let imp = tin.imports[i]
+    let own = ownHost(tin, imp.name)
+    if own >= 0 {
+      if !wSame(wTypeOf(tin, i), wTypeOf(tin, own)) { return Err("internal: __tin_host_{imp.name} has the wrong signature") }
+      tinFunc.push(W + (own - nTinImports))
+      i += 1
+      continue
+    }
+    var found = -1
+    for e in shim.exports {
+      if e.kind == 0 && e.name == "tin_" + imp.name && found < 0 { found = e.index }
+    }
+    if found < 0 { return Err("--target wasi has no host function '{imp.name}' yet; use `tin run`") }
+    if !wSame(wTypeOf(tin, i), wTypeOf(shim, found)) { return Err("internal: wasi shim tin_{imp.name} has the wrong signature") }
+    tinFunc.push(shimFunc(found))
+    i += 1
+  }
+  var tinMap: int[] = []
+  i = 0
+  while i < nTinImports + T {
+    tinMap.push(if i < nTinImports { tinFunc[i] } else { W + (i - nTinImports) })
+    i += 1
+  }
+  // the shim's imports → WASI imports, or Tin's alloc and main
+  var shimMap: int[] = []
+  i = 0
+  while i < shim.imports.len {
+    let imp = shim.imports[i]
+    if imp.module != "tin" {
+      shimMap.push(wasiIdx.indexOf(i))
+    } else {
+      let name = if imp.name == "alloc" { "__alloc" } else { imp.name }
+      var found = -1
+      for e in tin.exports {
+        if e.kind == 0 && e.name == name && found < 0 { found = e.index }
+      }
+      if found < 0 { return Err(if name == "main" { "a program for --target wasi needs fn main()" } else { "internal: Tin module has no export {name}" }) }
+      if !wSame(wTypeOf(shim, i), wTypeOf(tin, found)) { return Err("internal: the shim imports tin.{imp.name} with another signature than the Tin module exports") }
+      shimMap.push(tinMap[found])
+    }
+    i += 1
+  }
+  var k = shim.imports.len
+  while k < shim.imports.len + shim.funcs.len {
+    shimMap.push(shimFunc(k))
+    k += 1
+  }
+  // one table when Tin's slots start above the shim's (wasmtime serve's pooling allocator allows one per module)
+  let shimEnd = if shim.tables.len == 1 { shim.tables[0].lim.min } else { -1 }
+  var oneTable = shimEnd >= 0 && tin.tables.len == 1 && tin.tables[0].lim.min >= shimEnd
+  for e in tin.elems {
+    let at = if e.offset[0] == 65 { wSleb32(e.offset, 1) } else { -1 }
+    if at < shimEnd { oneTable = false }
+  }
+  let nTypes = tin.types.len
+  let tinRm = WRemap { func: tinMap, ty: 0, global: 0, table: 0, oneTable: false, elem: 0, data: 0 }
+  let shimRm = WRemap { func: shimMap, ty: nTypes, global: tin.globals.len, table: tin.tables.len, oneTable, elem: tin.elems.len, data: tin.data.len }
+
+  var types: int[][] = []
+  for t in tin.types { types.push(t) }
+  for t in shim.types { types.push(t) }
+  var imports: int[][] = []
+  for wi in wasiIdx {
+    let imp = shim.imports[wi]
+    imports.push(cat([wNameBytes(imp.module), wNameBytes(imp.name), [0], wUlebOf(imp.ty + nTypes)]))
+  }
+  var funcs: int[][] = []
+  for t in tin.funcs { funcs.push(wUlebOf(t)) }
+  for t in shim.funcs { funcs.push(wUlebOf(t + nTypes)) }
+  var tables: int[][] = []
+  if oneTable {
+    tables.push(cat([[tin.tables[0].ref], wLimBytes(WLim { min: max(tin.tables[0].lim.min, shimEnd), max: -1 })]))
+  } else {
+    for t in tin.tables { tables.push(cat([[t.ref], wLimBytes(t.lim)])) }
+    for t in shim.tables { tables.push(cat([[t.ref], wLimBytes(t.lim)])) }
+  }
+  var pages = 0
+  for m in tin.memories { pages = max(pages, m.min) }
+  for m in shim.memories { pages = max(pages, m.min) }
+  var globals: int[][] = []
+  for g in tin.globals { globals.push(cat([g.ty, wRelocate(g.init, tinRm, true)])) }
+  for g in shim.globals { globals.push(cat([g.ty, wRelocate(g.init, shimRm, false)])) }
+  // memory, and every function the shim exports for the runtime itself (not its tin_<host> ones, but tin_serve)
+  var entry: WExport[] = []
+  for e in shim.exports {
+    if e.kind == 0 && (!e.name.startsWith("tin_") || e.name == "tin_serve" || e.name == "tin_ws_hub") { entry.push(e) }
+  }
+  var hasEntry = false
+  for e in entry {
+    if e.name == "_start" || e.name == "tin_serve" || e.name.contains("#") { hasEntry = true }
+  }
+  if !hasEntry { return Err("internal: wasi shim has no entry point") }
+  var exports: int[][] = [cat([wNameBytes("memory"), [2, 0]])]
+  for e in entry { exports.push(cat([wNameBytes(e.name), [0], wUlebOf(shimMap[e.index])])) }
+  // a native server's host zeroes each request's memory up to here before the next request reuses it
+  // (src/native/wasm-rt-mem.c): the top of Tin's heap, its first global, above every byte a request can write
+  if flavor == "abiserve" { exports.push(cat([wNameBytes("tin_heap"), [3, 0]])) }
+  var elems: int[][] = []
+  for e in tin.elems {
+    var fs: int[][] = []
+    for f in e.funcs { fs.push(wUlebOf(tinMap[f])) }
+    elems.push(cat([[2], wUlebOf(e.table), wRelocate(e.offset, tinRm, true), [0], wVec(fs)]))
+  }
+  for e in shim.elems {
+    var fs: int[][] = []
+    for f in e.funcs { fs.push(wUlebOf(shimMap[f])) }
+    elems.push(cat([[2], wUlebOf(if oneTable { 0 } else { e.table + tin.tables.len }), wRelocate(e.offset, shimRm, false), [0], wVec(fs)]))
+  }
+  var code: int[][] = []
+  for c in tin.code {
+    let b = cat([c.locals, wRelocate(c.expr, tinRm, true)])
+    code.push(cat([wUlebOf(b.len), b]))
+  }
+  for c in shim.code {
+    let b = cat([c.locals, wRelocate(c.expr, shimRm, false)])
+    code.push(cat([wUlebOf(b.len), b]))
+  }
+  var data: int[][] = []
+  for d in tin.data { data.push(if d.passive { cat([[1], wUlebOf(d.bytes.len), d.bytes]) } else { cat([[0], wRelocate(d.offset, tinRm, true), wUlebOf(d.bytes.len), d.bytes]) }) }
+  for d in shim.data { data.push(if d.passive { cat([[1], wUlebOf(d.bytes.len), d.bytes]) } else { cat([[0], wRelocate(d.offset, shimRm, false), wUlebOf(d.bytes.len), d.bytes]) }) }
+  if shim.start >= 0 || tin.start >= 0 { return Err("internal: start sections are not supported") }
+  // Tin's tags keep their indices (its types come first; the shim throws nothing)
+  if shim.tags.len > 0 { return Err("internal: the wasi shim declares exception tags") }
+  var out = [0, 97, 115, 109, 1, 0, 0, 0]
+  wSection(&out, 1, wVec(types))
+  wSection(&out, 2, wVec(imports))
+  wSection(&out, 3, wVec(funcs))
+  wSection(&out, 4, wVec(tables))
+  wSection(&out, 5, wVec([cat([[0], wUlebOf(pages)])]))
+  if tin.tags.len > 0 {
+    var tg: int[][] = []
+    for t in tin.tags { tg.push(cat([[0], wUlebOf(t)])) }
+    wSection(&out, 13, wVec(tg))
+  }
+  wSection(&out, 6, wVec(globals))
+  wSection(&out, 7, wVec(exports))
+  if elems.len > 0 { wSection(&out, 9, wVec(elems)) }
+  if tin.dataCount || shim.dataCount { wSection(&out, 12, wUlebOf(data.len)) }
+  wSection(&out, 10, wVec(code))
+  if data.len > 0 { wSection(&out, 11, wVec(data)) }
+  Ok(out)
+}
+
+/// Splice a core module linked with a p2 shim into its prebuilt component template (the empty core-module section).
+fn componentize(core: int[], template: int[]): Result<int[], string> {
+  if template[4] != 13 || template[6] != 1 { return Err("internal: wasi-p2-template.wasm is not a component") }
+  var r = WRd { b: template, at: 8, end: template.len }
+  while r.at < r.end {
+    let start = r.at
+    let id = wByte(&r)
+    let size = wU32(&r)
+    if id == 1 && size == 0 { return Ok(cat([template.slice(0, start), [1], wUlebOf(core.len), core, template.slice(r.at, template.len)])) }
+    r.at += size
+  }
+  Err("internal: wasi-p2-template.wasm has no hole for the module")
+}
+
+/// `--target wasi` / `--native`: the Tin module → the .wasm to write (`p2` picks `p2http` by itself).
+fn buildWasi(tinBytes: int[], flavor0: string): Result<int[], string> {
+  let flavor = if flavor0 == "p2" { p2Flavor(wParse(tinBytes)) } else { flavor0 }
+  let linked = linkWasi(tinBytes, flavor)?
+  if hasTemplate(flavor) { componentize(linked, templateBytes(flavor)) } else { Ok(linked) }
+}

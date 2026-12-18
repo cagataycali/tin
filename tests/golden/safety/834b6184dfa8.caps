@@ -1,0 +1,9 @@
+error: 'launch' is a guarded tool, and this call skips approval
+ --> 834b6184dfa8.tin:7:21
+  |
+7 | fn main() { let f = launch
+  |                     ^^^^^^
+  = note: path: main → launch$ref → launch
+  = note: give the tool to an agent (the agent loop asks before it runs), or call it from another guarded tool fn
+  = note: or ask a person at this call: `match approve launch(...) { Ok(out) => ..., Err(why) => ... }` (approve gives a Result: Err when denied)
+[exit 1]

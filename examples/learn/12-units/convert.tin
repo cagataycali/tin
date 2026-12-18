@@ -1,0 +1,7 @@
+fn main() {
+  let timeout = 2s
+  print(timeout / 1ms)          // Duration / Duration is a plain number: how many ms fit
+  print(timeout / 250ms)
+  let retries = 3
+  print(retries * 500ms)        // a number times a unit is a Duration
+}

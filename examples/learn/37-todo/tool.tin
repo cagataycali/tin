@@ -1,0 +1,11 @@
+/// List the open jobs.
+tool fn jobs(): string[] => ["write", "test"]
+
+agent Helper {
+  model: "mock"
+  tools: [jobs]
+}
+
+fn main() {
+  print(Helper("What jobs are open?"))
+}

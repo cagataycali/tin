@@ -1,0 +1,12 @@
+fn swapEnds(xs: inout int[]) {
+  if xs.len < 2 { return }
+  let first = xs[0]
+  xs[0] = xs[xs.len - 1]
+  xs[xs.len - 1] = first
+}
+
+fn main() {
+  var xs = [1, 2, 3, 4]
+  swapEnds(&xs)
+  print(xs)
+}

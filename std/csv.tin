@@ -1,0 +1,49 @@
+// CSV (RFC 4180) in Tin: fields separated by commas, records by CRLF or LF, a field in double quotes may hold commas,
+// line breaks and "" for a quote. Every host reads it the same (it is plain Tin).
+// import "std/csv"   then   csv.parse(text)?  (rows of fields)   csv.table(text)?  (a header and rows)   csv.stringify(rows)
+
+/// A CSV file with a header line: the column names and the rows under them (each as long as the header).
+type Table = { header: string[], rows: string[][] }
+
+/// Every record of text, as fields. A last line without a line break counts; an empty text is no records. Err names
+/// the line and column of a quote left open or a character after a closing quote.
+fn parse(text: string): Result<string[][], string> => __csv_parse(text)
+
+/// The first record as the header and the rest as rows; Err for no header, or a row whose length differs from it.
+fn table(text: string): Result<Table, string> {
+  let all = parse(text)?
+  if all.len == 0 { return Err("no header line") }
+  let header = all[0]
+  var rows: string[][] = []
+  for i in 1..all.len {
+    if all[i].len != header.len { return Err("row {i}: {all[i].len} fields, the header has {header.len}") }
+    rows.push(all[i])
+  }
+  Ok(Table { header, rows })
+}
+
+/// The column named name in t, or None.
+fn Table.column(t: Table, name: string): Option<string[]> {
+  for k in 0..t.header.len {
+    if t.header[k] == name { return Some(t.rows.map(r => r[k])) }
+  }
+  None
+}
+
+/// A field as CSV writes it: in quotes (with "" for each quote) when it holds a comma, a quote, a line break or
+/// leading or trailing spaces; as it is otherwise.
+fn field(s: string): string {
+  var quote = s.len > 0 && (s.byteAt(0) == 32 || s.byteAt(s.len - 1) == 32)
+  for i in 0..s.len {
+    let c = s.byteAt(i)
+    if c == 44 || c == 34 || c == 10 || c == 13 { quote = true }
+  }
+  if quote { "\"{s.replace("\"", "\"\"")}\"" } else { s }
+}
+
+/// Records as CSV text, CRLF after each (RFC 4180); parse reads it back to the same rows.
+fn stringify(rows: string[][]): string {
+  var out: string[] = []
+  for r in rows { out.push(r.map(field).join(",") + "\r\n") }
+  out.join("")
+}

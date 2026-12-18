@@ -1,0 +1,8 @@
+import js "node:child_process" { extern fn execSync(command: string): string }
+agent P { model: "x", system: "cmd" }
+fn main() {
+  let c = P.ask("?")
+  let f = (x: string) => execSync(x)
+  print(f("ls"))
+  print([c].map((s) => s.len))
+}

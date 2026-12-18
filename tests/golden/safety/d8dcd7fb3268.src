@@ -1,0 +1,5 @@
+tool fn t(path: string): string => readFile(path).or("")
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

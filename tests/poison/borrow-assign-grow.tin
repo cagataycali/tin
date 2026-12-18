@@ -1,0 +1,7 @@
+// an element assigned a value that grows the array
+fn grow(xs: inout string[]): string { for i in 0..40 { xs.push("g{i}") }
+  "new{1}" }
+fn main() { var xs = ["a{1}"]
+  xs[0] = grow(&xs)
+  var j = ["j{2}", "k"]
+  print("{xs[0]} {xs.len} {j}") }

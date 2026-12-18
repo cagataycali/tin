@@ -1,0 +1,9 @@
+// an element assigned the result of a method that grows the array
+type C = { out: string[], n: int }
+fn C.next(c: inout C): string { for i in 0..40 { c.out.push("g{i}") }
+  c.n += 1
+  "v{c.n}" }
+fn main() { var c = C { out: ["a{1}"], n: 0 }
+  c.out[0] = c.next()
+  var j = ["j{2}", "k"]
+  print("{c.out[0]} {c.out.len} {j}") }

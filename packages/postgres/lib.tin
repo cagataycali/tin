@@ -1,0 +1,249 @@
+// PostgreSQL over the v3 wire protocol on plain TCP (no TLS: localhost, a private network, or a tunnel). Logs in
+// with SCRAM-SHA-256 (the default since PostgreSQL 14) or a cleartext password; MD5 auth is not supported. Every
+// query goes through the extended protocol with $1, $2 … parameters sent separately from the SQL, so values never
+// become SQL. Values come back as text. Reaches net.connect and random (the SCRAM nonce).
+
+/// The rows of a result: column names, and each row's values (None for NULL), all as text.
+type Rows = { columns: string[], rows: Option<string>[][], tag: string }
+
+/// A connection and its unread bytes.
+type Conn = { tcp: Option<TcpConn>, buf: Bytes, pos: int, params: Map<string, string> }
+
+/// One backend message: its type letter and body.
+type Msg = { kind: string, body: Bytes }
+
+fn i32(n: int): Bytes => bytesOf([(n.shr(24)) & 255, (n.shr(16)) & 255, (n.shr(8)) & 255, n & 255])
+fn i16(n: int): Bytes => bytesOf([(n.shr(8)) & 255, n & 255])
+fn cstr(s: string): Bytes => s.bytes().concat(bytesOf([0]))
+fn readI32(b: Bytes, at: int): int => (b.at(at).shl(24)) | (b.at(at + 1).shl(16)) | (b.at(at + 2).shl(8)) | b.at(at + 3)
+fn readI16(b: Bytes, at: int): int => (b.at(at).shl(8)) | b.at(at + 1)
+
+/// A frontend message: type letter, length, body.
+fn frame(kind: string, body: Bytes): Bytes => kind.bytes().concat(i32(body.len + 4)).concat(body)
+
+/// The startup message for a user and database.
+fn startup(user: string, database: string): Bytes {
+  let body = i32(196608).concat(cstr("user")).concat(cstr(user)).concat(cstr("database")).concat(cstr(database)).concat(cstr("client_encoding")).concat(cstr("UTF8")).concat(bytesOf([0]))
+  i32(body.len + 4).concat(body)
+}
+
+/// Parse + Bind + Describe + Execute + Sync for one statement with text parameters (None = NULL).
+fn extended(sql: string, args: Option<string>[]): Bytes {
+  var bind = cstr("").concat(cstr("")).concat(i16(0)).concat(i16(args.len))
+  for a in args {
+    match a {
+      Some(v) => bind = bind.concat(i32(v.bytes().len)).concat(v.bytes())
+      None => bind = bind.concat(bytesOf([255, 255, 255, 255]))
+    }
+  }
+  bind = bind.concat(i16(0))
+  frame("P", cstr("").concat(cstr(sql)).concat(i16(0)))
+    .concat(frame("B", bind))
+    .concat(frame("D", "P".bytes().concat(cstr(""))))
+    .concat(frame("E", cstr("").concat(i32(0))))
+    .concat(frame("S", "".bytes()))
+}
+
+fn Conn.fill(c: inout Conn): Result<bool, string> {
+  let t = match c.tcp { Some(t) => t, None => return Err("not connected") }
+  match t.read(65536)? {
+    Some(b) => {
+      c.buf = c.buf.slice(c.pos, c.buf.len).concat(b)
+      c.pos = 0
+      Ok(true)
+    }
+    None => Err("the server closed the connection")
+  }
+}
+
+/// The next backend message.
+fn Conn.next(c: inout Conn): Result<Msg, string> {
+  while c.buf.len - c.pos < 5 { c.fill()? }
+  let n = readI32(c.buf, c.pos + 1)
+  while c.buf.len - c.pos < n + 1 { c.fill()? }
+  let m = Msg { kind: c.buf.slice(c.pos, c.pos + 1).textLossy(), body: c.buf.slice(c.pos + 5, c.pos + 1 + n) }
+  c.pos = c.pos + 1 + n
+  Ok(m)
+}
+
+/// The message of an ErrorResponse / NoticeResponse: "SEVERITY CODE: message".
+fn errorText(b: Bytes): string {
+  var sev = ""
+  var code = ""
+  var msg = ""
+  var at = 0
+  while at < b.len && b.at(at) != 0 {
+    let f = b.at(at)
+    let end = b.indexOf(0, at + 1)
+    let v = b.slice(at + 1, end).textLossy()
+    if f == 83 { sev = v } else if f == 67 { code = v } else if f == 77 { msg = v }
+    at = end + 1
+  }
+  "{sev} {code}: {msg}"
+}
+
+fn Conn.send(c: Conn, b: Bytes): Result<int, string> => match c.tcp { Some(t) => t.writeBytes(b), None => Err("not connected") }
+
+fn b64(b: Bytes): string => b.base64()
+
+/// SCRAM-SHA-256 step 2: from the client-first-bare and server-first messages, the client-final message and the
+/// server signature to expect (RFC 5802 / 7677).
+fn scramFinal(password: string, clientFirstBare: string, serverFirst: string): Result<(string, string), string> {
+  var nonce = ""
+  var salt = ""
+  var iters = 0
+  for part in serverFirst.split(",") {
+    if part.startsWith("r=") { nonce = part.slice(2, part.len) }
+    else if part.startsWith("s=") { salt = part.slice(2, part.len) }
+    else if part.startsWith("i=") { iters = parseInt(part.slice(2, part.len)).or(0) }
+  }
+  if nonce == "" || salt == "" || iters < 1 { return Err("bad SCRAM server-first message") }
+  let salted = pbkdf2Sha256(password.bytes(), base64Bytes(salt)?, iters, 32)
+  let clientKey = hmacSha256(salted, "Client Key".bytes())
+  let storedKey = sha256(clientKey)
+  let without = "c=biws,r={nonce}"
+  let auth = "{clientFirstBare},{serverFirst},{without}"
+  let sig = hmacSha256(storedKey, auth.bytes()).toArray()
+  let ck = clientKey.toArray()
+  var proof: int[] = []
+  for i in 0..ck.len { proof.push(ck[i] ^ sig[i]) }
+  let serverKey = hmacSha256(salted, "Server Key".bytes())
+  Ok(("{without},p={b64(bytesOf(proof))}", b64(hmacSha256(serverKey, auth.bytes()))))
+}
+
+/// Connect and log in. Server parameters (server_version, …) are kept in conn.params.
+fn connect(host: string, port: int, user: string, password: string, database: string): Result<Conn, string> {
+  let t = tcpConnect(host, port)?
+  t.timeout(30s)
+  var c = Conn { tcp: Some(t), buf: "".bytes(), pos: 0, params: newMap() }
+  c.send(startup(user, database))?
+  var expectSig = ""
+  var clientFirstBare = ""
+  while true {
+    let m = c.next()?
+    if m.kind == "E" { return Err(errorText(m.body)) }
+    if m.kind == "R" {
+      let code = readI32(m.body, 0)
+      if code == 3 { c.send(frame("p", cstr(password)))? }
+      else if code == 5 { return Err("the server asks for MD5 auth; use SCRAM-SHA-256 (password_encryption = scram-sha-256)") }
+      else if code == 10 {
+        if !m.body.slice(4, m.body.len).textLossy().contains("SCRAM-SHA-256") { return Err("the server offers no SCRAM-SHA-256") }
+        clientFirstBare = "n=,r={randomBytes(18).base64()}"
+        let first = "n,,{clientFirstBare}"
+        c.send(frame("p", cstr("SCRAM-SHA-256").concat(i32(first.bytes().len)).concat(first.bytes())))?
+      } else if code == 11 {
+        let (final, sig) = scramFinal(password, clientFirstBare, m.body.slice(4, m.body.len).text()?)?
+        expectSig = sig
+        c.send(frame("p", final.bytes()))?
+      } else if code == 12 {
+        if m.body.slice(4, m.body.len).textLossy() != "v={expectSig}" { return Err("the server's SCRAM signature does not match (wrong server?)") }
+      } else if code != 0 { return Err("unsupported authentication method {code}") }
+    } else if m.kind == "S" {
+      let k = m.body.indexOf(0, 0)
+      c.params[m.body.slice(0, k).textLossy()] = m.body.slice(k + 1, m.body.len - 1).textLossy()
+    } else if m.kind == "Z" { return Ok(c) }
+  }
+  Err("unreachable")
+}
+
+fn columnsOf(b: Bytes): string[] {
+  let n = readI16(b, 0)
+  var out: string[] = []
+  var at = 2
+  for i in 0..n {
+    let end = b.indexOf(0, at)
+    out.push(b.slice(at, end).textLossy())
+    at = end + 1 + 18
+  }
+  out
+}
+
+fn rowOf(b: Bytes): Option<string>[] {
+  let n = readI16(b, 0)
+  var out: Option<string>[] = []
+  var at = 2
+  for i in 0..n {
+    let len = readI32(b, at)
+    at = at + 4
+    if len == 0 - 1 { out.push(None) } else {
+      out.push(Some(b.slice(at, at + len).textLossy()))
+      at = at + len
+    }
+  }
+  out
+}
+
+/// Read the replies to one extended query up to ReadyForQuery.
+fn Conn.collect(c: inout Conn): Result<Rows, string> {
+  var cols: string[] = []
+  var rows: Option<string>[][] = []
+  var tag = ""
+  var err = ""
+  while true {
+    let m = c.next()?
+    if m.kind == "T" { cols = columnsOf(m.body) }
+    else if m.kind == "D" { rows.push(rowOf(m.body)) }
+    else if m.kind == "C" { tag = m.body.slice(0, m.body.len - 1).textLossy() }
+    else if m.kind == "E" { err = errorText(m.body) }
+    else if m.kind == "Z" { return if err != "" { Err(err) } else { Ok(Rows { columns: cols, rows: rows, tag: tag }) } }
+  }
+  Err("unreachable")
+}
+
+/// Run one statement with $1, $2 … parameters (text; None = NULL).
+fn Conn.query(c: inout Conn, sql: string, args: Option<string>[]): Result<Rows, string> {
+  c.send(extended(sql, args))?
+  c.collect()
+}
+
+/// query with all-text parameters.
+fn Conn.q(c: inout Conn, sql: string, args: string[]): Result<Rows, string> => c.query(sql, args.map((a) => Some(a)))
+
+/// Rows as maps from column name to value ("" for NULL).
+fn Rows.maps(r: Rows): Map<string, string>[] => r.rows.map((row) => {
+  var m: Map<string, string> = newMap()
+  for i in 0..r.columns.len { m[r.columns[i]] = row[i].or("") }
+  m
+})
+
+/// The first value of the first row (e.g. SELECT count(*)), if any.
+fn Rows.scalar(r: Rows): Option<string> => if r.rows.len > 0 && r.rows[0].len > 0 { r.rows[0][0] } else { None }
+
+/// Say goodbye and close.
+fn Conn.close(c: inout Conn) {
+  match c.tcp {
+    Some(t) => {
+      t.writeBytes(frame("X", "".bytes())).or(0)
+      t.close()
+    }
+    None => {}
+  }
+  c.tcp = None
+}
+
+test "SCRAM-SHA-256 matches RFC 7677" {
+  let r = scramFinal("pencil", "n=user,r=rOprNGfwEbeRWgbNEkqO", "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096").unwrap()
+  assertEq(r.0, "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=")
+  assertEq(r.1, "6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=")
+}
+
+test "frames" {
+  assertEq(frame("Q", cstr("SELECT 1")).hex(), "510000000d53454c4543542031" + "00")
+  assertEq(startup("u", "d").slice(4, 8).hex(), "00030000")
+  let e = extended("SELECT $1", [Some("x"), None])
+  assertEq(e.slice(0, 1).textLossy(), "P")
+  assert(e.hex().contains("00000001" + "78" + "ffffffff"))
+}
+
+test "parse backend messages" {
+  // RowDescription with one column "n", a DataRow ("42"), a NULL row, CommandComplete, ReadyForQuery
+  let col = cstr("n").concat(bytesOf([0, 0, 0, 0, 0, 0, 0, 0, 0, 23, 0, 4, 255, 255, 255, 255, 0, 0]))
+  let bytes = frame("T", i16(1).concat(col)).concat(frame("D", i16(1).concat(i32(2)).concat("42".bytes()))).concat(frame("D", i16(1).concat(bytesOf([255, 255, 255, 255])))).concat(frame("C", cstr("SELECT 2"))).concat(frame("Z", "I".bytes()))
+  var c = Conn { tcp: None, buf: bytes, pos: 0, params: newMap() }
+  let r = c.collect().unwrap()
+  assertEq(r.columns, ["n"])
+  assertEq(r.rows, [[Some("42")], [None]])
+  assertEq(r.tag, "SELECT 2")
+  assertEq(r.scalar(), Some("42"))
+  assertEq(errorText(bytesOf([83]).concat(cstr("ERROR")).concat(bytesOf([67])).concat(cstr("42P01")).concat(bytesOf([77])).concat(cstr("relation \"x\" does not exist")).concat(bytesOf([0]))), "ERROR 42P01: relation \"x\" does not exist")
+}

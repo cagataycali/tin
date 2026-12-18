@@ -1,0 +1,56 @@
+---
+// Chapter 1 (learn/basics): Tin checks before it runs. A file is compiled (types checked) to WebAssembly, which runs and
+// prints; a file with a mistake stops at the compiler and never runs.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion, between } from './motion'
+const m = motion('hello', 11)
+const good = { in: m.show([0.4, 1.6]), check: m.show([1.5, 2.8]), out: m.show([2.7, 3.9]), run: m.show([3.8, 6.0]) }
+const bad = { in: m.show([6.4, 7.6]), stop: m.show([7.5, 10.2]) }
+const wide = {
+  src: m.travel([[140, 78], [170, 78]], 0.4, 1.4, 1.6), ok: m.travel([[364, 78], [392, 78]], 2.7, 3.7, 3.9),
+  bad: m.travel([[140, 178], [172, 178]], 6.4, 7.4, 7.7),
+}
+const narrow = {
+  src: m.travel(between([80, 48], [150, 96]), 0.4, 1.4, 1.6), ok: m.travel(between([150, 154], [80, 200]), 2.7, 3.7, 3.9),
+  bad: m.travel(between([260, 48], [190, 96]), 6.4, 7.4, 7.7),
+}
+---
+<Figure id="hello" motion={m} title="Tin checks before it runs"
+  desc="A Tin file goes to the compiler, which checks its types and makes WebAssembly. That runs and prints hello, Tin. A file with a mistake, a string added to a number, stops at the compiler: it does not build, so nothing runs."
+  wide={[600, 230]} narrow={[340, 360]}>
+  <Fragment slot="wide">
+    <Box x={1} y={54} w={110} h={48} title="hello.tin" code on={good.in} />
+    <Arrow d="M111 78H198" head={[198, 78, 'r']} on={good.in} />
+    <Box x={200} y={44} w={140} h={68} title="Compiler" sub="checks the types" on={good.check} on2={bad.stop} lit2="warm" />
+    <Arrow d="M340 78H418" head={[418, 78, 'r']} tone="ok" on={good.out} />
+    <Box x={420} y={54} w={110} h={48} title=".wasm" code sub="runs" on={good.run} lit="ok" />
+    <text class="c ok mid" x="475" y="134">hello, Tin</text>
+    <Box x={1} y={154} w={110} h={48} title="mistake.tin" code tone="off" />
+    <Arrow d="M111 178H198" head={[198, 178, 'r']} tone="warm" on={bad.in} />
+    <Box x={200} y={154} w={140} h={48} title="does not build" tone="no" on={bad.stop} lit="warm" />
+    <text class="m" x="356" y="183">nothing runs</text>
+    <Token text="text" move={wide.src} />
+    <Token text="ok" tone="ok" move={wide.ok} />
+    <Token text={'"1" + 2'} tone="warm" move={wide.bad} />
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={8} y={1} w={144} h={46} title="hello.tin" code on={good.in} />
+    <Box x={188} y={1} w={144} h={46} title="mistake.tin" code tone="off" />
+    <Arrow d="M80 47V70C80 82 120 82 120 94" head={[120, 104, 'd']} on={good.in} />
+    <Arrow d="M260 47V70C260 82 220 82 220 94" head={[220, 104, 'd']} tone="warm" on={bad.in} />
+    <Box x={90} y={106} w={160} h={66} title="Compiler" sub="checks the types" on={good.check} on2={bad.stop} lit2="warm" />
+    <Arrow d="M120 172C120 190 80 190 80 208" head={[80, 218, 'd']} tone="ok" on={good.out} />
+    <Arrow d="M220 172C220 190 260 190 260 208" head={[260, 218, 'd']} tone="warm" on={bad.stop} />
+    <Box x={8} y={220} w={144} h={48} title=".wasm" code sub="runs" on={good.run} lit="ok" />
+    <Box x={188} y={220} w={144} h={48} title="does not build" tone="no" on={bad.stop} lit="warm" />
+    <text class="c ok mid" x="80" y="298">hello, Tin</text>
+    <text class="m mid" x="260" y="298">nothing runs</text>
+    <Token text="text" move={narrow.src} />
+    <Token text="ok" tone="ok" move={narrow.ok} />
+    <Token text={'"1" + 2'} tone="warm" move={narrow.bad} />
+  </Fragment>
+  The compiler is a gate: what passes runs the same in a terminal, in this page, natively and under WASI.
+</Figure>

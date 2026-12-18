@@ -1,0 +1,222 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "04627f32db12a1ad",
+   "agent": "Thinker",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_018ERpxfqtqy6BeoRAXpTrx2",
+      "name": "mul",
+      "input": {
+       "a": 17,
+       "b": 23
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_011Ch6wxqBaxSMpFaiFMyPnA",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 416,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 114,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 46
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 46,
+    "inputTokens": 416,
+    "outputTokens": 114,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "thinking",
+      "thinking": "I'll check the multiplication with the tool first, since the user wants that before I answer. I'm working out 17 \u00d7 23, which comes to 391.\n\n",
+      "signature": "CAQSxAUKEAgTGAI4AUIIdGhpbmtpbmcSDP5KLUuu/4Aaob4Z7RoMvO7R3IfwgfesR8BCIjBEfbBgHSOhuxZ8dn0Jn1JksihU2aYj5JhT65QuKUulpVPeGMdiAWdNVuC4+YmzuHQq4QSCGlWDOevw/Uobdtg8P/F/IknJEVYevVTCc41KJJfnrZe9UagHV1oEpZe1qwug/49e9wt916V27xtA0oY+CyplobvYwa6o5fUdBskL59tZtEJ202U3qIrdkfrN7lTqmCO5PJolZ1mopU9n3TJW8woJTPF+nZk1d3aO9rZjskSUVXtyDuBHn+XfBnPIx1IDySZzUtvd+pqeaYQM0Ph1lga3cuylpqnO0GzlEwyB7Teadm+I2EauvwOT+SmejzmWYAfchKbPqYXBV+tFVl66uPoxS+yF2QIW4MRsyiwGcXF9p+tc/m/iU0EbW/gTSdlIGTOohbqJU5merCdkjb4KkLwvhs5/iOjKoYUg3dtW0uWmn/pNE8YJd25ZCRmgsDm3t0uTQdEF3Yp+X/y5iKOn47e83NF0yOrtkcJt/W2/CW1kRuEBveNdibqItUXJuXleTUPkOeaY4KtazxDd8V+L2HumG+gQI8XfW22ojQrKwmFILtVqzziScl4QQtVxbAIbLRkXzFBr1J7g3FJH7A9mDp/fgfMWyPjPg7bQnriB8YXpJ7Sp3jMusdvFsmxllUNMXh8rk3bnm1BAIAmgESjiq4QFFam0lEILIKVsy5n4sGkrZgEfRadLenAN65ZqUzwtUlvp8gbsioJ6MJA6kZ68z8jXwhT5E12GSNxqKgmcxCzDGhALkTCTSyLZLBSYAmHyv7aHAzT+wIC4KkvXa2/zBP/s3YGRQqDtuCZRLmKKiTJT7+4OBl0aNI3T9TYyVGVR3TRS4Kazf2PMBYDeoZHQU30r6i4iPTGIXuWOhhXUI3auh14YAQ=="
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_018ERpxfqtqy6BeoRAXpTrx2",
+      "name": "mul",
+      "input": {
+       "a": 17,
+       "b": 23
+      },
+      "caller": {
+       "type": "direct"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "d3a868af92349467",
+   "agent": "Thinker",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "The answer is 391. I worked it out first (17 \u00d7 20 = 340, plus 17 \u00d7 3 = 51, which gives 391), and the multiplication tool returned the same result."
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch6wxw8mRLThyKck2KAph",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 2,
+     "cache_creation_input_tokens": 534,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 534,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 59,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 534,
+    "reasoningTokens": 0,
+    "inputTokens": 536,
+    "outputTokens": 59,
+    "streamed": true
+   }
+  },
+  {
+   "key": "dd8873a6b951a206",
+   "agent": "Cached",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Hello! How can I help you today?"
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch6wxzRhxAEEdQfyNMQt3",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 13820,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 13,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 13820,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 13824,
+    "outputTokens": 13,
+    "streamed": true
+   }
+  },
+  {
+   "key": "f715bf1ef7e91f25",
+   "agent": "Cached",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Hello again!"
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch6wy4ajpNJPQnEAXpL98",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 13821,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 7,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 13821,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 13825,
+    "outputTokens": 7,
+    "streamed": true
+   }
+  },
+  {
+   "key": "dd58e9c322e6645c",
+   "agent": "Shaped",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "{\"city\": \"Paris\", \"country\": \"France\"}"
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch6wy8LD1Ldhr6rMW3yxV",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 233,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 18,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 233,
+    "outputTokens": 18,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

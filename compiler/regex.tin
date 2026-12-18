@@ -1,0 +1,410 @@
+// A small backtracking regular-expression engine with JavaScript semantics, for the
+// self-hosted compiler: the TS compiler uses regexes in error messages and fixes, and the
+// Tin port must answer exactly as they do. tests/selfhost-regex.test.ts compares it with
+// JavaScript's RegExp on every pattern the compiler uses and on random inputs.
+//
+// Supported: literals and escapes (\. \( \\ \n \t ...), . (any code point but \n \r \u2028
+// \u2029), [classes] with ranges and negation, \s \S \w \W \d \D, ^ $, groups ( ) and (?: ),
+// lookahead (?= ) (?! ), alternation |, quantifiers ? * + {n} {n,} {n,m} and their lazy forms,
+// backreferences \1-\9, and the i flag (ASCII). Positions are UTF-8 byte offsets; one . or
+// class matches one code point.
+
+type ClassItem = | ReRange { lo: int, hi: int } | ReSpace(bool) | ReWord(bool) | ReDigit(bool)
+
+type Node =
+  | ReLit(int)
+  | ReAny
+  | ReClass { neg: bool, items: ClassItem[] }
+  | ReBol
+  | ReEol
+  | ReGroup { alts: Node[][], cap: int }
+  | ReLook { alts: Node[][], neg: bool }
+  | ReBackref(int)
+  | ReRepeat { node: Node, min: int, max: int, lazy: bool }
+
+type Regex = { alts: Node[][], groups: int, icase: bool }
+
+/// The pattern being compiled, and where we are in it.
+type ReParser = { src: string, i: int, groups: int }
+
+/// A match: start and end byte, and each group's text (has[n] false when group n took no part).
+type ReMatch = { s: int, e: int, groups: string[], has: bool[] }
+
+// ── compiling a pattern ──────────────────────────────────────────────────
+
+fn reCp(s: string, i: int): int {
+  let b = s.byteAt(i)
+  if b < 128 { return b }
+  let n = if b < 224 { 2 } else if b < 240 { 3 } else { 4 }
+  var cp = if n == 2 { b & 31 } else if n == 3 { b & 15 } else { b & 7 }
+  var k = 1
+  while k < n {
+    cp = cp.shl(6) | (s.byteAt(i + k) & 63)
+    k += 1
+  }
+  cp
+}
+
+fn reCpLen(s: string, i: int): int {
+  let b = s.byteAt(i)
+  if b < 128 { 1 } else if b < 224 { 2 } else if b < 240 { 3 } else { 4 }
+}
+
+fn rePeek(p: ReParser): int => if p.i < p.src.len { p.src.byteAt(p.i) } else { -1 }
+
+/// One escaped character after a backslash, as a code point (for \n \t and literal escapes).
+fn reEscapeCp(c: int): int => if c == 110 { 10 } else if c == 116 { 9 } else if c == 114 { 13 } else if c == 102 { 12 } else if c == 118 { 11 } else if c == 48 { 0 } else { c }
+
+fn reAlts(p: inout ReParser): Node[][] {
+  var alts: Node[][] = []
+  alts.push(reSeq(&p))
+  while rePeek(p) == 124 {
+    p.i += 1
+    alts.push(reSeq(&p))
+  }
+  alts
+}
+
+fn reSeq(p: inout ReParser): Node[] {
+  var seq: Node[] = []
+  while p.i < p.src.len && rePeek(p) != 124 && rePeek(p) != 41 {
+    let atom = reAtom(&p)
+    seq.push(reQuant(&p, atom))
+  }
+  seq
+}
+
+fn reNum(p: inout ReParser): int {
+  var n = 0
+  var any = false
+  while rePeek(p) >= 48 && rePeek(p) <= 57 {
+    n = n * 10 + rePeek(p) - 48
+    p.i += 1
+    any = true
+  }
+  if any { n } else { -1 }
+}
+
+fn reQuant(p: inout ReParser, atom: Node): Node {
+  let c = rePeek(p)
+  var min = -1
+  var max = -1
+  if c == 63 {
+    min = 0
+    max = 1
+    p.i += 1
+  } else if c == 42 {
+    min = 0
+    p.i += 1
+  } else if c == 43 {
+    min = 1
+    p.i += 1
+  } else if c == 123 {
+    let save = p.i
+    p.i += 1
+    let a = reNum(&p)
+    if a < 0 {
+      p.i = save
+      return atom
+    }
+    min = a
+    max = a
+    if rePeek(p) == 44 {
+      p.i += 1
+      max = reNum(&p)
+    }
+    if rePeek(p) != 125 {
+      p.i = save
+      return atom
+    }
+    p.i += 1
+  } else {
+    return atom
+  }
+  var lazy = false
+  if rePeek(p) == 63 {
+    lazy = true
+    p.i += 1
+  }
+  ReRepeat { node: atom, min, max, lazy }
+}
+
+fn reClassEscape(c: int): Option<ClassItem> {
+  if c == 115 { return Some(ReSpace(false)) }
+  if c == 83 { return Some(ReSpace(true)) }
+  if c == 119 { return Some(ReWord(false)) }
+  if c == 87 { return Some(ReWord(true)) }
+  if c == 100 { return Some(ReDigit(false)) }
+  if c == 68 { return Some(ReDigit(true)) }
+  None
+}
+
+fn reAtom(p: inout ReParser): Node {
+  let c = rePeek(p)
+  if c == 40 {
+    p.i += 1
+    var cap = -1
+    var look = 0
+    if rePeek(p) == 63 {
+      p.i += 1
+      let k = rePeek(p)
+      p.i += 1
+      if k == 61 { look = 1 } else if k == 33 { look = 2 } else if k != 58 { panic("regex: unsupported group (?{char(k)}") }
+    } else {
+      p.groups += 1
+      cap = p.groups
+    }
+    let alts = reAlts(&p)
+    if rePeek(p) != 41 { panic("regex: missing ) in {p.src}") }
+    p.i += 1
+    if look > 0 { return ReLook { alts, neg: look == 2 } }
+    return ReGroup { alts, cap }
+  }
+  if c == 91 {
+    p.i += 1
+    var neg = false
+    if rePeek(p) == 94 {
+      neg = true
+      p.i += 1
+    }
+    var items: ClassItem[] = []
+    var first = true
+    while p.i < p.src.len && (rePeek(p) != 93 || first) {
+      first = false
+      var lo = 0
+      if rePeek(p) == 92 {
+        p.i += 1
+        let e = rePeek(p)
+        p.i += 1
+        match reClassEscape(e) {
+          Some(it) => {
+            items.push(it)
+            continue
+          }
+          None => { lo = reEscapeCp(e) }
+        }
+      } else {
+        lo = reCp(p.src, p.i)
+        p.i += reCpLen(p.src, p.i)
+      }
+      var hi = lo
+      if rePeek(p) == 45 && p.i + 1 < p.src.len && p.src.byteAt(p.i + 1) != 93 {
+        p.i += 1
+        if rePeek(p) == 92 {
+          p.i += 1
+          hi = reEscapeCp(rePeek(p))
+          p.i += 1
+        } else {
+          hi = reCp(p.src, p.i)
+          p.i += reCpLen(p.src, p.i)
+        }
+      }
+      items.push(ReRange { lo, hi })
+    }
+    if rePeek(p) != 93 { panic("regex: missing ] in {p.src}") }
+    p.i += 1
+    return ReClass { neg, items }
+  }
+  if c == 46 {
+    p.i += 1
+    return ReAny
+  }
+  if c == 94 {
+    p.i += 1
+    return ReBol
+  }
+  if c == 36 {
+    p.i += 1
+    return ReEol
+  }
+  if c == 92 {
+    p.i += 1
+    let e = rePeek(p)
+    p.i += 1
+    if e >= 49 && e <= 57 { return ReBackref(e - 48) }
+    match reClassEscape(e) {
+      Some(it) => return ReClass { neg: false, items: [it] }
+      None => return ReLit(reEscapeCp(e))
+    }
+  }
+  let cp = reCp(p.src, p.i)
+  p.i += reCpLen(p.src, p.i)
+  ReLit(cp)
+}
+
+/// Compile a pattern; flags may hold "i" (ASCII case-insensitive). "u" is accepted and changes nothing
+/// here, since this engine always works on code points.
+fn regex(pattern: string, flags: string): Regex {
+  var p = ReParser { src: pattern, i: 0, groups: 0 }
+  let alts = reAlts(&p)
+  if p.i < pattern.len { panic("regex: unexpected ) in {pattern}") }
+  Regex { alts, groups: p.groups, icase: flags.contains("i") }
+}
+
+// ── matching ──────────────────────────────────────────────────────────────
+
+/// What is left to match: a sequence from index i, closing a group, or one more round of a repeat.
+type Frame =
+  | FSeq { nodes: Node[], i: int }
+  | FClose { cap: int, start: int }
+  | FAgain { node: Node, count: int, min: int, max: int, lazy: bool, from: int }
+
+type ReState = { s: string, icase: bool, starts: int[], ends: int[] }
+
+fn reIsSpace(cp: int): bool {
+  cp == 9 || cp == 10 || cp == 11 || cp == 12 || cp == 13 || cp == 32 || cp == 160 || cp == 5760 ||
+    (cp >= 8192 && cp <= 8202) || cp == 8232 || cp == 8233 || cp == 8239 || cp == 8287 || cp == 12288 || cp == 65279
+}
+
+fn reIsWord(cp: int): bool => (cp >= 97 && cp <= 122) || (cp >= 65 && cp <= 90) || (cp >= 48 && cp <= 57) || cp == 95
+
+fn reFold(cp: int): int => if cp >= 65 && cp <= 90 { cp + 32 } else { cp }
+
+fn reInClass(items: ClassItem[], cp: int, icase: bool): bool {
+  for it in items {
+    let hit = match it {
+      ReRange { lo, hi } => (cp >= lo && cp <= hi) || (icase && reFold(cp) >= reFold(lo) && reFold(cp) <= reFold(hi))
+      ReSpace(neg) => reIsSpace(cp) != neg
+      ReWord(neg) => reIsWord(cp) != neg
+      ReDigit(neg) => (cp >= 48 && cp <= 57) != neg
+    }
+    if hit { return true }
+  }
+  false
+}
+
+/// One code point at pos, matched by a single-character node; the end position or -1.
+fn reOne(st: ReState, node: Node, pos: int): int {
+  if pos >= st.s.len { return -1 }
+  let cp = reCp(st.s, pos)
+  let next = pos + reCpLen(st.s, pos)
+  let ok = match node {
+    ReLit(c) => c == cp || (st.icase && reFold(c) == reFold(cp))
+    ReAny => cp != 10 && cp != 13 && cp != 8232 && cp != 8233
+    ReClass { neg, items } => reInClass(items, cp, st.icase) != neg
+    _ => false
+  }
+  if ok { next } else { -1 }
+}
+
+/// Match the frames (the top is last) at pos; the end of the whole match or -1.
+fn reRun(st: inout ReState, frames: Frame[], pos: int): int {
+  if frames.len == 0 { return pos }
+  var rest = frames.slice(0, frames.len - 1)
+  match frames[frames.len - 1] {
+    FClose { cap, start } => {
+      let os = st.starts[cap]
+      let oe = st.ends[cap]
+      st.starts[cap] = start
+      st.ends[cap] = pos
+      let r = reRun(&st, rest, pos)
+      if r < 0 {
+        st.starts[cap] = os
+        st.ends[cap] = oe
+      }
+      r
+    }
+    FAgain { node, count, min, max, lazy, from } => {
+      // a round past the minimum that matched nothing fails (as in JavaScript)
+      if count > min && pos == from { return -1 }
+      let canMore = max < 0 || count < max
+      let canStop = count >= min
+      if lazy && canStop {
+        let r = reRun(&st, rest, pos)
+        if r >= 0 { return r }
+      }
+      if canMore {
+        var more = rest
+        more.push(FAgain { node, count: count + 1, min, max, lazy, from: pos })
+        more.push(FSeq { nodes: [node], i: 0 })
+        let r = reRun(&st, more, pos)
+        if r >= 0 { return r }
+      }
+      if !lazy && canStop { return reRun(&st, rest, pos) }
+      -1
+    }
+    FSeq { nodes, i } => {
+      if i >= nodes.len { return reRun(&st, rest, pos) }
+      var after = rest
+      after.push(FSeq { nodes, i: i + 1 })
+      match nodes[i] {
+        ReBol => if pos == 0 { reRun(&st, after, pos) } else { -1 }
+        ReEol => if pos == st.s.len { reRun(&st, after, pos) } else { -1 }
+        ReGroup { alts, cap } => {
+          for alt in alts {
+            var fs = after
+            if cap >= 0 { fs.push(FClose { cap, start: pos }) }
+            fs.push(FSeq { nodes: alt, i: 0 })
+            let r = reRun(&st, fs, pos)
+            if r >= 0 { return r }
+          }
+          -1
+        }
+        ReLook { alts, neg } => {
+          var hit = false
+          for alt in alts {
+            if !hit && reRun(&st, [FSeq { nodes: alt, i: 0 }], pos) >= 0 { hit = true }
+          }
+          if hit != neg { reRun(&st, after, pos) } else { -1 }
+        }
+        ReBackref(n) => {
+          if st.starts[n] < 0 { return reRun(&st, after, pos) }
+          let text = st.s.slice(st.starts[n], st.ends[n])
+          if pos + text.len > st.s.len { return -1 }
+          var k = 0
+          while k < text.len {
+            let a = st.s.byteAt(pos + k)
+            let b = text.byteAt(k)
+            if a != b && !(st.icase && reFold(a) == reFold(b)) { return -1 }
+            k += 1
+          }
+          reRun(&st, after, pos + text.len)
+        }
+        ReRepeat { node, min, max, lazy } => {
+          var fs = rest
+          fs.push(FSeq { nodes, i: i + 1 })
+          fs.push(FAgain { node, count: 0, min, max, lazy, from: -1 })
+          reRun(&st, fs, pos)
+        }
+        _ => {
+          let next = reOne(st, nodes[i], pos)
+          if next < 0 { -1 } else { reRun(&st, after, next) }
+        }
+      }
+    }
+  }
+}
+
+/// The first match at or after byte `from`, like RegExp.prototype.exec with lastIndex = from.
+fn reExecFrom(re: Regex, s: string, from: int): Option<ReMatch> {
+  var at = from
+  while at <= s.len {
+    var st = ReState { s, icase: re.icase, starts: filled(re.groups + 1, -1), ends: filled(re.groups + 1, -1) }
+    let top = ReGroup { alts: re.alts, cap: -1 }
+    let e = reRun(&st, [FSeq { nodes: [top], i: 0 }], at)
+    if e >= 0 {
+      var groups: string[] = [s.slice(at, e)]
+      var has: bool[] = [true]
+      var n = 1
+      while n <= re.groups {
+        has.push(st.starts[n] >= 0)
+        groups.push(if st.starts[n] >= 0 { s.slice(st.starts[n], st.ends[n]) } else { "" })
+        n += 1
+      }
+      return Some(ReMatch { s: at, e, groups, has })
+    }
+    if at >= s.len { break }
+    at += reCpLen(s, at)
+  }
+  None
+}
+
+fn reExec(re: Regex, s: string): Option<ReMatch> => reExecFrom(re, s, 0)
+
+fn reTest(re: Regex, s: string): bool => reExec(re, s).isSome()
+
+/// s.replace(re, to) for a non-global regex: the first match only.
+fn reReplaceFirst(re: Regex, s: string, to: string): string => match reExec(re, s) {
+  Some(m) => s.slice(0, m.s) + to + s.slice(m.e, s.len)
+  None => s
+}

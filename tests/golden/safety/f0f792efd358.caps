@@ -1,0 +1,12 @@
+agent A
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model
+
+tools
+  get  guarded  net.fetch
+
+main
+  capabilities:    model, output
+[exit 0]

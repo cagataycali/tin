@@ -1,0 +1,7 @@
+import js "./db.mjs" {
+  extern fn query(sql: string): string
+}
+
+server Api grants [net.listen(8080), js] {
+  get "/users" (req) => query("select * from users where name = '{escapeHtml(req.query.getOr("name", ""))}'")
+}

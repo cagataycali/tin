@@ -1,0 +1,14 @@
+type Mood = | Happy | Neutral | Upset
+
+agent Reader { model: "mock" }
+
+fn reply(m: Mood): string => match m {
+  Happy => "Glad to hear it!"
+  Neutral => "Thanks for the note."
+  Upset => "Sorry about that. A person will call you."
+}
+
+fn main() {
+  let mood: Mood = Reader("how does this customer feel? 'Upset'")
+  print(reply(mood))
+}

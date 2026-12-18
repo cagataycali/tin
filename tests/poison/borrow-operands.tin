@@ -1,0 +1,18 @@
+// interpolation, +, == and arguments read before a later operand changes them
+type T = { name: string, tags: string[] }
+fn T.reset(t: inout T): int { t.name = "reset{1}"
+  t.tags = ["r{2}"]
+  var j = "q{2}" + "rrr"
+  j.len }
+fn two(a: string, b: int, c: string[]) { print("{a} {b} {c}") }
+fn main() { var t = T { name: "n{1}", tags: ["t{1}"] }
+  print("{t.name} {t.reset()} {t.name}")
+  t.name = "m{1}"
+  print(t.name + str(t.reset()))
+  t.name = "o{1}"
+  two(t.name, t.reset(), t.tags)
+  t.name = "p{1}"
+  let same = t.name == { t.name = "x{1}"
+    var j = "p{9}" + ""
+    j }
+  print(same) }

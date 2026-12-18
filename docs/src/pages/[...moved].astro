@@ -1,0 +1,15 @@
+---
+// A page that moved: it says where, and the browser goes there (lib/moved.ts holds the map).
+import Base from '../layouts/Base.astro'
+import { moved } from '../lib/moved'
+export function getStaticPaths() { return Object.entries(moved).map(([from, to]) => ({ params: { moved: from }, props: { to } })) }
+const { to } = Astro.props as { to: string }
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const href = `${base}/${to}`
+---
+<Base title="Moved" description="This page moved; this link takes you to the page that covers it now.">
+  <meta slot="head" http-equiv="refresh" content={`0; url=${href}`} />
+  <meta slot="head" name="robots" content="noindex" />
+  <h1>Moved</h1>
+  <p>This page is now part of <a href={href}>{to.replace(/[/#].*$/, '') || 'the docs home'}</a>.</p>
+</Base>

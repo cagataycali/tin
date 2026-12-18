@@ -1,0 +1,5 @@
+type Tree<T> = | Leaf | Node(Tree<T>, T, Tree<T>)
+
+fn main() {
+  let t = Node(Leaf, "a", Leaf)
+}

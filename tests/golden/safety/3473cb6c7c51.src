@@ -1,0 +1,11 @@
+import js "node:path"
+extern fn basename(p: string): string
+/// Look something up.
+tool fn lookup(q: string): string => "ok"
+
+agent A {
+  model: "mock"
+  tools: [lookup]
+  on toolResult(name, output, ok) => print(basename(output))
+}
+fn main() { print(A("lookup 'x'")) }

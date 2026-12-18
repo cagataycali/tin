@@ -1,0 +1,26 @@
+---
+// The docs home's card "A yes before anything risky": a guarded call waits at the gate for a person; a yes lets it run.
+import Figure from '../diagrams/Figure.astro'
+import Box from '../diagrams/Box.astro'
+import Arrow from '../diagrams/Arrow.astro'
+import Token from '../diagrams/Token.astro'
+import { motion } from '../diagrams/motion'
+const m = motion('build-yes', 9)
+const ask = m.travel([[56, 26], [160, 26]], 0.5, 1.5, 2.8)
+const run = m.travel([[190, 26], [279, 26]], 4.6, 5.6, 6.6)
+---
+<Figure id="build-yes" motion={m} bare title="A guarded call waits for a yes"
+  desc="A model asks to remove draft.md. The call stops at the gate, which asks a person y or N. After a yes it runs and the file is removed; without one nothing runs."
+  wide={[320, 132]}>
+  <Fragment slot="wide">
+    <Box x={2} y={46} w={78} h={40} title="Model" tone="agent" />
+    <Arrow d="M80 66H110" head={[110, 66, 'r']} on={m.show([0.5, 1.6])} />
+    <Box x={112} y={40} w={96} h={52} title="y/N?" sub="a person" tone="warm" on={m.show([1.6, 4.4])} lit="warm" />
+    <Arrow d="M208 66H238" head={[238, 66, 'r']} tone="ok" on={m.show([4.5, 5.7])} />
+    <Box x={240} y={46} w={78} h={40} title="rm()" code on={m.show([5.6, 7.2])} lit="ok" />
+    <text class="m mid" x="160" y="118">nothing runs without it</text>
+    <Token text="rm(…)" move={ask} />
+    <Token text="y" tone="ok" at={[160, 26]} move={m.show([3.0, 4.5])} />
+    <Token text="runs" tone="ok" move={run} />
+  </Fragment>
+</Figure>

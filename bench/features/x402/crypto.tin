@@ -1,0 +1,17 @@
+// N EIP-3009 authorizations signed as EIP-712 typed data and recovered again (what an x402 payment costs in crypto):
+// the struct hash, the digest (keccak256), a secp256k1 signature, and the address recovered from it.
+import "std/eth"
+
+fn main() {
+  let n = parseInt(env("N")).or(100)
+  let a = eth.accountFromHex("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d").unwrap()
+  let domain = eth.domainSeparator("USDC", "2", i64(84532), "0x036CbD53842c5426634e7929541eC2318f3dCF7e").unwrap()
+  var ok = 0
+  for i in 0..n {
+    let auth = eth.Authorization { from: a.address, to: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", value: "1000", validAfter: "0", validBefore: "9999999999", nonce: "0x000000000000000000000000000000000000000000000000000000000000002a" }
+    let digest = eth.typedDigest(domain, eth.authorizationHash(auth).unwrap())
+    let sig = a.sign(digest)
+    if eth.recoverAddress(digest, sig).unwrap() == a.address { ok += 1 }
+  }
+  print("{ok}")
+}

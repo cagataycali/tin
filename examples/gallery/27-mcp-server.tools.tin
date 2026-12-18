@@ -1,0 +1,40 @@
+// MCP server: a Tin program whose tool fns are served over the Model Context Protocol, so Claude Desktop, Claude
+// Code, Cursor or any MCP client can call them. The JSON Schemas come from the Tin types and the /// comments; this
+// test prints exactly what a client sees. Serve it with  tin mcp examples/gallery/27-mcp-server.tools.tin
+
+type Unit = | Celsius | Fahrenheit | Kelvin
+
+/// A length converted to metres, feet and inches.
+type Length = { metres: float, feet: float, inches: float }
+
+/// Convert a temperature between units.
+tool fn temperature(
+  /// the value to convert
+  value: float,
+  from: Unit,
+  to: Unit,
+): float {
+  let c = match from {
+    Celsius => value,
+    Fahrenheit => (value - 32.0) * 5.0 / 9.0,
+    Kelvin => value - 273.15,
+  }
+  match to {
+    Celsius => c,
+    Fahrenheit => c * 9.0 / 5.0 + 32.0,
+    Kelvin => c + 273.15,
+  }
+}
+
+/// Convert a length given in metres.
+tool fn length(
+  /// metres, 0 or more
+  metres: float,
+): Result<Length, string> {
+  if metres < 0.0 { return Err("a length is not negative") }
+  Ok(Length { metres, feet: metres / 0.3048, inches: metres / 0.0254 })
+}
+
+fn main() {
+  print(temperature(100.0, Celsius, Fahrenheit))
+}

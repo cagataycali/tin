@@ -1,0 +1,21 @@
+// A PyPI package from Tin: `import py "<module>" { extern fn ... }`.
+//
+//   cd examples/interop/libraries
+//   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   (pins humanize)
+//   tin run pypi.tin
+//
+// Tin uses $PYTHON, else the .venv next to the program, else python3. Before main runs, each
+// extern is checked against the real function: it must exist and take these parameter names
+// (parameters with defaults, like naturalsize's binary=False, may be left out).
+
+import py "humanize" {
+  extern fn naturalsize(value: float): string
+  extern fn intcomma(value: int): string
+  extern fn ordinal(value: int): string
+}
+
+fn main() {
+  print(naturalsize(3000000.0))
+  print(intcomma(1234567))
+  print(ordinal(3))
+}

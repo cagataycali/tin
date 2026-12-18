@@ -1,0 +1,7 @@
+error: tools name fns or agents; 'files.…' would hand the agent a copy of a value (Tin values are copies), so a robot's tool could not move the program's robot or pass its safety gate
+ --> 31d8bbfd2791.tin:2:34
+  |
+2 | agent H { model: "mock", tools: [files.read()] }
+  |                                  ^^^^^
+  = note: let the agent drive the robot instead: arm.drive(Driver, goal, turns) — each turn it sees the joints and the cameras (arm.look) and answers one command the gate checks
+[exit 1]

@@ -1,0 +1,32 @@
+---
+// "Open in playground" on every runnable snippet: figures carry their exact source (data-tin-play + <script data-tin-src>)
+// or an example name (data-tin-ex). The link goes into the figure's caption line.
+---
+<script>
+  // "Run in playground" on every runnable snippet: figures carry their exact source
+  // (data-tin-play + <script data-tin-src>) or an example name (data-tin-ex).
+  const play = document.querySelector<HTMLAnchorElement>('header.site-nav a[href$="/play/"]')?.getAttribute('href') ?? 'play/'
+  const enc = (t: string) => btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  for (const fig of document.querySelectorAll<HTMLElement>('figure[data-tin-play], figure[data-tin-ex]')) {
+    const src = fig.querySelector('script[data-tin-src]')?.textContent
+    const raw = (sel: string) => fig.querySelector(sel)?.textContent?.replace(/<\\\//g, '</')
+    // a learn snippet may also carry its tape, its stdin, test mode and --yes, so the playground
+    // reproduces the output shown on the page (critic r5 #29-#31)
+    const extra = [
+      raw('script[data-tin-tape]') !== undefined ? `&tape=${enc(raw('script[data-tin-tape]')!)}` : '',
+      raw('script[data-tin-stdin]') !== undefined ? `&stdin=${enc(raw('script[data-tin-stdin]')!)}` : '',
+      fig.dataset.tinTest ? '&test=1' : '',
+      fig.dataset.tinApprove === 'yes' ? '&approve=yes' : '',
+      fig.dataset.tinView ? `&view=${fig.dataset.tinView}` : '',
+    ].join('')
+    const href = fig.dataset.tinEx ? `${play}#ex=${encodeURIComponent(fig.dataset.tinEx)}` : src ? `${play}#code=${enc(src.replace(/<\\\//g, '</'))}${extra}` : ''
+    if (!href || fig.querySelector('.runplay')) continue
+    const a = Object.assign(document.createElement('a'), { href, className: 'runplay', textContent: 'Playground', title: 'Open this code in the playground' })
+    // the model switch rewrites a figure's code: the link carries what is shown
+    fig.addEventListener('tin-source', () => {
+      const now = raw('script[data-tin-src]')
+      if (now && !fig.dataset.tinEx) a.href = `${play}#code=${enc(now)}${extra}`
+    })
+    ;(fig.querySelector('figcaption') ?? fig).appendChild(a)
+  }
+</script>

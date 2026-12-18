@@ -1,0 +1,41 @@
+// The WASI 0.2 world a `tin build --target wasi` component lives in (see src/host_p2.rs).
+// deps/ are the WIT files of wasi-http v0.2.6 (github.com/WebAssembly/wasi-http, tag v0.2.6) and its deps.
+package tin:host;
+
+world tin-os {
+  import wasi:cli/environment@0.2.6;
+  import wasi:cli/exit@0.2.6;
+  import wasi:cli/stdin@0.2.6;
+  import wasi:cli/stdout@0.2.6;
+  import wasi:cli/stderr@0.2.6;
+  import wasi:cli/terminal-stdin@0.2.6;
+  import wasi:clocks/monotonic-clock@0.2.6;
+  import wasi:clocks/wall-clock@0.2.6;
+  import wasi:random/random@0.2.6;
+  import wasi:io/poll@0.2.6;
+  import wasi:io/streams@0.2.6;
+  import wasi:filesystem/types@0.2.6;
+  import wasi:filesystem/preopens@0.2.6;
+}
+
+world tin {
+  include tin-os;
+  export wasi:cli/run@0.2.6;
+}
+
+// the same, plus outgoing HTTP: for programs that use fetch() or http() (run with `wasmtime run -S http`)
+world tin-http {
+  include tin;
+  import wasi:http/outgoing-handler@0.2.6;
+}
+
+world tin-http-os {
+  include tin-os;
+  import wasi:http/outgoing-handler@0.2.6;
+}
+
+// a `server` program: `wasmtime serve app.wasm` calls the handler once per request, on a fresh instance
+world tin-serve {
+  include tin-http-os;
+  export wasi:http/incoming-handler@0.2.6;
+}

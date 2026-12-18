@@ -1,0 +1,5 @@
+
+/// Add two integers.
+tool fn add(a: int, b: int): int => a + b
+agent Calc { model: "mock", tools: [add] }
+server Api grants [net.listen, model] {}

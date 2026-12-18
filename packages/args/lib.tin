@@ -1,0 +1,102 @@
+// Command-line arguments. `parse` is pure (give it any string[]); `get` reads this program's args() (env).
+
+/// What the command line said: options by name (a bare --flag is "true"), and the positional arguments in order.
+type Parsed = { opts: Map<string, string>, positional: string[] }
+
+/// One option for the help text and for knowing which flags take a value.
+type Opt = { name: string, short: string, takesValue: bool, help: string }
+
+/// An option that takes a value (--name value or --name=value).
+fn value(name: string, short: string, help: string): Opt => Opt { name: name, short: short, takesValue: true, help: help }
+
+/// A boolean flag (--name, or -s).
+fn flag(name: string, short: string, help: string): Opt => Opt { name: name, short: short, takesValue: false, help: help }
+
+fn find(spec: Opt[], name: string): Option<Opt> {
+  for o in spec { if o.name == name || (o.short != "" && o.short == name) { return Some(o) } }
+  None
+}
+
+/// Parse `argv` against `spec`. Unknown options are an error (so typos are caught); after "--" everything is positional.
+fn parse(spec: Opt[], argv: string[]): Result<Parsed, string> {
+  var opts: Map<string, string> = newMap()
+  var pos: string[] = []
+  var i = 0
+  var rest = false
+  while i < argv.len {
+    let a = argv[i]
+    i = i + 1
+    if rest || a == "-" || !a.startsWith("-") { pos.push(a); continue }
+    if a == "--" { rest = true; continue }
+    var key = if a.startsWith("--") { a.slice(2, a.len) } else { a.slice(1, a.len) }
+    var inline: Option<string> = None
+    let eq = key.indexOf("=")
+    if eq >= 0 {
+      inline = Some(key.slice(eq + 1, key.len))
+      key = key.slice(0, eq)
+    }
+    let o = match find(spec, key) { Some(o) => o, None => return Err("unknown option {a}") }
+    if o.takesValue {
+      match inline {
+        Some(v) => opts[o.name] = v
+        None => {
+          if i >= argv.len { return Err("--{o.name} needs a value") }
+          opts[o.name] = argv[i]
+          i = i + 1
+        }
+      }
+    } else {
+      if inline.isSome() { return Err("--{o.name} is a flag and takes no value") }
+      opts[o.name] = "true"
+    }
+  }
+  Ok(Parsed { opts: opts, positional: pos })
+}
+
+/// Parse this program's own arguments.
+fn get(spec: Opt[]): Result<Parsed, string> => parse(spec, args())
+
+/// True when the flag was given.
+fn Parsed.has(p: Parsed, name: string): bool => p.opts.get(name).isSome()
+
+/// The option's value, or `fallback`.
+fn Parsed.str(p: Parsed, name: string, fallback: string): string => match p.opts.get(name) { Some(v) => v, None => fallback }
+
+/// The option as an int, or `fallback` when absent; an error when it is not a whole number.
+fn Parsed.int(p: Parsed, name: string, fallback: int): Result<int, string> => match p.opts.get(name) {
+  Some(v) => match parseInt(v) { Some(n) => Ok(n), None => Err("--{name}: '{v}' is not a whole number") }
+  None => Ok(fallback)
+}
+
+/// A help text: usage line and one line per option.
+fn help(program: string, usage: string, spec: Opt[]): string {
+  var lines = ["usage: {program} {usage}", "", "options:"]
+  for o in spec {
+    let short = if o.short == "" { "    " } else { "-{o.short}, " }
+    let arg = if o.takesValue { " <{o.name}>" } else { "" }
+    lines.push("  {short}--{o.name}{arg}".padRight(28, " ") + o.help)
+  }
+  join(lines, "\n")
+}
+
+fn spec(): Opt[] => [value("port", "p", "port to listen on"), flag("verbose", "v", "say more"), value("name", "", "who")]
+
+test "flags, values, positionals" {
+  let p = parse(spec(), ["serve", "-v", "--port", "8080", "--name=ada", "x", "--", "--not-a-flag"]).unwrap()
+  assert(p.has("verbose"))
+  assertEq(p.int("port", 80), Ok(8080))
+  assertEq(p.str("name", ""), "ada")
+  assertEq(p.positional, ["serve", "x", "--not-a-flag"])
+  assertEq(p.str("missing", "d"), "d")
+}
+
+test "errors" {
+  assertEq(parse(spec(), ["--nope"]).isErr(), true)
+  assertEq(parse(spec(), ["--port"]), Err("--port needs a value"))
+  assertEq(parse(spec(), ["--verbose=1"]), Err("--verbose is a flag and takes no value"))
+  assert(parse(spec(), ["-p", "x"]).unwrap().int("port", 0).isErr())
+}
+
+test "help" {
+  assert(help("app", "[options] <cmd>", spec()).contains("-p, --port <port>"))
+}

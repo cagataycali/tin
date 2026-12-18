@@ -1,0 +1,10 @@
+/// Look a word up.
+tool fn lookup(q: string): string => q
+/// Today.
+tool fn today(): string => "d"
+agent A {
+  model: "claude-haiku-4-5"
+  tools: [lookup, today]
+  serverTools: { toolSearch: { kind: regex, defer: [lookup] } }
+}
+fn main() { print(A("hi")) }

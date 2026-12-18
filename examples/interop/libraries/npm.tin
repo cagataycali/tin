@@ -1,0 +1,20 @@
+// An npm package from Tin: `import js "<package>"` and one `extern fn` per export you use.
+//
+//   cd examples/interop/libraries && npm install   (package.json pins change-case)
+//   tin run npm.tin
+//
+// Before main runs, each extern must be an exported function of the package; what comes back
+// is checked against the declared type. Not installed? The error says which command to run.
+
+import js "change-case" {
+  extern fn camelCase(input: string): string
+  extern fn snakeCase(input: string): string
+  extern fn kebabCase(input: string): string
+}
+
+fn main() {
+  let name = "left arm gripper"
+  print(camelCase(name))
+  print(snakeCase(name))
+  print(kebabCase(name))
+}

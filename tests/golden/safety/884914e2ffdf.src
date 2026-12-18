@@ -1,0 +1,11 @@
+fn __ws0(h: int) {
+  let c = __wsPeer(h)
+  loop {
+    let k = __host_wsp_next(h)
+    if k == 0 { break }
+    let m = if k == 1 { WsText(__host_wsp_data(h)) } else { WsBinary(Bytes { __s: __host_wsp_data(h) }) }
+    __ws0_message(c, m)
+  }
+  __ws0_close(c, __host_wsp_code(h), __host_wsp_reason(h))
+  __host_wsp_done(h)
+}

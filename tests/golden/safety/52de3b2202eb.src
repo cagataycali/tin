@@ -1,0 +1,5 @@
+tool fn t(name: string): string => match writeFile("notes/{name}.md", "x") { Ok(_) => "ok", Err(e) => e }
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

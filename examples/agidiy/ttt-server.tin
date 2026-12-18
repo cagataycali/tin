@@ -1,0 +1,46 @@
+// The tic-tac-toe agent from ttt.tin as a web service, ready for tin.ad. POST a board and get O's move back, with the
+// exact agi.diy task and policy spec that places the piece. The arm itself runs where a robot world is: ttt.tin under
+// tin run, or agi.diy's own /play. tin.ad runs on Cloudflare Workers, which have no MuJoCo.
+//
+//   tin serve examples/agidiy/ttt-server.tin
+//   curl -d 'x...o...x' localhost:8080/move     (9 characters, row by row from the top: x, o or .)
+//   tin deploy examples/agidiy/ttt-server.tin --name ttt     (the agent's model key: tin secrets set ANTHROPIC_API_KEY)
+
+import "./board.tin"
+
+/// O's move: the cell, why, and the agi.diy task and policy spec that place an O piece there.
+type Reply = { cell: string, why: string, task: string, policy: string }
+
+/// A board as 9 characters (x, o or .), row by row from the top: the marks, "" for an empty cell.
+fn parseBoard(s: string): Result<string[], string> {
+  let cs = s.trim().lower().chars()
+  if cs.len != 9 { return Err("a board is 9 characters (x, o or .), row by row from the top; got {cs.len}") }
+  var b: string[] = []
+  for c in cs {
+    if c == 'x' { b.push("x") } else if c == 'o' { b.push("o") } else if c == '.' { b.push("") } else {
+      return Err("a board holds only x, o and .; got '{c}'")
+    }
+  }
+  Ok(b)
+}
+
+fn reply(b: string[]): Result<Reply, string> {
+  if winner(b) != "" { return Err("{winner(b)} has already won") }
+  let free = empty(b)
+  if free.len == 0 { return Err("the board is full") }
+  let words = free.map(c => c.words())
+  let m: Move = Player("The board (row by row, top row first; . is empty):\n{show(b)}\nEmpty cells: {words.join(", ")}. Your move as O.")
+  if !words.contains(m.cell.words()) { return Err("the agent chose {m.cell.words()}, which is taken") }
+  let t = task("o", m.cell)
+  Ok(Reply { cell: m.cell.words(), why: m.why, task: t, policy: "agi-wfm/so101-ttt?task={t.replace(" ", "+")}" })
+}
+
+server Ttt grants [net.listen(8080), model] {
+  agents: [Player]
+  post "/move" (req): Result<Reply, string> {
+    match parseBoard(req.body) {
+      Ok(b) => reply(b),
+      Err(e) => Err(e),
+    }
+  }
+}

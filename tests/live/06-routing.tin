@@ -1,0 +1,46 @@
+// Live case 6: routing. "a | b" falls back when a is broken; route(by: ...) picks a candidate.
+// The runner fills in $MODEL (this target), $MODEL2 (a second model) and $BROKEN (an id that
+// does not exist on the same provider). 06-routing.check.mjs reads which model answered.
+
+agent Fallback {
+  model: "$BROKEN | $MODEL"
+  system: "Reply with one word."
+}
+
+agent Router {
+  model: "route(by: $MODEL; arithmetic: $MODEL2; poetry: $MODEL)"
+  system: "You help with arithmetic and with poetry. Reply briefly."
+}
+
+agent AllBroken { model: "$BROKEN | $BROKEN" }
+
+fn check(name: string, ok: bool, detail: string) {
+  if ok { print("ok {name}") } else { print("not ok {name}: {detail}") }
+}
+
+fn main() {
+  match Fallback.try("Say the word apple.") {
+    Ok(s) => check("route.fallback.answer", s.lower().contains("apple"), s)
+    Err(e) => check("route.fallback.answer", false, "{e}")
+  }
+  // a second call: the broken model has a failure on record, so the healthy one goes first
+  print("<second>")
+  match Fallback.try("Say the word pear.") {
+    Ok(s) => check("route.fallback.second", s.lower().contains("pear"), s)
+    Err(e) => check("route.fallback.second", false, "{e}")
+  }
+  print("</second>")
+  match AllBroken.try("hi") {
+    Ok(s) => check("route.all-broken", false, "answered: {s}")
+    Err(e) => { print("allbroken: {e}"); check("route.all-broken", true, "") }
+  }
+  print("<math>")
+  let m = Router("What is 17 times 3? Reply with the number.")
+  print("</math>")
+  check("route.math.answer", m.contains("51"), m)
+  print("<poem>")
+  Router.reset()
+  let p = Router("Write a two-line poem about the sea.")
+  print("</poem>")
+  check("route.poem.answer", p != "", "empty")
+}

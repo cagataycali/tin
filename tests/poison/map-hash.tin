@@ -1,0 +1,4 @@
+fn main() { var m: Map<string, int[]> = newMap()
+for i in 0..40 { m.set("k{i % 13}", [i]) }
+let x = m.get("k3").unwrap()
+print("{m.len} {x} {m}") }

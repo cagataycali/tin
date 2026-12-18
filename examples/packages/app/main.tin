@@ -1,0 +1,12 @@
+// A program that uses the geometry package from ../geometry (see tin.toml).
+
+import "geometry"
+import "geometry/vec"
+
+fn main() {
+  let wrist = vec.Vec { x: 0.3, y: 0.4 }
+  print(wrist.len())
+  print(wrist.plus(vec.Vec { x: 0.0, y: 0.1 }))
+  print(vec.reach(wrist, 0.25))
+  print(geometry.toRadians(90.0))
+}

@@ -1,0 +1,9 @@
+error: an 'on' handler of agent 'Bot' lets the model choose a program to run or its arguments without anyone approving it
+ --> cf7886be245e.tin:1:1
+  |
+1 | agent Bot {
+  | ^^^^^^^^^
+  = note: an `on` handler runs with what the model said, so its input is model output like a reply; it gets there through exec
+  = note: move the call into a `guarded tool fn` and give it to the agent, so a person approves each call
+  = note: or match on it and make the call inside each case with values the program writes, or parse it to a number
+[exit 1]

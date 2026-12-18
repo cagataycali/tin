@@ -1,0 +1,296 @@
+// YAML for config files (docker-compose, GitHub Actions, k8s-style): block maps and lists by indentation, "- key: v"
+// list items, plain / 'single' / "double" scalars, | and > blocks, flow [a, b] and {a: 1} on one line, # comments, and
+// one document (a leading --- is skipped). Plain scalars: true/false, null/~, ints and floats become Json types (YAML
+// 1.2 core schema: "yes"/"no" stay strings). Not supported: anchors/aliases, tags, multi-document streams, complex
+// keys. Pure.
+
+type Line = { indent: int, text: string, no: int }
+
+/// The parser's state: the meaningful lines and where it is.
+type P = { lines: Line[], at: int }
+
+fn stripComment(s: string): string {
+  var q = 0
+  for i in 0..s.len {
+    let c = s.byteAt(i)
+    if q == 0 && (c == 34 || c == 39) { q = c }
+    else if q != 0 && c == q { q = 0 }
+    else if q == 0 && c == 35 && (i == 0 || s.byteAt(i - 1) == 32) { return s.slice(0, i).trimEnd() }
+  }
+  s.trimEnd()
+}
+
+fn indentOf(s: string): int {
+  var n = 0
+  while n < s.len && s.byteAt(n) == 32 { n = n + 1 }
+  n
+}
+
+fn isNum(s: string): bool {
+  if s == "" || s == "-" || s == "." { return false }
+  var dot = false
+  var digits = false
+  for i in 0..s.len {
+    let c = s.byteAt(i)
+    if c >= 48 && c <= 57 { digits = true }
+    else if c == 46 && !dot { dot = true }
+    else if !(i == 0 && (c == 45 || c == 43)) && !(c == 101 || c == 69) { return false }
+  }
+  digits
+}
+
+fn unescape(s: string): string => s.replace("\\n", "\n").replace("\\t", "\t").replace("\\\"", "\"").replace("\\\\", "\\")
+
+/// A scalar as Json.
+fn scalar(raw: string): Result<Json, string> {
+  let s = raw.trim()
+  if s.startsWith("\"") {
+    if !s.endsWith("\"") || s.len < 2 { return Err("unclosed double quote: {s}") }
+    return Ok(Str(unescape(s.slice(1, s.len - 1))))
+  }
+  if s.startsWith("'") {
+    if !s.endsWith("'") || s.len < 2 { return Err("unclosed single quote: {s}") }
+    return Ok(Str(s.slice(1, s.len - 1).replace("''", "'")))
+  }
+  if s.startsWith("[") || s.startsWith("\{") { return flow(s) }
+  if s == "" || s == "~" || s == "null" || s == "Null" || s == "NULL" { return Ok(Null) }
+  if s == "true" || s == "True" || s == "TRUE" { return Ok(Bool(true)) }
+  if s == "false" || s == "False" || s == "FALSE" { return Ok(Bool(false)) }
+  if isNum(s) { match parseFloat(s) { Some(n) => return Ok(Num(n)), None => {} } }
+  Ok(Str(s))
+}
+
+/// Split a flow collection's inside on top-level commas.
+fn splitFlow(s: string): string[] {
+  var out: string[] = []
+  var depth = 0
+  var q = 0
+  var start = 0
+  for i in 0..s.len {
+    let c = s.byteAt(i)
+    if q != 0 { if c == q { q = 0 } }
+    else if c == 34 || c == 39 { q = c }
+    else if c == 91 || c == 123 { depth = depth + 1 }
+    else if c == 93 || c == 125 { depth = depth - 1 }
+    else if c == 44 && depth == 0 { out.push(s.slice(start, i)); start = i + 1 }
+  }
+  if s.slice(start, s.len).trim() != "" { out.push(s.slice(start, s.len)) }
+  out
+}
+
+fn keyColon(s: string): int {
+  var q = 0
+  for i in 0..s.len {
+    let c = s.byteAt(i)
+    if q != 0 { if c == q { q = 0 } }
+    else if c == 34 || c == 39 { q = c }
+    else if (c == 91 || c == 123) && i == 0 { return 0 - 1 }
+    else if c == 58 && (i + 1 == s.len || s.byteAt(i + 1) == 32) { return i }
+  }
+  0 - 1
+}
+
+fn keyText(k: string): string {
+  let t = k.trim()
+  if (t.startsWith("\"") && t.endsWith("\"")) || (t.startsWith("'") && t.endsWith("'")) { t.slice(1, t.len - 1) } else { t }
+}
+
+fn flow(s: string): Result<Json, string> {
+  let inner = s.slice(1, s.len - 1)
+  if s.startsWith("[") {
+    if !s.endsWith("]") { return Err("unclosed [ in {s}") }
+    var xs: Json[] = []
+    for p in splitFlow(inner) { xs.push(scalar(p)?) }
+    Ok(Arr(xs))
+  } else {
+    if !s.endsWith("\}") { return Err("unclosed \{ in {s}") }
+    var fs: (string, Json)[] = []
+    for p in splitFlow(inner) {
+      let c = keyColon(p.trim())
+      if c < 0 { return Err("expected key: value in \{…\}: {p}") }
+      let t = p.trim()
+      fs.push((keyText(t.slice(0, c)), scalar(t.slice(c + 1, t.len))?))
+    }
+    Ok(Obj(fs))
+  }
+}
+
+fn lineErr(l: Line, why: string): string => "line {l.no}: {why}"
+
+fn P.value(p: inout P, indent: int): Result<Json, string> {
+  if p.at >= p.lines.len { return Ok(Null) }
+  let l = p.lines[p.at]
+  if l.indent < indent { return Ok(Null) }
+  if l.text == "-" || l.text.startsWith("- ") { p.list(l.indent) } else { p.map(l.indent) }
+}
+
+fn P.list(p: inout P, indent: int): Result<Json, string> {
+  var xs: Json[] = []
+  while p.at < p.lines.len && p.lines[p.at].indent == indent && (p.lines[p.at].text == "-" || p.lines[p.at].text.startsWith("- ")) {
+    let l = p.lines[p.at]
+    let rest = if l.text == "-" { "" } else { l.text.slice(2, l.text.len).trim() }
+    if rest == "" {
+      p.at = p.at + 1
+      xs.push(p.value(indent + 1)?)
+    } else if rest == "-" || rest.startsWith("- ") || (keyColon(rest) > 0 && !rest.startsWith("\"") && !rest.startsWith("'")) {
+      // "- key: v" starts a map (and "- - x" a list) whose items sit at indent + 2
+      let inner = indent + 2 + indentOf(l.text.slice(2, l.text.len))
+      p.lines[p.at] = Line { indent: inner, text: rest, no: l.no }
+      xs.push(p.value(inner)?)
+    } else {
+      p.at = p.at + 1
+      xs.push(scalar(rest).mapErr((e) => lineErr(l, e))?)
+    }
+  }
+  Ok(Arr(xs))
+}
+
+fn P.map(p: inout P, indent: int): Result<Json, string> {
+  var fs: (string, Json)[] = []
+  while p.at < p.lines.len && p.lines[p.at].indent == indent {
+    let l = p.lines[p.at]
+    if l.text.startsWith("- ") { return Err(lineErr(l, "a list item where a key was expected")) }
+    let c = keyColon(l.text)
+    if c <= 0 { return Err(lineErr(l, "expected 'key: value', found '{l.text}'")) }
+    let key = keyText(l.text.slice(0, c))
+    let rest = l.text.slice(c + 1, l.text.len).trim()
+    p.at = p.at + 1
+    if rest == "|" || rest == ">" || rest == "|-" || rest == ">-" {
+      var body: string[] = []
+      var bi = 0 - 1
+      while p.at < p.lines.len && (p.lines[p.at].indent > indent || p.lines[p.at].text == "") {
+        let b = p.lines[p.at]
+        if bi < 0 && b.text != "" { bi = b.indent }
+        body.push(if b.text == "" { "" } else { " ".repeat(b.indent - (if bi < 0 { b.indent } else { bi })) + b.text })
+        p.at = p.at + 1
+      }
+      while body.len > 0 && body[body.len - 1] == "" { body.pop() }
+      let text = if rest.startsWith("|") { join(body, "\n") } else { join(body, " ").replace("  ", "\n") }
+      fs.push((key, Str(if rest.endsWith("-") { text } else { text + "\n" })))
+    } else if rest == "" {
+      if p.at < p.lines.len && (p.lines[p.at].indent > indent || (p.lines[p.at].indent == indent && p.lines[p.at].text.startsWith("- "))) {
+        fs.push((key, p.value(p.lines[p.at].indent)?))
+      } else { fs.push((key, Null)) }
+    } else {
+      fs.push((key, scalar(rest).mapErr((e) => lineErr(l, e))?))
+    }
+  }
+  Ok(Obj(fs))
+}
+
+/// Parse a YAML document into Json.
+fn parse(text: string): Result<Json, string> {
+  var lines: Line[] = []
+  var n = 0
+  var inBlock = false
+  for raw in text.replace("\r\n", "\n").split("\n") {
+    n = n + 1
+    if raw.contains("\t") && raw.trimStart().len < raw.len && raw.slice(0, raw.len - raw.trimStart().len).contains("\t") { return Err("line {n}: tabs cannot indent YAML") }
+    let t = raw.trim()
+    if (t == "---" && lines.len == 0) || t == "..." { continue }
+    let s = stripComment(raw)
+    if s.trim() == "" { if lines.len > 0 { lines.push(Line { indent: 0, text: "", no: n }) }; continue }
+    lines.push(Line { indent: indentOf(s), text: s.trim(), no: n })
+  }
+  // blank lines matter only inside | and > blocks; elsewhere drop them
+  var kept: Line[] = []
+  var blockAt = 0 - 1
+  for l in lines {
+    if l.text == "" { if blockAt >= 0 { kept.push(l) }; continue }
+    if blockAt >= 0 && l.indent <= blockAt { blockAt = 0 - 1 }
+    let c = keyColon(l.text)
+    let tail = if c > 0 { l.text.slice(c + 1, l.text.len).trim() } else { "" }
+    if tail == "|" || tail == ">" || tail == "|-" || tail == ">-" { blockAt = l.indent }
+    kept.push(l)
+  }
+  var p = P { lines: kept, at: 0 }
+  if kept.len == 0 { return Ok(Null) }
+  let first = kept[0]
+  if keyColon(first.text) < 0 && !first.text.startsWith("- ") && first.text != "-" {
+    if kept.len > 1 { return Err(lineErr(kept[1], "unexpected content after a single value")) }
+    return scalar(first.text)
+  }
+  let v = p.value(first.indent)?
+  if p.at < kept.len { return Err(lineErr(kept[p.at], "bad indentation")) }
+  Ok(v)
+}
+
+fn needsQuotes(s: string): bool {
+  if s == "" || s.trim() != s || isNum(s) { return true }
+  let l = s.lower()
+  if l == "true" || l == "false" || l == "null" || l == "~" || l == "yes" || l == "no" { return true }
+  s.contains(": ") || s.contains(" #") || s.contains("\n") || s.startsWith("-") || s.startsWith("[") || s.startsWith("\{") || s.startsWith("\"") || s.startsWith("'") || s.startsWith("&") || s.startsWith("*") || s.startsWith("!") || s.startsWith("|") || s.startsWith(">") || s.endsWith(":")
+}
+
+fn scalarText(j: Json): string => match j {
+  Null => "null"
+  Bool(b) => if b { "true" } else { "false" }
+  Num(n) => if n == float(int(n)) && n < 2147483647.0 && n > 0.0 - 2147483647.0 { "{int(n)}" } else { "{n}" }
+  Str(s) => if needsQuotes(s) { jsonQuote(s) } else { s }
+  Arr(xs) => if xs.len == 0 { "[]" } else { "?" }
+  Obj(fs) => if fs.len == 0 { "\{\}" } else { "?" }
+}
+
+fn simple(j: Json): bool => match j { Arr(xs) => xs.len == 0, Obj(fs) => fs.len == 0, _ => true }
+
+fn emit(j: Json, pad: string, out: inout Lines) {
+  match j {
+    Obj(fs) => for kv in fs {
+      let k = if needsQuotes(kv.0) { jsonQuote(kv.0) } else { kv.0 }
+      if simple(kv.1) { out.items.push("{pad}{k}: {scalarText(kv.1)}") } else {
+        out.items.push("{pad}{k}:")
+        emit(kv.1, pad + "  ", &out)
+      }
+    }
+    Arr(xs) => for x in xs {
+      if simple(x) { out.items.push("{pad}- {scalarText(x)}") } else {
+        var sub = Lines { items: [] }
+        emit(x, pad + "  ", &sub)
+        if sub.items.len > 0 { sub.items[0] = pad + "- " + sub.items[0].slice(pad.len + 2, sub.items[0].len) }
+        for l in sub.items { out.items.push(l) }
+      }
+    }
+    _ => out.items.push(pad + scalarText(j))
+  }
+}
+
+type Lines = { items: string[] }
+
+/// Json as block-style YAML (strings quoted when they would read back as something else).
+fn encode(j: Json): string {
+  var out = Lines { items: [] }
+  emit(j, "", &out)
+  join(out.items, "\n") + "\n"
+}
+
+fn compose(): string => "version: \"3.9\"\n# services\nservices:\n  web:\n    image: nginx:1.27   # pinned\n    ports:\n      - \"8080:80\"\n      - 443:443\n    environment:\n      DEBUG: false\n      WORKERS: 4\n      NAME: 'it''s'\n  db:\n    image: postgres\n    command: [postgres, -c, \"max_connections=200\"]\n    healthcheck: \{test: pg_isready, interval: 5s\}\nsteps:\n  - name: build\n    run: |\n      npm ci\n      npm test\n  - name: fold\n    run: >-\n      one\n      two\n  - plain\nempty:\nyes_is_string: yes\n"
+
+test "a compose-like file" {
+  let j = parse(compose()).unwrap()
+  assertEq(j.field("version").asStr(), Some("3.9"))
+  let web = j.field("services").field("web")
+  assertEq(web.field("image").asStr(), Some("nginx:1.27"))
+  assertEq(web.field("ports").stringify(), "[\"8080:80\",\"443:443\"]")
+  assertEq(web.field("environment").stringify(), "\{\"DEBUG\":false,\"WORKERS\":4,\"NAME\":\"it's\"\}")
+  assertEq(j.field("services").field("db").field("command").stringify(), "[\"postgres\",\"-c\",\"max_connections=200\"]")
+  assertEq(j.field("services").field("db").field("healthcheck").field("interval").asStr(), Some("5s"))
+  assertEq(j.field("steps").item(0).field("run").asStr(), Some("npm ci\nnpm test\n"))
+  assertEq(j.field("steps").item(1).field("run").asStr(), Some("one two"))
+  assertEq(j.field("steps").item(2).asStr(), Some("plain"))
+  assert(j.field("empty").isNull())
+  assertEq(j.field("yes_is_string").asStr(), Some("yes"))
+}
+
+test "lists of lists, scalars, errors" {
+  assertEq(parse("- - 1\n  - 2\n- x\n").unwrap().stringify(), "[[1,2],\"x\"]")
+  assertEq(parse("42").unwrap(), Num(42.0))
+  assert(parse("a: 1\n  b: 2\n").isErr())
+  assert(parse("a: \"open\n").isErr())
+  assert(parse("a:\n\t- 1\n").isErr())
+}
+
+test "stringify reads back" {
+  let j = parse(compose()).unwrap()
+  assertEq(parse(encode(j)).unwrap(), j)
+  assertEq(encode(Obj([("a", Str("yes")), ("b", Arr([Num(1.0), Obj([("c", Str("x: y"))])]))])), "a: \"yes\"\nb:\n  - 1\n  - c: \"x: y\"\n")
+}

@@ -1,0 +1,6 @@
+agent W { model: "mock" }
+fn main() {
+  let p = command("date", []).start().unwrap()
+  print(W.ask(p.readLine().or("")))
+  print(p.wait())
+}

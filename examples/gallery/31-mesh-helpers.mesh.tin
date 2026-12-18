@@ -1,0 +1,37 @@
+// Mesh helpers: one task serves a "translator" on the mesh, another asks it questions by name, the way two
+// machines on a LAN would (tin run joins the real mesh; npm test runs both ends on an in-memory one). The server
+// refuses requests it should not take, and the asker sees that as an Err.
+import "std/mesh"
+
+fn words(): Map<string, string> => mapOf([("water", "su"), ("bread", "ekmek"), ("thanks", "teşekkürler")])
+
+fn serve(n: int): int {
+  let s = mesh.serve("translator").unwrap()
+  var answered = 0
+  for i in 0..n {
+    match s.next(2s) {
+      Ok(Some(a)) => {
+        let w = a.text.trim().lower()
+        match words().get(w) {
+          Some(t) => s.reply(a, t).unwrap(),
+          None => s.refuse(a, "no word '{w}' in the dictionary").unwrap(),
+        }
+        answered += 1
+      },
+      _ => break,
+    }
+  }
+  answered
+}
+
+fn main() {
+  let server = spawn serve(4)
+  sleep(20ms)
+  for w in ["water", "Bread", "thanks", "spaceship"] {
+    match mesh.ask("translator", w) {
+      Ok(t) => print("{w} -> {t}"),
+      Err(e) => print("{w}: {e}"),
+    }
+  }
+  print("the translator answered {await server} requests")
+}

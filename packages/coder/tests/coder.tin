@@ -1,0 +1,52 @@
+// tin test packages/coder    offline: the model is "mock", and nothing here is approved.
+
+import "../lib.tin" as coder
+
+test "a memory name cannot leave the memory folder" {
+  for name in ["", ".", "..", "../x", "a/b", "/etc/passwd", ".hidden", "x.md", "a\\b", "%2e%2e", "A", "a b", "a\0b", "é", "x".repeat(65)] {
+    assert(coder.memoryFile(name).isErr(), "accepted the memory name '{name}'")
+    assert(coder.memoryRead(name).isErr(), "read the memory '{name}'")
+  }
+  assert(coder.goodName("style-2_go"), "refused a good name")
+}
+
+test "a path cannot leave the project" {
+  for path in ["", "..", "../x", "a/../../b", "a/..", "/etc/passwd", "./../x", "a\0b"] {
+    assert(coder.inside(path).isErr(), "accepted the path '{path}'")
+    assert(coder.readText(path).isErr(), "read '{path}'")
+    assert(coder.listFiles(path).isErr(), "listed '{path}'")
+  }
+  assert(coder.inside("src/./main.tin").isOk(), "refused a path inside")
+}
+
+test "a symbolic link cannot leave the project" {
+  let dir = "coder-test-{int(random() * 1000000000.0)}"
+  mkdir(dir).unwrap()
+  exec("ln", ["-s", "/etc", "{dir}/out"]).unwrap()
+  exec("ln", ["-s", "/nonexistent-coder-test", "{dir}/broken"]).unwrap()
+  let refused = ["{dir}/out", "{dir}/out/hosts", "{dir}/broken", "{dir}/BROKEN", "{dir}/broken/x"].all((p) => coder.inside(p).isErr())
+  let read = coder.readText("{dir}/out/hosts").isOk()
+  removeAll(dir).unwrap()
+  assert(refused, "a path through a link was accepted")
+  assert(!read, "read a file through a link")
+}
+
+test "an unapproved shell command never runs" {
+  let reply = coder.start("mock").ask("coder_shell \"touch coder-test-proof\"")
+  assert(reply.contains("not approved"), reply)
+  assert(!exists("coder-test-proof"), "the command ran")
+}
+
+test "unapproved writes never happen" {
+  let bot = coder.start("mock")
+  let made = bot.ask("coder_createFile \"coder-test-new\" \"text\"")
+  assert(made.contains("not approved"), made)
+  assert(!exists("coder-test-new"), "the file was created")
+  let saved = bot.fresh().ask("coder_memoryCreate \"coder-test-memory\" \"text\"")
+  assert(saved.contains("not approved"), saved)
+  assert(!exists(".tin-coder/memory/coder-test-memory.md"), "the memory was saved")
+  for name in ["coder_editFile", "coder_memoryUpdate", "coder_memoryDelete"] {
+    let said = bot.fresh().ask("{name} \"coder-test-none\" \"a\" \"b\"")
+    assert(said.contains("not approved"), "{name}: {said}")
+  }
+}

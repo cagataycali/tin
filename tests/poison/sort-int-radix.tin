@@ -1,0 +1,15 @@
+// sort() on int[] is a radix sort: the same order as the generic stable sort, negatives and extremes included.
+fn main() {
+  var xs: int[] = []
+  var s = 12345
+  for i in 0..5000 {
+    s = (s * 1103 + 12345) % 1000003
+    xs.push(s - 500000)
+  }
+  xs.push(2147483647)
+  xs.push(0 - 2147483647 - 1)
+  xs.push(0)
+  let a = sort(xs)
+  let b = sortBy(xs, (x, y) => x < y)
+  print("{a == b} {a.len} {a[0]} {a[a.len - 1]} {sort([3, 1, 2])} {sort([1.5, 0.5])} {sort(["b", "a"])}")
+}

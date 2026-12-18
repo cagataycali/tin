@@ -1,0 +1,1 @@
+server Api grants [net.listen, net.fetch] { get "/p/:u" (req) => match fetch("https://api.example.com/users/{encodeUri(req.params.at("u"))}") { Ok(b) => b, Err(e) => e } }

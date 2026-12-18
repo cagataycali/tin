@@ -1,0 +1,26 @@
+---
+// The docs home's card "One file, every target": the same program in a terminal, as a native executable, under WASI and
+// at name.tin.ad.
+import Figure from '../diagrams/Figure.astro'
+import Box from '../diagrams/Box.astro'
+import Arrow from '../diagrams/Arrow.astro'
+import { motion, curve } from '../diagrams/motion'
+const m = motion('build-targets', 9)
+const targets = ['terminal', 'native', 'WASI', 'tin.ad']
+const ys = targets.map((_, i) => 21 + i * 30)
+const lines = ys.map((y) => curve([90, 66], [150, 66], [150, y], [212, y], 8))
+const runs = ys.map((_, i) => {
+  const t = 0.5 + i * 1.1
+  return { tok: m.travel(lines[i].slice(1, -1), t, t + 0.9, t + 1.0), box: m.show([t + 0.9, 6.8]), line: m.show([t, t + 1.0]) }
+})
+---
+<Figure id="build-targets" motion={m} bare title="One program, four places to run"
+  desc="One file, app.tin, goes to four places: a terminal with tin run, a native executable, any WASI runtime, and a web address on tin.ad. Each lights in turn as the same program reaches it."
+  wide={[320, 132]}>
+  <Fragment slot="wide">
+    <Box x={2} y={40} w={88} h={52} title="app.tin" code sub="one file" />
+    {ys.map((y, i) => <Arrow d={`M90 66C150 66 150 ${y} 212 ${y}`} on={runs[i].line} />)}
+    {targets.map((t, i) => <Box x={214} y={ys[i] - 13} w={104} h={26} title={t} r={13} on={runs[i].box} lit="ok" />)}
+    {runs.map((r) => <g class:list={['tok', r.tok]}><rect x="-22" y="-13" width="44" height="26" rx="13" /><text y="4.5">app</text></g>)}
+  </Fragment>
+</Figure>

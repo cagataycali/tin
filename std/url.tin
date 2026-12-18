@@ -1,0 +1,188 @@
+// URLs (RFC 3986) in Tin: parse one into its parts, build one with encoded query parameters, read it back as text.
+// import "std/url"   then   let u = url.parse("https://api.example.com/v1/items")?.withQuery("q", term)   fetch(u.text())
+// A Url is a fetch target, so the checker treats one as it treats a file path to write: text from a model's reply may
+// not become a Url without approve (src/taint.ts urlSink), and text from a request reaching fetch through a Url is the
+// request's input choosing the URL of a fetch (the server's fetch rule). Hosts are ASCII (no IDNA: write xn-- names).
+
+/// A URL's parts. path, query and fragment are kept percent-encoded, as they appear in the text; query has no '?'.
+type Url = { scheme: string, user: string, host: string, port: Option<int>, path: string, query: string, fragment: string }
+
+fn alpha(c: int): bool => (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+fn digit(c: int): bool => c >= 48 && c <= 57
+fn unreserved(c: int): bool => alpha(c) || digit(c) || c == 45 || c == 46 || c == 95 || c == 126
+fn special(scheme: string): bool => scheme == "http" || scheme == "https" || scheme == "ws" || scheme == "wss" || scheme == "ftp" || scheme == "file"
+
+/// Percent-encode a component: every byte but A-Z a-z 0-9 - . _ ~ becomes %XX (UTF-8 bytes each). In a server, request
+/// input that reaches a Url stays the request's (the checker does not look inside withQuery): for a fetch, build the text
+/// with encodeUri, which the server's fetch rule knows: url.parse("https://api.example.com/?q=" + encodeUri(term)).
+fn encode(s: string): string => __url_encode(s)
+
+fn hexv(c: int): int => if digit(c) { c - 48 } else if c >= 97 && c <= 102 { c - 87 } else if c >= 65 && c <= 70 { c - 55 } else { 0 - 1 }
+
+/// Decode %XX sequences (and + as a space when plus is true); Err for a broken escape or bytes that are not UTF-8.
+fn decodeWith(s: string, plus: bool): Result<string, string> {
+  var bytes: int[] = []
+  var i = 0
+  while i < s.len {
+    let c = s.byteAt(i)
+    if c == 37 {
+      let h = if i + 2 < s.len { hexv(s.byteAt(i + 1)) } else { 0 - 1 }
+      let l = if i + 2 < s.len { hexv(s.byteAt(i + 2)) } else { 0 - 1 }
+      if h < 0 || l < 0 { return Err("'{s}': a broken % escape at byte {i}") }
+      bytes.push(h * 16 + l)
+      i += 3
+    } else {
+      bytes.push(if plus && c == 43 { 32 } else { c })
+      i += 1
+    }
+  }
+  bytesOf(bytes).text().mapErr(e => "'{s}': the decoded bytes are not UTF-8")
+}
+/// Decode a percent-encoded component (a + stays a +).
+fn decode(s: string): Result<string, string> => decodeWith(s, false)
+
+fn badChar(s: string): int {
+  for i in 0..s.len {
+    let c = s.byteAt(i)
+    if c <= 32 || c == 127 || c == 34 || c == 60 || c == 62 || c == 92 || c == 94 || c == 96 || c == 123 || c == 124 || c == 125 { return i }
+  }
+  0 - 1
+}
+
+/// Read an absolute URL: scheme:[//[user@]host[:port]]path[?query][#fragment]. The scheme and host are lower-cased,
+/// an http(s) URL with no path gets "/". Err names what is wrong (no scheme, a space, a port out of range).
+fn parse(text: string): Result<Url, string> {
+  let s = __url_from(text)
+  let bad = badChar(s)
+  if bad >= 0 { return Err("'{s}': '{s.slice(bad, bad + 1)}' at byte {bad} must be percent-encoded") }
+  var i = 0
+  while i < s.len && (alpha(s.byteAt(i)) || (i > 0 && (digit(s.byteAt(i)) || s.byteAt(i) == 43 || s.byteAt(i) == 45 || s.byteAt(i) == 46))) { i += 1 }
+  if i == 0 || i >= s.len || s.byteAt(i) != 58 { return Err("'{s}': no scheme (an absolute URL starts like https:)") }
+  let scheme = s.slice(0, i).lower()
+  var rest = s.slice(i + 1, s.len)
+  var fragment = ""
+  let h = rest.indexOf("#")
+  if h >= 0 {
+    fragment = rest.slice(h + 1, rest.len)
+    rest = rest.slice(0, h)
+  }
+  var query = ""
+  let q = rest.indexOf("?")
+  if q >= 0 {
+    query = rest.slice(q + 1, rest.len)
+    rest = rest.slice(0, q)
+  }
+  var user = ""
+  var host = ""
+  var port: Option<int> = None
+  var path = rest
+  if rest.startsWith("//") {
+    let after = rest.slice(2, rest.len)
+    let slash = after.indexOf("/")
+    var auth = if slash >= 0 { after.slice(0, slash) } else { after }
+    path = if slash >= 0 { after.slice(slash, after.len) } else { "" }
+    let at = auth.lastIndexOf("@")
+    if at >= 0 {
+      user = auth.slice(0, at)
+      auth = auth.slice(at + 1, auth.len)
+    }
+    // [v6]:port or name:port
+    var hp = auth
+    var ps = ""
+    if auth.startsWith("[") {
+      let close = auth.indexOf("]")
+      if close < 0 { return Err("'{s}': an IPv6 host without ']'") }
+      hp = auth.slice(0, close + 1)
+      let tail = auth.slice(close + 1, auth.len)
+      if tail.len > 0 {
+        if !tail.startsWith(":") { return Err("'{s}': text after the IPv6 host") }
+        ps = tail.slice(1, tail.len)
+      }
+    } else {
+      let colon = auth.lastIndexOf(":")
+      if colon >= 0 {
+        hp = auth.slice(0, colon)
+        ps = auth.slice(colon + 1, auth.len)
+      }
+    }
+    if ps.len > 0 {
+      var n = 0
+      for k in 0..ps.len {
+        if !digit(ps.byteAt(k)) || n > 65535 { return Err("'{s}': the port '{ps}' is not a number from 0 to 65535") }
+        n = n * 10 + (ps.byteAt(k) - 48)
+      }
+      if n > 65535 { return Err("'{s}': the port {n} is out of range (0 to 65535)") }
+      port = Some(n)
+    }
+    host = hp.lower()
+    if host.len == 0 && scheme != "file" { return Err("'{s}': no host after //") }
+    for k in 0..host.len {
+      let c = host.byteAt(k)
+      if !(unreserved(c) || c == 37 || c == 58 || c == 91 || c == 93 || c == 33 || c == 36 || (c >= 38 && c <= 44) || c == 59 || c == 61) { return Err("'{s}': '{host.slice(k, k + 1)}' in the host") }
+    }
+    if path.len == 0 && special(scheme) { path = "/" }
+  } else if special(scheme) { return Err("'{s}': a {scheme} URL needs // and a host") }
+  Ok(Url { scheme, user, host, port, path, query, fragment })
+}
+
+/// The URL as text: parse(u.text()) gives u back.
+fn Url.text(u: Url): string {
+  var out = u.scheme + ":"
+  if u.host.len > 0 || u.scheme == "file" {
+    out += "//"
+    if u.user.len > 0 { out += u.user + "@" }
+    out += u.host
+    match u.port {
+      Some(p) => out += ":{p}",
+      None => {},
+    }
+  }
+  out += u.path
+  if u.query.len > 0 { out += "?" + u.query }
+  if u.fragment.len > 0 { out += "#" + u.fragment }
+  out
+}
+fn Url.show(u: Url): string => u.text()
+
+/// scheme://host[:port], the part a browser compares for same-origin.
+fn Url.origin(u: Url): string => "{u.scheme}://{u.host}{match u.port { Some(p) => ":{p}", None => "" }}"
+
+/// The URL with one more query parameter, both parts percent-encoded (so a value cannot add parameters or a path).
+fn Url.withQuery(u: Url, key: string, value: string): Url {
+  var v = u
+  let pair = encode(key) + "=" + encode(value)
+  v.query = if u.query.len == 0 { pair } else { u.query + "&" + pair }
+  v
+}
+
+/// The URL with its path replaced: each segment of segments percent-encoded and joined with '/'.
+fn Url.withPath(u: Url, segments: string[]): Url {
+  var v = u
+  v.path = "/" + segments.map(encode).join("/")
+  v
+}
+
+/// The query parameters, decoded (+ as a space, as forms send them); a broken escape is an Err.
+fn Url.params(u: Url): Result<(string, string)[], string> {
+  var out: (string, string)[] = []
+  if u.query.len == 0 { return Ok(out) }
+  for part in u.query.split("&") {
+    if part.len == 0 { continue }
+    let eq = part.indexOf("=")
+    let k = if eq >= 0 { part.slice(0, eq) } else { part }
+    let val = if eq >= 0 { part.slice(eq + 1, part.len) } else { "" }
+    out.push((decodeWith(k, true)?, decodeWith(val, true)?))
+  }
+  Ok(out)
+}
+
+/// The first value of the query parameter name, decoded, or None.
+fn Url.param(u: Url, name: string): Option<string> {
+  match u.params() {
+    Ok(ps) => {
+      for (k, v) in ps { if k == name { return Some(v) } }
+      None
+    },
+    Err(_) => None,
+  }
+}

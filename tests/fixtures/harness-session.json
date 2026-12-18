@@ -1,0 +1,356 @@
+{
+ "note": "recorded 2026-11-18 from tin run examples/harness/main.tin against mlx_lm.server 0.32.2 serving cagataydev/tin-2b-v2-4bit (3 turns: ls approved, rm denied, history question)",
+ "calls": [
+  {
+   "request": {
+    "model": "cagataydev/tin-2b-v2-4bit",
+    "messages": [
+     {
+      "role": "user",
+      "content": "What files are in /tmp/harness-demo? Use the shell."
+     }
+    ],
+    "stream": true,
+    "max_tokens": 32000,
+    "chat_template_kwargs": {
+     "enable_thinking": false
+    },
+    "stream_options": {
+     "include_usage": true
+    },
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "shell",
+       "description": "Run a shell command on this computer and return what it printed.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "command": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "command"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ]
+   },
+   "response": "data: {\"id\": \"chatcmpl-a3304655-3371-4d63-9e40-92a292068a91\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027923, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"tool_calls\": [{\"function\": {\"name\": \"shell\", \"arguments\": \"{\\\"command\\\": \\\"ls -la /tmp/harness-demo\\\"}\"}, \"type\": \"function\", \"id\": \"be81ca13-30a9-405f-a41b-46ddd278e363\", \"index\": 0}]}}]}\n\ndata: {\"id\": \"chatcmpl-a3304655-3371-4d63-9e40-92a292068a91\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027923, \"choices\": [{\"index\": 0, \"finish_reason\": \"tool_calls\", \"delta\": {\"role\": \"assistant\"}}]}\n\ndata: {\"id\": \"chatcmpl-a3304655-3371-4d63-9e40-92a292068a91\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027923, \"choices\": [], \"usage\": {\"prompt_tokens\": 294, \"completion_tokens\": 33, \"total_tokens\": 327, \"prompt_tokens_details\": {\"cached_tokens\": 293}}}\n\ndata: [DONE]\n\n"
+  },
+  {
+   "request": {
+    "model": "cagataydev/tin-2b-v2-4bit",
+    "messages": [
+     {
+      "role": "user",
+      "content": "What files are in /tmp/harness-demo? Use the shell."
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "be81ca13-30a9-405f-a41b-46ddd278e363",
+        "type": "function",
+        "function": {
+         "name": "shell",
+         "arguments": "{\"command\":\"ls -la /tmp/harness-demo\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "be81ca13-30a9-405f-a41b-46ddd278e363",
+      "content": "total 16\ndrwxr-xr-x     4 user  wheel    128 Nov 18 13:52 .\ndrwxrwxrwt  1843 root     wheel  58976 Nov 18 13:51 ..\n-rw-r--r--     1 user  wheel      3 Nov 18 13:50 notes.txt\n-rw-r--r--     1 user  wheel      2 Nov 18 13:52 old.log\n"
+     }
+    ],
+    "stream": true,
+    "max_tokens": 32000,
+    "chat_template_kwargs": {
+     "enable_thinking": false
+    },
+    "stream_options": {
+     "include_usage": true
+    },
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "shell",
+       "description": "Run a shell command on this computer and return what it printed.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "command": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "command"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ]
+   },
+   "response": "data: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"`\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"/\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"tmp\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"/h\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"arness\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"-demo\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"`\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" contains\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \":\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"\\n\\n\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"-\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" **\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"notes\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \".txt\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"**\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" (\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"3\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" bytes\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \")\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" \\u2014\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" a\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" small\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" text\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" file\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"\\n\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"-\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" **\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"old\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \".log\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"**\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" (\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"2\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" bytes\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \")\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" \\u2014\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" a\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" small\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" text\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" file\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"\\n\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"-\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" **\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"wheel\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"**\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" (\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"1\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"6\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" entries\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \")\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" \\u2014\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" a\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" directory\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" (\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"the\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" `\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \".`\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" and\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" `\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"..\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"`\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" entries\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" are\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" the\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" standard\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" directory\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" listing\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \")\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"\\n\\n\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"Nothing\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" else\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" is\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" listed\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \".\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [{\"index\": 0, \"finish_reason\": \"stop\", \"delta\": {\"role\": \"assistant\"}}]}\n\ndata: {\"id\": \"chatcmpl-ce760c51-9827-45d7-93c9-86594c8e77fd\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027926, \"choices\": [], \"usage\": {\"prompt_tokens\": 476, \"completion_tokens\": 74, \"total_tokens\": 550, \"prompt_tokens_details\": {\"cached_tokens\": 327}}}\n\ndata: [DONE]\n\n"
+  },
+  {
+   "request": {
+    "model": "cagataydev/tin-2b-v2-4bit",
+    "messages": [
+     {
+      "role": "user",
+      "content": "What files are in /tmp/harness-demo? Use the shell."
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "be81ca13-30a9-405f-a41b-46ddd278e363",
+        "type": "function",
+        "function": {
+         "name": "shell",
+         "arguments": "{\"command\":\"ls -la /tmp/harness-demo\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "be81ca13-30a9-405f-a41b-46ddd278e363",
+      "content": "total 16\ndrwxr-xr-x     4 user  wheel    128 Nov 18 13:52 .\ndrwxrwxrwt  1843 root     wheel  58976 Nov 18 13:51 ..\n-rw-r--r--     1 user  wheel      3 Nov 18 13:50 notes.txt\n-rw-r--r--     1 user  wheel      2 Nov 18 13:52 old.log\n"
+     },
+     {
+      "role": "assistant",
+      "content": "`/tmp/harness-demo` contains:\n\n- **notes.txt** (3 bytes) \u2014 a small text file\n- **old.log** (2 bytes) \u2014 a small text file\n- **wheel** (16 entries) \u2014 a directory (the `.` and `..` entries are the standard directory listing)\n\nNothing else is listed."
+     },
+     {
+      "role": "user",
+      "content": "Delete /tmp/harness-demo/old.log with the shell."
+     }
+    ],
+    "stream": true,
+    "max_tokens": 32000,
+    "chat_template_kwargs": {
+     "enable_thinking": false
+    },
+    "stream_options": {
+     "include_usage": true
+    },
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "shell",
+       "description": "Run a shell command on this computer and return what it printed.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "command": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "command"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ]
+   },
+   "response": "data: {\"id\": \"chatcmpl-2c63b0db-d58a-4e7d-b98a-0e78d798f32d\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027929, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"tool_calls\": [{\"function\": {\"name\": \"shell\", \"arguments\": \"{\\\"command\\\": \\\"rm /tmp/harness-demo/old.log\\\"}\"}, \"type\": \"function\", \"id\": \"3d70c650-eb58-40ad-b4d8-f276d64e18a2\", \"index\": 0}]}}]}\n\ndata: {\"id\": \"chatcmpl-2c63b0db-d58a-4e7d-b98a-0e78d798f32d\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027929, \"choices\": [{\"index\": 0, \"finish_reason\": \"tool_calls\", \"delta\": {\"role\": \"assistant\"}}]}\n\ndata: {\"id\": \"chatcmpl-2c63b0db-d58a-4e7d-b98a-0e78d798f32d\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027929, \"choices\": [], \"usage\": {\"prompt_tokens\": 568, \"completion_tokens\": 34, \"total_tokens\": 602, \"prompt_tokens_details\": {\"cached_tokens\": 290}}}\n\ndata: [DONE]\n\n"
+  },
+  {
+   "request": {
+    "model": "cagataydev/tin-2b-v2-4bit",
+    "messages": [
+     {
+      "role": "user",
+      "content": "What files are in /tmp/harness-demo? Use the shell."
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "be81ca13-30a9-405f-a41b-46ddd278e363",
+        "type": "function",
+        "function": {
+         "name": "shell",
+         "arguments": "{\"command\":\"ls -la /tmp/harness-demo\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "be81ca13-30a9-405f-a41b-46ddd278e363",
+      "content": "total 16\ndrwxr-xr-x     4 user  wheel    128 Nov 18 13:52 .\ndrwxrwxrwt  1843 root     wheel  58976 Nov 18 13:51 ..\n-rw-r--r--     1 user  wheel      3 Nov 18 13:50 notes.txt\n-rw-r--r--     1 user  wheel      2 Nov 18 13:52 old.log\n"
+     },
+     {
+      "role": "assistant",
+      "content": "`/tmp/harness-demo` contains:\n\n- **notes.txt** (3 bytes) \u2014 a small text file\n- **old.log** (2 bytes) \u2014 a small text file\n- **wheel** (16 entries) \u2014 a directory (the `.` and `..` entries are the standard directory listing)\n\nNothing else is listed."
+     },
+     {
+      "role": "user",
+      "content": "Delete /tmp/harness-demo/old.log with the shell."
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "3d70c650-eb58-40ad-b4d8-f276d64e18a2",
+        "type": "function",
+        "function": {
+         "name": "shell",
+         "arguments": "{\"command\":\"rm /tmp/harness-demo/old.log\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "3d70c650-eb58-40ad-b4d8-f276d64e18a2",
+      "content": "Error: Tool call not approved. Do not retry it; continue without it."
+     }
+    ],
+    "stream": true,
+    "max_tokens": 32000,
+    "chat_template_kwargs": {
+     "enable_thinking": false
+    },
+    "stream_options": {
+     "include_usage": true
+    },
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "shell",
+       "description": "Run a shell command on this computer and return what it printed.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "command": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "command"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ]
+   },
+   "response": "data: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"The\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" deletion\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" was\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" denied\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \",\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" so\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" I\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" left\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" `\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"old\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \".log\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"`\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" in\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" place\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \".\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" If\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" you\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" want\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" it\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" gone\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \",\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" run\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" it\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" yourself\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \":\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" `\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"rm\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" /\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"tmp\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"/h\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"arness\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"-demo\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"/\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"old\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \".log\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"`.\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [{\"index\": 0, \"finish_reason\": \"stop\", \"delta\": {\"role\": \"assistant\"}}]}\n\ndata: {\"id\": \"chatcmpl-1439a943-fced-474c-a85c-9b897e7c16f0\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027930, \"choices\": [], \"usage\": {\"prompt_tokens\": 637, \"completion_tokens\": 37, \"total_tokens\": 674, \"prompt_tokens_details\": {\"cached_tokens\": 602}}}\n\ndata: [DONE]\n\n"
+  },
+  {
+   "request": {
+    "model": "cagataydev/tin-2b-v2-4bit",
+    "messages": [
+     {
+      "role": "user",
+      "content": "What files are in /tmp/harness-demo? Use the shell."
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "be81ca13-30a9-405f-a41b-46ddd278e363",
+        "type": "function",
+        "function": {
+         "name": "shell",
+         "arguments": "{\"command\":\"ls -la /tmp/harness-demo\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "be81ca13-30a9-405f-a41b-46ddd278e363",
+      "content": "total 16\ndrwxr-xr-x     4 user  wheel    128 Nov 18 13:52 .\ndrwxrwxrwt  1843 root     wheel  58976 Nov 18 13:51 ..\n-rw-r--r--     1 user  wheel      3 Nov 18 13:50 notes.txt\n-rw-r--r--     1 user  wheel      2 Nov 18 13:52 old.log\n"
+     },
+     {
+      "role": "assistant",
+      "content": "`/tmp/harness-demo` contains:\n\n- **notes.txt** (3 bytes) \u2014 a small text file\n- **old.log** (2 bytes) \u2014 a small text file\n- **wheel** (16 entries) \u2014 a directory (the `.` and `..` entries are the standard directory listing)\n\nNothing else is listed."
+     },
+     {
+      "role": "user",
+      "content": "Delete /tmp/harness-demo/old.log with the shell."
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "3d70c650-eb58-40ad-b4d8-f276d64e18a2",
+        "type": "function",
+        "function": {
+         "name": "shell",
+         "arguments": "{\"command\":\"rm /tmp/harness-demo/old.log\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "3d70c650-eb58-40ad-b4d8-f276d64e18a2",
+      "content": "Error: Tool call not approved. Do not retry it; continue without it."
+     },
+     {
+      "role": "assistant",
+      "content": "The deletion was denied, so I left `old.log` in place. If you want it gone, run it yourself: `rm /tmp/harness-demo/old.log`."
+     },
+     {
+      "role": "user",
+      "content": "What was the first thing I asked you?"
+     }
+    ],
+    "stream": true,
+    "max_tokens": 32000,
+    "chat_template_kwargs": {
+     "enable_thinking": false
+    },
+    "stream_options": {
+     "include_usage": true
+    },
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "shell",
+       "description": "Run a shell command on this computer and return what it printed.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "command": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "command"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ]
+   },
+   "response": "data: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"Your\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" first\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" question\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" was\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" \\\"\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"What\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" files\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" are\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" in\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" /\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"tmp\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"/h\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"arness\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"-demo\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"?\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" Use\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" the\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" shell\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \".\\\"\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" I\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" answered\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" by\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" listing\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" the\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" directory\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" contents\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" with\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" `\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"ls\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \" -\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"la\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": null, \"delta\": {\"role\": \"assistant\", \"content\": \"`.\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion.chunk\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [{\"index\": 0, \"finish_reason\": \"stop\", \"delta\": {\"role\": \"assistant\"}}]}\n\ndata: {\"id\": \"chatcmpl-c60ff6a2-65b6-4de8-a198-78ece3e226d7\", \"system_fingerprint\": \"0.32.2-0.32.4-macOS-27.2-arm64-arm-64bit-Mach-O-applegpu_g17s\", \"object\": \"chat.completion\", \"model\": \"cagataydev/tin-2b-v2-4bit\", \"created\": 1795027932, \"choices\": [], \"usage\": {\"prompt_tokens\": 688, \"completion_tokens\": 33, \"total_tokens\": 721, \"prompt_tokens_details\": {\"cached_tokens\": 564}}}\n\ndata: [DONE]\n\n"
+  }
+ ]
+}

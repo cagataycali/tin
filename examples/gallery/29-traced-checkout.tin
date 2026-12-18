@@ -1,0 +1,40 @@
+// run: --spans
+// Traced checkout: spans around each step of an order (price, stock, payment), attributes on them, and an agent
+// whose model and tool calls become spans of their own (OpenTelemetry GenAI conventions). Set
+// OTEL_EXPORTER_OTLP_ENDPOINT to send them to Jaeger, Honeycomb or Grafana; npm test prints the spans (OTEL_TRACES_EXPORTER=console).
+
+/// Whether an item is in stock.
+tool fn stock(sku: string): int => if sku == "TEA-01" { 12 } else { 0 }
+
+agent Concierge {
+  model: "mock"
+  tools: [stock]
+  telemetry: { attributes: { team: "shop" } }
+}
+
+fn price(items: (string, int)[]): int {
+  span("price") {
+    spanAttr("items", "{items.len}")
+    var cents = 0
+    for (sku, qty) in items { cents += qty * if sku == "TEA-01" { 1250 } else { 400 } }
+    cents
+  }
+}
+
+fn pay(cents: int): Result<string, string> {
+  span("payment") {
+    spanAttr("amount_cents", "{cents}")
+    if cents > 50000 { Err("over the card limit") } else { Ok("paid {cents} cents") }
+  }
+}
+
+fn main() {
+  let items = [("TEA-01", 2), ("MUG-02", 1)]
+  let total = span("checkout", () => price(items))
+  print("total {total}")
+  print(Concierge("stock 'TEA-01'"))
+  match pay(total) {
+    Ok(m) => print(m),
+    Err(e) => print("payment failed: {e}"),
+  }
+}

@@ -1,0 +1,10 @@
+// lazy leaf frames: a leaf panicking under deep self-recursion (past BT_MAX) and under shallow recursion
+fn mul(a: int, b: int): int => a * b
+fn down(n: int, k: int): int {
+  if n == 0 { return mul(k, 1073741824) }
+  down(n - 1, k) + 0
+}
+fn main() {
+  print(down(10, 1))
+  print(down(1100, 2))
+}

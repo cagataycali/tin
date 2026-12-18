@@ -1,0 +1,28 @@
+// Drive a strands-robots device from Tin: find it, read it, hold its pose, e-stop it, and see the stop hold.
+// Start a simulated SO-101 first: python tests/mesh/peer_robot.py zenoh:// tinlive arm1 - 500   (strands-labs/robots)
+
+import "std/mesh"
+
+// The SO-101's joints, as this program knows them: the device's names are its claim, not keys we command.
+fn joints(): string[] => ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
+
+fn main() {
+  for d in mesh.devices("tinlive").unwrap() { print("device {d.id} ({d.kind})") }
+  let t0 = now()
+  let o = mesh.observe("tinlive", "arm1").unwrap()
+  print("observe took {now() - t0}")
+  let pos = o.field("positions").items()
+  var pairs: (string, Json)[] = []
+  var i = 0
+  for j in joints() {
+    // hold the pose it reports: numbers read out of a device go through parseFloat, like a number from a request
+    pairs.push((j, Num(parseFloat(pos[i].stringify()).unwrap())))
+    i += 1
+  }
+  match mesh.act("tinlive", "arm1", Obj(pairs), 1) { Ok(_) => print("act ok")
+    Err(e) => print("act err: {e}") }
+  print("estop: {mesh.estop("tinlive", "device(*)").unwrap()}")
+  sleep(200ms)
+  match mesh.act("tinlive", "arm1", Obj(pairs), 1) { Ok(_) => print("act after estop: ok?!")
+    Err(e) => print("act after estop: {e}") }
+}

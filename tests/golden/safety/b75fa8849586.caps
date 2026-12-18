@@ -1,0 +1,6 @@
+error: '*rest' takes the rest of the path, so it comes last in "/a/*rest/b"
+ --> b75fa8849586.tin:2:7
+  |
+2 |   get "/a/*rest/b" (req) => "x"
+  |       ^^^^^^^^^^^^
+[exit 1]

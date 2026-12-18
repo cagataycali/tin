@@ -1,0 +1,12 @@
+# Cases the native tin cannot reproduce yet: expected file, why. tests/golden.sh runs them, does not count them as
+# failures, and fails when one starts to pass (take its line out). Their TypeScript tests stay while they are here.
+examples/learn/22-code-as-action/escape.out	code: true agents need the compiler inside the program
+examples/learn/22-code-as-action/forever.out	code: true agents need the compiler inside the program
+examples/learn/22-code-as-action/task-1.solution.out	code: true agents need the compiler inside the program
+examples/learn/22-code-as-action/task-2.solution.out	code: true agents need the compiler inside the program
+examples/learn/22-code-as-action/typo.out	code: true agents need the compiler inside the program
+examples/learn/22-code-as-action/weather.out	code: true agents need the compiler inside the program
+examples/learn/26-fleet/fleet.out	tool events of parallel agents come in another order natively
+tests/expected/agents-08-fleet.out	tool events of parallel agents come in another order natively
+tests/expected/agents-09-code.out	code: true agents need the compiler inside the program
+tests/expected/showcase-see-decide-move.out	robot camera images are not native yet

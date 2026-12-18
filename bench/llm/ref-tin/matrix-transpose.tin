@@ -1,0 +1,26 @@
+fn main() {
+  var toks: int[] = []
+  loop {
+    match readLine() {
+      Some(line) => {
+        for w in line.words() {
+          match parseInt(w) {
+            Some(n) => toks.push(n)
+            None => {}
+          }
+        }
+      }
+      None => break
+    }
+  }
+  if toks.len < 2 { return }
+  let r = toks[0]
+  let c = toks[1]
+  for j in 0..c {
+    var parts: string[] = []
+    for i in 0..r {
+      parts.push(str(toks[2 + i * c + j]))
+    }
+    print(join(parts, " "))
+  }
+}

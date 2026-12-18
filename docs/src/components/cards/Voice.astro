@@ -1,0 +1,35 @@
+---
+// The docs home's card "A voice on the line" (site/snippets/talk.tin, recorded): you speak, the voice agent calls its tool
+// while it listens, and it answers aloud.
+import Figure from '../diagrams/Figure.astro'
+import Box from '../diagrams/Box.astro'
+import Token from '../diagrams/Token.astro'
+import Arrow from '../diagrams/Arrow.astro'
+import { motion } from '../diagrams/motion'
+const m = motion('build-voice', 9)
+// a level meter of five bars on each side: its lights flicker while that side talks
+const bars = (x: number, start: number, end: number) => [12, 24, 34, 22, 14].map((h, i) => {
+  const wins: [number, number][] = []
+  for (let t = start + i * 0.13; t < end; t += 0.62) wins.push([t, t + 0.3])
+  return { x: x + i * 9, h, cls: m.show(...wins) }
+})
+const you = bars(14, 0.4, 2.4)
+const desk = bars(266, 4.6, 7.6)
+const heard = m.travel([[60, 114], [150, 114]], 0.9, 1.9, 2.2)
+const said = m.travel([[174, 114], [258, 114]], 4.1, 5.1, 5.6)
+---
+<Figure id="build-voice" motion={m} bare title="A voice agent on a call"
+  desc="You speak: the meter on the left lights. The voice agent hears you, calls its hours tool while the call goes on, and answers aloud: the meter on the right lights."
+  wide={[320, 132]}>
+  <Fragment slot="wide">
+    <text class="m mid" x="32" y="22">you</text>
+    {you.map((b) => <><rect class="b" x={b.x} y={58 - b.h / 2} width="5" height={b.h} rx="2.5" /><rect class:list={['on', b.cls]} x={b.x} y={58 - b.h / 2} width="5" height={b.h} rx="2.5" /></>)}
+    <Arrow d="M56 58H110" head={[110, 58, 'r']} />
+    <Arrow d="M208 58H262" head={[262, 58, 'r']} tone="ok" />
+    <Box x={112} y={30} w={96} h={56} title="Desk" sub="calls hours()" tone="agent" on={m.show([2.0, 4.3])} />
+    <text class="m mid" x="284" y="22">desk</text>
+    {desk.map((b) => <><rect class="b" x={b.x} y={58 - b.h / 2} width="5" height={b.h} rx="2.5" /><rect class:list={['on', b.cls]} x={b.x} y={58 - b.h / 2} width="5" height={b.h} rx="2.5" /></>)}
+    <Token text="Saturday?" move={heard} />
+    <Token text="open 10 to 4" tone="ok" move={said} />
+  </Fragment>
+</Figure>

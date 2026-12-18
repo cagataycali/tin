@@ -1,0 +1,133 @@
+// Control loops for robots: a PID controller, smoothing filters, a one-dimensional Kalman filter and a rate limit.
+// Time steps are passed in (seconds), so a loop is the same in a simulator, in a test and on hardware. Pure.
+
+/// kp, ki, kd are the gains; the output is kept within [lo, hi]. The rest is its memory: make one with pid().
+type Pid = { kp: float, ki: float, kd: float, lo: float, hi: float, integral: float, last: float, started: bool }
+
+fn pid(kp: float, ki: float, kd: float, lo: float, hi: float): Pid => Pid { kp, ki, kd, lo, hi, integral: 0.0, last: 0.0, started: false }
+
+/// One step: the output that moves `measured` toward `target` after dt seconds. The derivative is of the
+/// measurement, so a jump of the target does not kick, and the integral stops growing while the output is at a
+/// limit (anti-windup). A dt of 0 or less changes nothing in the memory.
+fn Pid.step(c: inout Pid, target: float, measured: float, dt: float): float {
+  let error = target - measured
+  var slope = 0.0
+  if c.started && dt > 0.0 { slope = (measured - c.last) / dt }
+  let integral = if dt > 0.0 { c.integral + c.ki * error * dt } else { c.integral }
+  let raw = c.kp * error + integral - c.kd * slope
+  let out = within(raw, c.lo, c.hi)
+  // keep the new integral unless it pushes further past the limit
+  if raw == out || (raw > c.hi && error < 0.0) || (raw < c.lo && error > 0.0) { c.integral = integral }
+  if dt > 0.0 {
+    c.last = measured
+    c.started = true
+  }
+  out
+}
+
+fn Pid.reset(c: inout Pid) {
+  c.integral = 0.0
+  c.last = 0.0
+  c.started = false
+}
+
+fn within(x: float, lo: float, hi: float): float => if x < lo { lo } else if x > hi { hi } else { x }
+
+/// A first-order low-pass filter with time constant tau (seconds).
+type LowPass = { tau: float, value: float, started: bool }
+
+fn lowPass(tau: float): LowPass => LowPass { tau, value: 0.0, started: false }
+
+/// The smoothed value after a new sample dt seconds after the last; the first sample passes as it is.
+fn LowPass.step(f: inout LowPass, x: float, dt: float): float {
+  if !f.started {
+    f.value = x
+    f.started = true
+  } else if dt > 0.0 {
+    f.value += (x - f.value) * dt / (f.tau + dt)
+  }
+  f.value
+}
+
+/// The mean of the last `size` samples.
+type Window = { size: int, items: float[], at: int }
+
+fn window(size: int): Window => Window { size: max(size, 1), items: [], at: 0 }
+
+fn Window.step(w: inout Window, x: float): float {
+  if w.items.len < w.size { w.items.push(x) } else {
+    w.items[w.at] = x
+    w.at = (w.at + 1) % w.size
+  }
+  var s = 0.0
+  for v in w.items { s += v }
+  s / float(w.items.len)
+}
+
+/// A Kalman filter for one slowly changing value: `drift` is the variance the value gains per second, `noise` the
+/// variance of one measurement. `estimate` and `variance` are what it believes now.
+type Kalman = { drift: float, noise: float, estimate: float, variance: float, started: bool }
+
+fn kalman(drift: float, noise: float): Kalman => Kalman { drift, noise, estimate: 0.0, variance: 0.0, started: false }
+
+fn Kalman.step(k: inout Kalman, measured: float, dt: float): float {
+  if !k.started {
+    k.estimate = measured
+    k.variance = k.noise
+    k.started = true
+    return measured
+  }
+  let p = k.variance + k.drift * (if dt > 0.0 { dt } else { 0.0 })
+  let gain = if p + k.noise == 0.0 { 1.0 } else { p / (p + k.noise) }
+  k.estimate += gain * (measured - k.estimate)
+  k.variance = (1.0 - gain) * p
+  k.estimate
+}
+
+/// `target`, but no further from `current` than perSecond * dt: a speed limit on a command.
+fn rateLimit(current: float, target: float, perSecond: float, dt: float): float {
+  let most = perSecond * (if dt > 0.0 { dt } else { 0.0 })
+  current + within(target - current, -most, most)
+}
+
+/// An angle in radians as the same direction in (-pi, pi]: the error of a joint that wraps around.
+fn wrapAngle(a: float): float {
+  let turn = 6.283185307179586
+  let x = a - turn * floor(a / turn)
+  if x > turn / 2.0 { x - turn } else { x }
+}
+
+test "a PID reaches its target" {
+  var c = pid(2.0, 1.0, 0.1, -10.0, 10.0)
+  var x = 0.0
+  for _ in 0..2000 { x += c.step(1.0, x, 0.01) * 0.01 }
+  assert(x > 0.999 && x < 1.001)
+}
+
+test "the output is limited and the integral does not wind up" {
+  var c = pid(0.0, 10.0, 0.0, -1.0, 1.0)
+  for _ in 0..100 { assert(c.step(100.0, 0.0, 0.1) <= 1.0) }
+  assert(c.integral <= 1.0)
+  assert(c.step(-100.0, 0.0, 0.1) < 1.0)
+}
+
+test "filters" {
+  var f = lowPass(1.0)
+  assertEq(f.step(2.0, 1.0), 2.0)
+  assertEq(f.step(4.0, 1.0), 3.0)
+  var w = window(2)
+  assertEq(w.step(1.0), 1.0)
+  assertEq(w.step(3.0), 2.0)
+  assertEq(w.step(5.0), 4.0)
+  var k = kalman(0.0, 1.0)
+  assertEq(k.step(2.0, 1.0), 2.0)
+  assertEq(k.step(4.0, 1.0), 3.0)
+  assertEq(k.variance, 0.5)
+}
+
+test "limits and angles" {
+  assertEq(rateLimit(0.0, 10.0, 2.0, 0.5), 1.0)
+  assertEq(rateLimit(0.0, -0.5, 2.0, 0.5), -0.5)
+  assert(wrapAngle(7.0) < 0.72 && wrapAngle(7.0) > 0.71)
+  assert(wrapAngle(-3.5) > 2.7)
+}

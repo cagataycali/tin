@@ -1,0 +1,120 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "ac29df9f012f3c21",
+   "agent": "Calculator",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_01QaChRzCEC645rcrQ8PK1xv",
+      "name": "add",
+      "input": {
+       "a": 17,
+       "b": 25
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 661,
+    "outputTokens": 66
+   }
+  },
+  {
+   "key": "0ee597e40c42999b",
+   "agent": "Calculator",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_01JtKrjMTnsPYuZh4a4sBjNX",
+      "name": "multiply",
+      "input": {
+       "a": 42,
+       "b": 3
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 733,
+    "outputTokens": 68
+   }
+  },
+  {
+   "key": "b55460cb1427f6b4",
+   "agent": "Calculator",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_01DYNn725gg8NNnM7SWVMNGC",
+      "name": "answer",
+      "input": {
+       "value": 126
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 807,
+    "outputTokens": 46
+   }
+  },
+  {
+   "key": "85f98a3d10732317",
+   "agent": "Historian",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_01DRs6pZL7NjqcMKavZbFN62",
+      "name": "answer",
+      "input": {
+       "value": [
+        {
+         "name": "Fortran",
+         "year": 1957,
+         "paradigm": "Procedural",
+         "knownFor": "The first widely used high-level language, built for scientific and numerical computing."
+        },
+        {
+         "name": "Lisp",
+         "year": 1958,
+         "paradigm": "Functional",
+         "knownFor": "Brought in garbage collection, homoiconic code-as-data, and symbolic computation, and became central to AI research."
+        },
+        {
+         "name": "Prolog",
+         "year": 1972,
+         "paradigm": "Logic",
+         "knownFor": "The first major logic programming language, used in AI and natural language processing."
+        }
+       ]
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 626,
+    "outputTokens": 226
+   }
+  },
+  {
+   "key": "73dc9faabfcc95ef",
+   "agent": "agent",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Bend it slow and hear it cry,\nsoft gray metal, Bronze's ally."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 27,
+    "outputTokens": 72
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

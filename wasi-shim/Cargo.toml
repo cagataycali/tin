@@ -1,0 +1,42 @@
+[package]
+name = "tin-wasi-shim"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The Tin host functions for `tin build --target wasi`, written once in Rust.
+# Built by `npm run build:wasi-shim`; the output is committed as src/wasi-shim.wasm,
+# so nobody needs Rust to use Tin.
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[features]
+# one OS backend per build (see src/host_*.rs): p1 = wasi_snapshot_preview1, p2 = WASI 0.2 component imports,
+# abi = the Tin Host ABI `tinhost.*` imports (answered by src/native/abi.c + tinhost.c for --native, or tests/tinhost.mjs)
+default = ["p1"]
+p1 = []
+p2 = []
+abi = []
+# with abi: a `server` for --native (export tin_serve(req), routed by the module's __tin_serve)
+abiserve = ["abi"]
+# with p2: wasi:http/outgoing-handler for fetch() and http() (world tin-http; only programs that use them)
+http = ["p2"]
+# with http: a `server` as wasi:http/incoming-handler (world tin-serve, `wasmtime serve`; no wasi:cli/run)
+serve = ["http"]
+# with p1 or p2: SQLite compiled in (std/sqlite on WASI; build.rs needs wasi-sdk and the amalgamation)
+sqlite = []
+
+[dependencies]
+libm = "0.2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+panic = "abort"
+codegen-units = 1
+debug = false
+strip = true
+
+[workspace]

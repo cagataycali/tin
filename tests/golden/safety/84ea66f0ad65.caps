@@ -1,0 +1,15 @@
+agent Open
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model
+
+agent Banker
+  tools:           wire (guarded)
+  can call freely: nothing
+  needs approval:  wire  (pre-approve: TIN_APPROVE=wire)
+  capabilities:    model
+
+tools
+  wire  guarded  pure
+[exit 0]

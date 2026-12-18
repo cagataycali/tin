@@ -1,0 +1,12 @@
+fn main() {
+  let text = match readFile("/dev/stdin") {
+    Ok(t) => t
+    Err(_) => ""
+  }
+  let ws = text.words()
+  if ws.len < 2 { return }
+  let a = parseInt(ws[0]).or(0)
+  let b = parseInt(ws[1]).or(0)
+  let d = if a > b { a - b } else { b - a }
+  print(d)
+}

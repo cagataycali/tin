@@ -1,0 +1,9 @@
+// spawn on an agent with a prompt it only borrows
+agent A { model: "mock" }
+fn main() { var ts: Task<string>[] = []
+  var p = "p{1}"
+  ts.push(spawn A(p))
+  p = "zzz"
+  var j = ["j{2}"]
+  for t in ts { print(await t) }
+  print("{j} {p}") }

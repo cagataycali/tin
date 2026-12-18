@@ -1,0 +1,370 @@
+// Writes the generated files of compiler/ from sources that are not TypeScript:
+//
+//   tin run scripts/gen.tin -- <sources> <out>      from the repo root
+//
+//   std.tin          <sources>/prelude/*.tin and std/**/*.tin
+//   stdregex.tin     std/regex.tin, every top-level name prefixed
+//   shims.tin        src/*.wasm (builds of wasi-shim/), as base64
+//   native-src.tin   src/native/*.c and *.h
+//   nojs-data.tin    <sources>/nojs/
+//   scaffold.tin     <sources>/templates/ (index.txt lists template and file, in order)
+//
+// While the TypeScript compiler is here, <sources> is what scripts/extract-sources.mjs takes out of it, and
+// scripts/gen-check.sh fails unless this writes the committed files byte for byte. When src/ goes, <sources> is
+// committed and edited by hand. The headers still name the TypeScript generator: they change at that commit.
+
+fn die(msg: string) {
+  eprint("gen: " + msg)
+  exit(1)
+}
+
+fn must(path: string): string => match readFile(path) {
+  Ok(t) => t
+  Err(e) => {
+    die(e)
+    ""
+  }
+}
+
+/// Text as Tin raw strings, split where the text itself holds the closing mark. A line of the text that starts with
+/// `import` is cut out of the raw string, so the bundler compiling compiler/*.tin never reads it as an import.
+fn raw(text: string): string {
+  var parts: string[] = []
+  for part in text.split("\"#") {
+    parts.push("r#\"" + part.replace("\nimport", "\"# + \"\\nimport\" + r#\"") + "\"#")
+  }
+  join(parts, " + \"\\\"#\" + ")
+}
+
+/// A string literal as JSON writes it (the names here are plain ASCII).
+fn quoted(s: string): string => "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
+
+fn quotedList(xs: string[]): string {
+  var q: string[] = []
+  for x in xs { q.push(quoted(x)) }
+  "[" + join(q, ", ") + "]"
+}
+
+fn isNameStart(c: int): bool => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+fn isWord(c: int): bool => isNameStart(c) || (c >= 48 && c <= 57)
+
+/// Every name in `code` that `names` maps, replaced; not one after a dot (fields and methods keep theirs).
+fn renameIds(code: string, names: Map<string, string>): string {
+  var out: string[] = []
+  var from = 0
+  var i = 0
+  let n = code.len
+  while i < n {
+    let c = code.byteAt(i)
+    if !isWord(c) {
+      i += 1
+      continue
+    }
+    var j = i + 1
+    while j < n && isWord(code.byteAt(j)) { j += 1 }
+    if isNameStart(c) && (i == 0 || code.byteAt(i - 1) != 46) {
+      let id = code.slice(i, j)
+      match names.get(id) {
+        Some(to) => {
+          out.push(code.slice(from, i))
+          out.push(to)
+          from = j
+        }
+        None => {}
+      }
+    }
+    i = j
+  }
+  out.push(code.slice(from, n))
+  join(out, "")
+}
+
+/// The names inside each {…} of a string literal.
+fn renameInString(s: string, names: Map<string, string>): string {
+  var out: string[] = []
+  var from = 0
+  var i = 0
+  let n = s.len
+  while i < n {
+    if s.byteAt(i) == 123 && (i == 0 || s.byteAt(i - 1) != 92) {
+      var j = i + 1
+      while j < n && s.byteAt(j) != 123 && s.byteAt(j) != 125 { j += 1 }
+      if j < n && s.byteAt(j) == 125 {
+        out.push(s.slice(from, i + 1))
+        out.push(renameIds(s.slice(i + 1, j), names))
+        from = j
+        i = j + 1
+        continue
+      }
+    }
+    i += 1
+  }
+  out.push(s.slice(from, n))
+  join(out, "")
+}
+
+/// The index after the string literal that opens at i, or -1 when it does not close.
+fn literalEnd(line: string, i: int): int {
+  var j = i + 1
+  while j < line.len {
+    let c = line.byteAt(j)
+    if c == 34 { return j + 1 }
+    j += if c == 92 { 2 } else { 1 }
+  }
+  -1
+}
+
+fn renameLine(line: string, names: Map<string, string>): string {
+  if line.trimStart().startsWith("//") { return line }
+  var out: string[] = []
+  var i = 0
+  let n = line.len
+  while i < n {
+    if line.byteAt(i) == 34 {
+      let e = literalEnd(line, i)
+      if e < 0 {
+        out.push("\"")
+        i += 1
+        continue
+      }
+      out.push(renameInString(line.slice(i, e), names))
+      i = e
+    } else {
+      var j = i + 1
+      while j < n && line.byteAt(j) != 34 { j += 1 }
+      out.push(renameIds(line.slice(i, j), names))
+      i = j
+    }
+  }
+  join(out, "")
+}
+
+/// The identifier at the start of s.
+fn leadingName(s: string): string {
+  var i = 0
+  while i < s.len && isWord(s.byteAt(i)) { i += 1 }
+  s.slice(0, i)
+}
+
+fn upperFirst(s: string): string => s.slice(0, 1).upper() + s.slice(1, s.len)
+
+fn stdRegex(): string {
+  let lines = must("std/regex.tin").split("\n")
+  var names: Map<string, string> = newMap()
+  for line in lines {
+    if line.startsWith("type ") {
+      let t = leadingName(line.slice(5, line.len))
+      names[t] = "Srx" + t
+    }
+    let bar = line.trimStart()
+    if bar.startsWith("| Rx") {
+      let v = leadingName(bar.slice(2, bar.len))
+      names[v] = "Srx" + v
+    }
+  }
+  for line in lines {
+    if line.startsWith("fn ") {
+      let f = leadingName(line.slice(3, line.len))
+      if line.slice(3 + f.len, line.len).startsWith("(") { names[f] = "srx" + upperFirst(f) }
+    }
+  }
+  var out: string[] = []
+  for line in lines { out.push(renameLine(line, names)) }
+  "// GENERATED by scripts/gen-std-source.ts from std/regex.tin (every top-level name prefixed): do not edit.\n\n" + join(out, "\n")
+}
+
+/// std/nn's top-level names moved out of the user's way, so it can sit in a prelude.
+fn nnPrelude(src: string): string {
+  var names: Map<string, string> = newMap()
+  for line in src.split("\n") {
+    if line.startsWith("type ") {
+      let t = leadingName(line.slice(5, line.len))
+      names[t] = "Nn" + t
+    }
+    if line.startsWith("fn ") {
+      let f = leadingName(line.slice(3, line.len))
+      if !line.slice(3 + f.len, line.len).startsWith(".") { names[f] = "__nn_" + f }
+    }
+  }
+  renameIds(src, names)
+}
+
+/// Every .tin file under dir, depth first, names in order.
+fn tinUnder(dir: string, out: inout string[]) {
+  for name in listDir(dir).or([]) {
+    let p = dir + "/" + name
+    if isDir(p) {
+      tinUnder(p, &out)
+    } else if name.endsWith(".tin") {
+      out.push(p)
+    }
+  }
+}
+
+fn stdTin(src: string): string {
+  var files: string[] = []
+  tinUnder("std", &files)
+  if files.len == 0 { die("no std/*.tin here: run this from the repo root") }
+  let pre = (name: string) => raw(must(src + "/prelude/" + name + ".tin"))
+  let nn = nnPrelude(must("std/nn.tin"))
+  var l: string[] = [
+    "// GENERATED by scripts/gen-std-source.ts from src/prelude.ts, src/serve-prelude.ts and src/std-sources.ts: do not edit.",
+    "// The standard library and the serve prelude (Request, Response), as tinc compiles them.",
+    "",
+    "fn stdSource(): string => " + pre("core"),
+    "",
+    "fn serveSource(): string => " + pre("serve"),
+    "",
+    "// a program with a robot also gets these (src/robot-prelude.ts; src/compiler.ts check picks them)",
+    "fn robotPreludeSource(): string => " + pre("robot"),
+    "",
+    "fn robotWorldPreludeSource(): string => " + pre("robot-world"),
+    "",
+    "fn robotKinOnlyPreludeSource(): string => " + pre("robot-kin-only"),
+    "",
+    "fn policyHostPreludeSource(): string => " + pre("policy-host"),
+    "",
+    "fn policyNonePreludeSource(): string => " + pre("policy-none"),
+    "",
+    "// learned policies on hosts without JS: std/nn, renamed into the prelude (src/robot-prelude.ts nnPrelude)",
+    "fn policyTinPreludeSource(): string => " + raw(must(src + "/prelude/policy-tin.tin") + nn),
+    "fn policyTinHolosomaPreludeSource(): string => " + raw(must(src + "/prelude/policy-tin-holosoma.tin") + nn),
+    "",
+    "// import \"std/x\": the standard modules written in Tin (std/**/*.tin, as src/std-sources.ts has them)",
+    "fn stdFileNames(): string[] => " + quotedList(files),
+    "",
+    r#"fn stdFile(key: string): Option<string> {"#,
+  ]
+  for f in files { l.push("  if key == " + quoted(f) + " \{ return Some(" + raw(must(f)) + ") }") }
+  l.push("  None")
+  l.push("}")
+  l.push("")
+  join(l, "\n")
+}
+
+fn shimsTin(): string {
+  var l: string[] = [
+    "// GENERATED by scripts/gen-std-source.ts from src/*.wasm (npm run build:wasi-shim builds them): do not edit.",
+    "// The runtime shims tinc links into --target wasi and --native builds, and the WASI 0.2 component templates.",
+    "",
+    r#"fn shimBase64(name: string): string {"#,
+  ]
+  let files = [("wasi", "wasi-shim.wasm"), ("p2", "wasi-shim-p2.wasm"), ("p2http", "wasi-shim-p2-http.wasm"), ("p2serve", "wasi-shim-p2-serve.wasm"), ("abi", "tinhost-shim.wasm"), ("abiserve", "tinhost-serve-shim.wasm"), ("wasisql", "wasi-shim-sqlite.wasm"), ("p2sql", "wasi-shim-p2-sqlite.wasm"), ("tpl:p2", "wasi-p2-template.wasm"), ("tpl:p2http", "wasi-p2-http-template.wasm"), ("tpl:p2serve", "wasi-p2-serve-template.wasm"), ("tpl:p2sql", "wasi-p2-sqlite-template.wasm")]
+  for f in files {
+    match readBytes("src/" + f.1) {
+      Ok(b) => l.push("  if name == " + quoted(f.0) + " \{ return r#\"" + b.base64() + "\"# }")
+      Err(e) => die(e)
+    }
+  }
+  l.push("  \"\"")
+  l.push("}")
+  l.push("")
+  join(l, "\n")
+}
+
+fn nativeSrcTin(): string {
+  let files = ["abi.c", "tinhost.c", "tinhost.h", "hub.c", "tcp.c", "robot.c", "sqlite.c", "tinsql.c", "mesh.c", "mesh_json.c", "mesh_json.h", "mesh_gate.c", "mesh_gate.h", "mesh_identity.c", "mesh_identity.h", "mesh_nd.c", "mesh_nd.h", "mesh_strands.c"]
+  var l: string[] = [
+    "// GENERATED by scripts/gen-std-source.ts from src/native/: do not edit.",
+    "",
+    "fn nativeSrcNames(): string[] => " + quotedList(files),
+    "",
+    r#"fn nativeSrc(name: string): string {"#,
+  ]
+  for f in files { l.push("  if name == " + quoted(f) + " \{ return " + raw(must("src/native/" + f)) + " }") }
+  l.push("  \"\"")
+  l.push("}")
+  l.push("")
+  join(l, "\n")
+}
+
+/// The texts <dir>/<stem>-0.tin, -1, ... as the arms of `fn <name>(i: int)`.
+fn numbered(l: inout string[], name: string, stem: string) {
+  l.push("fn " + name + "(i: int): string \{")
+  var i = 0
+  while exists("{stem}-{i}.tin") {
+    l.push("  if i == {i} \{ return " + raw(must("{stem}-{i}.tin")) + " }")
+    i += 1
+  }
+  if i == 0 { die("no {stem}-0.tin") }
+  l.push("  \"\"")
+  l.push("}")
+}
+
+fn nojsTin(src: string): string {
+  let t = (name: string) => raw(must(src + "/nojs/" + name + ".tin"))
+  var l: string[] = [
+    "// GENERATED by scripts/gen-std-source.ts from src/wasi-agents.ts agentsTail and src/wasi-otel.ts otelSource: do not edit.",
+    "",
+    r#"fn agentsTailSource(providers: bool): string => if providers { "# + t("agents-providers") + r#" } else { "# + t("agents") + " }",
+    "",
+    r#"fn otelSourceText(http: bool): string => if http { "# + t("otel-http") + r#" } else { "# + t("otel") + " }",
+    "fn otelServerText(): string => " + t("otel-server"),
+    "fn jsobjHelpersSource(): string => " + t("jsobj"),
+    "",
+    "// fixed helpers the decoders emit once when a type needs them (src/wasi-agents.ts I64_HELPER, FIELDS_HELPER, NUMTEXT_HELPER)",
+    "fn njI64Helper(): string => " + t("i64"),
+    "fn njFieldsHelper(): string => " + t("fields"),
+    "fn njNumtextHelper(): string => " + t("numtext"),
+    "",
+    "// a server without JS (src/wasi-serve.ts SERVE_TEXT, src/wasi-endpoints.ts ENDPOINT_FNS / MCP_TEXT / PROTOCOL_VERSIONS)",
+  ]
+  numbered(&l, "serveText", src + "/nojs/serve")
+  l.push("fn endpointFnsText(): string => " + t("endpoint"))
+  l.push("fn wsFnsText(): string => " + t("ws"))
+  numbered(&l, "mcpText", src + "/nojs/mcp")
+  var versions: string[] = []
+  for v in must(src + "/nojs/mcp-versions.txt").split("\n") {
+    if v != "" { versions.push(v) }
+  }
+  l.push("fn mcpProtocolVersions(): string[] => " + quotedList(versions))
+  l.push("")
+  join(l, "\n")
+}
+
+fn scaffoldTin(src: string): string {
+  var templates: string[] = []
+  var files: Map<string, string[]> = newMap()
+  for line in must(src + "/templates/index.txt").split("\n") {
+    if line == "" { continue }
+    let cols = line.split("\t")
+    if cols.len != 2 { die("templates/index.txt: a line is template, tab, file: " + line) }
+    var have = files.get(cols[0]).or([])
+    if have.len == 0 { templates.push(cols[0]) }
+    have.push("(" + quoted(cols[1]) + ", " + raw(must(src + "/templates/" + cols[0] + "/" + cols[1])) + ")")
+    files[cols[0]] = have
+  }
+  var l: string[] = [
+    "// GENERATED by scripts/gen-std-source.ts from src/scaffold.ts: do not edit.",
+    r#"// The files of each `tin new` template, in order, with {{name}} where the project name goes."#,
+    "",
+    "fn scaffoldTemplates(): string[] => " + quotedList(templates),
+    "",
+    r#"fn scaffoldFiles(template: string): (string, string)[] {"#,
+  ]
+  for t in templates { l.push("  if template == " + quoted(t) + " \{ return [" + join(files.get(t).or([]), ", ") + "] }") }
+  l.push("  []")
+  l.push("}")
+  l.push("")
+  join(l, "\n")
+}
+
+fn put(out: string, name: string, text: string) {
+  match writeFile(out + "/" + name, text) {
+    Ok(_) => print("gen: {out}/{name}")
+    Err(e) => die(e)
+  }
+}
+
+fn main() {
+  let a = args()
+  if a.len != 2 { die("usage: tin run scripts/gen.tin -- <sources dir> <out dir>") }
+  let src = a[0]
+  let out = a[1]
+  put(out, "std.tin", stdTin(src))
+  put(out, "stdregex.tin", stdRegex())
+  put(out, "shims.tin", shimsTin())
+  put(out, "native-src.tin", nativeSrcTin())
+  put(out, "nojs-data.tin", nojsTin(src))
+  put(out, "scaffold.tin", scaffoldTin(src))
+}

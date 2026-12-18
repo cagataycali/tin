@@ -1,0 +1,1146 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "ae8210f987fdef7e",
+   "agent": "Searcher",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "The Wikipedia article gives tin's chemical symbol as Sn, an abbreviation drawn from the Latin word stannum "
+     },
+     {
+      "type": "text",
+      "text": "it has the symbol Sn (from Latin stannum) and atomic number 50."
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch6xUsChwiXTyP8pSMn32",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 6,
+     "cache_creation_input_tokens": 11509,
+     "cache_read_input_tokens": 2865,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 2865,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 374,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 223
+     },
+     "server_tool_use": {
+      "web_search_requests": 1,
+      "web_fetch_requests": 0
+     }
+    },
+    "cacheReadTokens": 2865,
+    "cacheWriteTokens": 11509,
+    "reasoningTokens": 223,
+    "inputTokens": 14380,
+    "outputTokens": 374,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "CAQSxwYKEAgTGAI4AUIIdGhpbmtpbmcSDO26EeQ0xO7D0SmXGxoMokKl0tx9Tl/oPO7dIjA5NXxN3nW0mOerveyygAewFA3+RmbwhzUUeD9gXiiRnbuHnsAvc7WP/L5Fy317zEEq5AVSbTgx83gzqIwH9zFBiORJQ/LTo49duOc07Pyh7DzL1JDc98AesuNjuOzwS0+Sg+3HSKE9qomWil73NXK0QTGhKacOB9/CyedVkrr5scKbZR6Vel2OCVmF4KNXUwo5HTG91FJEM4d9ADx8ODzYWV6xF3bJ57MzGXy+XyZfzzrm37c089Jbfy3UoTFut+wZ2dh9xN5PfO8XT6Fespe3uwggTHqhH/3vpaONvxIom02DHBnoMV3H10B2o3qd73OLcfxpii5tyPZmBeddWvFTmJ+wlXqoKiWs1v4a5zdwKIVMQMEuIMoRH1ImAV+wN2iiYW/PrRzT+zmUVF7mQRn7bNqcmOdwJK7r5JLm7+CX7LuYl9xjn8PeWI/PGT4F3nl+SSvZjeWRtTrw/07x+6Ejup9qALUn0RamnE5+zmbA+yz9CdrYf4NxoA+2rFcI+5R4cmXIS9Ko59aI+U1pjwh2AkEfIl1QJ88LvPlk232/+A9z4BbRh1lAPyGnoCMWvFNsr3vQ4uJDE5MNdIfiaTtR+/e8VkxjgbI0wM1BIsw61kKRWXfJbr2gapq/VVfdIaSZC8mcBCuI2e1AZ/oJZyc2w4ExxLf9BHyKTfrwoEONceVDjKK7Ev4M+8+SflEuGNLt9hwgybaTUEQKwX/6UyR7o5THzHug49wRbNxTLTyzxuHPQxbmeCn+Cxst4gLReQWx7hQJHw2tOzwbnxnB0L4WFxMwGhkqClc39O+fIPPL1S4zGUmlF7moFaTxBnx6zwGJWVgWNFopwb3fzRyLuY9m+l119ALZuerZvWh7kdaLHIXj3C00lelnb5DDfEaYlT0oKIWF52RXPMdeyJ+klvagTGjnswAiFxY/zLRz6zbCF1fQFVf1XrviKCpy/ZGfIFmQOsSiCECGEijP05ogsqy3LWHKfe/AtfsjQVPBE9IjYzwnJi5ySYq6BPwOEznckS0EN74JRVc2QidEwx7sBl+goocrrn+PBRgB"
+     },
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_01TAN6ZeJeZMb7BJshPnHseC",
+      "name": "web_search",
+      "input": {
+       "query": "Tin Wikipedia chemical symbol"
+      }
+     },
+     {
+      "type": "web_search_tool_result",
+      "tool_use_id": "srvtoolu_01TAN6ZeJeZMb7BJshPnHseC",
+      "content": [
+       {
+        "type": "web_search_result",
+        "title": "Tin (disambiguation)",
+        "url": "https://en.wikipedia.org/wiki/Tin_(disambiguation)",
+        "encrypted_content": "Eq4LCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDC+p4DiGyxF55Dp5qhoM34Z8EPLskQyejD80IjBwPkYqJ1db88OlrmTy67mqlHeDyok3pvB+HW01qX/pfr+anL9aRM69tmUFs0I5X7EqsQoGL9EF9gXxeoyZLrr0iBnrTppGiLfrNVlEs/HdGZAPpDsiqKu1Bt7g3+7+YwSEDWXdMDSgfuM+nngZ6PMgqOi5clURmcRA6UxFnz1iXk+AQQs7UxmGhqlPgLgomf09cPefvLam6d6ZUNTs9MECLXBw6uTUjeQbGvaCrIb/3iT8nYIH3q0VEJnxq9m6vyL9CCd4DXtKsUycf5bj7fE88fgDO5RqBLUzfVcjwiHDolCWsMKt9tiwnYTE1EUoqR0n693GBiIwFhcodPqdWMQenjIyqdjuInxIGtlGxKUBj4Kdjb6KrPHspYuovc6yi44Og2m6shA2yAVbWOzFGu4LkApOTJ++SMhCH4ni83SW8aM+nW2jyc8A5ifYLylXJQ+I+ocErS7ZOrykm94ppUAdwd36Kslw+JElpfnscA+0n6YHcCMuDRlH3T0lqADLEdTJzgbkb5RNSk5YYeMWmeWg+W+Y/lY6FB6/WzlMDopg4dxm4dhO8WQ0PAytqIbQG19J8uW9jlJ0l02Fmj8asNB6Bv2wNh/rOo+LnBlZ3XcA7FL7QCXgDMuwg8v0T/w1JheeeACVeIlJzvuR+QmBVit82qq+581OEU4kUd299DiPtV8C+pPbHJJ9SlrRAcVsPlMQu3OulE65GbKBcXsih2AwMxsAYkr7nCtuoKABVRYAct/pwYKdW3pTfFmq2nbjW8OpgqoREmWZuCLBXO6QoaIhB6+mT2S5d63bh08BxBuHeQpbNZKAhuDAjqV5mnIKoOdaLJjyi6h4mtnPbfXo/nSZzI6tY/YHgxLM/Gr3X2mEVanvvFcCuo0F4U9mNoy0zaWvI7noA93wAn1hx1sL0O5OlJCbanBnGHttFa9EBsTJbkFL2KNbkRm0/Cn7gqQdQl2W7BMqOztixui2Hjb67Rh0Fd6p4d9rpcOcOebCFc17D7ilCCPuN1+1zZ2kLFXcXwip7QttkLnV13jbgUtWObuNOn+zKpGN4av2nfkOVxX6SUALMxGpz9ZEILOp66NNwiXCG+HLbhYj3pEZBQZqPOjOVhx+FOBzqtneAvk5Xn6wUC+NNCftb/+cis5o+C+hbtYAxbSYapg/iV0adrsl4bJ3Y+A9RpRxySC5W6jACQUhOLu08KDy+8xiI0SGJhr9XVy3XuG9/9Uyt8AafWFPd50bBGjTakbieyjK50LP0ufEH7595CrAyOdhyF6cigC49pbx8C4sNstrE0EchENu673KBoE+gqChsdyJIZ2NMo0stqSmMYauZGBMGjA4P5hju92DGt+dYVxyPowkGXBtHdtz91zY9rdVPKskh7FCyRMKeIOv8pAzatHearhdxA7TQJxPlQdOiVALHRUb6sCzv/1E0PWTa8DP2r3sK0k3QTFS52himJMe5nvXj15JUn2+S8b6chxxTjOgme7uZr3EqOtfALe3gedL4d3d4H6q9KyUV7bCYCh1Fxi5TawVVL5mh+bZJalA7LPRkhb90N4cVgb+RMvbQTUPSSktTeMy+GV1gTECz0+vqYlDFkrI/R7UCDpi9DAiAwPJ8L0WeeKUMvU4kQ2rwPF6lpQ8EEnAJJhgFwTgFrD+eqiy/gqfmvjdFFX7Ho8SFAmuwgunrSIJlWUBK/XIsl0WAu6AZue1H8+tlMoGCbGUfDlUR+kmNVeMYVYBnSyhPONVp/8A3ETJNV72DC5Lp22mjQMB+IQ8PgmevWr6scTy3jZAsSoS/zIQltS2Df2OMcst601xYwrR8QrC5WllNhcU6f5YEOM8QCPLbYKNA7sYAw==",
+        "page_age": null
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin",
+        "url": "https://simple.wikipedia.org/wiki/Tin",
+        "encrypted_content": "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",
+        "page_age": "536 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin",
+        "url": "https://en.wikipedia.org/wiki/Tin",
+        "encrypted_content": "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",
+        "page_age": null
+       },
+       {
+        "type": "web_search_result",
+        "title": "Skosmos: theia_ozcar_thesaurus: Tin",
+        "url": "https://in-situ.theia-land.fr/skosmos/theia_ozcar_thesaurus/en/page/c_66a16d38",
+        "encrypted_content": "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",
+        "page_age": "1743 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin - Wikiquote",
+        "url": "https://en.wikiquote.org/wiki/Tin",
+        "encrypted_content": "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",
+        "page_age": "1930 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Wikijunior:The Elements/Tin - Wikibooks, open books for an open world",
+        "url": "https://en.wikibooks.org/wiki/Wikijunior:The_Elements/Tin",
+        "encrypted_content": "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",
+        "page_age": null
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin (Sn) - Periodic Table",
+        "url": "https://www.periodictable.one/element/50",
+        "encrypted_content": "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",
+        "page_age": null
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin",
+        "url": "https://landsurvival.com/schools-wikipedia/wp/t/Tin.htm",
+        "encrypted_content": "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",
+        "page_age": null
+       },
+       {
+        "type": "web_search_result",
+        "title": "Periodic Table of the Elements - Tin",
+        "url": "http://coolperiodictable.com/tin/tin-facts/",
+        "encrypted_content": "EsEKCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDHPMLTlQlanO2S6KTxoME+itKjfU2QltSmvbIjBcjylqM+a7yoRTCjthjanuK/2KgmbB0rk+jg/TOKWirZJxzqg9O6nXgXTDlBA4qRQqxAnxjPI/cYk3kTFu8qd9kzqeSoqV4UgnMglBAfZKbrkPLhV0wDLf9Iw6++JrudTMJGYz5gZ0nD76Z16K8NTr6/qcSzxKd+vEOimhRI6RqrBg+tdxyYx3iTA5Iv2jBtLh84u0KNO18K6jFtVjsSOGa9Rjj0oCg9FUSnwHEfjHxuSYKJxcJKugh2jvOAp7KZ+f5H1kyjX/QjVVEmoWjh66pm/RqpPJtIp45d3jJxm15z512f2yynRcZHC64PfuQtoHnJD5n5xBWhafDpu1Ju7XWEyZq2Bj3hYRicd5mDCmn21DSS3uqYs4A4AwvE3nXdl/G2yKf8MjxUncxn2QyEWEIqduuZcHOYgi4FZqzo+5FQBouWx6b/BV78lmrNTMHZGle9LlnJG5vvYdJXZASwUohmV+14bpEENv7uig4eEyre1BImFofAspeNcGNLdJx4ooW4F6Fq3nnCf9rkN4faaKWpkYD+gm3waNcCNqXU4FGF5hF7EyfsE/YgI2mHPD0zseu08GJ5uzgcZ13BF86avjR0wYAbwXcjydH1bP1iWYzvPITiDWcqmNMvDNno1AXajRsiXHblPML0c58IgoaipGBbBhYZVyVJ2I6O0+dEBPa2UD/P/n6CMbN6crjQnGpPgch082e4kwXPuunowCwIaYgosBBUi/0sAaWrT1RK++J8W/HVzljYi0ok+Tqn0gMPVH5xdpBsH+3ZdexQLpXzr0lANFt+XHasx02RIULnLl8RXNR9bGupRlE6VW3IljfZsWOOgkmiDHtMoDrxc7W+94ThX7gGozpDLKHua7Q3mKcp34kfocW2pvU2ycsSH3+19pdxPf7fuUf/YHAc65X0XFbAW6FxyPa4/FfXauzpqPzZuxspIJxsvHeoAKEziKjHo5JhCzu1ECvZSJKN/WR33RsnPAZkNJxWR/Er41DRTPYAFiOIaoS+6ri7lQ2BnUqB9O8t19iI2KYrsCsDIizzPxWr5sHOvDvHViiKU3sRvrcrpWi8q0jv/mxmJfbfamLgBBY2xAvAf0WUcRc/Ko+Eh2MV7YZAvUcF4/IJ7j7AJcqy9sp0n55NV0itARXHZCCG5f4KaJ6gBG5ObNGGFYt5zHKWr77y7cGrTrKdS58KyQgxTkre2v9v9q62qSMsisO6tHja6o7fwpupN8c6hqBAdnKiT1ePpLrO3MDwUH3kHXSMT/+Q7gO4zna5wSRT23/bNYrywcO6QD8MVxoh/KN6I9toaMq/FaLO7wK6Bdeu+TRQ6RCH/uo8C3jWbpBfwvphqIvh5ItNkTRj6pk0Wo8KBR3ybNbHashipcVymfp3CnXHOf1HaIipV47Ho/gMYFHYxY0ZgkU0BZNWqYgGJvs6lxUG8H3rB4UomBc1BMdjLW0d8bmKpv3rvOL+zUx5sIHLGfQcnTp/CSH9NwUETKusqDlMROYtBmLOAtOt1dOCAiu/u8RHeexZimhodgjwoMCPp5aC7YMTiZFle/n2TWgbyAT/qEruPtmDScqG6SGLHSvYGCUm3s7omWjZwTJqMhZBCXtTDJj58ZZC5Yg8BFhRybPGp8vSneXECx/YQH5HkTsKf2n9DGXqUfW+nXeuSucHN5i0K/UOXs1Lr2tHXp7c2S7KypbD+D1hgD",
+        "page_age": null
+       }
+      ],
+      "caller": {
+       "type": "direct"
+      }
+     },
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "CAQS5wcKEAgTGAI4AUIIdGhpbmtpbmcSDDF3f4ocFP4EdXYJ1BoM2M/143ffpO/a9Y8LIjD+v6WaXVkoX76Eg2VRjnZtAx1vQDYobf2PGJFqM+N12t2xFmPzGhQ5ogNQ5/CijvYqhAc5LPyvLKyd0P4yij0L+ygLzYWDwMT68XbTcEHSbeEtDp1tsClPj4zjsBpHZ3G+pO2EnbvMLpFMSN08FYwVXiegppWHgUmbiFh4Sh21xqcl1Vx+eNPSckcpbY1etdZemlW5XnUVsWjUiWMbvTYd9rVwBIKGFTIZPpmkHgIyqqkolpt+NYl+nK/aGPcafy+S11Z/zPI+o8LSzSZ3mxNh6wbBr4vAgMRJMKFA6C5bWon7XFhgIoHdmcLzQ5b46Yyg3jjxh6E1D5GhV3N5nlANlK1kemTNi/J0Foi/2PqyrhZS4hERM+KEg7xkX1+LAIB1NZHJh2UbmZZg0UFVW+u+cUcP3iPkRAsWQDRdpRBUbxG1gj4I50KIZV4fJk1AQCLycx1G2r+zmR51wIfnUKxEhbwfyZ2epcwKJbe9xDThFZzKyVueOGdDgA86WcvbIeDhTFM0iWp7NeqhEgaEBbKHMgLVjviyC6um4S9K+ufpyYw6IMLozOFIQXUyNKLBAsj32DHPuRWAApawAhDavmZ3PLgE3yJzva2Sgvq/bvCVU+84zEZdU0xtYyHzRIAaTwpxtWEDhH6N+w/rTUGjFzzOGb+VppDepAZykLwoyBjFyx0qJHcISKvVPYPccZ6gHzXF6fNlrflzXYxM1IncCID9krCvgOY6porcEiNaP5rwnhTn13ui5OLN3zQRcZqFSBOO5HaBuMyoeQ5Saj9IYi37RHqS3pPc0t68L1BO4gS1WVKMvffgfOfu6RxcloYc2i2jSj3HD37Qjw+/i+epqLDNCR7rftIJlvH6qdT81et7lnyIseunMpC6xiCYhxqoPfSQ1RXZWp6nzE++pZgRrg7CPUjUr27cOeS/L6UofWpi2RmD6t8CPZmVv1GMDfkycMoQjzVf2VTtIe7LvEnZz/IUIeuHS8nkNVJnq9eU0Jc8QwS7tGsN6dzF0q5m9uOCkz7i9vGVhcsY0AB5sz136+C25J91fEUEqvOeoHOpkZ/rZVyw2IvnlirFzoobE8fzKzDiIqtAzrfhQ1JnRt7ffgr+EnJ4Lu74sHj92T+sJtETKan20dHfmou/1ji6W18RciHzl965XvIz9SzvuuBAJ/JQe1K5prGxJOSEPQI+AWDURrXOibHejE2/jU/LyrClz9Ivd13aNA0TEP1tmr6hSba/EMBz+ubS6C1kShWQwW8Rqk162R69zFAYAQ=="
+     },
+     {
+      "type": "text",
+      "text": "The Wikipedia article gives tin's chemical symbol as Sn, an abbreviation drawn from the Latin word stannum "
+     },
+     {
+      "citations": [],
+      "type": "text",
+      "text": "it has the symbol Sn (from Latin stannum) and atomic number 50."
+     }
+    ]
+   }
+  },
+  {
+   "key": "4965a27080a9908a",
+   "agent": "Fetcher",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "The page's title is \"Example Domain\"."
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch6xV6hp9JRjKGAFXCFbQ",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 6,
+     "cache_creation_input_tokens": 1298,
+     "cache_read_input_tokens": 1080,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 1080,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 68,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 1
+     }
+    },
+    "cacheReadTokens": 1080,
+    "cacheWriteTokens": 1298,
+    "reasoningTokens": 0,
+    "inputTokens": 2384,
+    "outputTokens": 68,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_017AReoxyCTbvgsvmu16WaVr",
+      "name": "web_fetch",
+      "input": {
+       "url": "https://example.com/"
+      }
+     },
+     {
+      "type": "web_fetch_tool_result",
+      "tool_use_id": "srvtoolu_017AReoxyCTbvgsvmu16WaVr",
+      "content": {
+       "type": "web_fetch_result",
+       "url": "https://example.com/",
+       "retrieved_at": "2026-11-16T16:51:34+00:00",
+       "content": {
+        "type": "document",
+        "source": {
+         "type": "text",
+         "media_type": "text/plain",
+         "data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+        },
+        "title": "Example Domain"
+       }
+      },
+      "caller": {
+       "type": "direct"
+      }
+     },
+     {
+      "type": "text",
+      "text": "The page's title is \"Example Domain\"."
+     }
+    ]
+   }
+  },
+  {
+   "key": "888da7997cb160ea",
+   "agent": "Coder",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "76127"
+     }
+    ],
+    "stop": "end",
+    "container": "container_019hiPzFGyWnZcDzsCe7tguN",
+    "responseId": "msg_011Ch6xVBFexUPm5rtyyXbnW",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 6,
+     "cache_creation_input_tokens": 3086,
+     "cache_read_input_tokens": 2907,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 2907,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 163,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     }
+    },
+    "cacheReadTokens": 2907,
+    "cacheWriteTokens": 3086,
+    "reasoningTokens": 0,
+    "inputTokens": 5999,
+    "outputTokens": 163,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_01PJBxxEf2k7yRkBSzfd1D6x",
+      "name": "bash_code_execution",
+      "input": {
+       "command": "python3 -c \"\ns=sum(n for n in range(2,1000) if all(n%d for d in range(2,int(n**0.5)+1)))\nprint(s)\n\" > /tmp/sum.txt && cat /tmp/sum.txt && cp /tmp/sum.txt $OUTPUT_DIR/sum.txt"
+      }
+     },
+     {
+      "type": "bash_code_execution_tool_result",
+      "tool_use_id": "srvtoolu_01PJBxxEf2k7yRkBSzfd1D6x",
+      "content": {
+       "type": "bash_code_execution_result",
+       "stdout": "76127\n",
+       "stderr": "",
+       "return_code": 0,
+       "content": [
+        {
+         "type": "bash_code_execution_output",
+         "file_id": "file_017Evnb1LAHngu5EdnEtMzME"
+        }
+       ]
+      }
+     },
+     {
+      "type": "text",
+      "text": "76127"
+     }
+    ]
+   }
+  },
+  {
+   "key": "9c423152e8cf5ffe",
+   "agent": "Coder",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "76127"
+     }
+    ],
+    "stop": "end",
+    "container": "container_019hiPzFGyWnZcDzsCe7tguN",
+    "responseId": "msg_011Ch6xVU9AovCfrgBbzJ5Ef",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 6,
+     "cache_creation_input_tokens": 119,
+     "cache_read_input_tokens": 6209,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 37,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 66,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     }
+    },
+    "cacheReadTokens": 6209,
+    "cacheWriteTokens": 119,
+    "reasoningTokens": 0,
+    "inputTokens": 6334,
+    "outputTokens": 66,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_01REUwTZ53wKpwAeLmbXHVri",
+      "name": "bash_code_execution",
+      "input": {
+       "command": "cat /tmp/sum.txt"
+      }
+     },
+     {
+      "type": "bash_code_execution_tool_result",
+      "tool_use_id": "srvtoolu_01REUwTZ53wKpwAeLmbXHVri",
+      "content": {
+       "type": "bash_code_execution_result",
+       "stdout": "76127\n",
+       "stderr": "",
+       "return_code": 0,
+       "content": []
+      }
+     },
+     {
+      "type": "text",
+      "text": "76127"
+     }
+    ]
+   }
+  },
+  {
+   "key": "b1cad4287c79a096",
+   "agent": "Searcher2",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Tin has atomic number 50 (symbol Sn), though my search tool hit its usage limit before I could confirm this against the Wikipedia article, so this answer comes from my own knowledge."
+     }
+    ],
+    "stop": "end",
+    "container": "container_01NNfJGhx1qnpKKDNKnGDfD4",
+    "responseId": "msg_011Ch6xVapzyyrUFdjsgAdns",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 8,
+     "cache_creation_input_tokens": 6888,
+     "cache_read_input_tokens": 12899,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 6145,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 495,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 213
+     },
+     "server_tool_use": {
+      "web_search_requests": 1,
+      "web_fetch_requests": 0
+     }
+    },
+    "cacheReadTokens": 12899,
+    "cacheWriteTokens": 6888,
+    "reasoningTokens": 213,
+    "inputTokens": 19795,
+    "outputTokens": 495,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "CAQSlQcKEAgTGAI4AUIIdGhpbmtpbmcSDGa7vHW4nS/DSBF6jRoMVgIfiHDMW4NbyspOIjAYZNA4M6HH9tn7qmA5+xKL/sBO4W/WxmL+bKJ5TrFe4WOU+S00msN748kjYYSk73YqsgZ2fum451HdkD0FEcW+2JYYlk4D3TnULG5kf3pRJc1Kry9iScvoZXl4HwjdRFNEcE8Bh9Xr8LZ3qLg1E3HGUnf3QcrRwKrD2OJ8HffoxnzfN9UYIKGf5q7DMvULPsXCpygAiWuLmR3vqum6kvQw8xyHsh9PCl/mVfxzNCOTJXD7rzJ6la6wU75GiOr1sfQ5TcjXPiKzGgsAlbCx0mXKyvF1TgK4tfy7JY/6vQHOan1c4xtyH/N8yG4/IO1nj7KHpk/BZrkkpoAel0xSZckKCkPzIX3aqVA7czSq4cS2nSMp4J2VC0DxaRNjnDWth0LK8eiYZdZhEilrHqUgxliHuxR16FSw+GX8FycpQoa+urNdPOox/TP//K3khB1GGm1hoUXbjLLg7BU9Df1QDNH2YR4AaHBa1c6ZPeyewiLMi27H2Tl526hF21Pezlk6dev60w+8RDiMZJ+ffI/+Itm2bX473OTn89osWECYCcnoeq3iglU11LbtfeUKBCt8UQV784vI2f5it0ojgWdRthesh0b2cZmoutSS4TgALDIi8K6T3tH020oZBpzComE+E1xhDZYhswb5JUfbTEhvxRk3wvralEgB7qCNizuOUwE8hGwpP/G2OLC0Z9Jes30By5vLt48gdGWbrGECM1RH2jOKksVi9ADGZvJV9PZ5kS3cWX3TIoH1gHCOEO5iK+apcQkEXaMPukm+WuCgxQd72eeA3gCV/3QqWJSOxSRnCYX3BqED0+MFcy5n4RDlg/RAXHuO/KOA7cm6K6HSdgBUqwE4kA89wLeOayhO2zsS3lYIgSvtG31d/oTY5fXa7bS+zBMbAaHEL2rWBHE+jIbvhfNpfBqnbvLVbhTD9pEo27FAsUulc3SjKi0dq76cHhAozJQFOkMQO1z5KrUEgfU6hZDAy2HNS4BkyvtkdSvRqJb2Q+qb7dNHq2+c/ATJTAIOxAgxJkLfbx/UWe+uVCG/OzcOPtjkwJLacd4Y/Ndg+/FnX7LKabzXZP88I7lzy97GZCI9BVUYq32QRrT8H7ILlWw2cnwwp/NGAU03KjQUFtznyH+FNhwD27lMpbZXWImqA3uhGQsRMRgB"
+     },
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_01TjexZA7h761hbiUfqA8RXs",
+      "name": "code_execution",
+      "input": {
+       "code": "import json\nr = await web_search({\"query\": \"Tin Wikipedia atomic number\"})\nfor x in r[:3]:\n    print(x.get(\"url\"), \"|\", (x.get(\"content\") or \"\")[:400].replace(\"\\n\",\" \"))\n"
+      }
+     },
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_01Xtc5NBZvEJVBx3EupXtPjN",
+      "name": "web_search",
+      "input": {},
+      "caller": {
+       "type": "code_execution_20260120",
+       "tool_id": "srvtoolu_01TjexZA7h761hbiUfqA8RXs"
+      }
+     },
+     {
+      "type": "web_search_tool_result",
+      "tool_use_id": "srvtoolu_01Xtc5NBZvEJVBx3EupXtPjN",
+      "content": [
+       {
+        "type": "web_search_result",
+        "title": "Tin (disambiguation)",
+        "url": "https://en.wikipedia.org/wiki/Tin_(disambiguation)",
+        "encrypted_content": "Eq4LCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDKCM+Eg+1QFWLJHR9hoMvh3NsESoYQAvT1AHIjCileCJSWzBZjSUA32ELnA8Xj9N5b2exrP1on0aew+VkeAew90iVFi69ZCPuWGD75gqsQoTRHOXxqKc3pbut3By+djysut77cVjdu+pQogSDsXBtPTr8HHopeX2Um6wN+0dSiLH1bdfDm8yVD6hGLDQ4vXK4wG1KGhCmtw4af09rccwkFE4B3G4eln9+Mdny+n2O92oSxhuu+2Vv2n5vnjQ8F4QCC3LmNFb3vO5hBBpvJJtJ6/WIXRyhaBZF9lcAMnjjVmGOQg2R3kk5aXX5ZecR5r0bOVFZ3iWUP1rgFFkm7ysnaNxr14f40xLty8yxotLNI7yJH+Hw9dnEqk/TM4D3h05/Tj1VvqE1lOjtoS8A3Vch5Ecdb/WL4A2FibSlmuUtf74zM9D76j+0begwPNE1+71tJnhTqXYi5xcfOBQmi6ERFN9GtbKh6v/gA1WSteiEdTpQ9ZSVxbMvJOL6c5pILrvXNHiMhBLnuZvPXwpKJ/7Efpo9SrL7y7gCIKXgu/NYTCKjF5cEoAwxQNVz0yBmB5NMWIZFs1oEwOLvg4I532vo0RCjA5vyWEt9XkgO2MpwU/nu2AlkkhrQ9QIIpEWzkKbpdToFnWtN1PlAql6NVR7jgYaqkeVg/2L8ygtOJYU8xVzH71ED3WXgncStm4+1jQR1F3AHG1PyiOZx093kyCuuvdJ3e/gRjm2OjtgGESgdoHL4iq3y0B4WhimQMDxETuwYmD9jqwIaavCy/k3JKVUe5tSLKI5wK6ewQgdV4PF2TngIku/3iSxZVBZwnGVJr8AzPOj5nx8UOzmR8kCA86MovGT5YY3IhQYVsC/d8uzNPbNC70m6U7XvdssEaIDYufdN1IMrx1k9DNwSvAnrWYG6vMx6wG4JZJL2cRyrpd9aGB8D0REbaw6vGnlOt20xpjwXDICPJ7rc1j9x6XrjVISgDUvEAr4MCe/UDEFXB63bI1KKOUxHihrogkpj/rXaUmfloEAwhagK8IXhXa0N2+zkHl2WAtlOCgjncGjE/8bQwfnH5KE2xDTCC3mHmSJ+GVqHlJhUZewmMbz0pDupJuLsS2opLYdkGeqSaC9SMcU2xJm/blbV72KWEyiPgOK1IpjFD4kKkYXXOikxJxPujmfln6exIufb8BcxcirV4eHr6vkqQ9MHqo102741jinyEeMFGRf+VFqjiy3+SPNH6D9kmLgdtV7WS+rxV3pVctlGFqFvBQtS6zx8rYYJSZn1yjT29CbDBUqR7OPTywTP4LQjNBlqMh1YS8D6E5vjUyODXTsbgdAH9pXkpDwISV9u2rxx9bGSLIGaGrC75v1ZQzbGr9klvl7sirmFQSQXnCWRBw5TZphe5lhQU/mpNqdWae60Vo+iQmAVLXZHBX8QfIO4/bYzG+sf8FEaxaWwHbXx5G6Ap0UfxnEyWp5MHtXD6gQIBnhhhK0fATj1RkmBO4OKXTjachTto5xBgg9p6XXipGjHvHZwdLjSRw+1H35RqqrYBr61L+T208j5qjfaz5ClJay+eLe2s1BrHY5auG065e/BaQjvRUHAxBSrcT8DZOBY4WfF6ilMQh6o9RreWGSCD6ONVRxE+mHCtqVPKFsnffafeZuNLGQHzSotN5QNh2bjiccHIY3+OXKmbie/IPKHpg0Wox7fIJVL7tAA6bpcdTm0TIHkqAydIC+YPz8bNYK5Fmke7g5Wxb9x/k82irZ4Haz/mBTZAM4d1HnGq5QyqoGs/DBeXDn9gmkD1bhxldP5eQBDS9JFpBbeUiKfL/zCQTsQdXj4ILapTnBxU2mabPwVTjWkhZIDslzrt1zc9eSvLa/sL6rPVfNrO6tz91LyusYAw==",
+        "page_age": null
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin",
+        "url": "https://simple.wikipedia.org/wiki/Tin",
+        "encrypted_content": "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",
+        "page_age": "536 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin",
+        "url": "https://periodictableofelements.fandom.com/wiki/Tin",
+        "encrypted_content": "EqkKCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDBv7rRttT6fdreoWShoM4u1ixcQ6VZWg702xIjDDwytLe0ZUiocuM5L2dW6FwKWfhZNJ+30uGPYmMMU2+QlieZkQHagH+6XCU6QjR5cqrAnWOyUccR1KiWMcPoy9XlZLgVmgg3MP/sWnECvOVG42XHmvHqd/0tkXFS+4VolbO9IbzGF2JpYjmR+BxubOLjD9Hjo+fqwBqXM98zB3/jxvhs7nxmSdEmGWbJ6PtGO5atuJJU9t1Aj76IdRsKeUDgYYQ/NwdTZTSF34+NJi+iF74OUAzLOjgRULv1V7s5GQCPPKSP0qZ9dfhG+CkIP97bAZgzuM/TpUV3NRhkafnG781sLoQNJ0WB2/ThYbw/DYjBVF5H5gTdDeN5gIuRDkOOgzsc3v/otLS3cQ86Fvsd4S84q6VzhKbIxAgv3nT2oFy+sS+eONgLimUOpxTUCvJrnRHxb9f6i3r1mN7Xo+45i4KstJXJHEjpaumnlMlhmCp7V7/mHp47YewsBt655qkFP6SgvMXUq4fOEa3238RM2WphU/adt2pikYjHryf+vzKY/2KiPlxp0w1V58RRG4Yk+Ds/CPBXYaE9RWKink8XDl53QRlhbnZocpg7fnCWFWuw6MaWLncFtg7qqqDipYMDAUhNGXps+u7e90z0K4T6VcO+z0WnJt+U8V9KV3Vy8VoOOOuLF4i9v1nkyMnxxqVJfptPtZKjEKED2YdBf3AoeKI9CaWmrbTF8VFgzkAvSXUyxjb3q/A0kELYRtuf4oKfFKxfgQ0sOTZs4JydWFGL3wBqAI+15F7dcCgu3XIXRZYjJF+iNvrgD+/WuQreCaF7BDN5NwcWO5Bp8jw8ZfrOrLAbC4WCCwGVhgHDwavRDrEEeVcbvMnVpzooosaBQeYr4c3RHr8EWW3ZnLdIwC6jmOj1V+pYuL5hU9e4oDcTTbNFhw0aUg5TCjMSHrsAKyysRkNLFAJsbPZNfjE09hrmxZIX4dyfjrh5NTwEfunCKD8amhqR1i0RLi+vKNS4RPdUmXFn+mGArkRyRaB8mtMME6Zl5/8BFEJUGsA0xxLo+eXuHnamfMvHGMcEl6BF7pxza02HUkbHK7QaK8ijvzjUpv1Eb/Pp2ccSppl2wWnxzMCpAN2CnUFw2bXJirshwghUx2bcucfW0NszTQx9Xjp12NNjyUTHkUVA8/SWQ37B235OFEv7RY2SekIlmureOFvDUwRGqVm7MSfqZ/8IzKMlRKd/cGla0C3AX49STGfIHdseaLeTd/5Klx3ahOGzSkl6LSKzkIonEswcwH3+Oxmy6eUJS50jGPOIbrJTpl/Jtm5XTOXrQlF6/ZKmL66tpHqe76XRkLBuvwWKrA27kBDgefsQ5gfo1TvFzHfJF8LkysxQbIH74Vx84/WAHzmyJHcLGXm7geUgxR3qwf2nHv265AG5zc+JHeLvTwMHMp6E4zlv9Y3MA1f6lJIP109GdUlYGGqmY9Rx0I2cRKqgD7/2Xi7a9cF4bSzTmdfY/PSrI1b0ve2jgVp/yJ1BQz8WhGU56HiMQfmab5C0UafiAw7SiUxGu7DFPncWCc4d/gTtAaW8TfkzyH35tU3ift3t72mmZRwHSXeWksIt2BdBTtSokjtErpN5ghTiPp4dnG1Es2b0MlwKbWB3S6MfIBQ+1VjkwalFFfNX5COEkl2BFMlA553jWuqs9PfzsiCyz4KhgD",
+        "page_age": "109 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin",
+        "url": "https://chemistry.fandom.com/wiki/Tin",
+        "encrypted_content": "EpQICioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDKnDTyg0/uMJ7FlLkBoMvak95NhuONUE8ofSIjBY5SEwNa6kEpW3QyDnd9MODxUNl5ztMQ56CsMD8e79Atq+enf8VnSChcx65Eu37HAqlwf19t2EFPxixRcVJwFsTAcF1ayatNFLa4agV//U+NieVe51kHdKRYkvbWuHcZDrfuIv9EiFEMmWqs03/dzSK5ZHjRG2++7vZ4KSb3K0BYUlD/mCmZMHfNQ13H7Yg/G/0QPDbtZnYH6Pz3xx35hQdWm2Og42dxoaeiEtbAIWMCvo4701p2lCowLvssT12d8P5qIuCcYZacQj6oEBcLRi0QIw6nCQo57utk/UDPXgkmjkQfRUrRQacsftEsM85quJRBwFLjgYBJoIyZqEln4cMXldtbESdvBLshRp6i9Z7GYK4EfvJzfGkohKN+Q3DMBdjKfGZgcFkVEvFQBbl+YAhf8/9LF6AHbLAbjU3+Q5BLbAASYJb1H9VObPgmSwNJO/ZQ2HgnDeAbTFP8s6RZfHBPIxbmJzWl1ZclDsd5GuPvDQBOErEGx8xW8pfyWSIJhl+Elbzf8QRm7TuXTAIdU961jlIONEp4adyMAjKBV98/YwgShvSzyfLvufPOacOJgDDeo61WV+LZ3bf8JfiS1PujiQFpfaCnJqKa5MvGlhL0W5+V6XgST1aEzOly0wq4cshAZPiAg7cYM6a3tLHtIk89JKWDbhjYTrFPprYnga++UTbhrkWx1Mj379c5WZja/vsjo69UUtma1WFntrOHhkPINPjfbR5yusUGSl7sKCijAuvg+yI6YEt+K+/b7u/GlVJt3tEekrSo08P3J7FFdiYLkWh5f/IgeAfpSvfN68CD0Yj6DiOLOmQ8ApWW4LXXMtbtsHNCJ3qZ+KKWA/CZcRJdRLmu5wphfixU78IXeIPwEp0KdzDlLTgC8nGkSuzpKGyye4wVkFhQhRSP+F3Bi89IE8M7o7c8/96koDsFeDDNRNbcm2x4M8uZN6tDjY0RRQzhyNLJXYSD8j+A0hgvZrGBaM2bYUi3DZTJdoyG9WBEU0bThZxtRipf3kwQ6hDzWlN6VkdlRr7rtD/T+SaUZb9E9uVICz9578RukR1wAdukIN9QGFRgovSvDuQuZFLf8vNEwBzpK+WVqF2PSoiiWXO4QdZ+WBwcxT9DYvA+/XwEpv7IcTXwAkkUJwpm5WdAfX83pgyC0u2cgCLNGX0ooeF6N0sTIyki9iyWriu8PFwwlfw5kJXfJfsumdEG2JsOd95TGYXwYUNDDBCGmwE93GDnmrRioU0p8wekXk18zL4aagLH5h36YY7cST54/bTmWkdXysIYXEErqgGAM=",
+        "page_age": "109 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin",
+        "url": "https://en.wikipedia.org/wiki/Tin",
+        "encrypted_content": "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",
+        "page_age": null
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin(II) oxide",
+        "url": "https://en.wikipedia.org/wiki/Tin(II)_oxide",
+        "encrypted_content": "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",
+        "page_age": null
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin Metal: Definition, Composition, Properties, and Applications",
+        "url": "https://www.xometry.com/resources/materials/what-is-tin-metal/",
+        "encrypted_content": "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",
+        "page_age": "338 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin (Sn) - Periodic Table",
+        "url": "https://www.periodictable.one/element/50",
+        "encrypted_content": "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",
+        "page_age": null
+       },
+       {
+        "type": "web_search_result",
+        "title": "TIN - Periodic Table",
+        "url": "https://periodic-table.com/tin/",
+        "encrypted_content": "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",
+        "page_age": "2871 days ago"
+       },
+       {
+        "type": "web_search_result",
+        "title": "Tin (Sn) - The Chemical Elements",
+        "url": "https://thechemicalelements.com/tin/",
+        "encrypted_content": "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",
+        "page_age": "1189 days ago"
+       }
+      ],
+      "caller": {
+       "type": "code_execution_20260120",
+       "tool_id": "srvtoolu_01TjexZA7h761hbiUfqA8RXs"
+      }
+     },
+     {
+      "type": "code_execution_tool_result",
+      "tool_use_id": "srvtoolu_01TjexZA7h761hbiUfqA8RXs",
+      "content": {
+       "type": "encrypted_code_execution_result",
+       "encrypted_stdout": "Eo4BCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDJKvmDY4qTVs7Ib8zBoMLe0EBffXvA2PAlZxIjBga67uaE0LzQDrbBy9sAu6fkxQ/2+PM1WmV5t8N6jXVJQ7HuFvI2HeBB4CzB75aD8qEu8J9WpOEZ/BtFYXAwK8b9c1pBgD",
+       "stderr": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.11/asyncio/runners.py\", line 190, in run\n    return runner.run(main)\n           ^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/asyncio/runners.py\", line 118, in run\n    return self._loop.run_until_complete(task)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.11/asyncio/base_events.py\", line 654, in run_until_complete\n    return future.result()\n           ^^^^^^^^^^^^^^^\n  File \"/tmp/srvtoolu_01TjexZA7h761hbiUfqA8RXs/cell.py\", line 11, in <module>\n    print(x.get(\"url\"), \"|\", (x.get(\"content\") or \"\")[:400].replace(\"\\n\",\" \"))\n          ^^^^^\nAttributeError: 'str' object has no attribute 'get'\n",
+       "return_code": 1,
+       "content": []
+      }
+     },
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_0192b3UVjNnVbQ9grht4stEe",
+      "name": "code_execution",
+      "input": {
+       "code": "import json\nr = await web_search({\"query\": \"Tin Wikipedia atomic number\"})\nprint(type(r), str(r)[:1500])\n"
+      }
+     },
+     {
+      "type": "code_execution_tool_result",
+      "tool_use_id": "srvtoolu_0192b3UVjNnVbQ9grht4stEe",
+      "content": {
+       "type": "encrypted_code_execution_result",
+       "encrypted_stdout": "Eo4BCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDO0JG3ju10dfLbg/DRoMdUsRQ9xWdh5cL6hYIjCY8RnBM5kM3mfdyi7UXTWk3bIlzAwh38gUCFlQO8KomJCBEX9bYKhqfg5CVAbIQDwqEvYnsZJWcjCNsRWIePAaFowrrRgD",
+       "stderr": "Server tool use limit exceeded during code execution.",
+       "return_code": 1,
+       "content": []
+      }
+     },
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "CAQSywcKEAgTGAI4AUIIdGhpbmtpbmcSDGP3VRr8MYitIn028RoMX31xk57e85dLt9lXIjA3eGq8T91X5uPwede/TvmdC3pUyxl+HJDGtBFpUV+eostyJYhzByumZyCmM8KWmSAq6AZtbepOz8Vfuv1lo1iix4hXVFot1ueEHFzZY6KpMX2XWAmk5qHCuvo7QcY+9nJYlt1mqhIrMc2p/IQUncFWyqA566vNJD40rZq32CzM1+7e5Cy55stxuK0h8+GBrInyFePAm/PoNDOCdIw1gXrFFZvCB19j+tVb6t2SslSuKcRy1cG01m7wVmrMwWks1ih5T4eNLp622yln9W8LtOe1UkFwvhkZ8JzDsdDdtWGcPIjJ2accDdlxMdyj9MvYqyM8CopQVxsCWyWeZgp1sIVlp1U+kQhS/Ej3FHDbxoOP9gQbABGzX5UylW3S/IUVY/Y5AmWOFUYyJLIuWkQYCl4cVwSIj7vnJccBOMy23BQgrpWENK3x+JKrQW4rG4ljbtzkGJMsmE78ZDXMFUDKpizkwpHCEEuzB3qZ/f1vP/TCqwWIEecjMfK24GQTjxwTlHey4sjTZF126Ggois7IWTNQ7SSRcE+BL4ZxAPaPhtj+V/6Ycsh/D0/jAbeJOziV9VBYW9bLezNokHVNvYSdynOj3jRfcndZReLl0PHsTuSfaDGlflu2vNyj81AJbhtM2BAO5oq+jzqFOQMVR5fJjGJfsYNPdCgRQSxMlsg4Zfo5amnyAA8jcMKJVzbJIaaHZhInG2/JFKSExuRdm3IKsnNpKyhof1kWD/AvZXYfIJ/T03Jh32mg6+hiUamn+8D/CrkXsWUt8R7kIVndhsHzbPysKE+XhgyWl2AfHb0uAQhoDlbBlm1jD5YnAix2Del4IzxZgyBaMzMHUEZU+SD1pFUKV/SPvTcHB4pWxXPJXWCr5M1JhcVEOWFNWpLa1f6jugAqtkfKqcnSaCQYenfGZOeCPv9qNB1iV1OsVkeaQSn72sDtn1Dazocspx19Ss03xgoduFuemgjLpgjzWVqXTsJ5XiXbjcsZNj83m9llXsQ4SOzrKa7JhQKQm4+ooKs3XdfDDDuC6nRvtJYjS7UaT+xgfYK/RxFeDD1148xmG8hGwtP+D9WmG5MU7TXDc8zH34NwDcJ6UVj742p3AMyZKkHId38w8dJymibilHlEheoGW8qiLTq3ypGE6nJHK8Z/lxBIaMT1Et+bkKbNvZQ9VbITjuEikaKJlloh37Lko8DStfZgDcrRc+jJVXrf9Pvj7nOP2RokweEse3++6RgB"
+     },
+     {
+      "type": "text",
+      "text": "Tin has atomic number 50 (symbol Sn), though my search tool hit its usage limit before I could confirm this against the Wikipedia article, so this answer comes from my own knowledge."
+     }
+    ]
+   }
+  },
+  {
+   "key": "ce07d245eee53949",
+   "agent": "Fetcher2",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "The page title is **\"Example Domain\"**."
+     }
+    ],
+    "stop": "end",
+    "container": "container_01C1Dz179jMhFH9L9aJM1WWN",
+    "responseId": "msg_011Ch6xWBqv1rsz7EwC2NAP3",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 6,
+     "cache_creation_input_tokens": 5180,
+     "cache_read_input_tokens": 5054,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 5054,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 119,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 1
+     }
+    },
+    "cacheReadTokens": 5054,
+    "cacheWriteTokens": 5180,
+    "reasoningTokens": 0,
+    "inputTokens": 10240,
+    "outputTokens": 119,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_01KSfD49wKPLEVRYBhdhJQzW",
+      "name": "code_execution",
+      "input": {
+       "code": "import json\nr = await web_fetch({\"url\": \"https://example.com/\"})\ne = json.loads(r)[0]\nprint(e.get(\"error_code\") or e.get(\"title\"))"
+      }
+     },
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_01XFiiqzBgBj1jYnF1nVfrhc",
+      "name": "web_fetch",
+      "input": {},
+      "caller": {
+       "type": "code_execution_20260120",
+       "tool_id": "srvtoolu_01KSfD49wKPLEVRYBhdhJQzW"
+      }
+     },
+     {
+      "type": "web_fetch_tool_result",
+      "tool_use_id": "srvtoolu_01XFiiqzBgBj1jYnF1nVfrhc",
+      "content": {
+       "type": "web_fetch_result",
+       "url": "https://example.com/",
+       "retrieved_at": "2026-11-16T16:51:34+00:00",
+       "content": {
+        "type": "document",
+        "source": {
+         "type": "text",
+         "media_type": "text/plain",
+         "data": "---\nmeta-viewport: width=device-width,initial-scale=1\ntitle: Example Domain\n---\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+        },
+        "title": "Example Domain"
+       }
+      },
+      "caller": {
+       "type": "code_execution_20260120",
+       "tool_id": "srvtoolu_01KSfD49wKPLEVRYBhdhJQzW"
+      }
+     },
+     {
+      "type": "code_execution_tool_result",
+      "tool_use_id": "srvtoolu_01KSfD49wKPLEVRYBhdhJQzW",
+      "content": {
+       "type": "code_execution_result",
+       "stdout": "Example Domain\n",
+       "stderr": "",
+       "return_code": 0,
+       "content": [],
+       "abort_reason": null
+      }
+     },
+     {
+      "type": "text",
+      "text": "The page title is **\"Example Domain\"**."
+     }
+    ]
+   }
+  },
+  {
+   "key": "04d9acef27f4ae69",
+   "agent": "Coder2",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "1099511627776"
+     }
+    ],
+    "stop": "end",
+    "container": "container_0168CUreSh5FRPQmjJb2de1Z",
+    "responseId": "msg_011Ch6xWU2kHs6NJG94W8HbN",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 6,
+     "cache_creation_input_tokens": 177,
+     "cache_read_input_tokens": 5686,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 96,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 65,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     }
+    },
+    "cacheReadTokens": 5686,
+    "cacheWriteTokens": 177,
+    "reasoningTokens": 0,
+    "inputTokens": 5869,
+    "outputTokens": 65,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_01EjEuFYKdWitiRuXahM6djV",
+      "name": "bash_code_execution",
+      "input": {
+       "command": "echo $((2**40))"
+      }
+     },
+     {
+      "type": "bash_code_execution_tool_result",
+      "tool_use_id": "srvtoolu_01EjEuFYKdWitiRuXahM6djV",
+      "content": {
+       "type": "bash_code_execution_result",
+       "stdout": "1099511627776\n",
+       "stderr": "",
+       "return_code": 0,
+       "content": []
+      }
+     },
+     {
+      "type": "text",
+      "text": "1099511627776"
+     }
+    ]
+   }
+  },
+  {
+   "key": "c6b4a5241aa52314",
+   "agent": "Finder2",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_01PA9bPQzR7MpJUrgHqq5cic",
+      "name": "stockPrice",
+      "input": {
+       "ticker": "ACME"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_011Ch6xWcN3uj11atMBxJdVG",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 6,
+     "cache_creation_input_tokens": 905,
+     "cache_read_input_tokens": 738,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 738,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 113,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     }
+    },
+    "cacheReadTokens": 738,
+    "cacheWriteTokens": 905,
+    "reasoningTokens": 0,
+    "inputTokens": 1649,
+    "outputTokens": 113,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_011NB9y4f3uLwgnrAL9qygrt",
+      "name": "tool_search_tool_bm25",
+      "input": {
+       "query": "stock price ACME"
+      }
+     },
+     {
+      "type": "tool_search_tool_result",
+      "tool_use_id": "srvtoolu_011NB9y4f3uLwgnrAL9qygrt",
+      "content": {
+       "type": "tool_search_tool_search_result",
+       "tool_references": [
+        {
+         "type": "tool_reference",
+         "tool_name": "stockPrice"
+        }
+       ]
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_01PA9bPQzR7MpJUrgHqq5cic",
+      "name": "stockPrice",
+      "input": {
+       "ticker": "ACME"
+      },
+      "caller": {
+       "type": "direct"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "c67b5ca0ff96cd20",
+   "agent": "Finder2",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ACME's stock price today is $101.50."
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch6xWhCFeNBpJYsVeBf73",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 2,
+     "cache_creation_input_tokens": 66,
+     "cache_read_input_tokens": 905,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 66,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 16,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 905,
+    "cacheWriteTokens": 66,
+    "reasoningTokens": 0,
+    "inputTokens": 973,
+    "outputTokens": 16,
+    "streamed": true
+   }
+  },
+  {
+   "key": "02b68189f63c6376",
+   "agent": "Finder",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_019ci9j8TM3EhFwWzDBSAeEE",
+      "name": "weather",
+      "input": {
+       "city": "Paris"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_011Ch6xWjUS89epbsQpjyJnw",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 6,
+     "cache_creation_input_tokens": 917,
+     "cache_read_input_tokens": 764,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 764,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 105,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     }
+    },
+    "cacheReadTokens": 764,
+    "cacheWriteTokens": 917,
+    "reasoningTokens": 0,
+    "inputTokens": 1687,
+    "outputTokens": 105,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_013PZ9TN99UBvZjTGj47DX12",
+      "name": "tool_search_tool_regex",
+      "input": {
+       "pattern": "weather"
+      }
+     },
+     {
+      "type": "tool_search_tool_result",
+      "tool_use_id": "srvtoolu_013PZ9TN99UBvZjTGj47DX12",
+      "content": {
+       "type": "tool_search_tool_search_result",
+       "tool_references": [
+        {
+         "type": "tool_reference",
+         "tool_name": "weather"
+        }
+       ]
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_019ci9j8TM3EhFwWzDBSAeEE",
+      "name": "weather",
+      "input": {
+       "city": "Paris"
+      },
+      "caller": {
+       "type": "direct"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "adc36648f470c977",
+   "agent": "Finder",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Paris is currently 21°C and sunny, with a light north-west wind at 7 km/h."
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch6xWqRcTK4tvSQMi9RZ7",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 2,
+     "cache_creation_input_tokens": 78,
+     "cache_read_input_tokens": 917,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 78,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 33,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 917,
+    "cacheWriteTokens": 78,
+    "reasoningTokens": 0,
+    "inputTokens": 997,
+    "outputTokens": 33,
+    "streamed": true
+   }
+  },
+  {
+   "key": "d2a68219b277255a",
+   "agent": "Advised",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "**Yes.** 2027 is prime. It has no divisors among the primes up to 43, and √2027 ≈ 45, so that is enough to rule out any factor."
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch6xWtEXrfZgDiy1exWBt",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 6,
+     "cache_creation_input_tokens": 1433,
+     "cache_read_input_tokens": 1029,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 1029,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 370,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 287
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "iterations": [
+      {
+       "input_tokens": 4,
+       "output_tokens": 79,
+       "cache_read_input_tokens": 0,
+       "cache_creation_input_tokens": 1029,
+       "cache_creation": {
+        "ephemeral_5m_input_tokens": 1029,
+        "ephemeral_1h_input_tokens": 0
+       },
+       "type": "message"
+      },
+      {
+       "input_tokens": 2701,
+       "output_tokens": 615,
+       "cache_read_input_tokens": 0,
+       "cache_creation_input_tokens": 0,
+       "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+       },
+       "type": "advisor_message",
+       "model": "claude-sonnet-5-5"
+      },
+      {
+       "input_tokens": 2,
+       "output_tokens": 291,
+       "cache_read_input_tokens": 1029,
+       "cache_creation_input_tokens": 404,
+       "cache_creation": {
+        "ephemeral_5m_input_tokens": 404,
+        "ephemeral_1h_input_tokens": 0
+       },
+       "type": "message"
+      }
+     ]
+    },
+    "cacheReadTokens": 1029,
+    "cacheWriteTokens": 1433,
+    "reasoningTokens": 287,
+    "inputTokens": 2468,
+    "outputTokens": 370,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "CAQSgAYKEAgTGAI4AUIIdGhpbmtpbmcSDKi7n0APcrojk/kqNBoM3JlqCKmIrNrcU6/XIjCf4BMDMET96Qlcf9iGzAt0LqwLjL0A36l5WpqnSrCCFy+Y6rlL5eWtKEK6guffSjIqnQUsUFisoryAfTh2EalLHM7A16Aa+W0rp7JXYzFyruDCYJ+ekYvaxJtE69oqlq0jzYot6PT+sy4BNDFIYtQ8/B+21eET8qpbX8r+exeE2g0YD8uYZ54VNoPC2XqjUBv1pKucZag1TvtB19T6K8OgXURYT7+8qxloii43uPziKFvF7uHIOIcV6EbCuWkCOLXDWCdW4V7Hz6JKHKVpqTKI5X+XvEP1LQ8r/82MiwTPgcPIx9p+PTkLlLKY4tliEsjIeq/OO5ShSfZFEi0jaeGltMeebU/VyC4/l8ExmGEle93vKkSGZh/rp1T0021OZtEXiUWQ7qYJvAkpINPTXT4zTBpLQNlkcAytXabG6+C5qL0Fci8UBYyLvnuDfDREaw/O8ZNMw8DQV+0TodquaL7jtcaHJYK5f68YpJOZ4nO0Gyqu4YH3M1MgQTQByel+jJtdYhYXRCzwb27bDsC+vHu/taWb5I69oCpYNC9XdjD7zmZcSI107bNE9X7+LwTDuwS4R32bcaj5SR15dwl70ranIVOiZhUQJLgIsZmq1sZbir4Pl0oNhn55QRbGdgl73rCtkZf3p+OzN2BxHHXvKrKcdp9vr8OIVgkDvgy3ycSAQ/l1DI7c2KTeVo4GcMSn1+8kwgsWkyDN0eb4Ot/2nLP5Lug8SdGhhET2DPl7ABK95F8VUXurA3UUe9w+pQqygU/8Hinb/ch5Jco2MnTjiXEn6THbLge6cpRcQsTdp1pvOivy+k286xEQv4Cn+XuXBcwyin1sZ+34kESLVh+/EwmJGTi8DCK9Jt6UK/zml1R21WDI4yFZ6XerPWpw6q6Zh7jY5zwqbFirvId6RSjVtPxJt/SocjhqBkpegLqPJuxE3zHV02wDy89a+61bswGMYhAYAQ=="
+     },
+     {
+      "type": "server_tool_use",
+      "id": "srvtoolu_015sY7nAkKbfZ1EsiFJGTeMa",
+      "name": "advisor",
+      "input": {}
+     },
+     {
+      "type": "advisor_tool_result",
+      "tool_use_id": "srvtoolu_015sY7nAkKbfZ1EsiFJGTeMa",
+      "content": {
+       "type": "advisor_redacted_result",
+       "encrypted_content": "EskFCioIFRgCIiQzOTgwZDJmMy05NTM5LTQ3MWQtYWQyNS1kYTExYjk4ZTkyY2YSDHrwcRokcPrjx0UyTRoMFlU8z0HsLZsumJfoIjDjDJWR2UJQN1zLcGjrRKHFfzfX4De1zA0P4cYDt+JNSvcbTzQx7Gatjz0h15dJqJkqzARhilyP2MsGM8qQRZWH1g6R4NJRcTHaHXDtmROl4d9UqVW34EyWxtgR3kdN8lhah9KaNucYor8PCV26qYas4aB2dYjoU711fqYlZuRQHqIWF+7D92ZehJ3YbOJDBmJn4/DXFj3JlTRZzyqJGJ72iPUYMRK5l7XLgIR821jo7sS9vTY0kmXKQ9NqKJU+flmagwRGutvJ6c5j+5qwLAEW40im6+RZKwAXr6qmrkBIa+Pscqi4Vl9jDKXNltHKcFh9jjLjHDvrK371hzwuhj2+zptxf9H/vA/hEawOQwKsaC6N+J5AbvecT+nq2aoavfJJMM2CiMHiu4zhhagldrSmL9HAJP4ELtRhQGZhGRLt0STknQjzMBrPHYub9L6N9Jkhr2vHx3+Icbjt2jxm8ZIBYAhqIdGNuB5x2PA1DkvEqfzAyk3Gcsu2OOXUBdF08zuws4kSI9AaYgLU+pwGKrc7/VxHu931B4GLUoT+uO37qi9M5uKUhFP0wZ5DpHl1YgCRDiCD+tAvHqthkbYUhZlWvpKRb1Z5evmvXBn1jgTf6NdNvC+I/d4qqiyNj6d4Lc2q6LTrtJrIyAqhG6ozxHs8lbfMbWuMKIquJTAR76Fa3+msF9s8iTAzIuHbwS75uoitbh3Waoi0aCVo6/fO8fRbO2P9h4KBn5qRs6BkwtB7WLfvUDuut1TqzTZX8qNRc77ayc28aJERxf9C0bGiNphPdtWDssb1PEg4AFiHtV+lcPQh2Fq3R1OpPTuGNvMhvCIiYkJB1eKf5c7LsrHrW9UYCQ==",
+       "stop_reason": "end_turn"
+      }
+     },
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "CAQSjQgKEAgTGAI4AUIIdGhpbmtpbmcSDDjR07boiTGxr3l9fhoM5gh4DlDk+Dopfg7IIjBy2nZMgzbHkN1vSI3LkSNk+zhOrlEqIcDfHq2F87418eQHNNaK+5UVu9Jfz2HEdMMqqgeXgu4xwBnMGUbqZdogMTnGrN1y15iOWzlMjBg6Kf3kMoZpZfCsOAOM19fAdoxxGP8i039Qdz5515hayO4moqjSkxyuMV6EaAoN3YL6I/R6nVhYO28VQHI3UOggQSr0Hbd0vkOudBRarb3bwj7hc5H8fZhmHkdLVQe3Qad//nPsV9gUhqzssw2ghOrmNruHrNecCL0hVudv7UnA0hkYYqNNdCGhISz5zyuoQ9FlaK9/PlSVVZTQ5lDpQpRE7rF3D05tTnteee/In4uMSEEcJCJaTkbrZHSMAQXgdGao/7R1+WjGVTdvO+5Q4OIAgYbej4n8wInBReC4jrf1xwgXNwGExEi0uLQeJbBJYHLaQf62u4hgIrv6saIqginqlZnw+n7wcgoIucfQRnVVJK8z+J9me695Tbp9N+yJaGKmXkO1hI0g125WQjDp3flJjlVUlW88rJRwEC/QNkekIavgwjFEr2TCpxOXZAvm20WVkmCnuRQkXa1Xr53FyEuIunmieQQRjFgax9DfXzYTAHaEiVjB9HXRgblhWBbN6P78XIoVUVFqmOqZFB+63njFuYPxfuvU6qa9pOp1pvo7Iqj4AVzUTpTwsnRzYWZvulCf5lUIaStMxLULE0TDgj5CuDINopx7FivGKeeeHqcVgtfxl4X90b8eZ1H5pYe/Mb/bdmHeq6CWbSnr81bsGfg6/f2H5KJOLGj0h62HmQxFmULypC90/EVBuIdpZ1o+/QT8Rp6H/TKNLximu1gltphbhCPDQ1ePuX1rO7d4soyPwOVVqhe9Z5Y81y/+2S71rzWmjE7BTmwk2mLvmseybUfW1RRl6R9ZT2zsw7IFtIzbWuNKzKJTCAhEtmgyf3hlHvTp/i9B/DVFcwRCL+WTYx9H9/gWcxtoTr5gs8MCoF/aI19X192Ay736qGeKj9Ch8qpi+2wFAvMRlWD2WPFP6pTJG2G79I6abCpBx+bWN6hIjVUQHUFSxxrudTtjpVKw4atmrExw2NqHZSxp8/0j+ONHNNO2lXydsePA0D8a6TVrcd44qkD4NYLLmvUz3CDeawjsBWuDPEY/B0XOqRObbrLWGGq9ZfzK3gx8XBKK9xTCggqEFwBceBqRDMzYCndmXHAOh2XBuc3GLRaV44lwG6n8We3I9heFTMW2xuhUJg4pkS1GkYvhd1ySa/8t/EuJPDStfnu2cJdDjfkEsXCvWvpb+JlBUbIJZPR1Mt4p/UEK3/2FJyJL1jmLr9RPgqPMIRgB"
+     },
+     {
+      "type": "text",
+      "text": "**Yes.** 2027 is prime. It has no divisors among the primes up to 43, and √2027 ≈ 45, so that is enough to rule out any factor."
+     }
+    ]
+   }
+  },
+  {
+   "key": "adc6b2aaf8409a6a",
+   "agent": "Wiki",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "The first top-level topic is **1 React Repository Overview**."
+     }
+    ],
+    "stop": "end",
+    "responseId": "msg_011Ch6xXNPwCTvTpayYN5Fst",
+    "responseModel": "claude-haiku-5-5",
+    "stopReason": "end_turn",
+    "usage": {
+     "input_tokens": 473,
+     "cache_creation_input_tokens": 1256,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 86,
+     "service_tier": "standard",
+     "inference_geo": "global",
+     "speed": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1256,
+    "reasoningTokens": 0,
+    "inputTokens": 1729,
+    "outputTokens": 86,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "mcp_tool_use",
+      "id": "mcptoolu_01VPgBkm4adE4hNkUnS4ffFf",
+      "name": "read_wiki_structure",
+      "input": {
+       "repoName": "facebook/react"
+      },
+      "server_name": "deepwiki"
+     },
+     {
+      "type": "mcp_tool_result",
+      "tool_use_id": "mcptoolu_01VPgBkm4adE4hNkUnS4ffFf",
+      "is_error": false,
+      "content": [
+       {
+        "type": "text",
+        "text": "Available pages for facebook/react:\n\n- 1 React Repository Overview\n  - 1.1 Repository Structure and Packages\n  - 1.2 Feature Flags System\n- 2 Core Reconciler Architecture\n  - 2.1 Fiber Work Loop and Scheduling\n  - 2.2 Hooks Implementation\n  - 2.3 Host Configurations and Renderer Interface\n  - 2.4 Suspense, Error Boundaries, and Concurrent Features\n  - 2.5 Scheduler Package\n- 3 Rendering Targets\n  - 3.1 React DOM: Client Rendering\n  - 3.2 React DOM: Event System\n  - 3.3 Server-Side Rendering: Fizz\n  - 3.4 React Server Components: Flight Protocol\n  - 3.5 React Native Renderer (Fabric)\n  - 3.6 View Transitions and Gesture Scheduling\n- 4 React Compiler\n  - 4.1 Compiler Pipeline and HIR\n  - 4.2 Compiler Validation Passes\n  - 4.3 Compiler Tooling: ESLint Plugin, Playground, LSP, and MCP Server\n  - 4.4 Compiler Rust Port\n- 5 React DevTools\n  - 5.1 DevTools Backend: Hook, Agent, and Renderer Interface\n  - 5.2 DevTools Frontend: Store, Components Panel, and Profiler\n  - 5.3 DevTools Distribution: Extensions, Standalone, Inline, Facade, and CDT-MCP\n- 6 Build System and Tooling\n  - 6.1 Rollup Build Pipeline\n  - 6.2 Jest Test Infrastructure\n  - 6.3 ESLint, Flow, and Code Quality\n  - 6.4 Release Process and CI/CD\n- 7 Additional Packages and Utilities\n  - 7.1 React Refresh (Fast Refresh)\n  - 7.2 Test Renderer, react-is, and Utility Packages\n  - 7.3 Fixtures and Integration Examples\n- 8 Glossary"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "The first top-level topic is **1 React Repository Overview**."
+     }
+    ]
+   }
+  }
+ ],
+ "fetch": [
+  "{\"http\":1,\"status\":200,\"headers\":\"anthropic-workspace-id: wrkspc_000000000000000000000000\\ncf-cache-status: DYNAMIC\\ncf-ray: 0000000000000000-XXX\\ncontent-encoding: br\\ncontent-security-policy: default-src 'none'; frame-ancestors 'none'\\ncontent-type: application/json\\ndate: Mon, 16 Nov 2026 16:54:59 GMT\\nrequest-id: req_011Ch6xVP1bDNUsMRUithc4J\\nserver: cloudflare\\nserver-timing: x-originResponse;dur=477\\nstrict-transport-security: max-age=31536000; includeSubDomains; preload\\nvary: Accept-Encoding\\nx-robots-tag: none\\n\",\"body\":\"eyJkYXRhIjpbeyJ0eXBlIjoiZmlsZSIsImlkIjoiZmlsZV8wMTdFdm5iMUxBSG5ndTVFZG5FdE16TUUiLCJzaXplX2J5dGVzIjo2LCJjcmVhdGVkX2F0IjoiMjAyNi0xMS0xNlQxNjo1NDo1OC4zNzI2MTZaIiwiZXhwaXJlc19hdCI6bnVsbCwiZmlsZW5hbWUiOiJzdW0udHh0IiwibWltZV90eXBlIjoidGV4dC9wbGFpbiIsImRvd25sb2FkYWJsZSI6dHJ1ZX0seyJ0eXBlIjoiZmlsZSIsImlkIjoiZmlsZV8wMVc1a2ljMXREUllCWFFkV3V5cWhrY3QiLCJzaXplX2J5dGVzIjo2LCJjcmVhdGVkX2F0IjoiMjAyNi0xMS0xNlQxNjozNzoyNS4yNjM5MzZaIiwiZXhwaXJlc19hdCI6bnVsbCwiZmlsZW5hbWUiOiJvdXQudHh0IiwibWltZV90eXBlIjoidGV4dC9wbGFpbiIsImRvd25sb2FkYWJsZSI6dHJ1ZX1dLCJuZXh0X3BhZ2UiOm51bGx9\"}",
+  "{\"http\":1,\"status\":200,\"headers\":\"anthropic-workspace-id: wrkspc_000000000000000000000000\\ncf-cache-status: DYNAMIC\\ncf-ray: 0000000000000000-XXX\\ncontent-disposition: attachment; filename*=utf-8''sum.txt\\ncontent-length: 6\\ncontent-security-policy: default-src 'none'; frame-ancestors 'none'\\ncontent-type: text/plain\\ndate: Mon, 16 Nov 2026 16:54:59 GMT\\nrequest-id: req_011Ch6xVRDYWrEoLknL9RdQU\\nserver: cloudflare\\nserver-timing: x-originResponse;dur=177\\nstrict-transport-security: max-age=31536000; includeSubDomains; preload\\nx-robots-tag: none\\n\",\"body\":\"NzYxMjcK\"}",
+  "{\"http\":1,\"status\":200,\"headers\":\"anthropic-workspace-id: wrkspc_000000000000000000000000\\ncf-cache-status: DYNAMIC\\ncf-ray: 0000000000000000-XXX\\ncontent-encoding: br\\ncontent-security-policy: default-src 'none'; frame-ancestors 'none'\\ncontent-type: application/json\\ndate: Mon, 16 Nov 2026 16:55:00 GMT\\nrequest-id: req_011Ch6xVS6sYFWsNonBvTavP\\nserver: cloudflare\\nserver-timing: x-originResponse;dur=338\\nstrict-transport-security: max-age=31536000; includeSubDomains; preload\\nvary: Accept-Encoding\\nx-robots-tag: none\\n\",\"body\":\"eyJpZCI6ImZpbGVfMDE3RXZuYjFMQUhuZ3U1RWRuRXRNek1FIiwidHlwZSI6ImZpbGVfZGVsZXRlZCJ9\"}"
+ ],
+ "input": [],
+ "random": []
+}

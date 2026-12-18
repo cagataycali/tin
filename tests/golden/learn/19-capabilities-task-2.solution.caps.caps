@@ -1,0 +1,16 @@
+agent Till
+  tools:           price, Cashier (agent)
+  can call freely: price
+  needs approval:  charge  (pre-approve: TIN_APPROVE=charge)
+  capabilities:    model
+
+agent Cashier
+  tools:           charge (guarded)
+  can call freely: nothing
+  needs approval:  charge  (pre-approve: TIN_APPROVE=charge)
+  capabilities:    model
+
+tools
+  price   free     pure
+  charge  guarded  pure
+[exit 0]

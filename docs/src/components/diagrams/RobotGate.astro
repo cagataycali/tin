@@ -1,0 +1,72 @@
+---
+// Robot.drive and __robot_gate (src/robot-prelude.ts): one approval for the drive, then every command of the agent passes
+// the gate, in this order; a refusal is never clipped, the arm holds and the agent is told why. Simulated. The loop shows
+// one target that passes and one outside the safe bounds (the numbers are examples).
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import GateView from './GateView.astro'
+import Tokens from './Tokens.astro'
+import { motion, between } from './motion'
+const checks = ['not e-stopped', 'a joint it has', 'inside its range', 'your safe bounds', 'not too fast', 'your validators']
+const m = motion('robot-gate', 16)
+const yes = { on: m.show([0.3, 1.8]), dim: m.dim([0.3, 1.8]), box: m.show([0.2, 1.4]) }
+const target = { on: m.show([2, 3.4], [9, 10.4]), dim: m.dim([2, 3.4], [9, 10.4]) }
+const moves = { on: m.show([6, 7.6]), dim: m.dim([6, 7.6]) }
+const refused = { on: m.show([12.4, 14.2]), dim: m.dim([12.4, 14.2]) }
+const agent = m.show([1.4, 2.2], [8.4, 9.1], [13.6, 15.4])
+const gate = m.show([3.2, 6], [10.2, 12.6])
+const arm = m.show([7.2, 8.4])
+/** the first target passes all six checks one after another; the second stops at the fourth */
+const passes = checks.map((_, i) => m.show([3.3 + i * 0.4, 5.9]))
+const second = checks.slice(0, 3).map((_, i) => m.show([10.3 + i * 0.4, 12.5]))
+const stopped = m.show([11.5, 14.2])
+const wide = [
+  m.travel(between([50, 44], [50, 80], 14), 0.4, 1.4, 1.6), m.travel([[156, 100], [196, 100]], 2.1, 3.2, 3.6),
+  m.travel([[452, 116], [476, 116]], 6.1, 7.1, 7.5), m.travel([[156, 100], [196, 100]], 9.1, 10.2, 10.6),
+  m.travel([[212, 136], [140, 136]], 12.5, 13.6, 14.2),
+]
+const narrow = [
+  m.travel(between([200, 40], [200, 72], 14), 0.4, 1.4, 1.6), m.travel(between([200, 132], [200, 180]), 2.1, 3.2, 3.6),
+  m.travel(between([200, 384], [200, 432]), 6.1, 7.1, 7.5), m.travel(between([200, 132], [200, 180]), 9.1, 10.2, 10.6),
+  m.travel([[47, 240], [47, 130]], 12.5, 13.6, 14.2),
+]
+const said: [string, ('ok' | 'warm')?][] = [['yes', 'ok'], ['pan 0.3 rad'], ['0.3 rad', 'ok'], ['pan 0.9 rad'], ['refused', 'warm']]
+const views = [{ cx: 328, w: 140, top: 76 }, { cx: 200, w: 180, top: 238 }]
+const t = { passes, second, stopped }
+---
+<Figure id="robot-gate" motion={m} title="A robot moves only through its safety gate"
+  desc="A person says yes once, before the first move. The agent then sends joint targets. Every target passes the safety gate: the robot is not emergency stopped, the joint exists, the target is inside the joint's range and your safe bounds, the move is not too fast, and your validators allow it. If so the simulated arm moves. If not, nothing is clipped: the arm holds and the agent is told why."
+  wide={[600, 225]} narrow={[340, 493]}>
+  <Fragment slot="wide">
+    <Box x={1} y={1} w={120} h={43} title="Your yes, once" tone="warm" r={21} on={yes.box} lit="ok" />
+    <Arrow d="M50 44V80" head={[50, 80, 'd']} tone="ok" on={yes.on} dim={yes.dim} />
+    <Box x={1} y={80} w={99} h={72} title="Agent" sub="picks targets" tone="agent" on={agent} />
+    <Arrow d="M100 100H252" head={[252, 100, 'r']} {...target} />
+    <text class="m mid" x="176" y="76">target</text>
+    <Box x={252} y={16} w={152} h={208} tone="warm" on={gate} lit="warm" />
+    <Arrow d="M404 116H524" head={[524, 116, 'r']} tone="ok" {...moves} />
+    <text class="m ok mid" x="464" y="92">moves</text>
+    <Box x={524} y={80} w={75} h={72} title="Arm" sub="simulated" tone="ok" on={arm} lit="ok" />
+    <Arrow d="M252 136H100" head={[100, 136, 'l']} tone="warm" {...refused} />
+    <text class="m warm mid" x="176" y="172">refused,</text>
+    <text class="m warm mid" x="176" y="190">and why</text>
+    <GateView v={views[0]} checks={checks} t={t} /><Tokens said={said} moves={wide} />
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={126} y={1} w={148} h={39} title="Your yes, once" tone="warm" r={19} on={yes.box} lit="ok" />
+    <Arrow d="M200 40V72" head={[200, 72, 'd']} tone="ok" on={yes.on} dim={yes.dim} />
+    <Box x={120} y={72} w={160} h={60} title="Agent" sub="picks targets" tone="agent" on={agent} />
+    <Arrow d="M200 132V180" head={[200, 180, 'd']} {...target} />
+    <text class="m" x="266" y="161">target</text>
+    <Box x={100} y={180} w={200} h={204} tone="warm" on={gate} lit="warm" />
+    <Arrow d="M200 384V432" head={[200, 432, 'd']} tone="ok" {...moves} />
+    <text class="m ok" x="266" y="413">moves</text>
+    <Box x={120} y={432} w={160} h={60} title="Arm" sub="simulated" tone="ok" on={arm} lit="ok" />
+    <Arrow d="M100 262H47V102H120" head={[120, 102, 'r']} tone="warm" {...refused} />
+    <text class="m warm mid" x="47" y="286">refused,</text>
+    <text class="m warm mid" x="47" y="304">and why</text>
+    <GateView v={views[1]} checks={checks} t={t} /><Tokens said={said} moves={narrow} />
+  </Fragment>
+  An agent’s bad target is refused, never clipped (your own code’s is clipped to the ranges). Shown in simulation.
+</Figure>

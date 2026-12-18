@@ -1,0 +1,10 @@
+/// Read a Wikipedia article by its title.
+tool fn readPage(title: string): string => fetch("https://en.wikipedia.org/wiki/{encodeUri(title)}").or("")
+
+/// Read an environment variable.
+tool fn setting(name: string): string => env(name)
+
+agent Browser { model: "mock", tools: [readPage] }
+agent Ops { model: "mock", tools: [setting] }
+
+fn main() {}

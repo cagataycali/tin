@@ -1,0 +1,12 @@
+agent Planner
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model
+
+tools
+  runCmd  guarded  js
+
+main
+  capabilities:    model, output
+[exit 0]

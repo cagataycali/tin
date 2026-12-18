@@ -1,0 +1,9 @@
+POST /ask 'my teapot leaks'
+→ 200
+mock: my teapot leaks
+
+POST /agents/Support 'hi'
+→ 404
+{
+  "error": "no agent named Support"
+}

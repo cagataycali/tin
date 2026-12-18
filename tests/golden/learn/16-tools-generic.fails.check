@@ -1,0 +1,6 @@
+error: a tool fn cannot be generic: the model needs one concrete schema
+ --> generic.fails.tin:2:1
+  |
+2 | tool fn firstOf<T>(xs: T[]): T => xs[0]
+  | ^^^^^^^^^^^^^^^
+[exit 1]

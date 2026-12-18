@@ -1,0 +1,17 @@
+agent Browser
+  tools:           readPage
+  can call freely: readPage
+  needs approval:  nothing
+  capabilities:    model, net.fetch
+
+agent Ops
+  tools:           setting
+  can call freely: setting
+  needs approval:  nothing
+  capabilities:    model, env
+  env:             a name computed at run time
+
+tools
+  readPage  free     net.fetch
+  setting   free     env
+[exit 0]

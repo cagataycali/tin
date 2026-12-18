@@ -1,0 +1,29 @@
+fn main() {
+  var nums: int[] = []
+  var tries = 0
+  while nums.len < 2 && tries < 5 {
+    tries += 1
+    match readLine() {
+      Some(line) => {
+        for w in line.words() {
+          match parseInt(w.trim()) {
+            Some(n) => nums.push(n)
+            None => {}
+          }
+        }
+      }
+      None => { tries = 5 }
+    }
+  }
+  if nums.len < 2 { return }
+  let r = nums[0]
+  let c = nums[1]
+  var row: int[] = []
+  for j in 0..c { row.push(1) }
+  for i in 1..r {
+    for j in 1..c {
+      row[j] = row[j] + row[j - 1]
+    }
+  }
+  print(row[c - 1])
+}

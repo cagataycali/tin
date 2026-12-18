@@ -1,0 +1,2 @@
+agent S { model: "mock" }
+server Api grants [net.listen] { post "/a" (req) => S(req.body) }

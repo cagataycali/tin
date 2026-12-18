@@ -1,0 +1,50 @@
+// Login server: passwords checked against PBKDF2-SHA256 hashes (std/password, no library), a signed session token
+// (HMAC-SHA256 over the user and expiry, key from SESSION_KEY), and a route that only answers with a valid token.
+// The stored hashes use 1,000 rounds so the tests run fast; production hashes come from password.hash (600,000).
+import "std/password"
+
+type Grant = { token: string, expires: float }
+
+// user → stored hash (made once with password.hashWith(pw, 1000))
+fn users(): Map<string, string> => mapOf([
+  ("ada", "$pbkdf2-sha256$1000$c2FsdHNhbHRzYWx0c2FsdA==$BBs+1+PaslLtBPULUr8/lQicvVuHiEPMz0i8MjLCbzM="),
+])
+
+// Seconds since 1970. FIXED_NOW_S pins the clock (the tests set it, so tokens come out the same every run).
+fn nowS(): float => parseFloat(env("FIXED_NOW_S")).or((unixMillis() / 1000.0).floor())
+
+fn sign(user: string, expires: float): string {
+  let msg = "{user}|{expires.fixed(0)}"
+  "{msg}|{hmacSha256(env("SESSION_KEY").bytes(), msg.bytes()).hex()}"
+}
+
+// the user a token belongs to, if it is signed by us and not expired
+fn check(token: string): Result<string, string> {
+  if env("SESSION_KEY").isEmpty() { return Err("SESSION_KEY is not set") }
+  let parts = token.split("|")
+  if parts.len != 3 { return Err("not a session token") }
+  let expires = parseFloat(parts[1]).okOr("not a session token")?
+  if !constantTimeEquals(sign(parts[0], expires).bytes(), token.bytes()) { return Err("bad signature") }
+  if expires < nowS() { return Err("session expired") }
+  Ok(parts[0])
+}
+
+server Auth grants [net.listen(8080), env] {
+  post "/login" (req): Result<Grant, string> {
+    let body = parseJson(req.body)?
+    let user = body.field("user").asStr().okOr("$.user is missing (expected a string)")?
+    let pw = body.field("password").asStr().okOr("$.password is missing (expected a string)")?
+    let stored = users().get(user).or("")
+    // verify against a dummy hash for an unknown user, so a wrong name takes as long as a wrong password
+    let known = !stored.isEmpty()
+    let ok = password.verify(pw, if known { stored } else { users()["ada"] })
+    if !(known && ok) { return Err("wrong user or password") }
+    let expires = nowS() + 3600.0
+    Ok(Grant { token: sign(user, expires), expires })
+  }
+
+  get "/me" (req): Result<string, string> {
+    let user = check(req.headers.getOr("authorization", "").replace("Bearer ", ""))?
+    Ok("hello {user}")
+  }
+}

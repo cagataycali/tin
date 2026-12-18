@@ -1,0 +1,24 @@
+---
+// One side of the two-program mesh run in Learn "Agents talk": the program (examples/learn/36-mesh/net/<name>.tin) and
+// what it printed. examples/learn/36-mesh/mesh.host.mjs runs both on an in-process mesh at build and its output must
+// equal mesh.host.out; tests/learn-mesh.test.ts runs the same programs over loopback.
+//
+//   <LearnMesh part="helper" />                 code and output
+//   <LearnMesh part="asker, no certificate" />  the output only (the same program as the asker)
+import { source } from '../lib/learn-files'
+import { runHost } from '../lib/learn-run'
+import { highlight } from '../lib/highlight'
+interface Props { part: 'helper' | 'asker' | 'asker, no certificate' }
+const { part } = Astro.props
+const text = await runHost('36-mesh/mesh.host')
+const outputs = Object.fromEntries(text.split(/^--- /m).filter(Boolean).map((s) => [s.slice(0, s.indexOf('\n')), s.slice(s.indexOf('\n') + 1).trimEnd()]))
+const out = outputs[part]
+if (!out) throw new Error(`learn: 36-mesh/mesh.host.out has no '--- ${part}' part`)
+const name = part.split(',')[0]
+const file = `36-mesh/net/${name}`
+---
+<figure class="ex learn-ex" data-tin-file={`examples/learn/${file}.tin`}>
+  <figcaption><span>{name}.tin</span><code class="cmd">tin run {name}.tin</code></figcaption>
+  {part === name && <pre class="code" tabindex="0"><code set:html={highlight(source(file).trimEnd())} /></pre>}
+  <pre tabindex="0" class="out" aria-label="output"><code>{out}</code></pre>
+</figure>

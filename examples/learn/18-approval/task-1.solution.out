@@ -1,0 +1,4 @@
+  call listUsers {}
+mock: ["ada","lin","old-test-user"]
+  call removeUser {"name":"old-test-user"}
+mock: removed old-test-user

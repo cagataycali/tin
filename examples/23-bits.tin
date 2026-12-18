@@ -1,0 +1,24 @@
+// Bits, for registers and flags: & | ^ on int and i64, and x.shl(n) / x.shr(n).
+// Bitwise operators bind tighter than comparisons, so `s & FAULT == FAULT` means
+// what it says. Shifts are bit operations: a count outside 0..31 (or 0..63) panics.
+
+let READY = 0x01
+let MOVING = 0x02
+let FAULT = 0x04
+
+fn describe(status: int): string {
+  var parts: string[] = []
+  if status & READY == READY { parts.push("ready") }
+  if status & MOVING == MOVING { parts.push("moving") }
+  if status & FAULT == FAULT { parts.push("fault") }
+  parts.join(", ")
+}
+
+fn main() {
+  var status = READY | MOVING
+  print(describe(status))
+  status = status ^ MOVING | FAULT
+  print(describe(status))
+  let register = 0xab.shl(8) | 0xcd
+  print("high byte {register.shr(8) & 0xff}, low byte {register & 0xff}")
+}

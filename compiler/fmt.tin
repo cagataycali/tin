@@ -1,0 +1,323 @@
+// `tinc fmt`: the one way to format Tin, in Tin — a port of src/fmt.ts (token-based; keeps line breaks and
+// comments, decides spacing and indentation; refuses to change what the compiler sees).
+// Positions are bytes; a multi-byte UTF-8 character is one unit, as one UTF-16 character is in src/fmt.ts.
+
+type FTok = { kind: string, text: string, gap: string, wide: bool }
+
+fn fmtOps(): string[] => ["|>", "=>", "==", "!=", "<=", ">=", "&&", "||", "..", "+=", "-=", "*=", "/=", "+", "-", "*", "/", "%", "<", ">", "=", "!", "&", "^", "(", ")", "\{", "}", "[", "]", ",", ":", ";", ".", "|", "?"]
+fn fmtKeywords(): string[] => ["fn", "let", "var", "type", "if", "else", "while", "for", "in", "match", "return", "break", "continue", "spawn", "await", "tool", "agent", "guarded", "on", "inout"]
+fn fmtBinary(): string[] => ["|>", "=>", "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "+", "-", "*", "/", "%", "=", "|", "^", "&"]
+fn fmtOpen(t: string): bool => t == "(" || t == "[" || t == "\{"
+fn fmtClose(t: string): bool => t == ")" || t == "]" || t == "}"
+fn contStart(t: string): bool => ["|>", "|", "&&", "||", ".", "+", "*", "/", "=>"].contains(t)
+fn contEnd(t: string): bool => ["=", "=>", "|>", "&&", "||", "+", "-", "*", "/", "|"].contains(t)
+
+fn fDigit(c: int): bool => c >= 48 && c <= 57
+fn fWord(c: int): bool => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95
+
+/// the end of the token that starts at i, as the real lexer sees it, or `dflt` when it does not lex
+fn lexEnd(line: string, i: int, dflt: int): int => match tokenize(line, i, line.len) {
+  Ok(ts) => if ts.len > 0 { ts[0].e } else { dflt }
+  Err(_) => dflt
+}
+
+fn rtrim(s: string): string {
+  var e = s.len
+  while e > 0 && (s.byteAt(e - 1) == 32 || s.byteAt(e - 1) == 9 || s.byteAt(e - 1) == 13 || s.byteAt(e - 1) == 10 || s.byteAt(e - 1) == 11 || s.byteAt(e - 1) == 12) { e -= 1 }
+  s.slice(0, e)
+}
+
+fn ftok(kind: string, text: string, gap: string): FTok => FTok { kind, text, gap, wide: false }
+
+/// Split one physical line into tokens (strings and line comments kept whole).
+fn scanLine(line: string): FTok[] {
+  var out: FTok[] = []
+  var i = 0
+  while i < line.len {
+    var j = i
+    while j < line.len && (line.byteAt(j) == 32 || line.byteAt(j) == 9 || line.byteAt(j) == 13) { j += 1 }
+    let gap = line.slice(i, j)
+    i = j
+    if i >= line.len { break }
+    let c = line.byteAt(i)
+    let c1 = if i + 1 < line.len { line.byteAt(i + 1) } else { 0 }
+    if c == 47 && c1 == 42 {
+      let rest = line.slice(i + 2, line.len)
+      let k = rest.indexOf("*/")
+      let end = if k < 0 { line.len } else { i + 2 + k + 2 }
+      out.push(ftok(if k < 0 { "comment" } else { "block" }, rtrim(line.slice(i, end)), gap))
+      i = end
+      continue
+    }
+    if c == 47 && c1 == 47 {
+      out.push(ftok("comment", rtrim(line.slice(i, line.len)), gap))
+      break
+    }
+    if c == 39 {
+      let end = lexEnd(line, i, i + 1)
+      out.push(ftok("str", line.slice(i, end), gap))
+      i = end
+      continue
+    }
+    let c2 = if i + 2 < line.len { line.byteAt(i + 2) } else { 0 }
+    if c == 114 && (c1 == 34 || (c1 == 35 && c2 == 34)) {
+      let end = lexEnd(line, i, line.len)
+      out.push(ftok("str", line.slice(i, end), gap))
+      i = end
+      continue
+    }
+    if c == 34 {
+      let end = lexEnd(line, i, line.len)
+      out.push(ftok("str", line.slice(i, end), gap))
+      i = end
+      continue
+    }
+    if fDigit(c) {
+      var k = i
+      // a decimal exponent's sign belongs to the number (1.5e+00, 2e-3); in hex (0x1e+2) it is an addition
+      let hex = c == 48 && i + 1 < line.len && (line.byteAt(i + 1) == 120 || line.byteAt(i + 1) == 88 || line.byteAt(i + 1) == 98 || line.byteAt(i + 1) == 66)
+      while k < line.len && (fWord(line.byteAt(k)) || (line.byteAt(k) == 46 && k + 1 < line.len && fDigit(line.byteAt(k + 1))) || (!hex && (line.byteAt(k) == 43 || line.byteAt(k) == 45) && k > i && (line.byteAt(k - 1) == 101 || line.byteAt(k - 1) == 69) && k + 1 < line.len && fDigit(line.byteAt(k + 1)))) { k += 1 }
+      out.push(ftok("num", line.slice(i, k), gap))
+      i = k
+      continue
+    }
+    if fWord(c) {
+      var k = i
+      while k < line.len && fWord(line.byteAt(k)) { k += 1 }
+      out.push(ftok("word", line.slice(i, k), gap))
+      i = k
+      continue
+    }
+    var op = ""
+    for o in fmtOps() {
+      if op == "" && line.slice(i, min(i + o.len, line.len)) == o { op = o }
+    }
+    if op == "" {
+      // one character (all its UTF-8 bytes)
+      var n = 1
+      if c >= 240 { n = 4 } else if c >= 224 { n = 3 } else if c >= 192 { n = 2 }
+      op = line.slice(i, min(i + n, line.len))
+    }
+    out.push(ftok("op", op, gap))
+    i += op.len
+  }
+  out
+}
+
+fn isUnaryPosition(prev: Option<FTok>): bool => match prev {
+  None => true
+  Some(p) => (p.kind == "op" && !fmtClose(p.text) && p.text != "?") || (p.kind == "word" && fmtKeywords().contains(p.text))
+}
+
+fn startsUpper(s: string): bool => s.len > 0 && s.byteAt(0) >= 65 && s.byteAt(0) <= 90
+
+/// Should there be a space between `a` and `b` (both on one line)?
+fn fspace(a: FTok, b: FTok, prevA: Option<FTok>): bool {
+  if b.kind == "comment" { return true }
+  if a.kind == "block" || b.kind == "block" { return b.gap.len > 0 }
+  let at = a.text
+  let bt = b.text
+  if (a.kind == "num" && bt == ".") || (at == "." && b.kind == "num") { return b.gap.len > 0 }
+  if a.kind == "op" && b.kind == "op" {
+    let joined = at + bt.slice(0, 1)
+    for o in fmtOps() {
+      if o.len > at.len && o.startsWith(joined) { return true }
+    }
+  }
+  if a.kind == "op" && (at == "-" || at == "!" || at == "&") && isUnaryPosition(prevA) { return false }
+  if b.kind == "op" && (bt == "<" || bt == ">") { return b.wide }
+  if a.kind == "op" && (at == "<" || at == ">") {
+    if a.wide { return true }
+    if b.kind == "num" || b.kind == "str" { return b.gap.len > 0 }
+    return at == ">" && !["(", "[", "]", ")", ">", ",", ";", ":", ".", "?"].contains(bt)
+  }
+  if bt == "," || bt == ";" || bt == ":" || bt == "?" || bt == "." || bt == ".." { return false }
+  if at == "." || at == ".." { return false }
+  if at == "(" || at == "[" { return false }
+  if bt == ")" || bt == "]" { return false }
+  if at == "\{" { return bt != "}" }
+  if bt == "}" { return at != "\{" }
+  if at == "," || at == ":" || at == ";" { return true }
+  if bt == "(" || bt == "[" {
+    if a.kind == "word" {
+      let grantsCase = at == "grants" && bt == "[" && (b.gap.len > 0 || match prevA {
+        Some(p) => p.kind == "word" && startsUpper(p.text)
+        None => false
+      })
+      return (fmtKeywords().contains(at) && at != "fn") || (at == "approve" && b.gap.len > 0) || grantsCase
+    }
+    if a.kind == "str" && bt == "(" { return true }
+    if a.kind == "str" || at == ")" || at == "]" || at == "?" { return false }
+    return a.kind == "op" && !fmtOpen(at) && at != "!"
+  }
+  if b.kind == "op" && fmtBinary().contains(bt) { return true }
+  if a.kind == "op" && fmtBinary().contains(at) { return true }
+  if at == "!" { return false }
+  true
+}
+
+/// Would writing `a` and `b` with no space between them lex as something else (`8 .8` → `8.8`)?
+fn glues(a: FTok, b: FTok): bool {
+  if a.kind == "comment" || b.kind == "comment" || a.kind == "block" || b.kind == "block" { return false }
+  let s = a.text + b.text
+  match tokenize(s, 0, s.len) {
+    Ok(t) => t.len != 3 || t[0].text != a.text || t[1].text != b.text
+    Err(_) => true
+  }
+}
+
+type FOpen = { ch: string, inc: int }
+
+/// The formatting itself (src/fmt.ts layout).
+fn layout(src: string): string {
+  let lines = src.replace("\r\n", "\n").split("\n")
+  var out: string[] = []
+  var stack: FOpen[] = []
+  var blank = 0
+  var block = false
+  var prevEnd: Option<FTok> = None
+  var prevCont = false
+  var prevDepth = 0
+  for raw in lines {
+    if block {
+      out.push(rtrim(raw))
+      if raw.contains("*/") { block = false }
+      continue
+    }
+    let trimmed = raw.trim()
+    if trimmed.len == 0 {
+      blank += 1
+      continue
+    }
+    if trimmed.startsWith("/*") && !trimmed.contains("*/") {
+      block = true
+      out.push(rtrim(raw))
+      continue
+    }
+    if out.len > 0 && blank > 0 { out.push("") }
+    blank = 0
+    var toks = scanLine(trimmed)
+    var k = 0
+    while k < toks.len {
+      let t = toks[k]
+      let before = k > 0 && t.gap.len > 0
+      var after = false
+      if k + 1 < toks.len {
+        let nx = toks[k + 1]
+        after = nx.gap.len > 0 && nx.kind != "comment" && !(nx.kind == "op" && (nx.text == "<" || nx.text == ">"))
+      }
+      if t.kind == "op" && t.text == "<" { toks[k].wide = before || after }
+      if t.kind == "op" && t.text == ">" { toks[k].wide = before }
+      k += 1
+    }
+    var lead = 0
+    while lead < toks.len && toks[lead].kind == "op" && fmtClose(toks[lead].text) { lead += 1 }
+    var level = 0
+    var q = 0
+    while q < stack.len - min(lead, stack.len) {
+      level += stack[q].inc
+      q += 1
+    }
+    let first = toks[0]
+    let prevEndOp = match prevEnd {
+      Some(p) => p.kind == "op" && contEnd(p.text)
+      None => false
+    }
+    let cont = (first.kind == "op" && contStart(first.text) && !(first.text == "|" && stack.len == 0 && prevEnd.isNone())) || prevEndOp
+    let chained = prevCont && first.kind == "word" && first.text == "else" && stack.len == prevDepth
+    let isCont = (cont || chained) && !(first.kind == "op" && fmtClose(first.text))
+    if isCont { level += 1 }
+    var text = ""
+    var opened: string[] = []
+    k = 0
+    while k < toks.len {
+      let t = toks[k]
+      if k > 0 {
+        let prev2: Option<FTok> = if k >= 2 { Some(toks[k - 2]) } else { None }
+        let s = if t.kind == "comment" { if t.gap.len > 0 { t.gap } else { " " } } else if fspace(toks[k - 1], t, prev2) || glues(toks[k - 1], t) { " " } else { "" }
+        text += s
+      }
+      text += t.text
+      if t.kind == "op" {
+        if fmtOpen(t.text) { opened.push(t.text) } else if fmtClose(t.text) {
+          if opened.len > 0 { opened.pop() } else if stack.len > 0 { stack.pop() }
+        }
+      }
+      k += 1
+    }
+    k = 0
+    while k < opened.len {
+      stack.push(FOpen { ch: opened[k], inc: if k == opened.len - 1 { 1 } else { 0 } })
+      k += 1
+    }
+    out.push("  ".repeat(level) + text)
+    let last = toks[toks.len - 1]
+    if last.kind == "comment" && last.text.startsWith("/*") { block = true }
+    for t in toks {
+      if t.kind != "comment" && t.kind != "block" { prevEnd = Some(t) }
+    }
+    prevCont = isCont && opened.len == 0
+    prevDepth = stack.len
+  }
+  join(out, "\n") + "\n"
+}
+
+/// What the compiler sees: every token's kind, text, whether a newline precedes it, and its doc comment.
+fn fmtSignature(src: string): Result<string[], LexErr> {
+  let ts = tokenize(src, 0, src.len)?
+  var out: string[] = []
+  var i = 0
+  for t in ts {
+    out.push(kindName(t.kind) + " " + jsonStr(t.text) + " " + (if t.nl || i == 0 { "1" } else { "0" }) + " " + jsonStr(t.doc))
+    i += 1
+  }
+  Ok(out)
+}
+
+/// Format Tin source (src/fmt.ts format). Err: a lex error, or the safety check's refusal (as text).
+fn formatSource(src: string): Result<string, FmtErr> {
+  let before = match fmtSignature(src) {
+    Ok(x) => x
+    Err(e) => return Err(FmtErr { lex: Some(e), msg: "" })
+  }
+  let toks = match tokenize(src, 0, src.len) {
+    Ok(x) => x
+    Err(e) => return Err(FmtErr { lex: Some(e), msg: "" })
+  }
+  // a string whose {interpolation} spans lines is kept as written: a one-line placeholder while the rest is laid out
+  var text = src
+  var originals: string[] = []
+  var marks: string[] = []
+  var longs: Tok[] = []
+  for t in toks {
+    if kindName(t.kind) == "str" && src.slice(t.s, t.e).contains("\n") { longs.push(t) }
+  }
+  var i = 0
+  for t in longs {
+    var mark = "\"__tin_fmt_{i}__\""
+    while src.contains(mark) { mark = mark.replace("__\"", "_x__\"") }
+    originals.push(src.slice(t.s, t.e))
+    marks.push(mark)
+    i += 1
+  }
+  var j = longs.len - 1
+  while j >= 0 {
+    text = text.slice(0, longs[j].s) + marks[j] + text.slice(longs[j].e, text.len)
+    j -= 1
+  }
+  var result = layout(text)
+  i = 0
+  while i < marks.len {
+    let at = result.indexOf(marks[i])
+    result = result.slice(0, at) + originals[i] + result.slice(at + marks[i].len, result.len)
+    i += 1
+  }
+  let after = match fmtSignature(result) {
+    Ok(x) => x
+    Err(_) => []
+  }
+  if join(after, "\n") != join(before, "\n") { return Err(FmtErr { lex: None, msg: "internal: tin fmt would change the meaning of this file; leaving it alone (please report it)" }) }
+  Ok(result)
+}
+
+type FmtErr = { lex: Option<LexErr>, msg: string }

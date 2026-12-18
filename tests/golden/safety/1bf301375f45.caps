@@ -1,0 +1,8 @@
+error: in main: data read from the network reaches the URL of http
+ --> 1bf301375f45.tin:1:1
+  |
+1 | fn main() {
+  | ^^^^^^^
+  = note: what a socket gives (read, readLine, recvFrom) came from whoever is on the other side, like a request’s input
+  = note: parse it to a number or bool first, match on it and make the call inside each case with values the program writes, or put the call in a `guarded tool fn` behind `approve`
+[exit 1]

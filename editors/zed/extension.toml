@@ -1,0 +1,14 @@
+id = "tin"
+name = "Tin"
+description = "Tin language: tree-sitter highlighting, outline and brackets."
+version = "0.1.0"
+schema_version = 1
+authors = ["Cagatay Cali"]
+repository = "https://github.com/cagataycali/tin"
+
+# The grammar lives in this repo under editors/tree-sitter-tin. For a local checkout, set `repository` to a
+# file:// URL; `rev` must name a commit that contains that folder.
+[grammars.tin]
+repository = "https://github.com/cagataycali/tin"
+rev = "main"
+path = "editors/tree-sitter-tin"

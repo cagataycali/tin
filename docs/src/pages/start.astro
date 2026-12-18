@@ -1,0 +1,88 @@
+---
+// Start: from nothing to a first agent on one page. Each program is a real file in examples/start/, and each output
+// below is what the compiler and runtime printed while this page was built. The agent's model is a menu
+// (components/ModelCode.astro); its output here is the mock's, which stands in while the page is built.
+import Base from '../layouts/Base.astro'
+import Style from '../components/Style.astro'
+import { highlight } from '../lib/highlight'
+import { compile } from '../../../src/compiler.ts'
+import { instantiate } from '../../../src/runtime.ts'
+import { standInModels } from '../../../src/stand-in.ts'
+import { namedTinGap } from '../../../src/providers.ts'
+import ModelCode from '../components/ModelCode.astro'
+import { TIN_START, withModel } from '../lib/model-menu'
+import { readFileSync } from 'node:fs'
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const file = (n: string) => readFileSync(`${process.cwd()}/../examples/start/${n}`, 'utf8')
+const run = async (n: string, text = file(n)) => {
+  let out = ''
+  await (await instantiate(compile(text, n).wasm, { write: (t) => (out += t), models: standInModels() })).run()
+  return out.trimEnd()
+}
+const src = { hello: file('hello.tin'), agent: file('agent.tin') }
+const out = { hello: await run('hello.tin'), agent: await run('agent.tin', withModel(src.agent, TIN_START)) }
+// what the first run says on a Mac that has not downloaded the model yet (the words of tin run, native and Node)
+const note = namedTinGap(() => undefined, TIN_START.slice(4), `model: "${TIN_START}"`, { platform: 'darwin', arch: 'arm64', hubDir: '/nonexistent', hasCommand: () => true })!
+---
+<Base title="Start" current="start" description="Install Tin, run a program, write your first agent.">
+  <Style slot="head" file="start.css" />
+  <h1>Start</h1>
+
+  <ol class="track">
+    <li id="terminal">
+      <h2>Open a terminal</h2>
+      <p>Mac: <kbd>⌘</kbd>+<kbd>Space</kbd>, type <code>Terminal</code>, <kbd>Enter</kbd>. Linux: open Terminal.</p>
+    </li>
+
+    <li id="install">
+      <h2>Install</h2>
+      <p>You need a C compiler. Mac: <code>xcode-select --install</code>. Linux: <code>sudo apt install build-essential</code>.</p>
+      <pre tabindex="0" data-copy class="install" aria-label="install"><code>curl -fsSL https://tin.ad/install.sh | bash</code></pre>
+      <p>Mac (on Linux, use <code>~/.bashrc</code>):</p>
+      <pre tabindex="0" data-copy class="install" aria-label="the Mac path lines"><code>echo 'export PATH="$HOME/.tin/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+tin --version</code></pre>
+      <pre tabindex="0" class="out"><code>0.1.0</code></pre>
+    </li>
+
+    <li id="program">
+      <h2>First program</h2>
+      <pre tabindex="0" data-copy aria-label="make a folder and a file"><code>mkdir tin && cd tin
+nano hello.tin</code></pre>
+      <p>Paste this, then <kbd>Ctrl</kbd>+<kbd>O</kbd>, <kbd>Enter</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd>.</p>
+      <pre tabindex="0" data-copy aria-label="hello.tin"><code set:html={highlight(src.hello.trimEnd())} /></pre>
+      <pre tabindex="0" data-copy aria-label="run it"><code>tin run hello.tin</code></pre>
+      <pre tabindex="0" class="out"><code>{out.hello}</code></pre>
+    </li>
+
+    <li id="agent">
+      <h2>First agent</h2>
+      <p>Save this as <code>agent.tin</code> the same way.</p>
+      <ModelCode src={src.agent} label="agent.tin" />
+      <pre tabindex="0" data-copy aria-label="run it"><code>tin run agent.tin</code></pre>
+      <p class="label">First run: a note, then the mock's answer</p>
+      <pre tabindex="0" class="out" style="white-space: pre-wrap"><code>{note + '\n' + out.agent}</code></pre>
+    </li>
+  </ol>
+
+  <p class="next" id="next"><a class="go" href={`${base}/learn/`}>Learn</a></p>
+  <script is:inline>
+    // one-tap copy on every block you type or save; without JS the blocks are still plain, selectable text
+    for (const pre of document.querySelectorAll('pre[data-copy]')) {
+      const b = document.createElement('button')
+      b.type = 'button'; b.className = 'copy'; b.textContent = 'Copy'
+      b.setAttribute('aria-label', 'Copy ' + (pre.getAttribute('aria-label') || 'this'))
+      b.onclick = async () => {
+        // a menu inside the code (the model) copies as the string it shows
+        const code = pre.querySelector('code').cloneNode(true)
+        const menus = pre.querySelectorAll('select')
+        code.querySelectorAll('select').forEach((s, i) => s.replaceWith(menus[i].dataset.copy))
+        try { await navigator.clipboard.writeText(code.textContent); b.textContent = 'Copied' }
+        catch { b.textContent = 'Select and copy' }
+        setTimeout(() => (b.textContent = 'Copy'), 1500)
+      }
+      const wrap = document.createElement('div'); wrap.className = 'copyable'
+      pre.replaceWith(wrap); wrap.append(pre, b)
+    }
+  </script>
+</Base>

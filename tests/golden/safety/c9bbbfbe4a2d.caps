@@ -1,0 +1,9 @@
+error: in main: a value from a model's reply reaches extern fn execSync without anyone approving it
+ --> c9bbbfbe4a2d.tin:7:1
+  |
+7 | fn main() { var p = ["ls"]; go(3, &p); print(execSync(p[1])) }
+  | ^^^^^^^
+  = note: main gets text from agent.ask / agent.try and passes something computed from it to execSync
+  = note: put the call in a `guarded tool fn` and call it with `approve`, so a person sees the exact arguments first
+  = note: or match on the reply and call inside each case with values the program writes
+[exit 1]

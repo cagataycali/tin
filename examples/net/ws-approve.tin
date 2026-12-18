@@ -1,0 +1,14 @@
+// A text agent with a guarded tool on a WebSocket: the client is asked before the tool runs.
+//   tin serve examples/net/ws-approve.tin   →   ws://localhost:8080/desk
+
+/// Refund an order.
+guarded tool fn refund(order: string): string => "refunded {order}"
+
+agent Desk {
+  model: "mock"
+  tools: [refund]
+}
+
+server Shop grants [net.listen(8080), model] {
+  ws "/desk" = Desk
+}

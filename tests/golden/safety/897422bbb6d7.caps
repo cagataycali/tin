@@ -1,0 +1,7 @@
+error: 'Nope' is not an agent in this program
+ --> 897422bbb6d7.tin:1:44
+  |
+1 | server Api grants [net.listen] { ws "/v" = Nope }
+  |                                            ^^^^
+  = note: declare one: `agent Nope { model: "mock" }`
+[exit 1]

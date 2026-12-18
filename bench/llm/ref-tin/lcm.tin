@@ -1,0 +1,23 @@
+fn gcd(a: int, b: int): int {
+  var x = a
+  var y = b
+  while y != 0 {
+    let t = x % y
+    x = y
+    y = t
+  }
+  x
+}
+
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  let parts = line.words()
+  let a = parseInt(parts[0]).or(0)
+  let b = parseInt(parts[1]).or(0)
+  let g = gcd(a, b)
+  let l = i64(a / g) * i64(b)
+  print(l)
+}

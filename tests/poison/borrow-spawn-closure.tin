@@ -1,0 +1,10 @@
+// spawn on a local closure that is gone before the task runs
+type Held = { f: () => string }
+fn run(f: () => string): string => f()
+fn main() { var ts: Task<string>[] = []
+  for i in 0..3 { let xs = ["a{i}"]
+    let f = () => { sleep(5ms)
+      "{xs}" }
+    ts.push(spawn f()) }
+  var j = ["j{2}"]
+  for t in ts { print(await t) } }

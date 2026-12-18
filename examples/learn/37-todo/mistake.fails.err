@@ -1,0 +1,7 @@
+error: 'count' is immutable
+ --> mistake.tin:3:3
+  |
+3 |   count = count + 1
+  |   ^^^^^
+  = note: declare it with `var count = ...` to allow reassignment: only the keyword changes, `let count` becomes `var count`
+  = fix: declare count with var

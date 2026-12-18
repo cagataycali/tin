@@ -1,0 +1,53 @@
+// SQLite in Tin: one database file (or ":memory:"), statements with ? placeholders, rows read into your own types.
+// import "std/sqlite"   then   let db = sqlite.open("app.db")?
+//   db.exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, age INTEGER)")?
+//   db.run("INSERT INTO users (name, age) VALUES (?, ?)", [SqlStr(name), SqlInt(age)])?
+//   let adults: User[] = db.query("SELECT id, name, age FROM users WHERE age >= ?", [SqlInt(18)])?
+// The SQL text is a SqlText: the checker makes one only from text written in the program (a literal, a top-level let
+// of one, or + of those), so a request's input or a model's reply can only ever be a value, never SQL (injection
+// does not compile). One statement per run/query; exec takes a script without values. Hosts: node:sqlite under
+// tin run, the SQLite amalgamation in --native, SQLite compiled into the WASI module (wasmtime --dir for the file).
+// tin caps shows db (statements) and fs.write (the file).
+
+/// An open database.
+type Db = { h: int, path: string }
+/// What a write did: rows changed, and the rowid of the last row inserted.
+type Changes = { changes: int, lastId: i64 }
+
+fn answer(a: string): Result<string, string> => if a.startsWith("+") { Ok(a.slice(1, a.len)) } else { Err("sqlite: " + a.slice(1, a.len)) }
+
+/// Open (or create) the database at path; ":memory:" for one that lives as long as the program. While another process
+/// (a native server's other workers, say) holds the file's lock, a call waits for it, up to 5 s, before it fails.
+fn open(path: string): Result<Db, string> {
+  let no = __sqlite_grant(path)
+  if no.len > 0 { return Err("sqlite: {path}: {no}") }
+  let h = __sqlite_open(path)
+  if h == 0 {
+    // the reason, once (a host hands it over a single time)
+    let why = __sqlite_answer()
+    return Err("sqlite: {path}: " + why.slice(1, why.len))
+  }
+  Ok(Db { h, path })
+}
+
+/// Run a script: statements separated by ;, with no values (CREATE TABLE ..., a migration).
+fn Db.exec(db: Db, sql: SqlText): Result<bool, string> {
+  answer(__sqlite_run(db.h, sql, __sql_values([]), 2))?
+  Ok(true)
+}
+
+/// Run one statement that writes (INSERT, UPDATE, DELETE) with a value for each ?.
+fn Db.run(db: Db, sql: SqlText, values: SqlValue[]): Result<Changes, string> {
+  let j = answer(__sqlite_run(db.h, sql, __sql_values(values), 1))?
+  __json_into(j)
+}
+
+/// Run one query with a value for each ? and read its rows into T (a record whose fields are the columns, by name;
+/// INTEGER as int or i64, REAL as float, TEXT as string, a BLOB as its hex text, NULL as an Option's None).
+fn Db.query<T>(db: sqlite.Db, sql: SqlText, values: SqlValue[]): Result<T[], string> {
+  let j = answer(__sqlite_run(db.h, sql, __sql_values(values), 0))?
+  __json_into(j)
+}
+
+/// Close the database (the program's end closes it too).
+fn Db.close(db: Db) => __sqlite_close(db.h)

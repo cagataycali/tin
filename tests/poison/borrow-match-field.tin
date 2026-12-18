@@ -1,0 +1,15 @@
+// a field of a match binding
+type D = { tags: string[] }
+fn main() {
+  var o: Option<D> = Some(D { tags: ["t{1}"] })
+  match o {
+    Some(d) => {
+      let tags = d.tags
+      o = None
+      var junk = ["j{2}"]
+      junk.push("k")
+      print(("{tags}"))
+    }
+    None => {}
+  }
+}

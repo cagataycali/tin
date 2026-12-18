@@ -1,0 +1,97 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "810931a382c92513",
+   "agent": "Analyst",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I'll find the highest revenue region and calculate revenue for each region in the first half of 2026."
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_1xyAsB2Z13E4lgXPt7JjBO",
+      "name": "regions",
+      "input": {}
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 1376,
+    "outputTokens": 57,
+    "stopReason": "tool_use",
+    "usage": {
+     "inputTokens": 1376,
+     "outputTokens": 57,
+     "serverToolUsage": {},
+     "totalTokens": 1433
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  },
+  {
+   "key": "55ee0a3c54c935f0",
+   "agent": "Analyst",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Now I'll get the sales data for each region and calculate the revenues:"
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_5Q8jC7FZAoeUhFiRKHbCTa",
+      "name": "run_code",
+      "input": {
+       "code": "fn main() {\n  let regions = [\"north\", \"south\", \"east\"]\n  var results: string[] = []\n  \n  for region in regions {\n    match sales(region) {\n      Ok(sales_data) => {\n        var revenue_cents = 0\n        for sale in sales_data {\n          revenue_cents += sale.units * sale.unitPriceCents\n        }\n        let revenue_euros = float(revenue_cents) / 100.0\n        results.push(\"{region}: €{revenue_euros}\")\n      }\n      Err(e) => {\n        results.push(\"{region}: Error - {e}\")\n      }\n    }\n  }\n  \n  for result in results {\n    print(result)\n  }\n}\n"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 1452,
+    "outputTokens": 247,
+    "stopReason": "tool_use",
+    "usage": {
+     "inputTokens": 1452,
+     "outputTokens": 247,
+     "serverToolUsage": {},
+     "totalTokens": 1699
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  },
+  {
+   "key": "fc968b5ae9c488f1",
+   "agent": "Analyst",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "**The east region had the highest revenue in the first half of 2026.**\n\n**Revenue by region:**\n- **East: €19,550.22** (highest)\n- North: €15,952.02\n- South: €12,353.82"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 1734,
+    "outputTokens": 61,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 1734,
+     "outputTokens": 61,
+     "serverToolUsage": {},
+     "totalTokens": 1795
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

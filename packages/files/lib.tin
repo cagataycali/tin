@@ -1,0 +1,17 @@
+// File tools for agents. Reading and listing are free; writing is a guarded tool, so a person approves each write.
+
+/// Read a text file.
+tool fn read(path: string): Result<string, string> => readFile(path)
+
+/// The names in a folder.
+tool fn list(dir: string): Result<string[], string> => listDir(dir)
+
+/// Write a text file (replacing it). A person approves every call.
+guarded tool fn write(path: string, text: string): Result<int, string> => writeFile(path, text)
+
+/// The first `n` lines of a text file.
+tool fn head(path: string, n: int): Result<string, string> {
+  let text = readFile(path)?
+  let lines = text.split("\n")
+  Ok(join(lines.slice(0, if n < lines.len { n } else { lines.len }), "\n"))
+}

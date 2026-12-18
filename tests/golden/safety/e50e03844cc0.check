@@ -1,0 +1,6 @@
+error: path parameter ':x' appears twice in "/a/:x/:x"
+ --> e50e03844cc0.tin:1:38
+  |
+1 | server Api grants [net.listen] { get "/a/:x/:x" => "a" }
+  |                                      ^^^^^^^^^^
+[exit 1]

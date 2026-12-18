@@ -1,0 +1,5 @@
+server S grants [net.listen, fs.read] {
+  get "/assets/*file" (req) => staticFile("/tmp/tin-static-ZVzSaj/public", req.params.getOr("file", ""))
+  get "/n/:a/*rest" (req) => "{req.params.getOr("a", "")} {req.params.getOr("rest", "")}"
+  get "/n/x/y" (req) => "fixed"
+}

@@ -1,0 +1,26 @@
+// Weather CLI: today's forecast for a few cities from the Open-Meteo API (no key needed), read straight into Tin
+// types with fromJson, with an error that names the field when the API changes shape. In npm test the API is a
+// stand-in (14-weather-cli.http); tin run calls the real one.
+
+type City = { name: string, lat: float, lon: float }
+type Current = { temperature_2m: float, wind_speed_10m: float, weather_code: int }
+type Forecast = { current: Current }
+
+fn describe(code: int): string {
+  if code == 0 { "clear" } else if code <= 3 { "cloudy" } else if code <= 48 { "fog" } else if code <= 67 { "rain" } else if code <= 77 { "snow" } else { "storms" }
+}
+
+fn forecast(c: City): Result<string, string> {
+  let url = "https://api.open-meteo.com/v1/forecast?latitude={c.lat}&longitude={c.lon}&current=temperature_2m,wind_speed_10m,weather_code"
+  let f: Forecast = fromJson(fetch(url)?)?
+  Ok("{c.name:<8} {f.current.temperature_2m:>5}C  wind {f.current.wind_speed_10m} km/h  {describe(f.current.weather_code)}")
+}
+
+fn main() {
+  for c in [City { name: "Lisbon", lat: 38.72, lon: -9.14 }, City { name: "Oslo", lat: 59.91, lon: 10.75 }, City { name: "Seattle", lat: 47.61, lon: -122.33 }] {
+    match forecast(c) {
+      Ok(line) => print(line),
+      Err(e) => print("{c.name:<8} unavailable: {e}"),
+    }
+  }
+}

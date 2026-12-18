@@ -1,0 +1,206 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "0622b199f5d54765",
+   "agent": "Rover",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "At the shelves: 3 spools of filament in stock."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 0,
+    "outputTokens": 0
+   }
+  },
+  {
+   "key": "173b2f15f7ace1c6",
+   "agent": "Arm",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "script_scrap_43",
+      "name": "scrap",
+      "input": {
+       "item": "cracked spool",
+       "reason": "cracked"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 0,
+    "outputTokens": 0
+   }
+  },
+  {
+   "key": "1bdd5227b41fac5a",
+   "agent": "Arm",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Left the cracked spool alone: scrapping was not approved."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 0,
+    "outputTokens": 0
+   }
+  },
+  {
+   "key": "35bf9000d758f894",
+   "agent": "Planner",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "script_answer_303",
+      "name": "answer",
+      "input": {
+       "goal": "filament on the bench, cracked spool gone",
+       "steps": [
+        {
+         "crew": "Wheels",
+         "task": "drive to the Shelves and check the filament stock"
+        },
+        {
+         "crew": "Hands",
+         "task": "pick 2 filament spools onto the bench"
+        },
+        {
+         "crew": "Wheels",
+         "task": "drive back to the Dock"
+        },
+        {
+         "crew": "Hands",
+         "task": "scrap the cracked spool"
+        }
+       ]
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 0,
+    "outputTokens": 0
+   }
+  },
+  {
+   "key": "4e80c70363b208a6",
+   "agent": "Rover",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "script_drive_13",
+      "name": "drive",
+      "input": {
+       "to": "Dock"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 0,
+    "outputTokens": 0
+   }
+  },
+  {
+   "key": "5c882c9f718d7d50",
+   "agent": "Rover",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "script_drive_16",
+      "name": "drive",
+      "input": {
+       "to": "Shelves"
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "script_stock_19",
+      "name": "stock",
+      "input": {
+       "item": "filament"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 0,
+    "outputTokens": 0
+   }
+  },
+  {
+   "key": "5fc828f0c4642169",
+   "agent": "Arm",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Done: scrapped cracked spool (cracked)."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 0,
+    "outputTokens": 0
+   }
+  },
+  {
+   "key": "7f34eb1f7eb15490",
+   "agent": "Arm",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "script_pick_32",
+      "name": "pick",
+      "input": {
+       "item": "filament",
+       "quantity": 2
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 0,
+    "outputTokens": 0
+   }
+  },
+  {
+   "key": "a0c79145880f7e6f",
+   "agent": "Arm",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Done: placed 2 x filament on the bench."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 0,
+    "outputTokens": 0
+   }
+  },
+  {
+   "key": "e09af16d83a8e993",
+   "agent": "Rover",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Back home, arrived at Dock after 40s."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 0,
+    "outputTokens": 0
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

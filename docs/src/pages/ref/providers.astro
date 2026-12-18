@@ -1,0 +1,173 @@
+---
+import Models from '../../components/diagrams/Models.astro'
+import { highlight } from '../../lib/highlight'
+import Ref from '../../layouts/Ref.astro'
+import { providerInfo } from '../../../../src/provider-info.ts'
+import Tin from '../../components/Tin.astro'
+import Shown from '../../components/Shown.astro'
+import { compile } from '../../../../src/compiler.ts'
+import { COSMOS_BASE_URL } from '../../../../src/cosmos-provider.ts'
+import { COSMOS_POLICY_URL } from '../../../../src/robot-cosmos.ts'
+import { bare } from '../../lib/ref-api'
+import { example, output } from '../../lib/examples'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const sections: [string, string][] = [
+  ['names', 'Names'], ['table', 'All'], ['local', 'Local'], ['claude', 'Claude'], ['openai', 'OpenAI'], ['openai-media', 'Sound and video'], ['gemini', 'Gemini'], ['bedrock', 'Bedrock'], ['routing', 'Fallback'], ['cosmos', 'Cosmos'],
+]
+
+// Cosmos: the serve scripts are shown as they are in tools/cosmos/; the outputs are those of tapes recorded on a Thor
+// (tests/cosmos-tapes.test.ts replays them and checks the same text)
+const repo = resolve(process.cwd(), '..')
+const file = (p: string) => readFileSync(resolve(repo, p), 'utf8').trimEnd()
+const watched: string = JSON.parse(file('tests/tapes/cosmos-watch.json')).model[0].response.content.find((b: any) => b.type === 'text').text.trim()
+const dreamed = '320x192, 49 frames, 3.0625 s, 301437 bytes'
+if (!file('tests/cosmos-tapes.test.ts').includes(dreamed)) throw new Error('docs: tests/cosmos-tapes.test.ts no longer checks the output ref/providers shows for dream.tin')
+const droid = bare(example('cosmos/droid'))
+// gpt-6.3-astra hears and watches: the example's output as tests/examples.test.ts replays it from its tape
+const media = bare(example('agents/openai-media'))
+const mediaOut = output('agents/openai-media')
+if (!mediaOut) throw new Error('docs: no recorded output for examples/agents/openai-media.tin')
+compile(droid) // checked here; it runs only with a policy server
+---
+<Ref slug="providers" sections={sections}>
+
+<Models />
+
+<h2 id="names">Naming a model</h2>
+<pre tabindex="0"><code set:html={highlight(`agent A { model: "openai:gpt-6.3-astra" }
+agent B { model: "claude-opus-5-5" }     // a Claude name needs no prefix
+agent C { model: "ollama:llama3.2" }     // on your machine
+agent D { model: "mock" }                // pretend model, works offline`)} /></pre>
+
+<h2 id="table">All providers</h2>
+<table>
+  <thead><tr><th>Example</th><th>Set</th></tr></thead>
+  <tbody>
+    {providerInfo.map((p) => (
+      <tr><td><code>"{p.example}"</code></td><td><code>{p.env[0]}</code></td></tr>
+    ))}
+  </tbody>
+</table>
+
+<h2 id="local">Local model</h2>
+<p>Apple silicon; until pulled, the mock answers and says so.</p>
+<pre tabindex="0"><code>{`tin model pull      # download it once (needs uv)
+tin model ls        # also: serve, stop`}</code></pre>
+
+<h2 id="claude">Claude</h2>
+<p>Set <code>ANTHROPIC_API_KEY</code> or <code>ANTHROPIC_AUTH_TOKEN</code>.</p>
+
+<h2 id="openai">OpenAI-style servers</h2>
+<pre tabindex="0"><code>OPENAI_BASE_URL=http://localhost:8000/v1 tin run main.tin     # vLLM
+OPENAI_BASE_URL=https://openrouter.ai/api/v1 OPENAI_API_KEY=… tin run main.tin
+OPENAI_HEADERS='&#123;"api-key":"…"&#125;' OPENAI_BASE_URL=https://my-gateway/v1 tin run main.tin</code></pre>
+
+<h2 id="openai-media">Sound and video</h2>
+<p><code>openai:gpt-6.3-astra</code> hears and watches.</p>
+<Shown code={media} cmd="tin run examples/agents/openai-media.tin" out={mediaOut} />
+<p class="out-label">recorded with gpt-6.3-astra</p>
+<table>
+  <thead><tr><th>Part</th><th>Goes as</th></tr></thead>
+  <tbody>
+    <tr><td><code>audio(bytes, "audio/wav")</code></td><td>inline; also mpeg, mp4, webm, ogg; 20 minutes at most</td></tr>
+    <tr><td><code>audio(pcm, "audio/pcm;rate=16000")</code></td><td>raw 16-bit mono samples, 8000 to 48000 Hz</td></tr>
+    <tr><td><code>video(bytes, "video/mp4")</code></td><td>uploaded to your OpenAI account once, kept a day; the API reads it with its own tool</td></tr>
+    <tr><td><code>videoFile("file-…")</code></td><td>a file you uploaded (purpose <code>user_data</code>)</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>An agent asked about a video has no <code>tools:</code>, and a typed reply needs <code>output: json</code>: the API takes no tools of yours beside a video.</li>
+  <li>No video URLs: pass the bytes.</li>
+  <li>The upload is remembered by its content for the conversation, and for the whole run under <code>tin run</code> and in a browser. A replay uploads nothing.</li>
+  <li><code>effort:</code> takes <code>low</code> to <code>max</code> on this model.</li>
+</ul>
+
+<h2 id="gemini">Gemini</h2>
+<p>Set <code>GEMINI_API_KEY</code>, or <code>VERTEX_API_KEY</code> for <code>vertex:</code>.</p>
+
+<h2 id="bedrock">Amazon Bedrock</h2>
+<pre tabindex="0"><code>AWS_BEARER_TOKEN_BEDROCK=… AWS_REGION=us-west-2 tin run main.tin
+AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… tin run main.tin</code></pre>
+
+<h2 id="routing">Fallback and routing</h2>
+<pre tabindex="0"><code set:html={highlight(`agent Helper { model: "openai:gpt-5.1 | anthropic:claude-opus-5-5 | ollama:llama3.2" }
+agent Triage { model: "route(by: openai:gpt-5.1-mini; quick: ollama:llama3.2; deep: claude-opus-5-5)" }`)} /></pre>
+
+<h2 id="cosmos">NVIDIA Cosmos 3</h2>
+<p>NVIDIA's world models on your own GPU: questions about video, new video, and robot actions.</p>
+<table>
+  <thead><tr><th>In Tin</th><th>Gives</th><th>Server, with its default</th></tr></thead>
+  <tbody>
+    <tr><td><code>model: "cosmos:edge-reasoner"</code></td><td>text, from text, images and video</td><td><code set:text={`COSMOS_BASE_URL=${COSMOS_BASE_URL}`} /></td></tr>
+    <tr><td><code>import "std/world"</code></td><td>video, from text or a first frame</td><td><code>COSMOS_GEN_URL=http://localhost:8460</code></td></tr>
+    <tr><td><code set:text={'cosmos("edge-policy?task=…")'} /></td><td>robot actions</td><td><code set:text={`COSMOS_POLICY_URL=${COSMOS_POLICY_URL}`} /></td></tr>
+  </tbody>
+</table>
+<table>
+  <thead><tr><th>Name or variable</th><th>Means</th></tr></thead>
+  <tbody>
+    <tr><td><code>cosmos:edge-reasoner</code></td><td>the served model <code>cosmos3-edge-reasoner</code>; a name starting with <code>cosmos</code> is kept</td></tr>
+    <tr><td><code>cosmos:</code></td><td>whatever the server serves</td></tr>
+    <tr><td><code>COSMOS_API_KEY</code></td><td>a key for the reasoner and video servers, if yours wants one</td></tr>
+    <tr><td><code>TIN_THINKING=adaptive</code></td><td>the reasoner thinks first (off by default)</td></tr>
+  </tbody>
+</table>
+<p>Ask the Edge reasoner questions about images and video. Tin sends no output limit unless a <code>tokenBudget</code> sets one, so a reply may use what the served context leaves.</p>
+
+<h3 id="cosmos-reasoner">Watch a video</h3>
+<Shown code={bare(example('cosmos/watch'))} cmd="COSMOS_BASE_URL=http://<host>:8461 COSMOS_CLIP=clip.mp4 tin run watch.tin" out={watched} />
+<p class="out-label">recorded on a Jetson AGX Thor</p>
+<p>An image goes in the same way: <code>image(bytes, "image/png")</code>.</p>
+
+<h3 id="cosmos-video">Make a video</h3>
+<Shown code={bare(example('cosmos/dream'))} cmd="COSMOS_GEN_URL=http://<host>:8460 tin run dream.tin" out={dreamed} />
+<p class="out-label">recorded on a Jetson AGX Thor</p>
+
+<h3 id="cosmos-policy">Drive a robot</h3>
+<p>For the Franka Panda in MuJoCo; every row passes the <a href="../robot/#gate">safety gate</a>.</p>
+<Shown code={droid} />
+<pre tabindex="0"><code>COSMOS_POLICY_URL=ws://&lt;host&gt;:8462 tin run droid.tin</code></pre>
+<table>
+  <thead><tr><th>In the name</th><th>Sets</th></tr></thead>
+  <tbody>
+    <tr><td><code>edge-policy</code></td><td>the policy</td></tr>
+    <tr><td><code>task=…</code></td><td>the instruction</td></tr>
+    <tr><td><code>cameras=…</code></td><td><code>policy:world</code> camera pairs</td></tr>
+    <tr><td><code>steps=</code>, <code>seed=</code></td><td>denoising steps, the seed</td></tr>
+    <tr><td><code>blend=0</code></td><td>rows over which a new chunk eases in (0 to 32)</td></tr>
+    <tr><td><code>fps=15</code></td><td>rows played a second (1 to 30)</td></tr>
+  </tbody>
+</table>
+<p>The example shows the control loop and the safety gate in MuJoCo.</p>
+<Tin fails program code={`
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  let r = arm.run(cosmos("edge-policy?task=wave"), 1s, 15Hz)
+}
+`} />
+
+<h3 id="cosmos-serve">Serve it</h3>
+<p>Run on a Jetson AGX Thor (JetPack 7.0, MAXN) with Docker. Each model is a 9.2 GB download with its own licence on Hugging Face.</p>
+<pre tabindex="0"><code>{`mkdir -p ~/cosmos-tin && cd ~/cosmos-tin
+echo 'HF_TOKEN=…' > .docker.env     # the containers read it
+export HF_TOKEN=…                   # the downloads read it
+pip install huggingface_hub`}</code></pre>
+<p>Save as <code>dl.py</code>:</p>
+<pre tabindex="0"><code>{file('tools/cosmos/dl.py')}</code></pre>
+<pre tabindex="0"><code>{`python3 dl.py nvidia/Cosmos3-Edge                 # 9.2 GB: reasoner and video
+python3 dl.py nvidia/Cosmos3-Edge-Policy-DROID    # 9.2 GB: robot policy`}</code></pre>
+<p>Reasoner, port 8461:</p>
+<pre tabindex="0"><code>{file('tools/cosmos/serve-reason.sh')}</code></pre>
+<p>Video, port 8460:</p>
+<pre tabindex="0"><code>{file('tools/cosmos/serve-omni.sh')}</code></pre>
+<p>Robot policy, port 8462 (ready in about 80 s). Save as <code>policy.Dockerfile</code>:</p>
+<pre tabindex="0"><code>{file('tools/cosmos/policy.Dockerfile')}</code></pre>
+<pre tabindex="0"><code>{`git clone --depth 1 https://github.com/NVIDIA/cosmos-framework.git ~/cosmos-tin/cosmos-framework
+docker build -t cosmos-policy-img -f policy.Dockerfile .`}</code></pre>
+<pre tabindex="0"><code>{file('tools/cosmos/serve-policy.sh')}</code></pre>
+
+</Ref>

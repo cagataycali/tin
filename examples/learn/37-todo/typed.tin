@@ -1,0 +1,14 @@
+type Job = {
+  /// A short name for the job
+  title: string
+  /// How many hours it takes
+  hours: int
+}
+
+agent Planner { model: "mock" }
+
+fn main() {
+  let job: Job = Planner("The job 'write docs' takes 2 hours.")
+  print(job)
+  print("{job.title} takes {job.hours} hours")
+}

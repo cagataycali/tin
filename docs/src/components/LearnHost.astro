@@ -1,0 +1,16 @@
+---
+// A JavaScript host snippet (chapter 28): examples/learn/<file>.mjs, run with Node at build.
+// Its output must equal <file>.out, so the page can't drift from the runtime's API.
+import { hostSource } from '../lib/learn-files'
+import { runHost } from '../lib/learn-run'
+interface Props { file: string }
+const { file } = Astro.props
+const src = hostSource(file)
+const text = await runHost(file)
+const name = file.split('/').pop() + '.mjs'
+---
+<figure class="ex learn-ex" data-tin-file={`examples/learn/${file}.mjs`}>
+  <figcaption><span>{name}</span><code class="cmd">node {name}</code></figcaption>
+  <pre class="code" tabindex="0"><code class="lang-js">{src.trimEnd()}</code></pre>
+  <pre tabindex="0" class="out" aria-label="output"><code>{text}</code></pre>
+</figure>

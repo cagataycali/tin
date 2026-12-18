@@ -1,0 +1,17 @@
+// Each variant can carry its own data.
+type Shape =
+  | Circle { radius: float }
+  | Rect { width: float, height: float }
+  | Point
+
+fn area(s: Shape): float => match s {
+  Circle { radius } => PI * radius * radius
+  Rect { width, height } => width * height
+  Point => 0.0
+}
+
+fn main() {
+  print(area(Circle { radius: 1.0 }))
+  print(area(Rect { width: 2.0, height: 3.0 }))
+  print(area(Point))
+}

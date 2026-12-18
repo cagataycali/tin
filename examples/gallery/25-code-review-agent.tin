@@ -1,0 +1,40 @@
+// run: --replay tests/tapes/gallery-25-code-review-agent.json
+// Code review agent: Claude reads a pull request's diff through a tool and answers in a Tin type (a verdict and
+// comments pinned to file and line), so CI can fail the build on a blocking comment without parsing prose.
+// npm test replays a recorded Claude Haiku run; tin run calls Bedrock.
+
+type Severity = | Blocking | Suggestion | Nit
+type Comment = { file: string, line: int, severity: Severity, text: string }
+type Review = { approve: bool, summary: string, comments: Comment[] }
+
+/// The unified diff of the pull request under review.
+tool fn diff(): string => [
+  r#"--- a/src/cart.ts"#,
+  r#"+++ b/src/cart.ts"#,
+  r#"@@ -10,6 +10,9 @@ export function total(cart: Cart): number {"#,
+  r#"   let sum = 0"#,
+  r#"-  for (const item of cart.items) sum += item.price * item.qty"#,
+  r#"+  for (let i = 0; i <= cart.items.length; i++) {"#,
+  r#"+    sum += cart.items[i].price * cart.items[i].qty"#,
+  r#"+  }"#,
+  r#"   return sum"#,
+  r#" }"#,
+].join("\n")
+
+/// Reviews pull requests for correctness first, style last.
+agent Reviewer {
+  model: "bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  system: "Review the diff from the diff tool. Line numbers are those of the new file. Only comment on real problems."
+  tools: [diff]
+}
+
+fn main() {
+  let r: Review = Reviewer("Review this pull request.")
+  print("{if r.approve { "approved" } else { "changes requested" }}: {r.summary}")
+  for c in r.comments { print("  {c.file}:{c.line} [{c.severity}] {c.text}") }
+  let blocking = r.comments.filter(c => match c.severity {
+    Blocking => true,
+    _ => false,
+  }).len
+  print(if blocking > 0 { "CI: fail ({blocking} blocking)" } else { "CI: pass" })
+}

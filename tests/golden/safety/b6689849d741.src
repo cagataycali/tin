@@ -1,0 +1,9 @@
+
+/// Read something.
+tool fn peek(x: string): string => x
+/// Do something irreversible.
+guarded tool fn launch(x: string): string => "launched {x}"
+
+agent A { model: "mock"
+ tools: [launch] }
+fn main() { print(A("launch 'y'")) }

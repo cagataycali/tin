@@ -1,0 +1,13 @@
+agent A
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model
+
+tools
+  pick  guarded  pure
+
+main
+  capabilities:    js, output
+  outside code:    js "node:child_process" (execSync)
+[exit 0]

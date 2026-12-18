@@ -1,0 +1,5 @@
+agent A {
+  model: "claude-haiku-4-5"
+  mcpServers: { x: { token: "t" } }
+}
+fn main() { print(A("q")) }

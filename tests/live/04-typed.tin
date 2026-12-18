@@ -1,0 +1,76 @@
+// Live case 4: typed replies. The type you ask for decides the shape: int, bool, float,
+// a record with an enum and an Option, a list of records, a sum type with payloads.
+
+type Size = | Small | Medium | Large
+
+type Order = {
+  /// What the customer wants to drink
+  drink: string
+  size: Size
+  /// How many cups
+  quantity: int
+  /// Extra requests, if any
+  notes: Option<string>
+}
+
+type Shape = | Circle { r: float } | Rect { w: float, h: float }
+
+type Num = { value: float }
+
+type City = {
+  /// The capital city's name
+  name: string
+  /// Country name in English
+  country: string
+}
+
+/// The menu price of one cup, in cents.
+tool fn price(drink: string, size: Size): int => match size {
+  Small => 300
+  Medium => 350
+  Large => 400
+}
+
+agent Clerk {
+  system: "You take coffee orders. Use the price tool when asked about cost."
+  tools: [price]
+  on toolCall(name, input) => print("call Clerk {name} {input}")
+}
+agent Facts { system: "Answer precisely." }
+
+fn check(name: string, ok: bool, detail: string) {
+  if ok { print("ok {name}") } else { print("not ok {name}: {detail}") }
+}
+
+fn main() {
+  let n: int = Facts("How many legs does a spider have?")
+  check("typed.int", n == 8, "{n}")
+
+  let b: bool = Facts("Is 17 a prime number?")
+  check("typed.bool", b, "{b}")
+
+  let f: Num = Facts("What is 1.5 times 3? Exact value.")
+  check("typed.float", f.value > 4.49 && f.value < 4.51, "{f.value}")
+
+  let o: Order = Clerk("Two large oat lattes please, extra hot.")
+  check("typed.record.enum", o.size == Large, "{o.size}")
+  check("typed.record.int", o.quantity == 2, "{o.quantity}")
+  check("typed.record.string", o.drink.lower().contains("latte"), o.drink)
+  check("typed.record.some", match o.notes { Some(t) => t.lower().contains("hot"), None => false }, "{o.notes}")
+
+  Clerk.reset()
+  let o2: Order = Clerk("One small filter coffee. No extras, no notes.")
+  check("typed.record.none", o2.notes == None || match o2.notes { Some(t) => t.trim() == "", None => true }, "{o2.notes}")
+
+  let cities: City[] = Facts("List the capitals of France, Japan and Kenya.")
+  check("typed.list.len", cities.len == 3, "{cities.len}")
+  check("typed.list.values", cities.len == 3 && cities[1].name.contains("Tokyo"), "{cities}")
+
+  let s: Shape = Facts("A rectangle 2 wide and 3 tall, as a shape.")
+  check("typed.sum.payload", match s { Rect { w, h } => w == 2.0 && h == 3.0, Circle { r } => false }, "{s}")
+
+  let cost: int = Clerk("What does one medium latte cost, in cents? Use the price tool.")
+  check("typed.after-tool", cost == 350, "{cost}")
+  // 8 typed Facts calls take 8 model calls (plus 1 per tool round) when no answer needed a retry
+  print("info typed.retries Facts turns={Facts.turns()} for 5 typed calls")
+}

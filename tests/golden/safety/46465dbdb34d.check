@@ -1,0 +1,7 @@
+error: unknown type 'Observation'
+ --> 46465dbdb34d.tin:5:55
+  |
+5 | fn __policy_ext_act(e: inout PolicyHandle, w: int, o: Observation, period: float): Option<Pose> => None
+  |                                                       ^^^^^^^^^^^
+  = note: the types are int, i64, float, bool, char, string, T[], Option<T>, Result<T, E>, Map<K, V>, Set<T> and the ones the program declares with `type`
+[exit 1]

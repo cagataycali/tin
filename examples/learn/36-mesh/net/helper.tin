@@ -1,0 +1,16 @@
+// An agent the mesh can ask. Only signed asks reach it.
+import "std/mesh"
+
+agent Helper { model: "mock", system: "You answer questions about the lab." }
+
+fn main() {
+  let s = mesh.serve("helper").unwrap()
+  match s.next(30s) {
+    Ok(Some(a)) => {
+      s.reply(a, Helper.ask(a.text)).unwrap()
+      print("helper: answered an ask signed by {a.by}")
+    }
+    Ok(None) => print("helper: nobody asked")
+    Err(e) => print("helper: {e}")
+  }
+}

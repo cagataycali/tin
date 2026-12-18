@@ -1,0 +1,40 @@
+// Robot arm pick and place: a Franka Panda (its MuJoCo kinematic chain) solves inverse kinematics for points above
+// and at a cube, moves through them, carries the cube to a bin and checks how far the hand is from each target (this chain
+// has no gripper joint: a real one would close at "cube" and open at "bin").
+// Runs in simulation; the same program drives a real arm once the robot line names its hardware.
+robot Arm = panda
+
+type Stop = { name: string, x: float, y: float, z: float }
+
+fn main() {
+  var arm = Arm()
+  print("joints: {arm.jointNames()}")
+  let cube = Stop { name: "cube", x: 0.5, y: 0.1, z: 0.05 }
+  let bin = Stop { name: "bin", x: 0.35, y: -0.3, z: 0.15 }
+  let path = [
+    Stop { name: "above cube", x: cube.x, y: cube.y, z: 0.25 },
+    cube,
+    Stop { name: "lift", x: cube.x, y: cube.y, z: 0.3 },
+    Stop { name: "above bin", x: bin.x, y: bin.y, z: 0.3 },
+    bin,
+  ]
+  for s in path {
+    match arm.ikPoint(s.x, s.y, s.z) {
+      Ok(p) => {
+        arm.reach(p, 1s)
+        arm.wait(300ms)
+        let at = arm.endEffector().unwrap().pos
+        let dx = at[0] - s.x
+        let dy = at[1] - s.y
+        let dz = at[2] - s.z
+        let mm = (dx * dx + dy * dy + dz * dz).sqrt() * 1000.0
+        print("{s.name:<11} ({s.x}, {s.y}, {s.z}) off by {mm.fixed(1)} mm")
+      },
+      Err(e) => {
+        print("{s.name}: cannot reach: {e}")
+        return
+      },
+    }
+  }
+  print("placed after {arm.observe().t}")
+}

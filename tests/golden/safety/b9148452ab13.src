@@ -1,0 +1,6 @@
+type Cmd = { prog: string, args: string[] }
+tool fn t(c: Cmd): Result<ExecResult, string> => exec(c.prog, c.args)
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

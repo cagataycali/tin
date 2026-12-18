@@ -1,0 +1,6 @@
+error: the handler's parameter is always a Request; write `(req)` without a type
+ --> 45b16ce6c8ee.tin:1:46
+  |
+1 | server Api grants [net.listen] { get "/" (req: Request) => "a" }
+  |                                              ^
+[exit 1]

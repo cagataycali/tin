@@ -1,0 +1,13 @@
+/// Look up a price, in cents.
+tool fn price(item: string): int => 300
+
+/// Charge a card. A person approves every charge.
+guarded tool fn charge(card: string, cents: int): string => "charged {cents}"
+
+/// Takes orders. It can no longer charge on its own: the Cashier does that.
+agent Till { model: "mock", tools: [price, Cashier] }
+
+/// Charges cards, after a person approves.
+agent Cashier { model: "mock", tools: [charge] }
+
+fn main() {}

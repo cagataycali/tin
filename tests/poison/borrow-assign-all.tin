@@ -1,0 +1,22 @@
+// push, index, field, map and compound assignment whose value changes the target
+type P = { rows: string[][], at: int }
+fn P.grow(p: inout P): string { for i in 0..40 { p.rows.push(["g{i}"]) }
+  p.at += 1
+  "v{p.at}" }
+fn P.fresh(p: inout P): string[] { p.rows = [["f{1}"], ["f{2}"]]
+  ["n{3}"] }
+fn main() { var p = P { rows: [["a{1}"], ["b{2}"]], at: 0 }
+  p.rows[0].push(p.grow())
+  p.rows[1][0] = p.grow()
+  p.rows[p.at - 1] = p.fresh()
+  p.rows.push(p.fresh())
+  var m: Map<string, string[]> = newMap()
+  m["k{1}"] = { m = newMap()
+    ["z{1}"] }
+  var j = ["j{2}", "k"]
+  print("{p.rows} {m} {j}")
+  var ns = [1, 2]
+  ns[0] += { for i in 0..60 { ns.push(i) }
+    5 }
+  var js = [9, 9, 9]
+  print("{ns[0]} {ns.len} {js}") }

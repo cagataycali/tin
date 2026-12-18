@@ -1,0 +1,10 @@
+// A message may not choose which file this program reads.
+import "std/mesh"
+
+fn main() {
+  let wishes = mesh.subscribe("lab/wishes")
+  match wishes.next(10s) {
+    Ok(Some(name)) => print(readFile(name.asStr().or("")).isOk())
+    _ => print("nothing came")
+  }
+}

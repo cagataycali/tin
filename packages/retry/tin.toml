@@ -1,0 +1,10 @@
+[package]
+name = "@tin/retry"
+version = "0.1.0"
+description = "Retry a fallible call with exponential backoff and jitter; deadlines."
+license = "Apache-2.0"
+repository = "https://github.com/cagataycali/tin"
+
+# caps: clock, random
+# (Capabilities are computed from the code by the compiler; tin publish prints them. This line is the
+#  declared expectation, checked by scripts/check-pkg-caps.mjs.)

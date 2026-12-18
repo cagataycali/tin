@@ -1,0 +1,14 @@
+agent A
+  tools:           launchTwo (guarded)
+  can call freely: nothing
+  needs approval:  launch, launchTwo  (pre-approve: TIN_APPROVE=launch,launchTwo)
+  capabilities:    model
+
+tools
+  peek       free     pure
+  launch     guarded  pure
+  launchTwo  guarded  pure
+
+main
+  capabilities:    model, output
+[exit 0]

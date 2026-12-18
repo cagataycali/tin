@@ -1,0 +1,217 @@
+// The agent's request options (src/agent-opts.ts writes them; req.options) for the providers other than the
+// Anthropic Messages API (that one is anthropicApplyOptions in anthropic.tin). Every provider honours
+// `headers:` and `body:`; the rest map onto each API's own names, and an option a provider has no equivalent
+// for is an error (checkOptions), never dropped.
+
+fn __tool_choice_word(opts: Json): string => opts.field("toolChoice").field("type").asStr().or("")
+
+fn __no_parallel(opts: Json): bool => !opts.field("parallelTools").asBool().or(true)
+
+// OpenAI reasoning efforts: none, minimal, low, medium, high, xhigh, max (gpt-6.3-astra); which one a model takes is the
+// API's to say, and it names the ones it does
+fn __openai_effort(e: string, label: string): Result<bool, ModelError> {
+  if !["none", "minimal", "low", "medium", "high", "xhigh", "max"].contains(e) { return Err(modelError("{label} has effort none, minimal, low, medium, high, xhigh or max, not '{e}'")) }
+  Ok(true)
+}
+
+/// OpenAI Chat Completions (and every OpenAI-compatible server, Llama API too).
+fn openaiApplyOptions(body: Json, headers: (string, string)[], opts: Json, label: string): Result<((Json, (string, string)[])), ModelError> {
+  if opts.isNull() { return Ok((body, headers)) }
+  checkOptions(opts, label, ["headers", "body", "temperature", "topP", "stop", "toolChoice", "parallelTools", "effort", "metadata", "serviceTier", "output", "verbosity"])?
+  var b = body
+  if opts.has("temperature") { b = b.with("temperature", opts.field("temperature")) }
+  if opts.has("topP") { b = b.with("top_p", opts.field("topP")) }
+  match opts.field("verbosity").asStr() { Some(v) => { b = b.with("verbosity", Str(v)) }, None => {} }
+  if opts.has("stop") { b = b.with("stop", opts.field("stop")) }
+  let w = __tool_choice_word(opts)
+  if w == "auto" || w == "none" { b = b.with("tool_choice", Str(w)) }
+  else if w == "any" { b = b.with("tool_choice", Str("required")) }
+  else if w == "tool" { b = b.with("tool_choice", Obj([("type", Str("function")), ("function", Obj([("name", opts.field("toolChoice").field("name"))]))])) }
+  if __no_parallel(opts) { b = b.with("parallel_tool_calls", Bool(false)) }
+  match opts.field("effort").asStr() {
+    Some(e) => {
+      __openai_effort(e, label)?
+      b = b.with("reasoning_effort", Str(e))
+    }
+    None => {}
+  }
+  match opts.field("metadata").field("user_id").asStr() { Some(u) => { b = b.with("user", Str(u)) }, None => {} }
+  match opts.field("serviceTier").asStr() { Some(t) => { b = b.with("service_tier", Str(if t == "standard_only" { "default" } else { t })) }, None => {} }
+  Ok((withOptionBody(b, opts), withOptionHeaders(headers, opts)))
+}
+
+// a serverTools entry as an OpenAI built-in tool: webSearch → web_search, codeExecution → code_interpreter,
+// fileSearch / imageGeneration (version "openai") as they are; what OpenAI has no equivalent for is an error
+fn __openai_server_tool(t: Json, label: string): Result<Json, ModelError> {
+  let ty = t.field("type").asStr().or("")
+  let name = t.field("name").asStr().or("")
+  if ty.endsWith("_openai") {
+    return Ok(Obj(filter(t.entries(), (kv) => kv.0 != "name")).with("type", Str(ty.slice(0, ty.len - 7))))
+  }
+  if name == "web_search" {
+    var w = Obj([("type", Str("web_search"))])
+    for kv in t.entries() {
+      if kv.0 == "type" || kv.0 == "name" { continue }
+      if kv.0 == "allowed_domains" { w = w.with("filters", Obj([("allowed_domains", kv.1)])) }
+      else if kv.0 == "user_location" { w = w.with("user_location", kv.1) }
+      else if kv.0 == "max_uses" { return Err(modelError("{label}: web search has no maxUses (OpenAI's web_search tool decides how often it searches)")) }
+      else if kv.0 == "blocked_domains" { return Err(modelError("{label}: web search takes allowedDomains, not blockedDomains")) }
+      else { return Err(modelError("{label}: web search has no setting {kv.0}")) }
+    }
+    return Ok(w)
+  }
+  if name == "code_execution" { return Ok(Obj([("type", Str("code_interpreter")), ("container", Obj([("type", Str("auto"))]))])) }
+  Err(modelError("{label} has no {name} server tool: OpenAI's are webSearch, codeExecution, fileSearch and imageGeneration"))
+}
+
+/// OpenAI Responses.
+fn responsesApplyOptions(body: Json, headers: (string, string)[], opts: Json, label: string): Result<((Json, (string, string)[])), ModelError> {
+  if opts.isNull() { return Ok((body, headers)) }
+  checkOptions(opts, label, ["headers", "body", "temperature", "topP", "toolChoice", "parallelTools", "effort", "metadata", "serviceTier", "output", "verbosity", "reasoningSummary", "serverTools", "serverBetas"])?
+  var b = body
+  if opts.has("temperature") { b = b.with("temperature", opts.field("temperature")) }
+  if opts.has("topP") { b = b.with("top_p", opts.field("topP")) }
+  match opts.field("verbosity").asStr() { Some(v) => { b = b.with("text", b.field("text").with("verbosity", Str(v))) }, None => {} }
+  // serverTools (src/server-tools.ts lowers them in the Anthropic shape): OpenAI's built-in tools, after the function tools
+  let server = opts.field("serverTools").items()
+  if server.len > 0 {
+    var all = b.field("tools").items()
+    for t in server { all.push(__openai_server_tool(t, label)?) }
+    b = b.with("tools", Arr(all))
+  }
+  match opts.field("reasoningSummary").asStr() { Some(v) => { b = b.with("reasoning", b.field("reasoning").with("summary", Str(v))) }, None => {} }
+  let w = __tool_choice_word(opts)
+  if w == "auto" || w == "none" { b = b.with("tool_choice", Str(w)) }
+  else if w == "any" { b = b.with("tool_choice", Str("required")) }
+  else if w == "tool" { b = b.with("tool_choice", Obj([("type", Str("function")), ("name", opts.field("toolChoice").field("name"))])) }
+  if __no_parallel(opts) { b = b.with("parallel_tool_calls", Bool(false)) }
+  match opts.field("effort").asStr() {
+    Some(e) => {
+      __openai_effort(e, label)?
+      b = b.with("reasoning", b.field("reasoning").with("effort", Str(e)))
+    }
+    None => {}
+  }
+  match opts.field("metadata").field("user_id").asStr() { Some(u) => { b = b.with("user", Str(u)) }, None => {} }
+  match opts.field("serviceTier").asStr() { Some(t) => { b = b.with("service_tier", Str(if t == "standard_only" { "default" } else { t })) }, None => {} }
+  Ok((withOptionBody(b, opts), withOptionHeaders(headers, opts)))
+}
+
+/// Gemini generateContent: sampling in generationConfig, thinking as thinkingConfig, toolChoice as toolConfig.
+fn geminiApplyOptions(body: Json, headers: (string, string)[], opts: Json): Result<((Json, (string, string)[])), ModelError> {
+  if opts.isNull() { return Ok((body, headers)) }
+  checkOptions(opts, "gemini", ["headers", "body", "temperature", "topP", "topK", "stop", "toolChoice", "thinking", "thinkingDisplay", "effort", "output", "serverTools"])?
+  var b = body
+  var gc = b.field("generationConfig")
+  if opts.has("temperature") { gc = gc.with("temperature", opts.field("temperature")) }
+  if opts.has("topP") { gc = gc.with("topP", opts.field("topP")) }
+  if opts.has("topK") { gc = gc.with("topK", opts.field("topK")) }
+  if opts.has("stop") { gc = gc.with("stopSequences", opts.field("stop")) }
+  let th = opts.field("thinking").field("type").asStr().or("")
+  if th == "adaptive" { gc = gc.with("thinkingConfig", Obj([("thinkingBudget", jint(0 - 1)), ("includeThoughts", Bool(true))])) }
+  else if th == "enabled" { gc = gc.with("thinkingConfig", Obj([("thinkingBudget", opts.field("thinking").field("budget")), ("includeThoughts", Bool(true))])) }
+  else if th == "disabled" { gc = gc.with("thinkingConfig", Obj([("thinkingBudget", jint(0))])) }
+  else if th.len > 0 { return Err(modelError("gemini has thinking: adaptive, budget(n) or off, not {th}")) }
+  // effort: the Gemini 3 thinking level (low | medium | high; xhigh and max ask for high)
+  match opts.field("effort").asStr() {
+    Some(e) => {
+      let level = if e == "xhigh" || e == "max" { "high" } else { e }
+      // a level and a budget together are a 400, so the level replaces any budget
+      var tc = Obj([("thinkingLevel", Str(level))])
+      match gc.field("thinkingConfig").field("includeThoughts") { Bool(v) => { tc = tc.with("includeThoughts", Bool(v)) }, _ => {} }
+      gc = gc.with("thinkingConfig", tc)
+    }
+    None => {},
+  }
+  // thinkingDisplay: omitted keeps the thought summaries out of the reply (they are not shown anyway)
+  if opts.field("thinkingDisplay").asStr().or("") == "omitted" && !gc.field("thinkingConfig").isNull() { gc = gc.with("thinkingConfig", gc.field("thinkingConfig").with("includeThoughts", Bool(false))) }
+  b = b.with("generationConfig", gc)
+  // serverTools (src/server-tools.ts gives them in the Anthropic shape): Gemini's built-in tools by name
+  var builtins: Json[] = []
+  for t in opts.field("serverTools").items() {
+    let n = t.field("name").asStr().or("")
+    if n == "web_search" { builtins.push(Obj([("googleSearch", Obj([]))])) }
+    else if n == "code_execution" { builtins.push(Obj([("codeExecution", Obj([]))])) }
+    else if n == "web_fetch" { builtins.push(Obj([("urlContext", Obj([]))])) }
+    else { return Err(modelError("gemini has serverTools webSearch (Google Search), codeExecution and webFetch (URL context), not {n}")) }
+  }
+  if builtins.len > 0 {
+    var all = b.field("tools").items()
+    for t in builtins { all.push(t) }
+    b = b.with("tools", Arr(all))
+  }
+  let w = __tool_choice_word(opts)
+  if w.len > 0 {
+    let mode = if w == "auto" { "AUTO" } else if w == "none" { "NONE" } else { "ANY" }
+    var fc = Obj([("mode", Str(mode))])
+    if w == "tool" { fc = fc.with("allowedFunctionNames", Arr([opts.field("toolChoice").field("name")])) }
+    b = b.with("toolConfig", Obj([("functionCallingConfig", fc)]))
+  }
+  Ok((withOptionBody(b, opts), withOptionHeaders(headers, opts)))
+}
+
+/// Ollama /api/chat: sampling in options, thinking as think.
+fn ollamaApplyOptions(body: Json, headers: (string, string)[], opts: Json): Result<((Json, (string, string)[])), ModelError> {
+  if opts.isNull() { return Ok((body, headers)) }
+  checkOptions(opts, "ollama", ["headers", "body", "temperature", "topP", "topK", "stop", "thinking"])?
+  var b = body
+  var o = b.field("options")
+  if opts.has("temperature") { o = o.with("temperature", opts.field("temperature")) }
+  if opts.has("topP") { o = o.with("top_p", opts.field("topP")) }
+  if opts.has("topK") { o = o.with("top_k", opts.field("topK")) }
+  if opts.has("stop") { o = o.with("stop", opts.field("stop")) }
+  b = b.with("options", o)
+  let th = opts.field("thinking").field("type").asStr().or("")
+  if th == "disabled" { b = b.with("think", Bool(false)) }
+  else if th == "adaptive" { b = b.with("think", Bool(true)) }
+  else if th.len > 0 { return Err(modelError("ollama has thinking: adaptive or off (no budget), not {th}")) }
+  Ok((withOptionBody(b, opts), withOptionHeaders(headers, opts)))
+}
+
+/// Bedrock Converse: inferenceConfig, toolConfig.toolChoice, and Claude's own fields (thinking, top_k, betas)
+/// in additionalModelRequestFields.
+fn bedrockApplyOptions(body: Json, opts: Json, claude: bool): Result<Json, ModelError> {
+  if opts.isNull() { return Ok(body) }
+  let anthropicOnly = ["thinking", "thinkingDisplay", "interleaved", "betas", "topK", "effort"]
+  var supported = ["headers", "body", "temperature", "topP", "stop", "toolChoice"]
+  if claude { for k in anthropicOnly { supported.push(k) } }
+  checkOptions(opts, "bedrock", supported)?
+  var b = body
+  var ic = b.field("inferenceConfig")
+  if opts.has("temperature") { ic = ic.with("temperature", opts.field("temperature")) }
+  if opts.has("topP") { ic = ic.with("topP", opts.field("topP")) }
+  if opts.has("stop") { ic = ic.with("stopSequences", opts.field("stop")) }
+  b = b.with("inferenceConfig", ic)
+  let w = __tool_choice_word(opts)
+  if w.len > 0 {
+    if w == "none" { return Err(modelError("bedrock (Converse) has toolChoice auto, any or a tool, not none")) }
+    if b.field("toolConfig").isNull() { return Err(modelError("toolChoice: this agent sends no tools")) }
+    let choice = if w == "tool" { Obj([("tool", Obj([("name", opts.field("toolChoice").field("name"))]))]) } else { Obj([(w, Obj([]))]) }
+    b = b.with("toolConfig", b.field("toolConfig").with("toolChoice", choice))
+  }
+  if claude {
+    var extra = b.field("additionalModelRequestFields")
+    if extra.isNull() { extra = Obj([]) }
+    let th = opts.field("thinking")
+    if !th.isNull() {
+      let t = th.field("type").asStr().or("")
+      var cfg = Obj([("type", Str(t))])
+      if t == "enabled" {
+        let budget = th.field("budget").asInt().or(1024)
+        cfg = cfg.with("budget_tokens", jint(budget))
+        let maxTokens = ic.field("maxTokens").asInt().or(0)
+        if maxTokens > 0 && maxTokens <= budget && !opts.field("interleaved").asBool().or(false) { b = b.with("inferenceConfig", ic.with("maxTokens", jint(budget + max(1024, maxTokens)))) }
+      }
+      match opts.field("thinkingDisplay").asStr() { Some(d) => { cfg = cfg.with("display", Str(d)) }, None => {} }
+      extra = extra.with("thinking", cfg)
+    }
+    if opts.has("topK") { extra = extra.with("top_k", opts.field("topK")) }
+    match opts.field("effort").asStr() { Some(e) => { extra = extra.with("output_config", Obj([("effort", Str(e))])) }, None => {} }
+    var betas: Json[] = []
+    if opts.field("interleaved").asBool().or(false) { betas.push(Str("interleaved-thinking-2025-05-14")) }
+    for x in opts.field("betas").items() { betas.push(x) }
+    if betas.len > 0 { extra = extra.with("anthropic_beta", Arr(betas)) }
+    if extra.entries().len > 0 { b = b.with("additionalModelRequestFields", extra) }
+  }
+  Ok(withOptionBody(b, opts))
+}

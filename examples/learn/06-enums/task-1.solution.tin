@@ -1,0 +1,16 @@
+type Coin = | Penny | Nickel | Dime | Quarter
+
+fn cents(c: Coin): int => match c {
+  Penny => 1
+  Nickel => 5
+  Dime => 10
+  Quarter => 25
+}
+
+fn main() {
+  var total = 0
+  for c in [Quarter, Dime, Dime, Penny] {
+    total += cents(c)
+  }
+  print("{total} cents")
+}

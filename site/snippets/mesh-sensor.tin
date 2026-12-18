@@ -1,0 +1,11 @@
+import "std/mesh"
+
+fn main() {
+  let s = mesh.serve("sensor").unwrap()
+  match s.next(30s) {
+    Ok(Some(a)) => {
+      s.reply(a, "21 degrees.").unwrap()
+    }
+    _ => print("nobody asked")
+  }
+}

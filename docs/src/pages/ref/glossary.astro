@@ -1,0 +1,16 @@
+---
+import Ref from '../../layouts/Ref.astro'
+import { glossary } from '../../lib/glossary'
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const terms = [...glossary].sort((a, b) => a.term.localeCompare(b.term))
+---
+<Ref slug="glossary" sections={terms.map((t) => [t.id, t.term] as [string, string])}>
+  <dl class="glossary">
+    {terms.map((t) => (
+      <div class="g-term" id={t.id}>
+        <dt><a class="anchor" href={`${base}${t.see}`}>{t.term}</a></dt>
+        <dd>{t.def}</dd>
+      </div>
+    ))}
+  </dl>
+</Ref>

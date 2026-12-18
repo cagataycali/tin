@@ -1,0 +1,338 @@
+// OpenAI Chat Completions, streamed: the Tin version of src/openai-provider.ts. Also the provider
+// for every OpenAI-compatible endpoint (vLLM, LM Studio, llama.cpp, Together, Groq, OpenRouter,
+// LiteLLM, Mistral, Writer, the Vercel AI Gateway, ...): set baseUrl and the knobs below.
+
+/// How to reach a Chat Completions endpoint.
+type OpenAIOptions = {
+  apiKey: string,
+  /// up to and including the version segment, e.g. http://localhost:8000/v1
+  baseUrl: string,
+  /// extra request headers, in order
+  headers: (string, string)[],
+  retries: int,
+  retryDelay: Duration,
+  /// "max_tokens" or "max_completion_tokens"; "" = the second for api.openai.com, the first elsewhere
+  maxTokensField: string,
+  /// ask for token usage in the stream
+  streamUsage: bool,
+  /// extra body fields (temperature, reasoning_effort, ...): an object, or Null
+  params: Json,
+  /// the name used in error messages
+  label: string,
+  /// "yes", "no", or "" (= yes for api.openai.com only)
+  needsKey: string,
+  /// the message when a key is needed and missing ("" = the OpenAI one)
+  noKey: string,
+  /// "openai" or "mistral" (9-character tool-call ids, tool results carry the tool's name)
+  dialect: string,
+  /// send "" instead of null as the content of an assistant turn that only calls tools
+  noNullContent: bool,
+}
+
+fn openaiOptions(): OpenAIOptions => OpenAIOptions {
+  apiKey: "", baseUrl: "https://api.openai.com/v1", headers: [], retries: 2, retryDelay: 500ms, maxTokensField: "",
+  streamUsage: true, params: Null, label: "openai", needsKey: "", noKey: "", dialect: "openai", noNullContent: false,
+}
+
+fn __base36(x: i64): string {
+  if x == 0 { return "0" }
+  let digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+  var n = x
+  var out = ""
+  let b: i64 = 36
+  while n > 0 {
+    let d = int(n % b)
+    out = digits.slice(d, d + 1) + out
+    n = n / b
+  }
+  out
+}
+
+fn __alnum(c: int): bool => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+
+/// A 9-character id of letters and digits for id, the same every time (Mistral's id shape).
+fn shortId(id: string): string {
+  if id.len == 9 && all(range(0, 9), (i) => __alnum(id.byteAt(i))) { return id }
+  let s1: i64 = 0x811c9dc5
+  let s2: i64 = 0x9e3779b9
+  let p2: i64 = 2246822519
+  var h1 = s1.lo32()
+  var h2 = s2.lo32()
+  for c in id.chars() {
+    h1 = (h1 ^ int(c)).wrapMul(16777619)
+    h2 = (h2 ^ int(c)).wrapMul(p2.lo32())
+  }
+  let a = __base36(h1.u32()).padLeft(7, "0")
+  let b = __base36(h2.u32()).padLeft(7, "0")
+  let ab = a + b
+  ab.slice(ab.len - 9, ab.len)
+}
+
+/// The conversation in Chat Completions' shape. A user turn holding tool results becomes tool messages.
+fn openaiMessages(system: string, messages: Json, dialect: string): Json[] {
+  let mistral = dialect == "mistral"
+  var names: Map<string, string> = newMap()
+  var out: Json[] = []
+  if system.len > 0 { out.push(Obj([("role", Str("system")), ("content", Str(system))])) }
+  for m in messages.items() {
+    let blocks = m.field("content").items()
+    if m.field("role").asStr().or("") == "assistant" {
+      var text = ""
+      var calls: Json[] = []
+      for b in blocks {
+        let t = b.field("type").asStr().or("")
+        if t == "text" { text = text + b.field("text").asStr().or("") }
+        else if t == "tool_use" {
+          let id = b.field("id").asStr().or("")
+          let name = b.field("name").asStr().or("")
+          names[id] = name
+          let input = if b.field("input").isNull() { Obj([]) } else { b.field("input") }
+          calls.push(Obj([("id", Str(if mistral { shortId(id) } else { id })), ("type", Str("function")), ("function", Obj([("name", Str(name)), ("arguments", Str(input.stringify()))]))]))
+        }
+      }
+      let content = if text.len > 0 { Str(text) } else if calls.len > 0 { Null } else { Str("") }
+      var msg = Obj([("role", Str("assistant")), ("content", content)])
+      if calls.len > 0 { msg = msg.with("tool_calls", Arr(calls)) }
+      out.push(msg)
+      continue
+    }
+    var texts: string[] = []
+    for b in blocks {
+      let t = b.field("type").asStr().or("")
+      if t == "tool_result" {
+        let id = b.field("id").asStr().or("")
+        let body = b.field("text").asStr().or("")
+        var msg = Obj([("role", Str("tool")), ("tool_call_id", Str(if mistral { shortId(id) } else { id })), ("content", Str(if b.field("isError").asBool().or(false) { errorText(body) } else { body }))])
+        if mistral && names.has(id) { msg = msg.with("name", Str(names.at(id))) }
+        out.push(msg)
+      } else if t == "text" { texts.push(b.field("text").asStr().or("")) }
+    }
+    // a question with images, video or audio (checked by __chat_parts first): content parts, in order
+    if any(blocks, (b) => b.field("type").asStr().or("") == "part") {
+      var parts: Json[] = []
+      for b in blocks {
+        let t = b.field("type").asStr().or("")
+        if t == "text" { parts.push(Obj([("type", Str("text")), ("text", b.field("text"))])) }
+        else if t == "part" { parts.push(__chat_part(b.field("block"))) }
+      }
+      out.push(Obj([("role", Str("user")), ("content", Arr(parts))]))
+    } else if texts.len > 0 { out.push(Obj([("role", Str("user")), ("content", Str(join(texts, "\n")))])) }
+  }
+  out
+}
+
+// a base64 source as a data URL, a url source as it is
+fn __source_url(src: Json): string {
+  if src.field("type").asStr().or("") == "url" { return src.field("url").asStr().or("") }
+  "data:{src.field("media_type").asStr().or("")};base64,{src.field("data").asStr().or("")}"
+}
+
+/// One question part (a Messages API block) as a Chat Completions content part: image → image_url, video → video_url
+/// (vLLM, Cosmos), audio → input_audio. Only blocks __chat_parts accepted reach here.
+fn __chat_part(b: Json): Json {
+  let t = b.field("type").asStr().or("")
+  let src = b.field("source")
+  if t == "audio" {
+    let mt = src.field("media_type").asStr().or("audio/wav")
+    let format = if mt.contains("mp3") || mt.contains("mpeg") { "mp3" } else { "wav" }
+    return Obj([("type", Str("input_audio")), ("input_audio", Obj([("data", src.field("data")), ("format", Str(format))]))])
+  }
+  let kind = if t == "video" { "video_url" } else { "image_url" }
+  Obj([("type", Str(kind)), (kind, Obj([("url", Str(__source_url(src)))]))])
+}
+
+/// Chat Completions takes text, image, video and audio parts; any other part (a document, a Files API file,
+/// a search result) is refused by name instead of dropped.
+fn __chat_parts(req: Json, label: string): Result<bool, ModelError> {
+  for m in req.field("messages").items() {
+    for b in m.field("content").items() {
+      if b.field("type").asStr().or("") != "part" { continue }
+      let blk = b.field("block")
+      let kind = blk.field("type").asStr().or("part")
+      let st = blk.field("source").field("type").asStr().or("")
+      let ok = (kind == "image" || kind == "video") && (st == "base64" || st == "url") || (kind == "audio" && st == "base64")
+      // a video file id and every other part need the Responses API; documents and search results also take Claude
+      let elsewhere = if kind == "video" || kind == "audio" { "openai:gpt-6.3-astra (the Responses API)" } else { "an anthropic:, bedrock-anthropic: or openai-responses: model" }
+      if !ok { return Err(modelError("{label} (Chat Completions) takes text, image, video and audio parts: a {kind.replace("_", " ")}{if st.len > 0 { " ({st})" } else { "" }} part needs {elsewhere}")) }
+      // input_audio's format is wav or mp3: raw samples cannot be called either
+      let mt = blk.field("source").field("media_type").asStr().or("")
+      if kind == "audio" && mt.lower().startsWith("audio/pcm") { return Err(modelError("{label} (Chat Completions) takes wav or mp3 audio, not raw PCM: wrap the samples in a WAV, or ask openai:gpt-6.3-astra (the Responses API takes audio/pcm;rate=…)")) }
+    }
+  }
+  Ok(true)
+}
+
+fn __finish(content: Json[], finish: string, refusal: string, inputTokens: int, outputTokens: int): Result<Json, ModelError> {
+  // without a finish reason (streamed or not, [DONE] or not) this is not known to be the whole reply: nothing of it counts
+  if finish.len == 0 { return Err(modelError("model call failed: the stream ended before the reply finished (no finish reason)")) }
+  let hasCalls = any(content, (b) => b.field("type").asStr().or("") == "tool_use")
+  if finish == "error" { return Err(modelError("model call failed: the server stopped the reply with an error")) }
+  // cut at the output limit wins over "has tool calls": the calls may be half written, so none runs
+  var stop = if finish == "length" || finish == "model_length" { "max_tokens" } else if hasCalls || finish == "tool_calls" || finish == "function_call" { "tool_use" } else { "end" }
+  var detail = ""
+  if refusal.len > 0 || finish == "content_filter" {
+    stop = "refusal"
+    detail = if refusal.len > 0 { refusal } else { "content filter" }
+  }
+  var out = Obj([("content", Arr(content)), ("stop", Str(stop))])
+  if detail.len > 0 { out = out.with("detail", Str(detail)) }
+  Ok(out.with("inputTokens", jint(inputTokens)).with("outputTokens", jint(outputTokens)))
+}
+
+fn __tool_use(id: string, i: int, name: string, args: string): Json =>
+  __model_call(Str(if id.len > 0 { id } else { "call_{i}" }), Str(toolName(name)), args)
+
+// a non-streamed completion (a server that ignored stream: true)
+fn __from_completion(j: Json, onText: (string) => void): Result<Json, ModelError> {
+  let choice = j.field("choices").item(0)
+  let m = choice.field("message")
+  var content: Json[] = []
+  var hide = inlineReasoning()
+  let text = match m.field("content") {
+    Str(s) => hide.push(s) + hide.end(),
+    _ => "",
+  }
+  if text.len > 0 {
+    content.push(Obj([("type", Str("text")), ("text", Str(text))]))
+    onText(text)
+  }
+  let calls = m.field("tool_calls").items()
+  for i in 0..calls.len {
+    let f = calls[i].field("function")
+    content.push(__tool_use(calls[i].field("id").asStr().or(""), i, f.field("name").asStr().or(""), f.field("arguments").asStr().or("")))
+  }
+  let u = j.field("usage")
+  __finish(content, choice.field("finish_reason").asStr().or(""), m.field("refusal").asStr().or(""), u.field("prompt_tokens").asInt().or(0), u.field("completion_tokens").asInt().or(0))
+}
+
+/// A tool call being streamed in pieces: the arguments' fragments are joined once, when the reply has ended (adding each
+/// to a string copies the string every time).
+type OpenAIToolCall = { id: string, name: string, args: string[] }
+
+/// One streamed Chat Completions call. req and the answer are in the JSON shape of src/models.ts.
+fn openaiChat(o: OpenAIOptions, req: Json, onText: (string) => void): Result<Json, ModelError> {
+  var base = if o.baseUrl.len > 0 { o.baseUrl } else { "https://api.openai.com/v1" }
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  let url = if base.endsWith("/chat/completions") { base } else { base + "/chat/completions" }
+  let official = base.startsWith("https://api.openai.com") && (base.len == 22 || !__alnum(base.byteAt(22)))
+  let field = if o.maxTokensField.len > 0 { o.maxTokensField } else if official { "max_completion_tokens" } else { "max_tokens" }
+  let needsKey = if o.needsKey.len > 0 { o.needsKey == "yes" } else { official }
+  let model = req.field("model").asStr().or("")
+  if needsKey && o.apiKey.len == 0 {
+    return Err(modelError(if o.noKey.len > 0 { o.noKey } else { "no model key: set OPENAI_API_KEY (or OPENAI_BASE_URL for a server that needs none), or run offline with `model: \"mock\"`" }))
+  }
+  var messages = openaiMessages(req.field("system").asStr().or(""), req.field("messages"), o.dialect)
+  if o.noNullContent {
+    for i in 0..messages.len { if messages[i].field("content").isNull() && messages[i].has("content") { messages[i] = messages[i].with("content", Str("")) } }
+  }
+  var body = Obj([("model", Str(model)), ("messages", Arr(messages)), ("stream", Bool(true))])
+  // no limit is sent unless one was set: the server's own is the model's
+  if setLimit(req) > 0 { body = body.with(field, req.field("maxTokens")) }
+  for kv in o.params.entries() { body = body.with(kv.0, kv.1) }
+  if o.streamUsage { body = body.with("stream_options", Obj([("include_usage", Bool(true))])) }
+  // typed replies through structured outputs (output: json)
+  if !req.field("outputSchema").isNull() {
+    body = body.with("response_format", Obj([("type", Str("json_schema")), ("json_schema", Obj([("name", Str("answer")), ("schema", req.field("outputSchema")), ("strict", Bool(true))]))]))
+  }
+  let tools = req.field("tools").items()
+  if tools.len > 0 {
+    body = body.with("tools", Arr(map(tools, (t) => Obj([("type", Str("function")), ("function", Obj([("name", t.field("name")), ("description", t.field("description")), ("parameters", t.field("schema"))]))]))))
+  }
+  var headers = [("content-type", "application/json"), ("accept", "text/event-stream")]
+  for h in o.headers { headers.push(h) }
+  if o.apiKey.len > 0 { headers.push(("authorization", "Bearer " + o.apiKey)) }
+  __chat_parts(req, o.label)?
+  let applied = openaiApplyOptions(body, headers, reqOptions(req), o.label)?
+  body = applied.0
+  headers = applied.1
+  let res = postWithLimit(url, headers, body, field, req, o.label, model, o.retries, o.retryDelay)?
+
+  let ctype = res.headers.getOr("content-type", "")
+  if !ctype.contains("event-stream") && ctype.contains("json") {
+    let text = match res.text() {
+      Ok(t) => t,
+      Err(e) => return Err(modelError("model call failed: the connection closed mid-reply ({e})")),
+    }
+    match parseJson(text) {
+      Ok(j) => return __from_completion(j, onText),
+      Err(e) => return Err(modelError("model call failed: {o.label} answered with bad JSON ({e})")),
+    }
+  }
+
+  // the reply's pieces as they arrive, joined once at the end
+  var text: string[] = []
+  var hide = inlineReasoning()
+  var refusal: string[] = []
+  var finish = ""
+  var inputTokens = 0
+  var outputTokens = 0
+  var calls: OpenAIToolCall[] = []
+  var sse = sseReader(res)
+  while true {
+    let next = match sse.next() {
+      Ok(n) => n,
+      Err(e) => {
+        res.close()
+        return Err(e)
+      }
+    }
+    let ev = match next {
+      None => break,
+      Some(e) => e,
+    }
+    if ev.data == "[DONE]" {
+      res.close()
+      break
+    }
+    let j = match parseJson(ev.data) {
+      Ok(v) => v,
+      Err(_) => continue,
+    }
+    if !j.field("error").isNull() {
+      res.close()
+      return Err(modelError("model call failed: {o.label}: {errorDetail(j.stringify())}"))
+    }
+    let u = j.field("usage")
+    if !u.isNull() {
+      inputTokens = u.field("prompt_tokens").asInt().or(inputTokens)
+      outputTokens = u.field("completion_tokens").asInt().or(outputTokens)
+    }
+    for choice in j.field("choices").items() {
+      let d = choice.field("delta")
+      // a string, or (Mistral's reasoning models) a list of text and thinking chunks
+      let pieces = match d.field("content") {
+        Str(s) => [s],
+        Arr(xs) => map(filter(xs, (c) => c.field("type").asStr().or("") == "text"), (c) => match c.field("text") { Str(s) => s, Null => "", other => other.stringify() }),
+        _ => [],
+      }
+      for piece in pieces {
+        if piece.len == 0 { continue }
+        let shown = hide.push(piece)
+        if shown.len == 0 { continue }
+        text.push(shown)
+        onText(shown)
+      }
+      match d.field("refusal") { Str(s) => if s.len > 0 { refusal.push(s) }, _ => {} }
+      for tc in d.field("tool_calls").items() {
+        let i = tc.field("index").asInt().or(calls.len)
+        while calls.len <= i { calls.push(OpenAIToolCall { id: "", name: "", args: [] }) }
+        let id = tc.field("id").asStr().or("")
+        if id.len > 0 { calls[i].id = id }
+        calls[i].name = calls[i].name + tc.field("function").field("name").asStr().or("")
+        let more = tc.field("function").field("arguments").asStr().or("")
+        if more.len > 0 { calls[i].args.push(more) }
+      }
+      let f = choice.field("finish_reason").asStr().or("")
+      if f.len > 0 { finish = f }
+    }
+  }
+  let rest = hide.end()
+  if rest.len > 0 {
+    text.push(rest)
+    onText(rest)
+  }
+  var content: Json[] = []
+  if text.len > 0 { content.push(Obj([("type", Str("text")), ("text", Str(join(text, "")))])) }
+  for i in 0..calls.len { content.push(__tool_use(calls[i].id, i, calls[i].name, join(calls[i].args, ""))) }
+  __finish(content, finish, join(refusal, ""), inputTokens, outputTokens)
+}

@@ -1,0 +1,41 @@
+fn main() {
+  let p = command("sh", ["-c", "while read l; do echo \"got $l\"; echo \"e:$l\" >&2; done; printf bye"]).start().unwrap()
+  print(p.write("one\n"))
+  print(p.readLine())
+  print(p.write("two\nthree\n"))
+  print(p.readLine())
+  print(p.readLine())
+  p.closeStdin()
+  print(p.readLine())
+  print(p.readLine())
+  var err = ""
+  while true {
+    match p.readErr() {
+      Some(b) => err = err + b.textLossy()
+      None => break
+    }
+  }
+  print(err)
+  print(p.wait())
+  print(p.wait())
+  let q = command("sleep", ["5"]).start().unwrap()
+  q.kill()
+  print(q.wait())
+  print(command("nope-tin-x", []).start().map((x) => x.cmd))
+  print(command("ls", []).cwd("/nope-tin").start().map((x) => x.cmd))
+  let r = command("cat", []).start().unwrap()
+  r.closeStdin()
+  print(r.read())
+  print(r.write("late"))
+  print(r.wait())
+  let big = command("sh", ["-c", "head -c 300000 /dev/zero | tr '\\\\0' a; echo; echo done >&2"]).start().unwrap()
+  var n = 0
+  while true {
+    match big.read() {
+      Some(b) => n += b.len
+      None => break
+    }
+  }
+  print(n)
+  print(big.wait())
+}

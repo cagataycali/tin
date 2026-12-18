@@ -1,0 +1,26 @@
+// Ask a Tin agent on the other machine `n` times and print the round-trip p50/p90/p99 (nearest rank).
+//   tin run bench/mesh/two-machine/rtt.tin -- <peer-id> [n]
+import "std/mesh"
+
+fn main() {
+  let a = args()
+  if a.len < 1 { print("usage: tin run rtt.tin -- <peer-id> [n]")
+    return }
+  let n = if a.len > 1 { parseInt(a[1]).or(200) } else { 200 }
+  var ms: float[] = []
+  var errors = 0
+  var first = ""
+  for i in 0..n {
+    let t0 = now()
+    match mesh.askWithin(a[0], "ping {i}", 10s) {
+      Ok(r) => { ms.push((now() - t0) / 1ms)
+        if first == "" { first = r } }
+      Err(e) => { errors += 1
+        if errors == 1 { print("first error: {e}") } }
+    }
+  }
+  let s = ms.sort()
+  let at = (p: int) => s[max(0, (p * s.len + 99) / 100 - 1)]
+  print("peer {a[0]}: {s.len}/{n} answered, {errors} errors; first answer: {first}")
+  if s.len > 0 { print("rtt ms: p50 {at(50)} p90 {at(90)} p99 {at(99)} max {s[s.len - 1]}") }
+}

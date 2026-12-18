@@ -1,0 +1,16 @@
+  run_code ok=false: The program does not compile.
+error: '+' joins two strings, found int and string
+ --> program.tin:1:19
+  |
+1 | fn main() { print(1 + "2") }
+  |                   ^^^^^^^
+  = note: put the value in the string instead: "total: {n}"
+  = fix: interpolate it
+mock: error: The program does not compile.
+error: '+' joins two strings, found int and string
+ --> program.tin:1:19
+  |
+1 | fn main() { print(1 + "2") }
+  |                   ^^^^^^^
+  = note: put the value in the string instead: "total: {n}"
+  = fix: interpolate it

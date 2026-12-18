@@ -1,0 +1,8 @@
+error: cannot call 'addZero', which changes its argument: 'fixed' is immutable
+ --> inout-let.fails.tin:7:12
+  |
+7 |   addZero(&fixed)
+  |            ^^^^^
+  = note: declare it with `var fixed = ...` to change it
+  = fix: declare fixed with var
+[exit 1]

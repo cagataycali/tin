@@ -1,0 +1,131 @@
+                 
+server Api grants [net.listen, mesh] {
+  get "/r" (req) => Response { status: 302, headers: mapOf([("Location", mesh.ask("p", "where").or(""))]), body: "" }
+}
+// Agents and robots on a mesh: find peers, ask another agent, publish and subscribe, stop robots.
+// tin run joins the mesh through src/mesh-host.ts (docs/design/mesh.md). Everything that comes back is the peer's
+// claim: the checker treats peers(), ask() and every sample like a model's reply (it may not reach an extern fn,
+// a file written or a shell without `approve`). Needs `mesh` (tin caps shows it).
+// import "std/mesh"   then   for p in mesh.peers()? { print(p.id) }   and   mesh.ask(id, "hello")?
+
+/// Another agent or device on the mesh, as it describes itself.
+type Peer = { id: string, host: string, model: string, tools: string[], fabric: string }
+
+/// Everyone on the mesh now: agents (tiny, devduck, Tin) and devices. Err when this host has no mesh.
+fn peers(): Result<Peer[], string> {
+  let text = __mesh_peers()?
+  fromJson(text)
+}
+
+/// Ask a peer one thing and wait (up to 60 s) for its whole answer.
+fn ask(peer: string, text: string): Result<string, string> => __mesh_ask(peer, text, 60s)
+
+/// Ask, waiting at most `limit`.
+fn askWithin(peer: string, text: string, limit: Duration): Result<string, string> => __mesh_ask(peer, text, limit)
+
+/// Publish a value on a key (segments of letters, digits, _ . : -; no wildcards).
+fn publish(key: string, value: Json): Result<bool, string> {
+  __mesh_put(key, value.stringify())?
+  Ok(true)
+}
+
+/// A subscription to a key expression (`*` is one segment, `**` any number).
+type Sub = { handle: int }
+
+/// Subscribe to `key`.
+fn subscribe(key: string): Sub => Sub { handle: __mesh_sub(key) }
+
+/// The next sample within `limit`: Ok(Some(value)), Ok(None) when none came, Err when the subscription failed.
+fn Sub.next(s: Sub, limit: Duration): Result<Option<Json>, string> {
+  let text = __mesh_next(s.handle, limit)?
+  if text.len == 0 { return Ok(None) }
+  let j = parseJson(text)?
+  Ok(Some(j))
+}
+
+/// E-stop every device matching `selector` (e.g. "device(*)") in `tenant`. A stop is never refused or rate limited.
+fn estop(tenant: string, selector: string): Result<bool, string> {
+  __mesh_estop(tenant, selector)?
+  Ok(true)
+}
+
+/// One ask a peer sent this program's agent: who sent it, how many mesh legs it has travelled, who signed it (the
+/// certificate name, "" when serving open), and its text. Its text is the sender's (the checker treats it like a request).
+type Ask = { turn: string, from: string, hop: int, by: string, text: string }
+
+/// This program, announced on the mesh as an agent that answers asks.
+type Served = { handle: int }
+
+/// Serve this program as agent `name`, answering only asks signed by a certificate from this machine's mesh CA
+/// (`tin mesh cert NAME`; a strands-robots identity works too). Replies are signed. A repeat is refused.
+fn serve(name: string): Result<Served, string> {
+  let h = __mesh_serve(name, false)?
+  match parseInt(h) {
+    Some(n) => Ok(Served { handle: n })
+    None => Err("mesh: bad serve handle")
+  }
+}
+
+/// Answer asks from peers that cannot sign, such as tiny-tech and devduck today. Anyone on the network can send them,
+/// so this only works when the network is vouched for at run time (TIN_MESH_TRUSTED=1). An open agent cannot relay:
+/// while it serves, its own mesh.ask and mesh.publish are refused. Guarded tools still ask a person.
+fn serveOpen(name: string): Result<Served, string> {
+  let h = __mesh_serve(name, true)?
+  match parseInt(h) {
+    Some(n) => Ok(Served { handle: n })
+    None => Err("mesh: bad serve handle")
+  }
+}
+
+/// The next ask within `limit`: Ok(None) when none came.
+fn Served.next(s: Served, limit: Duration): Result<Option<Ask>, string> {
+  let text = __mesh_take(s.handle, limit)?
+  if text.len == 0 { return Ok(None) }
+  let a: Ask = fromJson(text)?
+  Ok(Some(a))
+}
+
+/// Send `text` as the answer to `a`.
+fn Served.reply(s: Served, a: Ask, text: string): Result<bool, string> {
+  __mesh_answer(s.handle, a.turn, text, true)?
+  Ok(true)
+}
+
+/// Refuse `a`, telling the sender why.
+fn Served.refuse(s: Served, a: Ask, why: string): Result<bool, string> {
+  __mesh_answer(s.handle, a.turn, why, false)?
+  Ok(true)
+}
+
+// ── robots: strands-robots devices on the mesh (strands/{tenant}/…, the v1 envelope) ──
+
+/// A device another machine serves: its id and type (so101, g1, …), as its manifest says.
+type Device = { id: string, kind: string }
+
+/// The devices of `tenant` on the mesh now.
+fn devices(tenant: string): Result<Device[], string> {
+  let text = __mesh_devices(tenant, 3s)?
+  fromJson(text)
+}
+
+/// A device's observation (joints, pose…), as JSON. Reading never moves anything.
+fn observe(tenant: string, device: string): Result<Json, string> {
+  let text = __mesh_rpc(tenant, device, "observe", "\{\}", 5s)?
+  parseJson(text)
+}
+
+/// What a device is: its joints, ranges, cameras, skills.
+fn describe(tenant: string, device: string): Result<Json, string> {
+  let text = __mesh_rpc(tenant, device, "describe", "\{\}", 5s)?
+  parseJson(text)
+}
+
+/// Move a device: `action` maps joint names to targets, held for `steps` control steps. Needs `robot.move`. The device's
+/// own gate, watchdog and e-stop latch decide; an e-stopped device refuses (EStopped) until a person resumes it. A target
+/// may not come from a model's reply, a tool's parameter or the mesh without `approve`: the checker refuses it.
+fn act(tenant: string, device: string, action: Json, steps: int): Result<Json, string> {
+  let args = Obj([("action", action), ("steps", Num(float(steps)))])
+  let text = __mesh_act(tenant, device, args.stringify(), 10s)?
+  parseJson(text)
+}
+

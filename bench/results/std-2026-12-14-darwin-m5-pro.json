@@ -1,0 +1,635 @@
+{
+  "date": "2026-12-14T19:40:39.549Z",
+  "machine": {
+    "cpu": "Apple M5 Pro",
+    "cores": 15,
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "load": 1.92,
+  "versions": {
+    "tin": "6674783d",
+    "node": "v26.13.0",
+    "bun": "1.4.5"
+  },
+  "lanes": [
+    "Tin native",
+    "tin run",
+    "Node",
+    "Bun"
+  ],
+  "results": {
+    "string.append": {
+      "Tin native": {
+        "ns": 3.6,
+        "check": "400000"
+      },
+      "tin run": {
+        "ns": 3.8,
+        "check": "400000"
+      },
+      "Node": {
+        "ns": 6.3,
+        "check": "400000"
+      },
+      "Bun": {
+        "ns": 4.3,
+        "check": "400000"
+      }
+    },
+    "string.interpolate": {
+      "Tin native": {
+        "ns": 44.4,
+        "check": "3633335"
+      },
+      "tin run": {
+        "ns": 44.2,
+        "check": "3633335"
+      },
+      "Node": {
+        "ns": 13.5,
+        "check": "3633335"
+      },
+      "Bun": {
+        "ns": 25.7,
+        "check": "3633335"
+      }
+    },
+    "int.toString": {
+      "Tin native": {
+        "ns": 10,
+        "check": "5888890"
+      },
+      "tin run": {
+        "ns": 10.1,
+        "check": "5888890"
+      },
+      "Node": {
+        "ns": 10.3,
+        "check": "5888890"
+      },
+      "Bun": {
+        "ns": 11.8,
+        "check": "5888890"
+      }
+    },
+    "parseInt": {
+      "Tin native": {
+        "ns": 10.7,
+        "check": "231000000"
+      },
+      "tin run": {
+        "ns": 12.1,
+        "check": "231000000"
+      },
+      "Node": {
+        "ns": 9.4,
+        "check": "231000000"
+      },
+      "Bun": {
+        "ns": 4,
+        "check": "231000000"
+      }
+    },
+    "float.toString": {
+      "Tin native": {
+        "ns": 94.8,
+        "check": "3188525"
+      },
+      "tin run": {
+        "ns": 83.1,
+        "check": "3188525"
+      },
+      "Node": {
+        "ns": 26.9,
+        "check": "3188525"
+      },
+      "Bun": {
+        "ns": 22.9,
+        "check": "3188525"
+      }
+    },
+    "parseFloat": {
+      "Tin native": {
+        "ns": 17.1,
+        "check": "253750000"
+      },
+      "tin run": {
+        "ns": 89.3,
+        "check": "253750000"
+      },
+      "Node": {
+        "ns": 15.9,
+        "check": "253750000"
+      },
+      "Bun": {
+        "ns": 9.1,
+        "check": "253750000"
+      }
+    },
+    "split.join": {
+      "Tin native": {
+        "ns": 14228.5,
+        "check": "9778000"
+      },
+      "tin run": {
+        "ns": 20470.6,
+        "check": "9778000"
+      },
+      "Node": {
+        "ns": 21943.8,
+        "check": "9778000"
+      },
+      "Bun": {
+        "ns": 11661.5,
+        "check": "9778000"
+      }
+    },
+    "string.replace": {
+      "Tin native": {
+        "ns": 7929.5,
+        "check": "20000000"
+      },
+      "tin run": {
+        "ns": 9685.3,
+        "check": "20000000"
+      },
+      "Node": {
+        "ns": 5366,
+        "check": "20000000"
+      },
+      "Bun": {
+        "ns": 5766,
+        "check": "20000000"
+      }
+    },
+    "string.indexOf": {
+      "Tin native": {
+        "ns": 5875,
+        "check": "65535000"
+      },
+      "tin run": {
+        "ns": 6640.4,
+        "check": "65535000"
+      },
+      "Node": {
+        "ns": 1018.4,
+        "check": "65535000"
+      },
+      "Bun": {
+        "ns": 1896.6,
+        "check": "65535000"
+      }
+    },
+    "string.lower": {
+      "Tin native": {
+        "ns": 14353,
+        "check": "60000000"
+      },
+      "tin run": {
+        "ns": 16847,
+        "check": "60000000"
+      },
+      "Node": {
+        "ns": 2871.6,
+        "check": "60000000"
+      },
+      "Bun": {
+        "ns": 14331.1,
+        "check": "60000000"
+      }
+    },
+    "string.slice": {
+      "Tin native": {
+        "ns": 6,
+        "check": "8000000"
+      },
+      "tin run": {
+        "ns": 9.9,
+        "check": "8000000"
+      },
+      "Node": {
+        "ns": 4,
+        "check": "8000000"
+      },
+      "Bun": {
+        "ns": 2.3,
+        "check": "8000000"
+      }
+    },
+    "string.chars": {
+      "Tin native": {
+        "ns": 11500,
+        "check": "2000000"
+      },
+      "tin run": {
+        "ns": 20291.7,
+        "check": "2000000"
+      },
+      "Node": {
+        "ns": 18462.3,
+        "check": "2000000"
+      },
+      "Bun": {
+        "ns": 36930.2,
+        "check": "2000000"
+      }
+    },
+    "string.trim": {
+      "Tin native": {
+        "ns": 7.8,
+        "check": "3750000"
+      },
+      "tin run": {
+        "ns": 12,
+        "check": "3750000"
+      },
+      "Node": {
+        "ns": 5,
+        "check": "3750000"
+      },
+      "Bun": {
+        "ns": 4.8,
+        "check": "3750000"
+      }
+    },
+    "escapeHtml": {
+      "Tin native": {
+        "ns": 8141,
+        "check": "18200000"
+      },
+      "tin run": {
+        "ns": 10426.3,
+        "check": "18200000"
+      },
+      "Node": {
+        "ns": 23172.5,
+        "check": "18200000"
+      },
+      "Bun": {
+        "ns": 19082,
+        "check": "18200000"
+      }
+    },
+    "encodeUri": {
+      "Tin native": {
+        "ns": 1176,
+        "check": "2560000"
+      },
+      "tin run": {
+        "ns": 2683.6,
+        "check": "2560000"
+      },
+      "Node": {
+        "ns": 1922.8,
+        "check": "2560000"
+      },
+      "Bun": {
+        "ns": 1244.8,
+        "check": "2560000"
+      }
+    },
+    "array.push": {
+      "Tin native": {
+        "ns": 0.6,
+        "check": "1000000"
+      },
+      "tin run": {
+        "ns": 1.8,
+        "check": "1000000"
+      },
+      "Node": {
+        "ns": 2.7,
+        "check": "1000000"
+      },
+      "Bun": {
+        "ns": 2.1,
+        "check": "1000000"
+      }
+    },
+    "array.mapFilter": {
+      "Tin native": {
+        "ns": 2.9,
+        "check": "500000"
+      },
+      "tin run": {
+        "ns": 9.8,
+        "check": "500000"
+      },
+      "Node": {
+        "ns": 25.6,
+        "check": "500000"
+      },
+      "Bun": {
+        "ns": 4.2,
+        "check": "500000"
+      }
+    },
+    "array.sum": {
+      "Tin native": {
+        "ns": 3.4,
+        "check": "6"
+      },
+      "tin run": {
+        "ns": 4.5,
+        "check": "6"
+      },
+      "Node": {
+        "ns": 21.9,
+        "check": "6"
+      },
+      "Bun": {
+        "ns": 4.7,
+        "check": "6"
+      }
+    },
+    "sort.int": {
+      "Tin native": {
+        "ns": 9.2,
+        "check": "825"
+      },
+      "tin run": {
+        "ns": 12.6,
+        "check": "825"
+      },
+      "Node": {
+        "ns": 188.7,
+        "check": "825"
+      },
+      "Bun": {
+        "ns": 171.3,
+        "check": "825"
+      }
+    },
+    "sortBy": {
+      "Tin native": {
+        "ns": 65.3,
+        "check": "825"
+      },
+      "tin run": {
+        "ns": 74.4,
+        "check": "825"
+      },
+      "Node": {
+        "ns": 154.8,
+        "check": "825"
+      },
+      "Bun": {
+        "ns": 170.7,
+        "check": "825"
+      }
+    },
+    "map.string": {
+      "Tin native": {
+        "ns": 19.7,
+        "check": "5040"
+      },
+      "tin run": {
+        "ns": 20.7,
+        "check": "5040"
+      },
+      "Node": {
+        "ns": 13.4,
+        "check": "5040"
+      },
+      "Bun": {
+        "ns": 5.7,
+        "check": "5040"
+      }
+    },
+    "map.int": {
+      "Tin native": {
+        "ns": 3.7,
+        "check": "50000"
+      },
+      "tin run": {
+        "ns": 6.3,
+        "check": "50000"
+      },
+      "Node": {
+        "ns": 14.4,
+        "check": "50000"
+      },
+      "Bun": {
+        "ns": 5.2,
+        "check": "50000"
+      }
+    },
+    "set.string": {
+      "Tin native": {
+        "ns": 12.3,
+        "check": "195000"
+      },
+      "tin run": {
+        "ns": 14.2,
+        "check": "195000"
+      },
+      "Node": {
+        "ns": 7.7,
+        "check": "195000"
+      },
+      "Bun": {
+        "ns": 4.5,
+        "check": "195000"
+      }
+    },
+    "json.parse": {
+      "Tin native": {
+        "ns": 296520,
+        "check": "50000"
+      },
+      "tin run": {
+        "ns": 458702.5,
+        "check": "50000"
+      },
+      "Node": {
+        "ns": 156380,
+        "check": "50000"
+      },
+      "Bun": {
+        "ns": 84689.2,
+        "check": "50000"
+      }
+    },
+    "json.stringify": {
+      "Tin native": {
+        "ns": 163900,
+        "check": "3471350"
+      },
+      "tin run": {
+        "ns": 218423.3,
+        "check": "3471350"
+      },
+      "Node": {
+        "ns": 51983.3,
+        "check": "3471350"
+      },
+      "Bun": {
+        "ns": 43895,
+        "check": "3471350"
+      }
+    },
+    "json.field": {
+      "Tin native": {
+        "ns": 6150,
+        "check": "599400"
+      },
+      "tin run": {
+        "ns": 8370,
+        "check": "599400"
+      },
+      "Node": {
+        "ns": 1895,
+        "check": "599400"
+      },
+      "Bun": {
+        "ns": 890.6,
+        "check": "599400"
+      }
+    },
+    "sha256": {
+      "Tin native": {
+        "ns": 191060,
+        "check": "7211"
+      },
+      "tin run": {
+        "ns": 211841.7,
+        "check": "7211"
+      },
+      "Node": {
+        "ns": 19596.7,
+        "check": "7211"
+      },
+      "Bun": {
+        "ns": 18616.7,
+        "check": "7211"
+      }
+    },
+    "hmacSha256": {
+      "Tin native": {
+        "ns": 1236.1,
+        "check": "2559533"
+      },
+      "tin run": {
+        "ns": 1528,
+        "check": "2559533"
+      },
+      "Node": {
+        "ns": 861,
+        "check": "2559533"
+      },
+      "Bun": {
+        "ns": 332.4,
+        "check": "2559533"
+      }
+    },
+    "base64": {
+      "Tin native": {
+        "ns": 68260,
+        "check": "15292000"
+      },
+      "tin run": {
+        "ns": 91867.1,
+        "check": "15292000"
+      },
+      "Node": {
+        "ns": 9664.2,
+        "check": "15292000"
+      },
+      "Bun": {
+        "ns": 11550.4,
+        "check": "15292000"
+      }
+    },
+    "regex.findAll": {
+      "Tin native": {
+        "ns": 2310500,
+        "check": "40000"
+      },
+      "tin run": {
+        "ns": 2434316.7,
+        "check": "40000"
+      },
+      "Node": {
+        "ns": 244481.3,
+        "check": "40000"
+      },
+      "Bun": {
+        "ns": 115652.1,
+        "check": "40000"
+      }
+    },
+    "url.parse": {
+      "Tin native": {
+        "ns": 243.5,
+        "check": "1600000"
+      },
+      "tin run": {
+        "ns": 412,
+        "check": "1600000"
+      },
+      "Node": {
+        "ns": 182.2,
+        "check": "1600000"
+      },
+      "Bun": {
+        "ns": 102.7,
+        "check": "1600000"
+      }
+    },
+    "csv.parse": {
+      "Tin native": {
+        "ns": 227240,
+        "check": "100000"
+      },
+      "tin run": {
+        "ns": 314853.3,
+        "check": "100000"
+      },
+      "Node": {
+        "ns": 218068.3,
+        "check": "100000"
+      },
+      "Bun": {
+        "ns": 131215.8,
+        "check": "100000"
+      }
+    },
+    "date.addDays": {
+      "Tin native": {
+        "ns": 119.6,
+        "check": "2574000"
+      },
+      "tin run": {
+        "ns": 137.4,
+        "check": "2574000"
+      },
+      "Node": {
+        "ns": 347.7,
+        "check": "2574000"
+      },
+      "Bun": {
+        "ns": 91.8,
+        "check": "2574000"
+      }
+    },
+    "closure.call": {
+      "Tin native": {
+        "ns": 3.2,
+        "check": "983433"
+      },
+      "tin run": {
+        "ns": 3.3,
+        "check": "983433"
+      },
+      "Node": {
+        "ns": 3.6,
+        "check": "983433"
+      },
+      "Bun": {
+        "ns": 4,
+        "check": "983433"
+      }
+    }
+  }
+}

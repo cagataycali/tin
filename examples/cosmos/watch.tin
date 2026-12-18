@@ -1,0 +1,13 @@
+// Cosmos3-Edge's reasoner watches a clip and answers (tools/cosmos/serve-reason.sh; COSMOS_BASE_URL=http://<thor>:8461).
+agent Watcher {
+  model: "cosmos:edge-reasoner"
+  system: "You describe driving and robot videos in one or two sentences."
+}
+
+fn main() {
+  let path = env("COSMOS_CLIP")
+  match readBytes(if path.len > 0 { path } else { "clip.mp4" }) {
+    Ok(clip) => print(Watcher.ask([text("What happens in this video?"), video(clip, "video/mp4")])),
+    Err(e) => print("no clip: {e}"),
+  }
+}

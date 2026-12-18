@@ -1,0 +1,173 @@
+/* The playground in Wind-up, a toy workbench (m.css tokens): the sun Run button and the status, then two plates: the
+   program, and what it did under sticker tabs. A question that waits for a person is a dialog under a tomato band, with
+   Canny holding up its y/N? sign. Everything else (examples, sharing, approval mode, your own key) is behind one More. */
+/* editor and output side by side need the wide column */
+body.wide main.col { max-width: var(--wide); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 0 0 24px; font-size: var(--s1); }
+.bar .run { min-width: 7rem; font-size: var(--s2); }
+.bar .run[data-running] { background: var(--panel); color: var(--fg); }
+.bar .pick { display: flex; align-items: center; gap: 8px; color: var(--mute); font-weight: 700; }
+.bar select { min-height: 44px; max-width: 100%; padding: 0 12px; border: 2px solid var(--mute); border-radius: 999px; background: var(--panel); color: var(--fg); font: inherit; font-weight: 400; cursor: pointer; }
+.bar select:hover { border-color: var(--flux); }
+/* the status: a dot in an ink ring (metal while idle, green when it compiles, tomato when it does not) and the words */
+.status { position: relative; min-width: 0; flex: 1; padding-left: 20px; font-family: var(--mono); color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status::before { content: ""; position: absolute; left: 0; top: calc(50% - 6px); width: 12px; height: 12px; border: 2px solid var(--ink-line); border-radius: 50%; background: var(--tin); }
+.status[data-state="ok"] { color: var(--ok); }
+.status[data-state="ok"]::before { background: var(--ok); }
+.status[data-state="error"] { color: var(--acc); }
+.status[data-state="error"]::before { background: var(--heat); }
+#more { margin: 0 0 0 auto; }
+#more > summary { min-height: 44px; display: flex; align-items: center; padding: 0 16px; border: 2px solid var(--rule); border-radius: 999px; background: var(--panel); color: var(--fg); font-weight: 700; cursor: pointer; list-style: none; }
+#more > summary:hover { border-color: var(--ink-line); }
+#more > summary::-webkit-details-marker { display: none; }
+#more[open] { flex-basis: 100%; order: 10; margin-left: 0; }
+#more[open] > summary { display: inline-flex; margin-bottom: 12px; border-color: var(--ink-line); }
+@media (max-width: 600px) { .bar .pick { order: 8; flex-basis: 100%; } .bar .pick select { flex: 1; } .status { order: 9; flex-basis: 100%; } }
+.more { padding: 16px 20px 4px; background: var(--panel); border: var(--edge); border-radius: var(--r); }
+.more .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
+.more select, .more input[type=password], .more input[type=url], .ask-dialog input[type=text] {
+  min-height: 40px; max-width: 100%; padding: 0 12px; border: 2px solid var(--mute); border-radius: var(--r-s); background: var(--bg); color: var(--fg); font: var(--s1) var(--mono); }
+.more :is(select, input):hover, .ask-dialog input[type=text]:hover { border-color: var(--flux); }
+.more input[type=password], .more input[type=url] { min-width: min(20rem, 100%); }
+.more label { color: var(--mute); }
+.byok > summary { cursor: pointer; margin-bottom: 8px; font-weight: 700; }
+.byok > summary span, .out-dim { color: var(--mute); }
+/* the workbench's second buttons: outlined pills */
+:is(.more, .fixbar, .voice) button:not([role=tab]) { min-height: 40px; padding: 0 16px; border: var(--edge); border-radius: 999px; background: var(--panel); color: var(--fg); font-weight: 700; font-variation-settings: "CASL" 1; }
+:is(.more, .fixbar, .voice) button:not([role=tab]):hover { box-shadow: var(--lift-s); }
+
+/* editor and output: two plates side by side from 860 px, stacked below */
+.panes { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 0 32px; }
+@media (max-width: 860px) { .panes { grid-template-columns: 1fr; gap: 24px; } }
+.pane { display: flex; flex-direction: column; min-height: 32rem; height: calc(100vh - 13rem); min-width: 0; }
+@media (max-width: 860px) { .pane { height: auto; min-height: 0; } .pane:first-child .editor { height: auto; min-height: 12rem; max-height: 50vh; flex: none; } .pane:last-child { min-height: 14rem; } }
+
+/* the program: a plate with a hard shadow. A transparent textarea over a highlighted <pre> with identical metrics; the
+   line-number gutter stays in the DOM for the script's error marks but is not shown */
+.editor { flex: 1; overflow: auto; display: flex; align-items: flex-start; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); }
+.editor:focus-within { outline: 3px solid var(--flux); outline-offset: 2px; }
+#source:focus-visible { outline: none; }
+.editor pre, .editor textarea { margin: 0; border: 0; border-radius: 0; padding: 16px 20px; font: var(--s1)/1.6 var(--mono); font-variation-settings: "MONO" 1, "CASL" .5; tab-size: 2; white-space: pre; overflow-wrap: normal; box-sizing: border-box; letter-spacing: 0; }
+.editor .gutter { display: none; }
+.editor .stack { position: relative; flex: 1; min-width: max-content; min-height: 100%; }
+.editor .stack pre { background: transparent; pointer-events: none; min-height: 100%; overflow: visible; }
+.editor pre code { font: inherit; }
+.editor textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; outline: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--fg); }
+.editor textarea::selection { background: color-mix(in srgb, var(--flux) 28%, transparent); }
+.editor .mark-error { text-decoration: underline wavy var(--acc); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.fixbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 16px 0 0; font-size: var(--s1); }
+.fixbar[hidden] { display: none; }
+
+/* what it did: the second plate. Its tabs are pills; the one shown is a sun sticker in an ink ring, as in the top line */
+.pane:has(> .tabs) { background: var(--wash); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 8px; background: var(--panel); border-bottom: 2px solid var(--ink-line); border-radius: 10px 10px 0 0; font-size: var(--s1); }
+.tabs button { position: relative; z-index: 0; min-height: 32px; padding: 0 12px; border-radius: 999px; white-space: nowrap; color: var(--mute); font-weight: 700; }
+.tabs button:hover { color: var(--flux); text-decoration: underline wavy; text-underline-offset: .2em; }
+.tabs button[aria-selected="true"] { color: var(--on-fill); font-weight: 800; font-variation-settings: "CASL" 1; text-decoration: none; }
+.tabs button[aria-selected="true"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border: var(--edge); border-radius: inherit; background: var(--sun); }
+.model-load { margin: 0; padding: 8px 16px 0; font-size: var(--s1); }
+.view { flex: 1; overflow: auto; background: var(--wash); border-radius: 0 0 10px 10px; padding: 0 20px; }
+/* a run that ended in an error: the refusal's tomato band across the top of the output */
+.view:has(> pre:not([hidden]) #output .out-error) { box-shadow: inset 0 var(--line) 0 var(--heat); }
+.view pre { background: none; border: 0; border-radius: 0; min-height: 100%; margin: 0; padding: 16px 0; font: var(--s1)/1.6 var(--mono); font-variation-settings: "MONO" 1, "CASL" .5; white-space: pre-wrap; word-break: break-word; }
+.view pre code { font: inherit; }
+.view .learn-live { background: none; border: 0; padding: 0; }
+.view .learn-live[hidden] { display: none; }
+.view .learn-live:not(:empty) { padding: 16px 0 0; }
+.view .learn-live:not(:empty) + pre { min-height: 0; }
+/* a robot program's world (MuJoCo), drawn by the worker one frame per 1/15 s of simulated time */
+.scene { display: block; width: calc(100% - 32px); max-width: 480px; height: auto; margin: 16px 16px 0; border: var(--edge); border-radius: var(--r); image-rendering: auto; }
+.scene[hidden] { display: none; }
+.view [hidden] { display: none; }
+.out-error { color: var(--acc); }
+.hint { font-size: var(--s1); color: var(--mute); margin-top: 24px; }
+.hint:empty { display: none; }
+
+/* hover cards and completions (computed in the checker worker): small plates */
+.editor .tip, .editor .complete { position: absolute; z-index: 3; max-width: min(34rem, 80vw); margin: 0; box-sizing: border-box; background: var(--panel); color: var(--fg); border: var(--edge); border-radius: var(--r-s); box-shadow: var(--lift-s); font: var(--s1)/1.45 var(--sans); }
+.editor .tip { padding: 8px 16px; pointer-events: none; white-space: normal; }
+.editor .tip > code { display: block; font-family: var(--mono); white-space: pre-wrap; background: none; padding: 0; }
+.editor .tip p { margin: 4px 0 0; color: var(--mute); }
+.editor .tip p.tip-error { margin: 0; color: var(--acc); white-space: pre-wrap; }
+.editor .complete { list-style: none; padding: 4px; min-width: 16rem; max-height: 16rem; overflow-y: auto; }
+.editor .complete li { display: flex; gap: 8px; align-items: baseline; margin: 0; padding: 2px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.editor .complete li[aria-selected="true"] { background: var(--sun); color: var(--on-fill); }
+.editor .complete li[aria-selected="true"] :is(.c-kind, .c-detail) { color: var(--on-fill); }
+.editor .complete .c-label { font-family: var(--mono); }
+.editor .complete .c-kind, .editor .complete .c-detail { color: var(--mute); }
+.editor .complete .c-detail { margin-left: auto; padding-left: 16px; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; max-width: 18rem; }
+
+/* dialogs: plates with a hard shadow. A question that waits for a person (approval, input) sits under a tomato band */
+dialog { padding: 0; border: var(--edge); border-radius: var(--r); background: var(--panel); color: var(--fg); box-shadow: var(--lift); max-width: min(32rem, calc(100vw - 32px)); }
+dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+.col dialog h2 { margin: 0; padding-top: 0; font-size: var(--s3); }
+.col dialog h2::before, .col dialog h2::after { content: none; }
+.ask-dialog form { margin: 0; }
+.ask-head { display: flex; align-items: center; gap: 16px; padding: 16px 24px; background: var(--heat); color: var(--on-heat); border-bottom: var(--edge); border-radius: 10px 10px 0 0; }
+.ask-head .label { margin: 0 0 4px; color: var(--on-heat); }
+.ask-head h2 { color: var(--on-heat); overflow-wrap: anywhere; }
+.ask-head h2 code { background: var(--panel); color: var(--fg); padding: 0 4px; border: 2px solid var(--ink-line); border-radius: var(--r-s); font-size: .9em; }
+.ask-head h2:empty { display: none; }
+.ask-badge { display: grid; place-items: center; flex: none; width: 72px; height: 72px; border: var(--edge); border-radius: 50%; background: var(--panel); }
+.ask-body { padding: 20px 24px 24px; }
+.ask-args { max-height: 14rem; margin-bottom: 12px; background: var(--wash); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-why { font-size: var(--s1); color: var(--mute); }
+.ask-dialog input[type=text] { width: 100%; }
+.ask-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px 16px; margin-top: 20px; }
+.ask-buttons button { min-height: 44px; min-width: 96px; padding: 0 24px; border: var(--edge); border-radius: 999px; background: var(--panel); color: var(--fg); font-weight: 800; font-variation-settings: "CASL" 1; box-shadow: var(--lift-s); }
+.ask-buttons button:hover { box-shadow: 3px 3px 0 var(--ink-line); }
+.ask-buttons .allow { background: var(--sun); color: var(--on-fill); }
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] { animation: pop .24s var(--spring); }
+  @keyframes pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+  .ask-buttons button { transition: transform .18s var(--spring), box-shadow .18s var(--spring); }
+  .ask-buttons button:hover { transform: translate(-1px, -1px); }
+  .ask-buttons button:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink-line); }
+}
+@media (max-width: 400px) { .ask-head { padding: 16px; gap: 12px; } .ask-badge { width: 56px; height: 56px; } .ask-badge .canny { width: 48px; height: 48px; } .ask-body { padding: 16px; } }
+
+/* the examples: a plate of rows */
+dialog.gallery { width: min(46rem, calc(100vw - 32px)); max-width: none; max-height: min(40rem, calc(100vh - 64px)); }
+dialog.gallery[open] { display: flex; flex-direction: column; }
+.g-head { display: flex; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 2px solid var(--ink-line); }
+.g-head h2 { margin: 0; font-size: var(--s2); }
+.g-head input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; font: var(--s2) var(--sans); border: 2px solid var(--mute); border-radius: 999px; background: var(--bg); color: var(--fg); }
+.g-head input:focus-visible { border-color: var(--flux); }
+.g-close { min-height: 32px; padding: 0 12px; border: 2px solid var(--rule); border-radius: 999px; color: var(--mute); font-size: var(--s1); font-weight: 700; }
+.g-close:hover { border-color: var(--ink-line); color: var(--fg); }
+.g-list { list-style: none; margin: 0; padding: 8px 12px; overflow-y: auto; }
+.g-list li { margin: 0; }
+.g-list li + li { border-top: 1px solid var(--rule); }
+.g-list button { display: block; width: 100%; text-align: left; color: var(--fg); padding: 8px 12px; border-radius: var(--r-s); }
+.g-list button:hover, .g-list button:focus-visible { background: var(--wash); }
+.g-list button:focus-visible { outline-offset: -3px; }
+.g-list code { background: none; padding: 0; font-weight: 700; }
+.g-tag { margin-left: 8px; font-size: var(--s1); color: var(--mute); }
+.g-tag::before { content: "· "; }
+.g-what { display: block; font-size: var(--s1); color: var(--mute); }
+
+/* the voice section (a program with a voice agent; its transcript sits above the output) and the request box of a server */
+.voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin: 0 0 24px; padding: 12px 16px; background: var(--panel); border: var(--edge); border-radius: var(--r); font-size: var(--s1); }
+.voice[hidden], .voice [hidden] { display: none; }
+.voice label { display: flex; align-items: center; gap: 8px; color: var(--mute); max-width: 100%; }
+.voice select, .voice input:not([type=checkbox]) { min-height: 44px; min-width: 0; max-width: 100%; padding: 0 8px; border: 2px solid var(--mute); border-radius: var(--r-s); background: var(--bg); color: var(--fg); font: var(--s1) var(--mono); }
+.voice #v-model { width: 22rem; }
+.voice #s-body { width: 20rem; }
+.voice button { min-height: 44px; }
+.voice p { margin: 0; flex-basis: 100%; }
+@media (max-width: 600px) { .voice label { flex-basis: 100%; } .voice label:has(input[type=checkbox]) { flex-basis: auto; } .voice select, .voice input:not([type=checkbox]), .voice #v-model, .voice #s-body { flex: 1; width: auto; } }
+.v-log { list-style: none; margin: 0; padding: 0; font-size: var(--s1); }
+.v-log:empty { display: none; }
+.v-log li { margin: 0; padding: 4px 0; overflow-wrap: anywhere; }
+.v-log li:first-child { padding-top: 16px; }
+.v-log b { display: inline-block; min-width: 4rem; color: var(--mute); font-weight: 600; }
+.v-log .v-tool span { font-family: var(--mono); }
+.v-log .v-note span { color: var(--mute); }
+.v-log:not(:empty) + pre { min-height: 0; }
+/* the narrowest phones: every control may shrink, nothing scrolls sideways */
+@media (max-width: 400px) { .bar .pick, .more .row, .more label { min-width: 0; max-width: 100%; } .bar .pick select, .more select { min-width: 0; flex: 1 1 8rem; width: 100%; } .more { padding: 12px 12px 4px; } }
+/* nothing has run yet: Canny naps in the output's corner, until the first run clears "Press Run." */
+.view { position: relative; }
+.view .idle { display: none; position: absolute; right: 24px; bottom: 24px; pointer-events: none; }
+.view:has(> pre:not([hidden]) #output > .press) .idle { display: block; }
+@media (max-width: 860px) { .view .idle .canny { width: 72px; height: 72px; } }

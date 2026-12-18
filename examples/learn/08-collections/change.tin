@@ -1,0 +1,9 @@
+fn main() {
+  var todo = ["write", "test"]
+  todo.push("ship")              // add at the end
+  todo[0] = "write more"         // replace one item
+  print(todo)
+  let done = todo.pop()          // remove the last one and get it back
+  print(done)
+  print(todo)
+}

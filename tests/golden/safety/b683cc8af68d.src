@@ -1,0 +1,5 @@
+tool fn t(city: string): string => fetch("https://example.com/w?city={encodeUri(city)}").or("")
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

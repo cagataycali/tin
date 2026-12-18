@@ -1,0 +1,25 @@
+import "std/sqlite"
+type Kv = { k: string, v: string }
+type User = { id: int, name: string, age: Option<int>, score: float }
+fn main() {
+  let db = sqlite.open(":memory:").unwrap()
+  print(db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, age INTEGER, score REAL); CREATE INDEX ua ON users(age)"))
+  print(db.run("INSERT INTO users (name, age, score) VALUES (?, ?, ?)", [SqlStr("ada"), SqlInt(36), SqlFloat(9.5)]))
+  print(db.run("INSERT INTO users (name, age, score) VALUES (?, ?, ?)", [SqlStr("bob'; DROP TABLE users; --"), SqlNull, SqlFloat(2.0)]))
+  let r: Result<User[], string> = db.query("SELECT id, name, age, score FROM users ORDER BY id", [])
+  print(r)
+  let adults: Result<User[], string> = db.query("SELECT id, name, age, score FROM users WHERE age >= ?", [SqlInt(18)])
+  print(adults)
+  print(db.run("INSERT INTO users (name) VALUES (?)", []))
+  print(db.run("INSERT INTO users (id, name) VALUES (?, ?)", [SqlInt(1), SqlStr("dup")]))
+  let bad: Result<User[], string> = db.query("SELECT 1; SELECT 2", [])
+  print(bad)
+  print(sqlite.open("/nonexistent-dir/x.db"))
+  let file = sqlite.open(args()[0]).unwrap()
+  print(file.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)"))
+  print(file.run("INSERT OR REPLACE INTO kv VALUES (?, ?)", [SqlStr("runs"), SqlStr("x")]))
+  let kv: Result<Kv[], string> = file.query("SELECT k, v FROM kv", [])
+  print(kv)
+  file.close()
+  db.close()
+}

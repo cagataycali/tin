@@ -1,0 +1,35 @@
+// Agent team for support tickets: a triage lead hands each ticket to the right specialist (each specialist is an
+// agent listed in the lead's tools, so it is called like a tool), the specialists use their own tools, and the
+// tickets are worked on concurrently with spawn. Offline on the mock model.
+
+/// The state of a customer's last order.
+tool fn order(id: string): string => if id == "A-1001" { "A-1001 shipped yesterday, tracking 1Z999" } else { "no order {id}" }
+
+/// Refund an order if it is under 30 days old.
+tool fn refund(id: string): Result<string, string> => if id == "A-0977" { Ok("refunded A-0977, 34.00 EUR") } else { Err("{id} is older than 30 days") }
+
+/// Answers questions about orders and deliveries.
+agent Shipping {
+  model: "mock"
+  tools: [order]
+}
+
+/// Handles refunds.
+agent Billing {
+  model: "mock"
+  tools: [refund]
+}
+
+agent Triage {
+  model: "mock"
+  system: "Send delivery questions to Shipping and money questions to Billing. One line back to the customer."
+  tools: [Shipping, Billing]
+  on toolCall(name, input) => print("  triage -> {name}")
+}
+
+fn main() {
+  let tickets = ["Shipping: where is order 'A-1001'?", "Billing: please refund 'A-0977'", "Billing: refund 'A-0500' too"]
+  // each ticket gets its own copy of the team (fresh() starts an empty conversation), all three at once
+  let jobs = tickets.map(t => spawn Triage.fresh()(t))
+  for i in 0..jobs.len { print("{i + 1}. {await jobs[i]}") }
+}

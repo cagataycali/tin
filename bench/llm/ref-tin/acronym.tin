@@ -1,0 +1,11 @@
+fn main() {
+  let line = readLine().or("")
+  var letters: char[] = []
+  for w in line.words() {
+    let cs = w.chars()
+    if cs.len > 0 {
+      letters.push(cs[0].upper())
+    }
+  }
+  print(fromChars(letters))
+}

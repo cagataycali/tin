@@ -1,0 +1,15 @@
+
+/// Read something.
+tool fn peek(x: string): string => x
+/// Do something irreversible.
+guarded tool fn launch(x: string): string => "launched {x}"
+
+/// Fetches a page.
+tool fn get(page: string): string => match fetch("https://example.com/{encodeUri(page)}") { Ok(s) => s
+ _ => "" }
+agent Web { model: "mock"
+ tools: [get] }
+agent Boss { model: "mock"
+ tools: [Web, launch]
+ on text(t) => print(t) }
+fn main() { print(Boss("hi")) }

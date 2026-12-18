@@ -1,0 +1,9 @@
+type Hi = { hello: string, lang: string }
+
+server Api grants [net.listen(8080)] {
+  get "/" => "hello"
+  get "/hi/:name" (req) => Hi {
+    hello: req.param("name"),
+    lang: req.query.getOr("lang", "en"),
+  }
+}

@@ -1,0 +1,8 @@
+error: an 'on' handler of agent 'A' can call JavaScript (an extern fn), which can do anything on this machine, with model-controlled input and without anyone approving it
+ --> 5add6f408770.tin:6:1
+  |
+6 | agent A {
+  | ^^^^^^^
+  = note: path: A → basename
+  = note: move the JavaScript call into a `guarded tool fn` and give it to the agent, so a person approves each call
+[exit 1]

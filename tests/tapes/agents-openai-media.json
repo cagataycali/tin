@@ -1,0 +1,160 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "603b874c0e23f801",
+   "agent": "Listener",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "call_70bec8d45650470aa1ffd88232b11f66",
+      "name": "weather",
+      "input": {
+       "city": "Paris"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "resp_09c4dd2739de4637016b1c98ff1a8c87d29ad4788d94b54d3c",
+    "responseModel": "gpt-6.3-astra",
+    "stopReason": "completed",
+    "usage": {
+     "input_tokens": 115,
+     "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+       "ttl_30m_tokens": 0,
+       "ttl_12h_tokens": 0
+      }
+     },
+     "output_tokens": 17,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 132
+    },
+    "cacheReadTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 115,
+    "outputTokens": 17,
+    "streamed": true
+   }
+  },
+  {
+   "key": "88d128cee3361d25",
+   "agent": "Listener",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "It's currently 18°C (64°F) and clear in Paris."
+     }
+    ],
+    "stop": "end",
+    "responseId": "resp_0899ee79dde39c91016b1c9900c1e087d2a7eaccfa8b85a1e6",
+    "responseModel": "gpt-6.3-astra",
+    "stopReason": "completed",
+    "usage": {
+     "input_tokens": 148,
+     "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+       "ttl_30m_tokens": 0,
+       "ttl_12h_tokens": 0
+      }
+     },
+     "output_tokens": 18,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 166
+    },
+    "cacheReadTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 148,
+    "outputTokens": 18,
+    "streamed": true
+   }
+  },
+  {
+   "key": "c4153f16b79e13b9",
+   "agent": "Watcher",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "“APPLE” appears first on red, and “OCEAN” appears last on blue."
+     }
+    ],
+    "stop": "end",
+    "responseId": "resp_02170a3ef8e2d63d016b1c990355f087d28d3879a24b97b8c0",
+    "responseModel": "gpt-6.3-astra",
+    "stopReason": "completed",
+    "usage": {
+     "input_tokens": 969,
+     "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+       "ttl_30m_tokens": 0,
+       "ttl_12h_tokens": 0
+      }
+     },
+     "output_tokens": 132,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 1101
+    },
+    "cacheReadTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 969,
+    "outputTokens": 132,
+    "streamed": true
+   }
+  },
+  {
+   "key": "d5b0b1b3860c1639",
+   "agent": "Watcher",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Apple is a fruit."
+     }
+    ],
+    "stop": "end",
+    "responseId": "resp_01fc42dfe63960dd016b1c99095a0c87d2a6f51ac227cf9d6a",
+    "responseModel": "gpt-6.3-astra",
+    "stopReason": "completed",
+    "usage": {
+     "input_tokens": 500,
+     "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+       "ttl_30m_tokens": 0,
+       "ttl_12h_tokens": 0
+      }
+     },
+     "output_tokens": 9,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 509
+    },
+    "cacheReadTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 500,
+    "outputTokens": 9,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

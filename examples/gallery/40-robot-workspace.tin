@@ -1,0 +1,29 @@
+// Robot workspace map: sample a grid of points in front of a Franka Panda, solve inverse kinematics for each, and
+// draw which ones the hand can reach at table height (#) and which it cannot (.). Planning code checks this before
+// it promises a pick. Runs on the arm's MuJoCo kinematic chain, no simulator needed.
+robot Arm = panda
+
+fn main() {
+  let arm = Arm()
+  let z = 0.1
+  print("reach at z = {z} m (x across 0.0 to 1.0 m, y down 0.4 to -0.4 m, every 0.2 m)")
+  var reachable = 0
+  var total = 0
+  for row in 0..5 {
+    let y = 0.4 - float(row) * 0.2
+    var line = ""
+    for col in 0..6 {
+      let x = float(col) * 0.2
+      total += 1
+      line += match arm.ikPoint(x, y, z) {
+        Ok(_) => {
+          reachable += 1
+          "#"
+        },
+        Err(_) => ".",
+      }
+    }
+    print("y={y:>5.1} {line}")
+  }
+  print("{reachable} of {total} points reachable")
+}

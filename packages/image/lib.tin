@@ -1,0 +1,161 @@
+// Image basics without a host library: read an image's format and size from its first bytes (PNG, JPEG, GIF, WebP,
+// BMP), draw on an RGBA canvas, and write PNG (uncompressed deflate, valid for every decoder) or BMP. Decoding
+// pixels is out of scope; std/images makes images with a model. Pure.
+
+/// What the header says.
+type Info = { format: string, mediaType: string, width: int, height: int }
+
+/// An RGBA canvas: 4 ints (0–255) per pixel, row by row.
+type Canvas = { width: int, height: int, px: int[] }
+
+fn be16(b: Bytes, at: int): int => b.at(at).shl(8) | b.at(at + 1)
+fn le16(b: Bytes, at: int): int => b.at(at) | b.at(at + 1).shl(8)
+fn be32(b: Bytes, at: int): int => b.at(at).shl(24) | b.at(at + 1).shl(16) | b.at(at + 2).shl(8) | b.at(at + 3)
+fn le32(b: Bytes, at: int): int => b.at(at) | b.at(at + 1).shl(8) | b.at(at + 2).shl(16) | b.at(at + 3).shl(24)
+fn le24(b: Bytes, at: int): int => b.at(at) | b.at(at + 1).shl(8) | b.at(at + 2).shl(16)
+
+fn starts(b: Bytes, hex: string): bool => b.len * 2 >= hex.len && b.slice(0, hex.len / 2).hex() == hex
+
+/// Format, media type and pixel size from the header; Err for anything else (or a truncated header).
+fn info(b: Bytes): Result<Info, string> {
+  if starts(b, "89504e470d0a1a0a") && b.len >= 24 { return Ok(Info { format: "png", mediaType: "image/png", width: be32(b, 16), height: be32(b, 20) }) }
+  if starts(b, "474946383761") || starts(b, "474946383961") { if b.len >= 10 { return Ok(Info { format: "gif", mediaType: "image/gif", width: le16(b, 6), height: le16(b, 8) }) } }
+  if starts(b, "424d") && b.len >= 26 {
+    let h = le32(b, 22)
+    return Ok(Info { format: "bmp", mediaType: "image/bmp", width: le32(b, 18), height: if h < 0 { 0 - h } else { h } })
+  }
+  if starts(b, "52494646") && b.len >= 30 && b.slice(8, 12).textLossy() == "WEBP" {
+    let kind = b.slice(12, 16).textLossy()
+    if kind == "VP8 " { return Ok(Info { format: "webp", mediaType: "image/webp", width: le16(b, 26) & 16383, height: le16(b, 28) & 16383 }) }
+    if kind == "VP8L" {
+      let bits = le32(b, 21)
+      return Ok(Info { format: "webp", mediaType: "image/webp", width: (bits & 16383) + 1, height: (bits.ushr(14) & 16383) + 1 })
+    }
+    if kind == "VP8X" { return Ok(Info { format: "webp", mediaType: "image/webp", width: le24(b, 24) + 1, height: le24(b, 27) + 1 }) }
+  }
+  if starts(b, "ffd8") {
+    var at = 2
+    while at + 9 < b.len {
+      if b.at(at) != 255 { return Err("jpeg: lost sync at byte {at}") }
+      let m = b.at(at + 1)
+      if m == 216 || m == 1 || (m >= 208 && m <= 215) { at = at + 2; continue }
+      let len = be16(b, at + 2)
+      let sof = m >= 192 && m <= 207 && m != 196 && m != 200 && m != 204
+      if sof { return Ok(Info { format: "jpeg", mediaType: "image/jpeg", width: be16(b, at + 7), height: be16(b, at + 5) }) }
+      at = at + 2 + len
+    }
+    return Err("jpeg: no frame header found")
+  }
+  Err("not a PNG, JPEG, GIF, WebP or BMP image (or the header is cut short)")
+}
+
+/// A canvas filled with one color.
+fn canvas(width: int, height: int, r: int, g: int, b: int, a: int): Canvas {
+  var px: int[] = []
+  for i in 0..(width * height) { px.push(r); px.push(g); px.push(b); px.push(a) }
+  Canvas { width: width, height: height, px: px }
+}
+
+/// Set one pixel (outside the canvas is ignored).
+fn Canvas.set(c: inout Canvas, x: int, y: int, r: int, g: int, b: int, a: int) {
+  if x < 0 || y < 0 || x >= c.width || y >= c.height { return }
+  let i = (y * c.width + x) * 4
+  c.px[i] = r
+  c.px[i + 1] = g
+  c.px[i + 2] = b
+  c.px[i + 3] = a
+}
+
+/// One pixel as (r, g, b, a).
+fn Canvas.get(c: Canvas, x: int, y: int): (int, int, int, int) {
+  let i = (y * c.width + x) * 4
+  (c.px[i], c.px[i + 1], c.px[i + 2], c.px[i + 3])
+}
+
+/// Fill a rectangle.
+fn Canvas.rect(c: inout Canvas, x: int, y: int, w: int, h: int, r: int, g: int, b: int, a: int) {
+  for yy in y..(y + h) { for xx in x..(x + w) { c.set(xx, yy, r, g, b, a) } }
+}
+
+fn crcTable(): int[] {
+  var t: int[] = []
+  for n in 0..256 {
+    var c = n
+    for k in 0..8 { c = if (c & 1) != 0 { (0 - 306674912) ^ c.ushr(1) } else { c.ushr(1) } }
+    t.push(c)
+  }
+  t
+}
+
+/// CRC-32 (as in PNG and zip).
+fn crc32(b: Bytes): int {
+  let t = crcTable()
+  var c = 0 - 1
+  for i in 0..b.len { c = t[(c ^ b.at(i)) & 255] ^ c.ushr(8) }
+  c ^ (0 - 1)
+}
+
+fn i32be(n: int): Bytes => bytesOf([n.ushr(24) & 255, n.ushr(16) & 255, n.ushr(8) & 255, n & 255])
+
+fn chunk(kind: string, data: Bytes): Bytes {
+  let body = kind.bytes().concat(data)
+  i32be(data.len).concat(body).concat(i32be(crc32(body)))
+}
+
+/// The canvas as a PNG (RGBA, 8 bits; zlib with stored blocks, so bigger than a compressed PNG but exact).
+fn Canvas.png(c: Canvas): Bytes {
+  var raw: int[] = []
+  for y in 0..c.height {
+    raw.push(0)
+    for i in 0..(c.width * 4) { raw.push(c.px[y * c.width * 4 + i]) }
+  }
+  var z: int[] = [120, 1]
+  var at = 0
+  while true {
+    let n = if raw.len - at > 65535 { 65535 } else { raw.len - at }
+    let last = at + n >= raw.len
+    z.push(if last { 1 } else { 0 })
+    z.push(n & 255); z.push(n.ushr(8)); z.push((n ^ 65535) & 255); z.push((n ^ 65535).ushr(8))
+    for i in at..(at + n) { z.push(raw[i]) }
+    at = at + n
+    if last { break }
+  }
+  var s1 = 1
+  var s2 = 0
+  for v in raw { s1 = (s1 + v) % 65521; s2 = (s2 + s1) % 65521 }
+  z.push(s2.ushr(8)); z.push(s2 & 255); z.push(s1.ushr(8)); z.push(s1 & 255)
+  let ihdr = i32be(c.width).concat(i32be(c.height)).concat(bytesOf([8, 6, 0, 0, 0]))
+  hexBytes("89504e470d0a1a0a").unwrap().concat(chunk("IHDR", ihdr)).concat(chunk("IDAT", bytesOf(z))).concat(chunk("IEND", "".bytes()))
+}
+
+fn le32b(n: int): Bytes => bytesOf([n & 255, n.ushr(8) & 255, n.ushr(16) & 255, n.ushr(24) & 255])
+
+/// The canvas as a 32-bit BMP (top-down, BGRA).
+fn Canvas.bmp(c: Canvas): Bytes {
+  let size = 54 + c.width * c.height * 4
+  var px: int[] = []
+  for i in 0..(c.width * c.height) { px.push(c.px[i * 4 + 2]); px.push(c.px[i * 4 + 1]); px.push(c.px[i * 4]); px.push(c.px[i * 4 + 3]) }
+  "BM".bytes().concat(le32b(size)).concat(le32b(0)).concat(le32b(54)).concat(le32b(40)).concat(le32b(c.width)).concat(le32b(0 - c.height))
+    .concat(bytesOf([1, 0, 32, 0])).concat(le32b(0)).concat(le32b(c.width * c.height * 4)).concat(le32b(2835)).concat(le32b(2835)).concat(le32b(0)).concat(le32b(0))
+    .concat(bytesOf(px))
+}
+
+test "crc32" {
+  assertEq(crc32("123456789".bytes()), 0 - 873187034) // 0xCBF43926
+}
+
+test "png and bmp round-trip their headers" {
+  var c = canvas(3, 2, 255, 255, 255, 255)
+  c.rect(0, 0, 2, 1, 255, 0, 0, 255)
+  assertEq(c.get(1, 0), (255, 0, 0, 255))
+  assertEq(info(c.png()), Ok(Info { format: "png", mediaType: "image/png", width: 3, height: 2 }))
+  assertEq(info(c.bmp()), Ok(Info { format: "bmp", mediaType: "image/bmp", width: 3, height: 2 }))
+}
+
+test "headers of other formats" {
+  assertEq(info(hexBytes("47494638396140001e00f70000").unwrap()).map((i) => (i.width, i.height)), Ok((64, 30)))
+  // JPEG: SOI, APP0 (len 16), SOF0 with height 0x01e0 = 480, width 0x0280 = 640
+  let jpg = hexBytes("ffd8ffe000104a46494600010100000100010000ffc0001108" + "01e0" + "0280" + "03012200021101031101").unwrap()
+  assertEq(info(jpg).map((i) => (i.format, i.width, i.height)), Ok(("jpeg", 640, 480)))
+  assert(info("hello".bytes()).isErr())
+}

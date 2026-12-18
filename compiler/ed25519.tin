@@ -1,0 +1,251 @@
+// Ed25519 signature verification (RFC 8032) in Tin, for the package registry's signed version records
+// (src/pkg-registry.ts verifyRow, which uses node:crypto). A port of TweetNaCl's verify (public domain): field
+// elements are sixteen 16-bit limbs in i64. Verification only: nothing secret is handled, so no care for timing.
+// One check is added, as OpenSSL makes it: S must be below the group order L (TweetNaCl takes S + L as well).
+// tests/tinc-pkg.test.ts compares it with node:crypto on random keys, messages and damaged signatures.
+
+fn edGf(a: int[]): i64[] {
+  var out: i64[] = []
+  for x in a { out.push(i64(x)) }
+  out
+}
+
+fn edZero(): i64[] => filled(16, i64(0))
+
+fn edOne(): i64[] {
+  var o = edZero()
+  o[0] = i64(1)
+  o
+}
+
+fn edD(): i64[] => edGf([0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070, 0xe898, 0x7779, 0x4079, 0x8cc7, 0xfe73, 0x2b6f, 0x6cee, 0x5203])
+
+fn edD2(): i64[] => edGf([0xf159, 0x26b2, 0x9b94, 0xebd6, 0xb156, 0x8283, 0x149a, 0x00e0, 0xd130, 0xeef3, 0x80f2, 0x198e, 0xfce7, 0x56df, 0xd9dc, 0x2406])
+
+fn edX(): i64[] => edGf([0xd51a, 0x8f25, 0x2d60, 0xc956, 0xa7b2, 0x9525, 0xc760, 0x692c, 0xdc5c, 0xfdd6, 0xe231, 0xc0a4, 0x53fe, 0xcd6e, 0x36d3, 0x2169])
+
+fn edY(): i64[] => edGf([0x6658, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666])
+
+/// sqrt(-1)
+fn edI(): i64[] => edGf([0xa0b0, 0x4a0e, 0x1b27, 0xc4ee, 0xe478, 0xad2f, 0x1806, 0x2f43, 0xd7a7, 0x3dfb, 0x0099, 0x2b4d, 0xdf0b, 0x4fc1, 0x2480, 0x2b83])
+
+/// the group order, little-endian bytes
+fn edL(): int[] => [0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10]
+
+fn edCarry(o: inout i64[]) {
+  for i in 0..16 {
+    o[i] = o[i] + i64(65536)
+    let c = o[i].shr(16)
+    if i < 15 { o[i + 1] = o[i + 1] + c - i64(1) } else { o[0] = o[0] + c - i64(1) + i64(37) * (c - i64(1)) }
+    o[i] = o[i] - c * i64(65536)
+  }
+}
+
+fn edAdd(a: i64[], b: i64[]): i64[] {
+  var o = edZero()
+  for i in 0..16 { o[i] = a[i] + b[i] }
+  o
+}
+
+fn edSub(a: i64[], b: i64[]): i64[] {
+  var o = edZero()
+  for i in 0..16 { o[i] = a[i] - b[i] }
+  o
+}
+
+fn edMul(a: i64[], b: i64[]): i64[] {
+  var t: i64[] = filled(31, i64(0))
+  for i in 0..16 {
+    let ai = a[i]
+    for j in 0..16 { t[i + j] = t[i + j] + ai * b[j] }
+  }
+  for i in 0..15 { t[i] = t[i] + i64(38) * t[i + 16] }
+  var o = edZero()
+  for i in 0..16 { o[i] = t[i] }
+  edCarry(&o)
+  edCarry(&o)
+  o
+}
+
+/// The canonical 32 bytes of a field element.
+fn edPack25519(n: i64[]): int[] {
+  var t = edAdd(n, edZero())
+  edCarry(&t)
+  edCarry(&t)
+  edCarry(&t)
+  for j in 0..2 {
+    var m = edZero()
+    m[0] = t[0] - i64(0xffed)
+    for i in 1..15 {
+      m[i] = t[i] - i64(0xffff) - (m[i - 1].shr(16) & i64(1))
+      m[i - 1] = m[i - 1] & i64(0xffff)
+    }
+    m[15] = t[15] - i64(0x7fff) - (m[14].shr(16) & i64(1))
+    let borrow = m[15].shr(16) & i64(1)
+    m[14] = m[14] & i64(0xffff)
+    if borrow == i64(0) { t = m }
+  }
+  var o = filled(32, 0)
+  for i in 0..16 {
+    o[2 * i] = (t[i] & i64(255)).lo32()
+    o[2 * i + 1] = (t[i].shr(8) & i64(255)).lo32()
+  }
+  o
+}
+
+fn edNeq(a: i64[], b: i64[]): bool => edPack25519(a) != edPack25519(b)
+
+fn edParity(a: i64[]): int => edPack25519(a)[0] & 1
+
+fn edInv(x: i64[]): i64[] {
+  var c = edAdd(x, edZero())
+  var a = 253
+  while a >= 0 {
+    c = edMul(c, c)
+    if a != 2 && a != 4 { c = edMul(c, x) }
+    a -= 1
+  }
+  c
+}
+
+fn edPow2523(x: i64[]): i64[] {
+  var c = edAdd(x, edZero())
+  var a = 250
+  while a >= 0 {
+    c = edMul(c, c)
+    if a != 1 { c = edMul(c, x) }
+    a -= 1
+  }
+  c
+}
+
+type EdPoint = { x: i64[], y: i64[], z: i64[], t: i64[] }
+
+fn edPointAdd(p: EdPoint, q: EdPoint): EdPoint {
+  let a = edMul(edSub(p.y, p.x), edSub(q.y, q.x))
+  let b = edMul(edAdd(p.x, p.y), edAdd(q.x, q.y))
+  let c = edMul(edMul(p.t, q.t), edD2())
+  let d0 = edMul(p.z, q.z)
+  let d = edAdd(d0, d0)
+  let e = edSub(b, a)
+  let f = edSub(d, c)
+  let g = edAdd(d, c)
+  let h = edAdd(b, a)
+  EdPoint { x: edMul(e, f), y: edMul(h, g), z: edMul(g, f), t: edMul(e, h) }
+}
+
+/// s (32 bytes, little-endian) times q.
+fn edScalarMult(q: EdPoint, s: int[]): EdPoint {
+  var p = EdPoint { x: edZero(), y: edOne(), z: edOne(), t: edZero() }
+  var r = q
+  var i = 255
+  while i >= 0 {
+    if (s[i / 8].shr(i & 7) & 1) == 1 {
+      p = edPointAdd(p, r)
+      r = edPointAdd(r, r)
+    } else {
+      r = edPointAdd(r, p)
+      p = edPointAdd(p, p)
+    }
+    i -= 1
+  }
+  p
+}
+
+fn edPackPoint(p: EdPoint): int[] {
+  let zi = edInv(p.z)
+  let tx = edMul(p.x, zi)
+  let ty = edMul(p.y, zi)
+  var r = edPack25519(ty)
+  r[31] = r[31] ^ (edParity(tx) * 128)
+  r
+}
+
+/// The negation of the point a public key encodes; None when it encodes no point.
+fn edUnpackNeg(pk: int[]): Option<EdPoint> {
+  let one = edOne()
+  var y = edZero()
+  for i in 0..16 { y[i] = i64(pk[2 * i] + pk[2 * i + 1] * 256) }
+  y[15] = y[15] & i64(0x7fff)
+  var num = edMul(y, y)
+  var den = edMul(num, edD())
+  num = edSub(num, one)
+  den = edAdd(one, den)
+  let den2 = edMul(den, den)
+  let den4 = edMul(den2, den2)
+  let den6 = edMul(den4, den2)
+  var t = edMul(edMul(den6, num), den)
+  t = edPow2523(t)
+  t = edMul(edMul(edMul(t, num), den), den)
+  var x = edMul(t, den)
+  var chk = edMul(edMul(x, x), den)
+  if edNeq(chk, num) { x = edMul(x, edI()) }
+  chk = edMul(edMul(x, x), den)
+  if edNeq(chk, num) { return None }
+  if edParity(x) == pk[31].shr(7) { x = edSub(edZero(), x) }
+  Some(EdPoint { x, y, z: one, t: edMul(x, y) })
+}
+
+/// A 64-byte number modulo L.
+fn edReduce(h: int[]): int[] {
+  let l = edL()
+  var x: i64[] = []
+  for b in h { x.push(i64(b)) }
+  var i = 63
+  while i >= 32 {
+    var carry = i64(0)
+    var j = i - 32
+    while j < i - 12 {
+      x[j] = x[j] + carry - i64(16) * x[i] * i64(l[j - (i - 32)])
+      carry = (x[j] + i64(128)).shr(8)
+      x[j] = x[j] - carry * i64(256)
+      j += 1
+    }
+    x[j] = x[j] + carry
+    x[i] = i64(0)
+    i -= 1
+  }
+  var carry = i64(0)
+  for j in 0..32 {
+    x[j] = x[j] + carry - x[31].shr(4) * i64(l[j])
+    carry = x[j].shr(8)
+    x[j] = x[j] & i64(255)
+  }
+  for j in 0..32 { x[j] = x[j] - carry * i64(l[j]) }
+  var r = filled(32, 0)
+  for k in 0..32 {
+    x[k + 1] = x[k + 1] + x[k].shr(8)
+    r[k] = (x[k] & i64(255)).lo32()
+  }
+  r
+}
+
+/// Is the 32-byte little-endian number below L?
+fn edBelowL(s: int[]): bool {
+  let l = edL()
+  var i = 31
+  while i >= 0 {
+    if s[i] < l[i] { return true }
+    if s[i] > l[i] { return false }
+    i -= 1
+  }
+  false
+}
+
+/// Does `sig` (64 bytes) sign `msg` under the public key `key` (32 bytes)?
+fn ed25519Verify(key: Bytes, msg: Bytes, sig: Bytes): bool {
+  if key.len != 32 || sig.len != 64 { return false }
+  let pk = key.toArray()
+  let r = sig.slice(0, 32)
+  let s = sig.slice(32, 64).toArray()
+  if !edBelowL(s) { return false }
+  match edUnpackNeg(pk) {
+    None => false
+    Some(a) => {
+      let h = edReduce(sha512(r.concat(key).concat(msg)).toArray())
+      let base = EdPoint { x: edX(), y: edY(), z: edOne(), t: edMul(edX(), edY()) }
+      let p = edPointAdd(edScalarMult(a, h), edScalarMult(base, s))
+      edPackPoint(p) == r.toArray()
+    }
+  }
+}

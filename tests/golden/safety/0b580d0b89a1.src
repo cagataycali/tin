@@ -1,0 +1,6 @@
+import js "node:path"
+extern fn basename(p: string): string
+/// Look something up.
+tool fn lookup(q: string): string => "ok"
+
+fn main() { print(basename("/a/b/c.tin")) }

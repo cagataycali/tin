@@ -1,0 +1,10 @@
+import "std/x402"
+
+fn joke(): string => "Exact change, please."
+
+server Shop grants [
+  net.listen, net.fetch, env,
+] {
+  get "/joke" (req) =>
+    x402.paid(req, x402.usd(0.001), joke)
+}

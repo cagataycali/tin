@@ -1,0 +1,48 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "03e25aab13883835",
+   "agent": "GameMaster",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_01GQSe1VhiSwA9xzF7kdDSFa",
+      "name": "roll",
+      "input": {
+       "count": 1,
+       "sides": 20
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 482,
+    "outputTokens": 68
+   }
+  },
+  {
+   "key": "36561d5cb562e62d",
+   "agent": "GameMaster",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "**Intimidation: 17.** That's a success.\n\nThe door bangs against the wall and the room goes quiet. A bard stops mid-strum. Two dockhands at the bar slide their mugs away and stare at the floor. A hooded figure in the back corner doesn't move, but you can feel them watching you.\n\nThe barkeep, a heavyset dwarf, swallows hard. \"N-no trouble wanted here, friend. What'll it be?\"\n\nWhat do you do?"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 558,
+    "outputTokens": 170
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [
+  "I kick open the tavern door and try to intimidate the room. Roll for it.",
+  ""
+ ],
+ "random": [
+  0.8049868942250601
+ ]
+}

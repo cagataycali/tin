@@ -1,0 +1,32 @@
+name: docs → GitHub Pages (redirect to tin.ad/docs)
+# The docs live at https://tin.ad/docs/ (Cloudflare Pages, `npm run docs:deploy`). GitHub Pages only serves a redirect that keeps
+# the path: cagataycali.github.io/tin/learn/hello/ → tin.ad/docs/learn/hello/. Tests run in ci.yml.
+on:
+  push:
+    branches: [main]
+    paths: [docs/redirect/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/redirect
+      - id: deployment
+        uses: actions/deploy-pages@v4

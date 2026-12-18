@@ -1,0 +1,8 @@
+type Point = { x: int, y: int }
+
+fn main() {
+  let a = Point { x: 1, y: 2 }
+  let b = Point { x: 1, y: 2 }
+  print(a == b)                   // equal when every field is equal
+  print(a == Point { x: 2, y: 1 })
+}

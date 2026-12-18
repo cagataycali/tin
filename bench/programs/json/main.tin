@@ -1,0 +1,23 @@
+// JSON: write 100,000 records as text, parse them with the standard library, sum fields, serialize again.
+fn main() {
+  let n = 100000
+  var parts: string[] = []
+  for i in 0..n {
+    let active = if i % 3 == 0 { "false" } else { "true" }
+    parts.push("\{\"id\":{i},\"name\":\"user{i}\",\"tags\":[\"t{i % 7}\",\"t{i % 11}\"],\"score\":{i * 7 % 1000},\"active\":{active}\}")
+  }
+  let text = "[" + join(parts, ",") + "]"
+  let doc = parseJson(text).unwrap()
+  var total = 0
+  var tags = 0
+  var active = 0
+  for r in doc.items() {
+    if r.field("active").asBool().or(false) {
+      active += 1
+      total += r.field("score").asInt().or(0)
+    }
+    tags += r.field("tags").items().len
+  }
+  let out = doc.stringify()
+  print("{text.len} bytes in, {doc.items().len} records, {active} active, score {total}, {tags} tags, {out.len} bytes out")
+}

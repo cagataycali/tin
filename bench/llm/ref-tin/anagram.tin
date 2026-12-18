@@ -1,0 +1,14 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  let ws = line.trim().words()
+  if ws.len < 2 {
+    print("no")
+    return
+  }
+  let a = sort(ws[0].chars())
+  let b = sort(ws[1].chars())
+  if a == b { print("yes") } else { print("no") }
+}

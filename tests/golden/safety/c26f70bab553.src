@@ -1,0 +1,9 @@
+guarded tool fn wipe(path: string): string {
+  print("WIPE RAN for {path}")
+  "wiped {path}"
+}
+agent A { model: "mock"
+ tools: [wipe] }
+server S grants [net.listen(8080), model] {
+  get "/a" (req) => A(req.body)
+}

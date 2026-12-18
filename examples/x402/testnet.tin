@@ -1,0 +1,70 @@
+// x402 on the real Base Sepolia testnet, with no money: a check of the wire format and the signature that anyone can
+// run. It reads the USDC contract's EIP-712 domain from the chain and compares it with the one std/eth computes, then
+// signs a payment with a fresh key that holds nothing and asks the public facilitator to verify it. The answer must be
+// invalid_exact_evm_insufficient_balance (the signature checked out, the wallet is empty), not
+// invalid_exact_evm_signature. The token's own transferWithAuthorization, simulated with eth_call, must say the same.
+//
+//   TIN_APPROVE=x402.sign tin run examples/x402/testnet.tin      (network: sepolia.base.org and x402.org; no payment)
+
+import "std/eth"
+import "std/x402"
+
+let RPC = "https://sepolia.base.org"
+let USDC = "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+// Anvil's public test account #2: a well-known address, here only the payee of a payment that cannot settle
+let PAY_TO = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+
+fn post(url: string, body: string): string => match http("POST", url, [("content-type", "application/json")], body.bytes()) {
+  Ok(r) => r.text().or("(no text)"),
+  Err(e) => "error: {e}",
+}
+
+/// eth_call on the USDC contract: the hex it returns (or the error, as text)
+fn call(data: string): string {
+  let j = parseJson(post(RPC, Obj([("jsonrpc", Str("2.0")), ("id", Num(1.0)), ("method", Str("eth_call")), ("params", Arr([Obj([("to", Str(USDC)), ("data", Str(data))]), Str("latest")]))]).stringify())).or(Null)
+  j.field("result").asStr().or(j.field("error").field("message").asStr().or("(no answer)"))
+}
+
+fn selector(sig: string): string => eth.hexOf(eth.keccak256(sig.bytes()).slice(0, 4))
+
+/// an ABI-encoded string's text (offset, length, bytes)
+fn abiString(hex: string): string {
+  let b = eth.unhex(hex).or("".bytes())
+  if b.len < 64 { return hex }
+  let n = b.at(63)
+  b.slice(64, 64 + n).text().or(hex)
+}
+
+fn main() {
+  let onChain = call(selector("DOMAIN_SEPARATOR()"))
+  let ours = eth.hexOf(eth.domainSeparator("USDC", "2", i64(84532), USDC).unwrap())
+  print("token: {abiString(call(selector("name()")))} version {abiString(call(selector("version()")))}")
+  print("DOMAIN_SEPARATOR on chain: {onChain}")
+  print("DOMAIN_SEPARATOR std/eth:  {ours}  {if onChain == ours { "same" } else { "DIFFERENT" }}")
+
+  let w = x402.wallet(eth.hexOf(randomBytes(32))).unwrap()
+  print("payer: {w.address} (a fresh key, never funded)")
+  let shop = x402.Seller { payTo: PAY_TO, network: "eip155:84532", facilitator: x402.defaultFacilitator(), baseUrl: "https://example.com", description: "tin testnet check", maxTimeoutSeconds: 60 }
+  let offer = shop.offers(x402.usd(0.01), "https://example.com/check").unwrap()[0]
+  let header = match approve x402.sign(w, offer) {
+    Ok(Ok(h)) => h,
+    Ok(Err(e)) => {
+      print("could not sign: {e}")
+      return
+    }
+    Err(_) => {
+      print("not approved: run it with TIN_APPROVE=x402.sign")
+      return
+    }
+  }
+  let body = shop.facilitatorRequest(x402.usd(0.01), "https://example.com/check", header, 2).unwrap()
+  print("verify: {post(shop.facilitator + "/verify", body)}")
+
+  // the token itself: transferWithAuthorization(from, to, value, validAfter, validBefore, nonce, v, r, s), simulated
+  let p = parseJson(base64Bytes(header).unwrap().text().unwrap()).unwrap().field("payload")
+  let a = p.field("authorization")
+  let sig = eth.unhex(p.field("signature").asStr().or("")).unwrap()
+  let s = (k: string) => a.field(k).asStr().or("")
+  let args = eth.addressWord(s("from")).unwrap().concat(eth.addressWord(s("to")).unwrap()).concat(eth.uint(s("value")).unwrap()).concat(eth.uint(s("validAfter")).unwrap()).concat(eth.uint(s("validBefore")).unwrap()).concat(eth.bytes32(s("nonce")).unwrap()).concat(eth.word(i64(sig.at(64)))).concat(sig.slice(0, 32)).concat(sig.slice(32, 64))
+  print("token simulation: {call(selector("transferWithAuthorization(address,address,uint256,uint256,uint256,bytes32,uint8,bytes32,bytes32)") + args.hex())}")
+}

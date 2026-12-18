@@ -1,0 +1,15 @@
+/// Multiply two integers.
+tool fn mul(a: int, b: int): int => a * b
+agent A {
+  model: "bedrock-anthropic:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  tokenBudget: 6000
+  thinking: budget(1024)
+  interleaved: true
+  stop: ["QQQ"]
+  headers: { "x-tin-trace": "live-ba" }
+  tools: [mul]
+}
+fn main() {
+  print(A("What is 17 times 23? Use the tool."))
+  print(A.tokens())
+}

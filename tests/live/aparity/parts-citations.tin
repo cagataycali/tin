@@ -1,0 +1,12 @@
+agent A {
+  model: "bedrock-anthropic:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  tokenBudget: 300
+}
+fn main() {
+  let png = readBytes("tests/live/aparity/red.png").or("".bytes())
+  print(A([text("One word: what colour is this image?"), image(png, "image/png")]))
+  print(A([document("The Tin compiler was first committed on 15 November 2026. It compiles to WebAssembly.").titled("Tin notes").cited(), text("When was Tin first committed? Answer in one sentence, with a citation.")]))
+  let r = A.lastReply()
+  print("citations: {r.citations.items().len}")
+  for c in r.citations.items() { print("{c.field("type")} {c.field("cited_text")}") }
+}

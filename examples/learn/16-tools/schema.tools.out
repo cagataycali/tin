@@ -1,0 +1,31 @@
+[
+  {
+    "name": "weather",
+    "description": "Look up the weather for a city.",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "City name, for example \"Istanbul\""
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "Celsius",
+            "Fahrenheit"
+          ]
+        },
+        "days": {
+          "type": "integer",
+          "description": "How many days ahead (0 = today). Optional."
+        }
+      },
+      "required": [
+        "city",
+        "unit"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

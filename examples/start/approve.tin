@@ -1,0 +1,15 @@
+/// List the open tasks.
+tool fn tasks(): string[] => ["write the README", "add a test"]
+
+/// Close a task for good. A person approves every call.
+guarded tool fn close(task: string): string => "closed '{task}'"
+
+agent Helper {
+  model: "mock"
+  system: "You help a developer keep track of a small project."
+  tools: [tasks, close]
+}
+
+fn main() {
+  print(Helper("Close the task 'write the README'."))
+}

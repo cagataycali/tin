@@ -1,0 +1,33 @@
+[
+  {
+    "name": "addTodo",
+    "description": "Add a todo item.",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "What needs doing"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "Low",
+            "Normal",
+            "Urgent"
+          ]
+        },
+        "due": {
+          "type": "string",
+          "description": "Optional due date, as YYYY-MM-DD"
+        }
+      },
+      "required": [
+        "title",
+        "priority"
+      ],
+      "additionalProperties": false
+    }
+  }
+]
+[exit 0]

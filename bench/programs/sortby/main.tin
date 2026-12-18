@@ -1,0 +1,27 @@
+// Sorting two million random integers with a comparison function passed to the sort.
+
+/// Park-Miller "minimal standard" random numbers (Schrage's method: never overflows 32 bits).
+fn nextRand(s: int): int {
+  let t = 16807 * (s % 127773) - 2836 * (s / 127773)
+  if t <= 0 { t + 2147483647 } else { t }
+}
+
+fn main() {
+  var seed = 7
+  var xs: int[] = []
+  for i in 0..2000000 {
+    seed = nextRand(seed)
+    xs.push(seed)
+  }
+  let s = sortBy(xs, (a, b) => a < b)
+  for i in 1..s.len {
+    if s[i - 1] > s[i] { panic("not sorted at {i}") }
+  }
+  var check = 0
+  var i = 0
+  while i < s.len {
+    check = (check + s[i] % 1000) % 1000000
+    i += 1000
+  }
+  print("{s.len} sorted: first {s[0]}, median {s[s.len / 2]}, last {s[s.len - 1]}, check {check}")
+}

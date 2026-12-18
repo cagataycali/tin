@@ -1,0 +1,7 @@
+error: mcpServers.x: unknown setting 'auth'
+ --> 877812056e61.tin:3:48
+  |
+3 |   mcpServers: { x: { url: "https://x.example", auth: "t" } }
+  |                                                ^^^^
+  = note: settings: url, token, tools (only these), deny (all but these), deferLoading
+[exit 1]

@@ -1,0 +1,14 @@
+fn greeter(style: string): Agent {
+  // written as an expression, `agent { ... }` makes a new agent each time
+  agent {
+    model: "mock"
+    system: "Answer like a {style}."
+  }
+}
+
+fn main() {
+  let pirate = greeter("pirate")
+  let poet = greeter("poet")
+  print(pirate("ahoy"))
+  print(poet("good morning"))
+}

@@ -1,0 +1,12 @@
+
+/// Read something.
+tool fn peek(x: string): string => x
+/// Do something irreversible.
+guarded tool fn launch(x: string): string => "launched {x}"
+
+fn twice(x: string): string => launch(x) + launch(x)
+/// Launch two.
+guarded tool fn launchTwo(x: string): string => twice(x)
+agent A { model: "mock"
+ tools: [launchTwo] }
+fn main() { print(A("launchTwo 'y'")) }

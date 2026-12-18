@@ -1,0 +1,2 @@
+fn f(n: int) => if n == 0 { 0 } else { f(n - 1) }
+fn main() { print(f(3)) }

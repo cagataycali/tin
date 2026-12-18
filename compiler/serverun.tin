@@ -1,0 +1,194 @@
+// `tin serve`, natively (src/cli.ts serve): the program's server on 127.0.0.1, rebuilt when a file it is built from
+// changes. The server is the one `tin build --native` makes (compiler/serve.tin routes, src/native/tinhost.c listens),
+// built for development: it listens on one address, says what it serves (and what TIN_APPROVE pre-approves, with a
+// warning beyond this machine), decides guarded calls as tin serve does (TIN_APPROVE from this environment, then the
+// agent's WebSocket, else no with the reason: src/wasi-endpoints.ts APPROVE_FNS), and its supervisor asks this binary
+// for a new build when a source changes. A change that does not compile prints the error and the last build keeps
+// serving.
+
+type ServeBuild = { exe: string, watch: string[], meta: Json, port: int }
+
+/// Check the program as tin serve does and build its server. The checks run first, on the program as written.
+fn serveBuild(file: string): Result<ServeBuild, Stop> {
+  var j = load(file)?
+  j.wide = true
+  let c = checkSourceAs(j, file, "", false, [], true, None, false)?
+  let full = parseJson(metaText(c.ck)).or(Null)
+  var watch: string[] = [file]
+  for g in j.segs {
+    if !g.std && !g.file.startsWith("std/") && g.file != file { watch.push(g.file) }
+  }
+  if exists("tin.toml") { watch.push("tin.toml") }
+  for e in full.field("embeds").items() {
+    let p = e.field("path").asStr().or("")
+    if p != "" { watch.push(if dirOf(file) == "." { p } else { dirOf(file) + "/" + p }) }
+  }
+  var voiceless = 0
+  for a in full.field("agents").items() { if !a.field("voice").asBool().or(false) { voiceless += 1 } }
+  if !full.has("server") && voiceless == 0 {
+    // a file of voice agents only: the Node tin serves their sockets
+    if full.field("agents").items().len > 0 { return Err(Stop { msg: "{file}: serving a voice agent needs the Node tin (Node 24, https://nodejs.org)", code: 3 }) }
+    return Err(Stop { msg: "{me()} serve: {file} has no server and no agent to serve", code: 1 })
+  }
+  var port = 8080
+  match c.ck.server {
+    Some(sd) => for g in sd.grants {
+      if g.name == "net.listen" && g.arg != "" { port = parseInt(g.arg).or(8080) }
+    }
+    None => {}
+  }
+  var hooks = noHooks()
+  hooks.serve = true
+  let exe = cmdBuild(file, RUN_OUT(), "native", "abi", "", hooks, noModes())?
+  Ok(ServeBuild { exe, watch, meta: full, port })
+}
+
+/// What tin serve prints once it listens ({port} is filled in by the server).
+fn serveBanner(meta: Json, host: string): string {
+  let at = if host == "0.0.0.0" { "localhost" } else { host }
+  let base = "http://{at}:\{port}"
+  let ws = "ws://{at}:\{port}"
+  let hasServer = meta.has("server")
+  let sv = meta.field("server")
+  var agents: string[] = []
+  if hasServer { for a in sv.field("agents").items() { agents.push(a.asStr().or("")) } } else { for a in meta.field("agents").items() { agents.push(a.field("name").asStr().or("")) } }
+  var out = (if hasServer { sv.field("name").asStr().or("App") } else { "App" }) + " on {base}\n"
+  for r in sv.field("routes").items() { out += "  " + tinPad(r.field("method").asStr().or(""), 6) + " {base}" + r.field("path").asStr().or("") + "\n" }
+  for w in sv.field("wsh").items() { out += "  WS     {ws}" + w.field("path").asStr().or("") + "   (handlers)\n" }
+  for w in sv.field("ws").items() { out += "  WS     {ws}" + w.field("path").asStr().or("") + " → " + w.field("agent").asStr().or("") + "\n" }
+  var spoken = false
+  for a in agents {
+    out += "  POST   {base}/agents/{a}   (agent; SSE with Accept: text/event-stream)\n"
+    out += "  WS     {ws}/agents/{a}/ws   (one conversation per socket)\n"
+    spoken = true
+  }
+  if spoken || sv.field("tools").items().len > 0 { out += "  MCP    {base}/mcp\n" }
+  out + "reloads when the file or what it imports or embeds changes; Ctrl+C stops\n"
+}
+
+fn writeServeState(state: string, b: ServeBuild): Result<int, string> {
+  writeFile(state + ".exe", b.exe + "\n")?
+  writeFile(state, join(b.watch, "\n") + "\n")
+}
+
+/// tin serve [file.tin] [--port n] [--host h] [--no-env-file]
+fn cmdServe(argv: string[]): int {
+  let bad = badFlag("serve", argv, ["--port", "--host", "--no-env-file"], [])
+  if bad != 0 { return bad }
+  var file = ""
+  var portText = ""
+  var hasPort = false
+  var host = "127.0.0.1"
+  var envFile = true
+  var i = 1
+  while i < argv.len {
+    let a = argv[i]
+    if a == "--" { break }
+    if a == "--no-env-file" { envFile = false } else if a == "--port" {
+      portText = argv[i + 1]
+      hasPort = true
+      i += 1
+    } else if a == "--host" {
+      host = argv[i + 1]
+      i += 1
+    } else if !a.startsWith("-") && file == "" { file = a }
+    i += 1
+  }
+  if file == "" {
+    if !exists("main.tin") {
+      var here = listDir(".").or([]).filter((f: string) => f.endsWith(".tin"))
+      let listed = if here.len == 0 { "" } else { "; the .tin files here: " + join(here.slice(0, min(8, here.len)), ", ") + (if here.len > 8 { ", ..." } else { "" }) }
+      eprint("{me()} serve: which file? there is no main.tin here{listed}\n  {me()} serve <file.tin>    ({me()} --help lists every command)")
+      return 2
+    }
+    file = "main.tin"
+  }
+  if readFile(file).isErr() {
+    eprint("{me()}: cannot read {file}")
+    return 2
+  }
+  var cmd = command("", [])
+  var envLine = ""
+  if envFile {
+    match loadDotenv(clLocalNames()) {
+      Ok(r) => {
+        if r.files.len > 0 { envLine = dotenvLine(r).trimEnd() }
+        for kv in r.pairs { cmd = cmd.env(kv.0, kv.1) }
+        for kv in r.pairs {
+          if kv.0 == "PORT" && !hasPort && env("PORT") == "" {
+            portText = kv.1
+            hasPort = true
+          }
+        }
+      }
+      Err(why) => {
+        eprint("{me()} serve: {why}  (or skip it: --no-env-file)")
+        return 2
+      }
+    }
+  }
+  if !hasPort && env("PORT") != "" {
+    portText = env("PORT")
+    hasPort = true
+  }
+  if hasPort {
+    let n = parseInt(portText)
+    if portText == "" || !allDigits(portText) || n.or(-1) < 0 || n.or(-1) > 65535 {
+      eprint("{me()} serve: --port must be a number from 0 to 65535, not '{portText}'")
+      return 2
+    }
+  }
+  let b = match serveBuild(file) {
+    Ok(x) => x
+    Err(s) => {
+      if needsNode(s) && nodeTin() != "" { return handOver() }
+      if envLine != "" { eprint(envLine) }
+      eprint(stopText(ranStop(s, "serve")))
+      return s.code
+    }
+  }
+  if envLine != "" { eprint(envLine) }
+  let me_ = selfPath()
+  let state = runCacheDir() + "/serve-" + randomBytes(8).hex() + ".state"
+  match writeServeState(state, b) {
+    Ok(_) => {}
+    Err(e) => {
+      eprint("{me()} serve: {e}")
+      return 1
+    }
+  }
+  cmd = cmd.env("PORT", if hasPort { portText } else { "{b.port}" }).env("TIN_SERVE_HOST", host).env("TIN_SERVE_BANNER", serveBanner(b.meta, host)).env("TIN_SERVE_FD", "")
+  cmd = cmd.env("TIN_SERVE_RELOAD", me_).env("TIN_SERVE_STATE", state).env("TIN_SERVE_FILE", file).env("TIN_SERVE_RELOADED", "reloaded {file}\n")
+  if me_ == "" { eprint("{me()} serve: cannot tell where this binary is: restart tin serve after a change") }
+  cmd.cmd = b.exe
+  let ran = cmd.runInherit()
+  remove(state).or("")
+  remove(state + ".exe").or("")
+  match ran {
+    Ok(status) => status
+    Err(e) => {
+      eprint("{me()} serve: {e}")
+      1
+    }
+  }
+}
+
+/// What the server's supervisor runs after a change: build it again and say where the new program is.
+fn cmdServeReload(argv: string[]): int {
+  if argv.len < 2 { return 2 }
+  let state = argv[1]
+  let file = env("TIN_SERVE_FILE")
+  match serveBuild(file) {
+    Ok(b) => match writeServeState(state, b) {
+      Ok(_) => 0
+      Err(e) => {
+        eprint("{me()} serve: {e}")
+        1
+      }
+    }
+    Err(s) => {
+      eprint(stopText(ranStop(s, "serve")) + "\n(still serving the last version that compiled)")
+      1
+    }
+  }
+}

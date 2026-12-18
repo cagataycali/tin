@@ -1,0 +1,38 @@
+// Order lifecycle as a state machine: the states and events are enums, the transition function matches on both,
+// and an event that makes no sense in a state (refund an unpaid order, ship a cancelled one) is a typed refusal
+// with the state it was in. The full history of each order is kept.
+
+type State = | Created | Paid | Shipped | Delivered | Cancelled | Refunded
+type Event = | Pay | Ship | Deliver | Cancel | Refund
+
+fn next(s: State, e: Event): Result<State, string> => match (s, e) {
+  (Created, Pay) => Ok(Paid),
+  (Created, Cancel) => Ok(Cancelled),
+  (Paid, Ship) => Ok(Shipped),
+  (Paid, Cancel) => Ok(Refunded),
+  (Shipped, Deliver) => Ok(Delivered),
+  (Delivered, Refund) => Ok(Refunded),
+  (s, e) => Err("cannot {e} an order that is {s}"),
+}
+
+fn run(id: string, events: Event[]) {
+  var s = Created
+  var history = ["{s}"]
+  for e in events {
+    match next(s, e) {
+      Ok(n) => {
+        s = n
+        history.push("{s}")
+      },
+      Err(why) => history.push("✗ {why}"),
+    }
+  }
+  print("{id}: {history.join(" → ")}")
+}
+
+fn main() {
+  run("A-1", [Pay, Ship, Deliver])
+  run("A-2", [Pay, Cancel])
+  run("A-3", [Refund, Pay, Ship, Cancel, Deliver, Refund])
+  run("A-4", [Cancel, Ship])
+}

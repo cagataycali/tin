@@ -1,0 +1,10 @@
+agent P
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model
+
+main
+  capabilities:    js, model, output
+  outside code:    js "node:child_process" (execSync)
+[exit 0]

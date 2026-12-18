@@ -1,0 +1,5 @@
+tool fn t(id: string): Result<ExecResult, string> => match parseInt(id) { Some(n) => exec("echo", ["{n}"]), None => Err("not a number") }
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

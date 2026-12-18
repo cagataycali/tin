@@ -1,0 +1,13 @@
+fn f(r: Result<string, string>): Result<string, string> {
+  let v = r?
+  Ok(v + "!")
+}
+fn main() {
+  for i in 0..3 {
+    let a: Result<string, string> = Err("bad {i}")
+    let b = f(a)
+    let c: Result<string, string> = Ok("good {i}")
+    let d = f(c)
+    print("{a} {b} {d}")
+  }
+}

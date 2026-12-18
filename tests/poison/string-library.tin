@@ -1,0 +1,20 @@
+fn words(s: string): string[] => s.trim().split(" ").filter(w => w.len > 0).map(w => w.lower())
+fn main() {
+  var all: string[] = []
+  var counts: Map<string, int> = newMap()
+  for line in ["  The Tin  can ", "a TIN of Paint", "Tin tin"] {
+    let ws = words(line)
+    for w in ws {
+      all.push(w)
+      counts.set(w, counts.get(w).or(0) + 1)
+    }
+  }
+  let sorted = all.sort()
+  print(sorted.join(","))
+  print(counts.get("tin"))
+  let joined = "x".repeat(3) + "-".padLeft(3, "*") + "a-b-c".replace("-", "+")
+  print(joined)
+  var acc = ""
+  for i in 0..50 { acc = acc + "{i % 10}" }
+  print(acc.slice(0, 12))
+}

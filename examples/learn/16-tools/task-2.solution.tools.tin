@@ -1,0 +1,12 @@
+type Priority = | Low | Normal | Urgent
+
+/// Add a todo item.
+tool fn addTodo(
+  /// What needs doing
+  title: string,
+  priority: Priority,
+  /// Optional due date, as YYYY-MM-DD
+  due: Option<string>,
+): string => "added {title}"
+
+fn main() {}

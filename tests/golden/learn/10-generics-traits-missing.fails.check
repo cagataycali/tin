@@ -1,0 +1,9 @@
+error: Tri does not satisfy Shape: it has no method 'area'
+  --> traits-missing.fails.tin:10:16
+   |
+10 |   print(bigger(Tri { b: 1.0, h: 2.0 }, Tri { b: 2.0, h: 2.0 }))
+   |                ^^^^^^^^^^^^^^^^^^^^^^
+   = note: bigger<T: Shape> needs it; a type satisfies a trait by having its methods:
+   = note:   fn Tri.area(s: Tri): float
+   = fix: add the method
+[exit 1]

@@ -1,0 +1,118 @@
+// Live case 2: tool calling. One tool, several tools, parallel calls, a failing tool,
+// a panicking tool, a bad argument, a multi-step loop, the max-turn cap.
+
+/// Add two integers.
+tool fn add(a: int, b: int): int => a + b
+
+/// Multiply two integers.
+tool fn times(a: int, b: int): int => a * b
+
+/// The temperature in a city, in whole degrees Celsius.
+tool fn weather(city: string): int {
+  if city.lower().contains("paris") { return 17 }
+  if city.lower().contains("oslo") { return 4 }
+  21
+}
+
+/// Look up the stock count for a product code.
+tool fn stock(code: string): Result<int, string> {
+  if code == "X-42" { return Ok(7) }
+  Err("unknown product code '{code}': valid codes look like X-42")
+}
+
+/// Return the n-th prime number (1-based).
+tool fn prime(n: int): int {
+  let ps = [2, 3, 5, 7, 11, 13]
+  ps[n - 1]   // panics past the 6th: the model must hear about it, not crash the program
+}
+
+type Unit = | Celsius | Fahrenheit
+
+/// Convert a whole-degree temperature.
+tool fn convert(degrees: int, to: Unit): int => match to {
+  Celsius => degrees
+  Fahrenheit => degrees * 9 / 5 + 32
+}
+
+agent One {
+  system: "Use the add tool for arithmetic. Reply with the number only."
+  tools: [add]
+  on toolCall(name, input) => print("call One {name} {input}")
+}
+agent Many {
+  system: "Use the tools for every calculation. Reply with the final number only."
+  tools: [add, times]
+  on toolCall(name, input) => print("call Many {name} {input}")
+}
+agent Par {
+  system: "Call the weather tool once per city. Call them all at once in parallel, in one turn. Then reply with the temperatures as 'city=deg' pairs."
+  tools: [weather]
+  on toolCall(name, input) => print("call Par {name} {input}")
+}
+agent Store {
+  system: "Answer stock questions with the stock tool. If a tool fails, read the error and try again with a fixed input. Reply with the number only."
+  tools: [stock]
+  on toolResult(name, output, ok) => print("result Store {name} {ok} {output}")
+}
+agent Primes {
+  system: "Use the prime tool. If it fails, say the word FAILED and why."
+  tools: [prime]
+  on toolResult(name, output, ok) => print("result Primes {name} {ok} {output}")
+}
+agent Conv {
+  system: "Use the convert tool. Reply with the number only."
+  tools: [convert]
+  on toolCall(name, input) => print("call Conv {name} {input}")
+}
+agent Chain {
+  system: "Use the tools. Do one step per turn: first get the weather, then convert it. Reply with the number only."
+  tools: [weather, convert]
+}
+agent Capped {
+  system: "Always call the add tool again, never answer in text."
+  tools: [add]
+  maxTurns: 2
+}
+
+fn check(name: string, ok: bool, detail: string) {
+  if ok { print("ok {name}") } else { print("not ok {name}: {detail}") }
+}
+
+// a failed agent call is one failed check, not a crash that hides the rest
+fn got(name: string, r: Result<string, AgentError>): string => match r {
+  Ok(s) => s
+  Err(e) => { print("not ok {name}.call: {e}"); "" }
+}
+
+fn main() {
+  let a = got("tools.one", One.try("What is 1234 + 4321?"))
+  check("tools.one", a.contains("5555"), a)
+
+  let b = got("tools.many", Many.try("Compute (12 + 30) * 3."))
+  check("tools.many", b.contains("126"), b)
+
+  let c = got("tools.parallel", Par.try("Weather in Paris and in Oslo?"))
+  check("tools.parallel.answer", c.contains("17") && c.contains("4"), c)
+  print("partuns {Par.turns()}")
+
+  let d = got("tools.err-recovers", Store.try("How many of product x42 are in stock? The code may need fixing."))
+  check("tools.err-recovers", d.contains("7"), d)
+
+  let e = got("tools.panic", Primes.try("What is the 10th prime? Use the tool with n=10."))
+  // the model may know the answer anyway; what matters is that the program kept going
+  // (02-tools.check.mjs checks the panic reached the model as a failed tool result)
+  check("tools.panic-survives", e != "", "empty reply")
+
+  let f = got("tools.enum-arg", Conv.try("Convert 100 degrees Celsius to Fahrenheit."))
+  check("tools.enum-arg", f.contains("212"), f)
+
+  let g = got("tools.multistep", Chain.try("What is the temperature in Paris, in Fahrenheit?"))
+  check("tools.multistep", g.contains("62"), g)   // 17 C = 62 F in integer math
+  check("tools.multistep.turns", Chain.turns() >= 2, "turns={Chain.turns()}")
+
+  match Capped.try("add 1 and 1, then add the result and 1, forever") {
+    Ok(s) => check("tools.maxturns", false, "got an answer: {s}")
+    Err(TurnLimit(n)) => check("tools.maxturns", n == 2, "n={n}")
+    Err(other) => check("tools.maxturns", false, "{other}")
+  }
+}

@@ -1,0 +1,8 @@
+type Loop = { name: string, rate: Frequency }
+
+fn main() {
+  let loops = [Loop { name: "balance", rate: 135Hz }, Loop { name: "camera", rate: 30Hz }]
+  for l in loops {
+    print("{l.name}: every {1 / l.rate}, {int(floor(1min * l.rate))} ticks a minute")
+  }
+}

@@ -1,0 +1,14 @@
+/// Add two integers.
+tool fn add(a: int, b: int): int => a + b
+
+agent Calculator {
+  // with a key, swap in "openai:gpt-6.2-sol"; nothing else changes
+  model: "mock"
+  system: "Use the tools for all arithmetic. Reply with just the number."
+  tools: [add]
+}
+
+fn main() {
+  let n: int = Calculator("add 2 and 40")
+  print(n)
+}

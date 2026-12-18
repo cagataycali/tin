@@ -1,0 +1,47 @@
+// The whole x402 flow in one process, no ports: a seller's offer, a buyer's signed payment, and an in-memory
+// facilitator that verifies and settles it. Signing is guarded, so the test needs a yes:
+//
+//   TIN_APPROVE=x402.sign tin test examples/x402/flow.test.tin
+
+import "std/x402"
+import "std/x402/facilitator"
+
+// Anvil's public test key #1: published with every Ethereum dev tool, it holds nothing real
+let BUYER = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
+let URL = "http://shop.test/joke"
+
+fn shop(): x402.Seller => x402.Seller { payTo: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", network: "eip155:84532", facilitator: "", baseUrl: "", description: "a joke", maxTimeoutSeconds: 60 }
+
+fn now(): i64 => i64(unixMillis()) / i64(1000)
+
+/// A signed payment for 0.001 USDC, as the shop would send it to its facilitator.
+fn payment(buyer: x402.Wallet): string {
+  let offer = shop().offers(x402.usd(0.001), URL).unwrap()[0]
+  let header = (approve x402.sign(buyer, offer)).unwrap().unwrap()
+  shop().facilitatorRequest(x402.usd(0.001), URL, header, 2).unwrap()
+}
+
+test "a payment verifies, settles once and moves 0.001 USDC" {
+  let buyer = x402.wallet(BUYER).unwrap()
+  var ledger = facilitator.ledger()
+  ledger.fund(buyer.address, x402.usd(0.01))
+  let body = payment(buyer)
+  assert(ledger.verify(body, now()).isValid)
+  assert(ledger.settle(body, now()).success)
+  assertEq(ledger.balance(buyer.address), x402.usd(0.009))
+  assertEq(ledger.balance(shop().payTo), x402.usd(0.001))
+  assertEq(ledger.settle(body, now()).errorReason, "invalid_exact_evm_nonce_already_used")
+}
+
+test "an empty wallet, a late payment and a changed payee are refused" {
+  let buyer = x402.wallet(BUYER).unwrap()
+  var ledger = facilitator.ledger()
+  let body = payment(buyer)
+  assertEq(ledger.verify(body, now()).invalidReason, "invalid_exact_evm_insufficient_balance")
+  ledger.fund(buyer.address, x402.usd(1.0))
+  assertEq(ledger.verify(body, now() + i64(3600)).invalidReason, "invalid_exact_evm_payload_authorization_valid_before")
+  // the payment is signed to the shop; a facilitator asked to pay someone else refuses it
+  let j = parseJson(body).unwrap()
+  let other = j.with("paymentRequirements", j.field("paymentRequirements").with("payTo", Str("0x90F79bf6EB2c4f870365E785982E1f101E93b906")))
+  assertEq(ledger.verify(other.stringify(), now()).invalidReason, "invalid_exact_evm_recipient_mismatch")
+}

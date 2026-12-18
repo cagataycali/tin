@@ -1,0 +1,45 @@
+// regex-redux (Benchmarks Game): read FASTA from stdin, strip headers and line breaks with a regex,
+// count nine DNA patterns, then make five regex substitutions and print the lengths.
+// Uses std/regex, which is written in Tin (a Pike VM: linear time per search, no backtracking).
+import "std/regex"
+
+fn main() {
+  var lines: string[] = []
+  while true {
+    match readLine() {
+      Some(l) => lines.push(l),
+      None => break,
+    }
+  }
+  let input = join(lines, "\n") + "\n"
+  let seq = regex.compile(">.*\n|\n").unwrap().replaceAll(input, "")
+  let variants = [
+    "agggtaaa|tttaccct",
+    "[cgt]gggtaaa|tttaccc[acg]",
+    "a[act]ggtaaa|tttacc[agt]t",
+    "ag[act]gtaaa|tttac[agt]ct",
+    "agg[act]taaa|ttta[agt]cct",
+    "aggg[acg]aaa|ttt[cgt]ccct",
+    "agggt[cgt]aa|tt[acg]accct",
+    "agggta[cgt]a|t[acg]taccct",
+    "agggtaa[cgt]|[acg]ttaccct",
+  ]
+  for v in variants {
+    print("{v} {regex.compile(v).unwrap().findAll(seq).len}")
+  }
+  let subs = [
+    ("tHa[Nt]", "<4>"),
+    ("aND|caN|Ha[DS]|WaS", "<3>"),
+    ("a[NSt]|BY", "<2>"),
+    ("<[^>]*>", "|"),
+    ("\\|[^|][^|]*\\|", "-"),
+  ]
+  var s = seq
+  for p in subs {
+    s = regex.compile(p.0).unwrap().replaceAll(s, p.1)
+  }
+  print()
+  print(input.len)
+  print(seq.len)
+  print(s.len)
+}

@@ -1,0 +1,18 @@
+import "std/images"
+
+/// Draw a picture of a scene.
+tool fn draw(scene: string): string {
+  // gpt-image-2.6-flare draws it
+  let im = images.image(scene).unwrap()
+  writeBytes("drawn.png", im.data).unwrap()
+  "drawn.png"
+}
+
+agent Artist {
+  model: "openai:gpt-6.3-astra"
+  system: "Answer in one short sentence."
+  tools: [draw]
+}
+
+fn main() =>
+  print(Artist("Draw a wind-up tin robot."))

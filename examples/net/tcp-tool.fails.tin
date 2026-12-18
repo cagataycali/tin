@@ -1,0 +1,9 @@
+// Refused: a free tool fn's parameter is the model's choice, so it may not pick a host (make it a guarded tool fn).
+tool fn dial(host: string): string => match tcpConnect(host, 6379) {
+  Ok(_) => "connected"
+  Err(e) => e
+}
+
+agent Ops { model: "mock", tools: [dial] }
+
+fn main() { print(Ops("dial the cache")) }

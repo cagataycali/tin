@@ -1,0 +1,14 @@
+// a let of a let of a match binding
+fn main() {
+  var o: Option<string[]> = Some(["m{1}", "n{2}"])
+  match o {
+    Some(v) => {
+      let a = v
+      let b = a
+      print((b.len))
+      o = Some(["x{3}", "y{4}", "z{5}"])
+      print((b.len))
+    }
+    None => {}
+  }
+}

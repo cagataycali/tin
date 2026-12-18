@@ -1,0 +1,7 @@
+error: the handler of GET / would read from stdin (there is no terminal behind a request)
+ --> 5c453e69d27a.tin:1:34
+  |
+1 | server Api grants [net.listen] { get "/" => input("name? ") }
+  |                                  ^^^^^^^
+  = note: path: GET / → input
+[exit 1]

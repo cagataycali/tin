@@ -1,0 +1,7 @@
+error: mcpServers: server tools, Anthropic-defined tools, MCP servers and containers are Anthropic Messages API features, not bedrock's
+ --> 9792fb948bcc.tin:3:3
+  |
+3 |   mcpServers: { x: { url: "https://x.example" } }
+  |   ^^^^^^^^^^
+  = note: use an anthropic: model, or give the agent tool fns
+[exit 1]

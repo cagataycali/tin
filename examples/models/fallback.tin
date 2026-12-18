@@ -1,0 +1,20 @@
+// One agent, several models: `a | b` moves on when a model fails, and `route(…)` lets one model pick another.
+//
+// Without a key the first model fails and the offline mock answers: its replies are not a model's.
+
+/// The price of one item, in cents.
+tool fn price(item: string): int => 450
+
+agent Clerk {
+  model: "openai:gpt-5.1-mini | mock"
+  tools: [price]
+}
+
+agent Triage {
+  model: "route(by: openai:gpt-5.1-mini | mock; quick: mock; deep: claude-opus-5-5)"
+}
+
+fn main() {
+  print(Clerk("What is the price of 'tea'?"))
+  print(Triage("Say hello."))
+}

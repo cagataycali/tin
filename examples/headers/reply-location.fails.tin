@@ -1,0 +1,6 @@
+// Refused at compile time: a model's reply may not choose a response header. A prompt could make it an open redirect.
+agent Router { model: "mock" }
+
+server Api grants [net.listen(8080), model] {
+  get "/go" (req) => Response { status: 302, headers: mapOf([("Location", Router("where should this go?"))]), body: "" }
+}

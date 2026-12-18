@@ -1,0 +1,10 @@
+error: tool 't' lets the model choose the URL of fetch without anyone approving it
+ --> 3223e67ef754.tin:2:1
+  |
+2 | tool fn t(url: string): string => fetch(encodeUri(url)).or("")
+  | ^^^^^^^^^
+  = note: the model picks every argument of a tool call, so its parameter 'url' is model output like a reply
+  = note: mark it `guarded tool fn t` so a person approves each call (tin caps then lists it under needs approval)
+  = note: or build the URL from the program's own scheme and host and put the parameter through encodeUri(...) (https://api.example.com/search?q={encodeUri(q)}), or match on it and fetch inside each case from a host the program writes
+  = fix: mark t as guarded
+[exit 1]

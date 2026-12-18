@@ -1,0 +1,8 @@
+fn main() {
+  let words = ["tin", "is", "small"]
+  // reduce walks the array, carrying a running value: here, the total length
+  let letters = words.reduce(0, (total, w) => total + w.len)
+  print(letters)
+  let longest = words.reduce("", (best, w) => if w.len > best.len { w } else { best })
+  print(longest)
+}

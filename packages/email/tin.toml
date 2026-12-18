@@ -1,0 +1,10 @@
+[package]
+name = "@tin/email"
+version = "0.1.0"
+description = "Email: build RFC 5322 messages (UTF-8 subjects, text + HTML), check addresses, send over SMTP (local relay) or the Resend API."
+license = "Apache-2.0"
+repository = "https://github.com/cagataycali/tin"
+
+# caps: clock, net.connect, net.fetch, random
+# (Capabilities are computed from the code by the compiler; tin publish prints them. This line is the
+#  declared expectation, checked by tests/packages.test.ts.)

@@ -1,0 +1,73 @@
+// Test helpers for `test "..." { }` blocks, beyond assert / assertEq / assertSnapshot. Each failure panics with a
+// message that says what was expected and what came instead. Pure.
+
+/// |actual - expected| <= tolerance.
+fn assertNear(actual: float, expected: float, tolerance: float) {
+  let d = if actual > expected { actual - expected } else { expected - actual }
+  if d > tolerance { panic("expected {expected} ± {tolerance}, got {actual} (off by {d})") }
+}
+
+/// The text contains `part`.
+fn assertContains(text: string, part: string) {
+  if !text.contains(part) {
+    let shown = if text.len > 200 { text.slice(0, 200) + "…" } else { text }
+    panic("expected text containing {jsonQuote(part)}, got {jsonQuote(shown)}")
+  }
+}
+
+/// The value inside an Ok; panics with the error otherwise.
+fn expectOk<T>(r: Result<T, string>): T => match r {
+  Ok(v) => v
+  Err(e) => panic("expected Ok, got Err({jsonQuote(e)})")
+}
+
+/// The error inside an Err; panics when it was Ok.
+fn expectErr<T>(r: Result<T, string>): string => match r {
+  Ok(v) => panic("expected Err, got Ok({v})")
+  Err(e) => e
+}
+
+/// An Err whose message contains `part` (good for checking error messages without pinning all of them).
+fn assertErrContains<T>(r: Result<T, string>, part: string) => assertContains(expectErr(r), part)
+
+/// The value inside a Some; panics on None.
+fn expectSome<T>(o: Option<T>): T => match o {
+  Some(v) => v
+  None => panic("expected Some, got None")
+}
+
+/// Table-driven: f(input) must equal the expected output for every case; the failure names the case.
+fn assertCases<A, B>(table: (A, B)[], f: (A) => B) {
+  var i = 0
+  var bad: string[] = []
+  for c in table {
+    let got = f(c.0)
+    if "{got}" != "{c.1}" { bad.push("case {i}: f({c.0}) = {got}, expected {c.1}") }
+    i = i + 1
+  }
+  if bad.len > 0 { panic("{bad.len} of {table.len} cases failed:\n" + join(bad, "\n")) }
+}
+
+/// Every item of `xs` passes `check`; the failure names the first one that does not.
+fn assertAll<T>(xs: T[], check: (T) => bool) {
+  var i = 0
+  for x in xs {
+    if !check(x) { panic("item {i} ({x}) failed the check") }
+    i = i + 1
+  }
+}
+
+fn double(n: int): int => n * 2
+
+fn half(s: string): Result<int, string> => match parseInt(s) { Some(n) => Ok(n / 2), None => Err("'{s}' is not a number") }
+
+test "helpers pass" {
+  assertNear(0.1 + 0.2, 0.3, 1e-9)
+  assertContains("hello world", "lo w")
+  assertEq(expectOk(half("8")), 4)
+  assertEq(expectErr(half("x")), "'x' is not a number")
+  assertErrContains(half("y"), "not a number")
+  assertEq(expectSome(parseInt("3")), 3)
+  assertCases([(1, 2), (5, 10), (0, 0)], double)
+  assertAll([2, 4, 6], (n) => n % 2 == 0)
+}

@@ -1,0 +1,25 @@
+fn compute(line: string): string {
+  let parts = line.words()
+  if parts.len != 3 { return "error" }
+  let a = match parseInt(parts[0]) { Some(n) => i64(n), None => { return "error" } }
+  let b = match parseInt(parts[2]) { Some(n) => i64(n), None => { return "error" } }
+  let op = parts[1]
+  if op == "+" { return str(a + b) }
+  if op == "-" { return str(a - b) }
+  if op == "*" { return str(a * b) }
+  if op == "/" {
+    if b == i64(0) { return "error" }
+    return str(a / b)
+  }
+  "error"
+}
+
+fn main() {
+  let text = match readFile("/dev/stdin") {
+    Ok(t) => t
+    Err(e) => ""
+  }
+  let lines = text.lines().filter((l) => l.trim() != "")
+  if lines.len == 0 { return }
+  print(compute(lines[0].trim()))
+}

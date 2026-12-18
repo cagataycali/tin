@@ -1,0 +1,17 @@
+fn parsePoint(x: string, y: string): Result<(int, int), string> {
+  let a = parseNumber(x)?
+  let b = parseNumber(y)?
+  Ok((a, b))
+}
+
+fn parseNumber(text: string): Result<int, string> {
+  match parseInt(text) {
+    Some(n) => Ok(n)
+    None => Err("'{text}' is not a number")
+  }
+}
+
+fn main() {
+  print(parsePoint("3", "4"))
+  print(parsePoint("3", "four"))
+}

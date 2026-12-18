@@ -1,0 +1,18 @@
+// Forward and inverse kinematics from the Franka Panda's MuJoCo chain: where the hand is, and joints that put it there.
+robot Arm = panda
+
+fn main() {
+  let arm = Arm()
+  let goal = arm.fk(Pose { joint1: 0.3rad, joint2: 0.4rad, joint4: -1.8rad, joint6: 1.5rad }).unwrap()
+  print("goal  {goal}")
+  match arm.ik(goal) {
+    Ok(p) => {
+      let d = arm.fk(p).unwrap().distance(goal)
+      print("ik    {p}")
+      print("off by {d.0 * 1000.0} mm, {d.1} rad")
+    }
+    Err(e) => print(e),
+  }
+  // a point the arm cannot reach says how close it got
+  print(arm.ikPoint(2.0, 0.0, 0.5))
+}

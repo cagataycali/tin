@@ -1,0 +1,15 @@
+// Reads numbers, one per line, until a blank line. Then prints a small report.
+fn main() {
+  var numbers: int[] = []
+  loop {
+    let line = input("number (blank to finish): ")
+    if line.trim() == "" { break }
+    match parseInt(line.trim()) {
+      Some(n) => numbers.push(n)
+      None => print("  '{line}' is not a number, skipped")
+    }
+  }
+  print()
+  print("count {str(numbers.len).padLeft(6, " ")}")
+  print("total {str(numbers.sum()).padLeft(6, " ")}")
+}

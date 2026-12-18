@@ -1,0 +1,12 @@
+// spawn on closures held by a field and an array
+type H = { f: () => string }
+fn main() { var ts: Task<string>[] = []
+  for i in 0..3 { let a = "a{i}"
+    var h = H { f: () => { sleep(5ms)
+      a } }
+    ts.push(spawn h.f())
+    var fs: (() => string)[] = [() => { sleep(5ms)
+      a + "!" }]
+    ts.push(spawn fs[0]()) }
+  var j = ["j{2}"]
+  for t in ts { print(await t) } }

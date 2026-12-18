@@ -1,0 +1,734 @@
+// `tinc mcp <file.tin>`: the file's `tool fn`s as an MCP server on stdin/stdout (src/mcp.ts serveMcp, the mcp command
+// of src/cli.ts), built natively. The program is checked unchanged first (types, capabilities, taint, approval). The
+// executable then gets: one hidden agent that offers every tool, so a call goes through the same generated dispatch a
+// model's call does (compiler/nojs.tin __tin_tool: arguments checked against the types, a guarded tool approved, a
+// panic answered as an error); a main that speaks MCP instead of the program's; and an input() that finds no input,
+// so a tool never reads the client's messages. Approval is the native host's (wasi-shim tin_approve_call): --yes,
+// TIN_APPROVE, a person at a terminal, else no.
+// stdout carries only the protocol: the executable runs with its stdout sent to stderr and the replies on fd 3, the
+// real stdout (so what the program, or a process it starts, prints cannot corrupt it).
+
+import "./nojs.tin"
+
+fn mcpAgent(): string => "__TinMcpTools"
+
+/// withIntRange (src/mcp.ts): int is 32-bit, and the client learns the range from the schema
+fn mcpIntRange(j: OJ): OJ {
+  match j {
+    OJArr(xs) => {
+      var out: OJ[] = []
+      for x in xs { out.push(mcpIntRange(x)) }
+      OJArr(out)
+    }
+    OJObj(es) => {
+      var out: (string, OJ)[] = []
+      var integer = false
+      var bounded = false
+      for e in es {
+        if e.0 == "type" {
+          match e.1 {
+            OJStr(s) => if s == "integer" { integer = true }
+            _ => {}
+          }
+        }
+        if e.0 == "minimum" || e.0 == "maximum" { bounded = true }
+        out.push((e.0, mcpIntRange(e.1)))
+      }
+      if integer && !bounded {
+        out.push(("minimum", OJNum(-2147483648.0)))
+        out.push(("maximum", OJNum(2147483647.0)))
+      }
+      OJObj(out)
+    }
+    _ => j
+  }
+}
+
+fn mcpField(j: OJ, name: string): OJ {
+  match j {
+    OJObj(es) => for e in es { if e.0 == name { return e.1 } }
+    _ => {}
+  }
+  OJNull
+}
+
+type McpList = { tools: string[], names: string[], structured: bool[], params: string[] }
+
+// src/mcp-server.ts toolAnnotations: the capability sets of the rule
+fn mcpReads(): string[] => ["output", "input", "env", "clock", "random", "fs.read", "spawn", "model", "mic"]
+fn mcpWrites(): string[] => ["fs.write", "db", "proc", "js", "tools", "robot.move", "mesh", "mesh.serve", "net.connect", "net.listen", "speaker", "exit"]
+fn mcpOpen(): string[] => ["net.fetch", "net.connect", "model", "js", "tools", "mesh", "code"]
+fn mcpPure(): string[] => ["output", "spawn"]
+
+/// A tool's hints from what it can reach (src/mcp-server.ts toolAnnotations, where the rule is written)
+fn mcpAnnotations(caps: string[], guarded: bool): OJ {
+  var readOnly = !guarded
+  var destructive = guarded
+  var pure = !guarded
+  var open = false
+  for c in caps {
+    if !mcpReads().contains(c) { readOnly = false }
+    if mcpWrites().contains(c) { destructive = true }
+    if !mcpPure().contains(c) { pure = false }
+    if mcpOpen().contains(c) { open = true }
+  }
+  var es: (string, OJ)[] = [("readOnlyHint", OJBool(readOnly))]
+  if !readOnly { es.push(("destructiveHint", OJBool(destructive))) }
+  if pure { es.push(("idempotentHint", OJBool(true))) }
+  es.push(("openWorldHint", OJBool(open)))
+  OJObj(es)
+}
+
+/// A display title from a tool's doc: its first sentence when it is at most 60 characters (src/mcp-server.ts toolTitle)
+fn mcpTitle(description: string): string {
+  if description.len == 0 { return "" }
+  var s = description.split("\n")[0]
+  let stop = s.indexOf(". ")
+  if stop >= 0 { s = s.slice(0, stop) }
+  s = s.trim()
+  if s.endsWith(".") { s = s.slice(0, s.len - 1) }
+  s = s.trim()
+  if s.len == 0 || s.chars().len > 60 { return "" }
+  s
+}
+
+/// The tools/list entries (src/mcp.ts mcpTools), which tools answer with structured content, and their parameters.
+fn mcpList(ck: Ck, meta: NoJsMeta): McpList {
+  let g = NoJsGen { meta, dec: newMap(), enc: newMap(), fns: [], err: "", helpers: [] }
+  let infos = capsInfos(ck)
+  var agents: Json[] = []
+  for a in ck.metaAgents { agents.push(parseJson(a).or(Null)) }
+  var listed: string[] = []
+  var names: string[] = []
+  var structured: bool[] = []
+  var params: string[] = []
+  for i in 0..meta.tools.len {
+    let tm = meta.tools[i]
+    let spec = njToolSpec(g, i)
+    var ret = tm.field("ret").asInt().or(-1)
+    if ret >= 0 && njK(meta.types[ret]) == "enum" && njStr(meta.types[ret], "base") == "Result" {
+      let fields = meta.types[ret].field("variants").item(0).field("fields")
+      ret = fields.item(0).field("type").asInt().or(-1)
+    }
+    let description = mcpField(spec, "description")
+    var es: (string, OJ)[] = [("name", mcpField(spec, "name"))]
+    let title = match description {
+      OJStr(d) => mcpTitle(d)
+      _ => ""
+    }
+    if title != "" { es.push(("title", OJStr(title))) }
+    es.push(("description", description))
+    es.push(("inputSchema", mcpIntRange(mcpField(spec, "schema"))))
+    var obj = false
+    if ret >= 0 {
+      let out = njSchema(g, ret, [])
+      match mcpField(out, "type") {
+        OJStr(s) => if s == "object" { obj = true }
+        _ => {}
+      }
+      if obj { es.push(("outputSchema", mcpIntRange(out))) }
+    }
+    // what the tool can do once called, guarded tools it can reach included (src/caps.ts toolCapabilities)
+    let reached = capsReach(ck, infos, [ck.toolFns[i]], false).order
+    var approves = tm.field("guarded").asBool().or(false)
+    for f in reached { if ck.ir.funcs[f].guarded { approves = true } }
+    es.push(("annotations", mcpAnnotations(capsOf(ck, infos, agents, reached), approves)))
+    listed.push(ojStringify(OJObj(es)))
+    names.push(njStr(tm, "name"))
+    structured.push(obj)
+    var ps: string[] = []
+    for p in tm.field("params").items() { ps.push(njQ(njStr(p, "name"))) }
+    params.push("[" + join(ps, ", ") + "]")
+  }
+  McpList { tools: listed, names, structured, params }
+}
+
+/// The tools/list entries of a built server's own tool fns on /mcp (src/wasi-endpoints.ts mcpServedTool, with the hints of
+/// src/wasi-serve.ts compileWasiServer): the schema a model sees, as tin serve lists it, a title, and hints from what each
+/// tool can reach.
+fn mcpServed(ck: Ck, meta: NoJsMeta, served: int[]): SvTool[] {
+  let g = NoJsGen { meta, dec: newMap(), enc: newMap(), fns: [], err: "", helpers: [] }
+  let infos = capsInfos(ck)
+  var agents: Json[] = []
+  for a in ck.metaAgents { agents.push(parseJson(a).or(Null)) }
+  var out: SvTool[] = []
+  for i in served {
+    let tm = meta.tools[i]
+    let spec = njToolSpec(g, i)
+    let description = mcpField(spec, "description")
+    var es: (string, OJ)[] = [("name", mcpField(spec, "name"))]
+    let title = match description {
+      OJStr(d) => mcpTitle(d)
+      _ => ""
+    }
+    if title != "" { es.push(("title", OJStr(title))) }
+    es.push(("description", description))
+    es.push(("inputSchema", mcpField(spec, "schema")))
+    let reached = capsReach(ck, infos, [ck.toolFns[i]], false).order
+    var approves = tm.field("guarded").asBool().or(false)
+    for f in reached { if ck.ir.funcs[f].guarded { approves = true } }
+    es.push(("annotations", mcpAnnotations(capsOf(ck, infos, agents, reached), approves)))
+    var ps: string[] = []
+    for p in tm.field("params").items() { ps.push(njStr(p, "name")) }
+    out.push(SvTool { name: njStr(tm, "name"), entry: ojStringify(OJObj(es)), params: ps })
+  }
+  out
+}
+
+/// The versions tinc mcp answers: modern, then legacy (src/mcp-server.ts PROTOCOL_VERSIONS)
+fn mcpServeVersions(): string[] => ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+
+/// The server, as Tin source compiled into the executable: the program's tool table, then the protocol (mcpRuntime).
+fn mcpServerSource(list: McpList, site: int, name: string): string {
+  var names: string[] = []
+  for n in list.names { names.push(njQ(n)) }
+  var outs: string[] = []
+  for b in list.structured { outs.push(if b { "true" } else { "false" }) }
+  var tools: string[] = []
+  for t in list.tools { tools.push(njQ(t)) }
+  var vs: OJ[] = []
+  for v in mcpServeVersions() { vs.push(OJStr(v)) }
+  let info = ojStringify(OJObj([("name", OJStr(name)), ("version", OJStr(VERSION))]))
+  join([
+    "",
+    "fn __tin_mcp_names(): string[] => [" + join(names, ", ") + "]",
+    "fn __tin_mcp_structured(): bool[] => [" + join(outs, ", ") + "]",
+    "fn __tin_mcp_params(): string[][] => [" + join(list.params, ", ") + "]",
+    "fn __tin_mcp_tools(): string[] => [" + join(tools, ", ") + "]",
+    "fn __tin_mcp_none(): string => " + njQ(if list.names.len > 0 { join(list.names, ", ") } else { "none" }),
+    "fn __tin_mcp_site(): int => {site}",
+    "fn __tin_mcp_info(): string => " + njQ(info),
+    "fn __tin_mcp_versions(): string => " + njQ(ojStringify(OJArr(vs))),
+    mcpRuntime(),
+  ], "\n")
+}
+
+/// The protocol of src/mcp-server.ts for one stdio client, in Tin: modern (2026-07-28) and legacy requests, approval by
+/// elicitation, progress (the agent loop's hooks call __tin_mcp_progress, compiler/taperun.tin). One request runs at a
+/// time; while a call waits for its person, stateless requests are answered and other calls wait their turn.
+fn mcpRuntime(): string => r#"
+// what the server keeps between messages, in one cell: 0 the id of the request being answered (JSON), 1 "m" when it is
+// modern, 2 its progress token (JSON, "" when none), 3 its progress count, 4 the legacy session's version, 5 "1" when
+// the legacy client can be asked, 6 "1" when this request's client can be asked, 7 "1" when it was cancelled, 8 how many
+// questions were asked, 9 requests read while a call waited (one per line), 10 the tool the request calls
+fn __raw_mcp_cell(): int => __ptr("\u{0}\u{0}\u{0}\u{0}tin-mcp-cell") + 4
+fn __raw_mcp(): int {
+  let cell = __raw_mcp_cell()
+  var p = __load32(cell)
+  if p == 0 {
+    let s = ["", "", "", "0", "", "", "", "", "0", "", ""]
+    p = __ptr(s)
+    __store32(cell, p)
+  }
+  p
+}
+fn __tin_mcp_at(s: inout string[], i: int): string => s[i]
+fn __raw_mcp_get(i: int): string {
+  var s: string[] = __val(__raw_mcp())
+  __tin_mcp_at(&s, i)
+}
+fn __tin_mcp_put(s: inout string[], i: int, v: string) { s[i] = v }
+fn __raw_mcp_set(i: int, v: string) {
+  var s: string[] = __val(__raw_mcp())
+  __tin_mcp_put(&s, i, v)
+}
+
+fn __tin_mcp_send(line: string) {
+  match appendFile("/dev/fd/3", line + "\n") {
+    Ok(_) => {}
+    Err(e) => {
+      eprint("mcp: cannot write the reply: {e}")
+      exit(1)
+    }
+  }
+}
+fn __tin_mcp_meta(): string => "\{\"io.modelcontextprotocol/serverInfo\":" + __tin_mcp_info() + "}"
+fn __tin_mcp_reply(id: string, result: string) {
+  __tin_mcp_send("\{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + result + "}")
+}
+/// a result in the request's era: a modern one says resultType and who answered
+fn __tin_mcp_ok(id: string, modern: bool, fields: string) {
+  if modern {
+    __tin_mcp_reply(id, "\{\"resultType\":\"complete\"" + (if fields.len > 0 { "," + fields } else { "" }) + ",\"_meta\":" + __tin_mcp_meta() + "}")
+  } else {
+    __tin_mcp_reply(id, "\{" + fields + "}")
+  }
+}
+fn __tin_mcp_fail(id: string, code: int, message: string) {
+  __tin_mcp_send("\{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":\{\"code\":{code},\"message\":" + Str(message).stringify() + "}}")
+}
+fn __tin_mcp_obj(j: Json): bool => match j {
+  Obj(_) => true
+  _ => false
+}
+/// what is wrong with a message's JSON-RPC shape ("" for nothing), and the id to answer with (src/mcp-server.ts shapeError)
+fn __tin_mcp_shape(msg: Json): (string, string) {
+  if !__tin_mcp_obj(msg) { return ("not a JSON-RPC message: send one JSON object per message (batches are not supported)", "null") }
+  let good = match msg.field("id") {
+    Str(_) => true
+    Num(x) => x == floor(x)
+    _ => false
+  }
+  let id = if good { msg.field("id").stringify() } else { "null" }
+  if msg.field("jsonrpc").asStr().or("") != "2.0" { return ("jsonrpc must be \"2.0\"", id) }
+  if msg.has("method") {
+    match msg.field("method") {
+      Str(_) => {}
+      _ => return ("method must be a string", id)
+    }
+    if msg.has("id") && !good { return ("id must be a string or an integer", "null") }
+    return ("", id)
+  }
+  if msg.has("result") || msg.has("error") { return ("", id) }
+  ("a request needs a method; a response needs result or error", id)
+}
+/// the client said it can show a form (elicitation: {} is form)
+fn __tin_mcp_can_elicit(caps: Json): bool {
+  let e = caps.field("elicitation")
+  match e {
+    Obj(es) => {
+      if es.len == 0 { return true }
+      match e.field("form") {
+        Obj(_) => true
+        Arr(_) => true
+        _ => false
+      }
+    }
+    _ => false
+  }
+}
+/// approval text as it may be shown (src/approve-policy.ts shownText)
+fn __tin_mcp_shown(s: string): string {
+  var out = ""
+  for c in s.chars() {
+    let k = int(c)
+    if (k >= 127 && k <= 159) || k == 1564 || k == 8206 || k == 8207 || (k >= 8232 && k <= 8238) || (k >= 8294 && k <= 8297) {
+      out += "\\u{k:04x}"
+    } else {
+      out += "{c}"
+    }
+  }
+  out
+}
+
+fn __tin_mcp_main() {
+  while true {
+    match __tin_mcp_next() {
+      Some(line) => __tin_mcp_line(line)
+      None => break
+    }
+  }
+}
+/// the next line: a request read while a call waited first, then stdin; None at the end of the input
+fn __tin_mcp_next(): Option<string> {
+  let q = __raw_mcp_get(9)
+  if q.len > 0 {
+    let at = q.indexOf("\n")
+    if at < 0 {
+      __raw_mcp_set(9, "")
+      return Some(q)
+    }
+    __raw_mcp_set(9, q.slice(at + 1, q.len))
+    return Some(q.slice(0, at))
+  }
+  __tin_mcp_stdin()
+}
+fn __tin_mcp_stdin(): Option<string> {
+  let line = __host_input("")
+  if line.len == 0 && __host_input_ended() { return None }
+  Some(line)
+}
+fn __tin_mcp_line(line: string) {
+  if line.trim().len == 0 { return }
+  match parseJson(line) {
+    Err(_) => __tin_mcp_fail("null", -32700, "parse error: each line must be one JSON-RPC message")
+    Ok(msg) => __tin_mcp_message(msg)
+  }
+}
+/// a modern request's version and capabilities are right; else it is answered with the error, and false
+fn __tin_mcp_valid(id: string, meta: Json): bool {
+  let v = meta.field("io.modelcontextprotocol/protocolVersion")
+  if v.asStr().or("") != "2026-07-28" {
+    __tin_mcp_send("\{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":\{\"code\":-32022,\"message\":\"Unsupported protocol version\",\"data\":\{\"supported\":" + __tin_mcp_versions() + ",\"requested\":" + v.stringify() + "}}}")
+    return false
+  }
+  if !__tin_mcp_obj(meta.field("io.modelcontextprotocol/clientCapabilities")) {
+    __tin_mcp_fail(id, -32602, "params._meta needs io.modelcontextprotocol/clientCapabilities (an object; \{} when the client offers nothing)")
+    return false
+  }
+  true
+}
+fn __tin_mcp_message(msg: Json) {
+  // a message of the wrong shape is answered with what is wrong
+  let shape = __tin_mcp_shape(msg)
+  if shape.0 != "" {
+    __tin_mcp_fail(shape.1, -32600, shape.0)
+    return
+  }
+  // a response to nothing asked, and notifications (nothing runs here to cancel), get no answer
+  let method = match msg.field("method") {
+    Str(s) => s
+    _ => return
+  }
+  let id0 = msg.field("id")
+  if id0.isNull() { return }
+  let id = id0.stringify()
+  let params = msg.field("params")
+  let meta = params.field("_meta")
+  let modern = __tin_mcp_obj(meta) && meta.has("io.modelcontextprotocol/protocolVersion")
+  if modern && !__tin_mcp_valid(id, meta) { return }
+  if method == "initialize" {
+    let asked = params.field("protocolVersion").asStr().or("")
+    let version = if asked == "2025-11-25" || asked == "2025-06-18" || asked == "2025-03-26" || asked == "2024-11-05" { asked } else { "2025-11-25" }
+    __raw_mcp_set(4, version)
+    __raw_mcp_set(5, if __tin_mcp_can_elicit(params.field("capabilities")) && version >= "2025-06-18" { "1" } else { "" })
+    __tin_mcp_reply(id, "\{\"protocolVersion\":" + Str(version).stringify() + ",\"capabilities\":\{\"tools\":\{\"listChanged\":false}},\"serverInfo\":" + __tin_mcp_info() + "}")
+  } else if method == "server/discover" {
+    __tin_mcp_reply(id, "\{\"resultType\":\"complete\",\"supportedVersions\":" + __tin_mcp_versions() + ",\"capabilities\":\{\"tools\":\{\"listChanged\":false}},\"ttlMs\":3600000,\"cacheScope\":\"public\",\"_meta\":" + __tin_mcp_meta() + "}")
+  } else if method == "ping" {
+    __tin_mcp_reply(id, "\{}")
+  } else if method == "tools/list" {
+    let tools = __tin_mcp_tools()
+    var at = 0
+    if params.has("cursor") {
+      let c = params.field("cursor")
+      var ok = false
+      match c {
+        Str(s) => if s.len > 1 && s.startsWith("c") {
+          let digits = s.slice(1, s.len)
+          var all = true
+          for i in 0..digits.len { if digits.byteAt(i) < 48 || digits.byteAt(i) > 57 { all = false } }
+          if all {
+            at = parseInt(digits).or(-1)
+            ok = at >= 0 && at <= tools.len
+          }
+        }
+        _ => {}
+      }
+      if !ok {
+        __tin_mcp_fail(id, -32602, "invalid cursor: " + c.stringify() + " (use the nextCursor of the page before)")
+        return
+      }
+    }
+    let end = if at + 100 < tools.len { at + 100 } else { tools.len }
+    var fields = "\"tools\":[" + join(tools.slice(at, end), ",") + "]"
+    if at + 100 < tools.len { fields += ",\"nextCursor\":\"c{at + 100}\"" }
+    if modern { fields += ",\"ttlMs\":3600000,\"cacheScope\":\"public\"" }
+    __tin_mcp_ok(id, modern, fields)
+  } else if method == "tools/call" {
+    __tin_mcp_call(id, modern, params, meta)
+  } else if method == "subscriptions/listen" {
+    if !modern {
+      __tin_mcp_fail(id, -32601, "method not found: subscriptions/listen (a modern request: _meta with the protocol version)")
+      return
+    }
+    // these tools never change while serving: nothing to honour, and the listen stays open until it is cancelled
+    __tin_mcp_send("\{\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\",\"params\":\{\"_meta\":\{\"io.modelcontextprotocol/subscriptionId\":" + id + "},\"notifications\":\{}}}")
+  } else if method == "resources/list" || method == "resources/templates/list" || method == "resources/read" {
+    __tin_mcp_fail(id, -32601, "method not found: {method} (this server has no resources)")
+  } else if method == "prompts/list" || method == "prompts/get" {
+    __tin_mcp_fail(id, -32601, "method not found: {method} (this server has no prompts)")
+  } else if method == "completion/complete" {
+    __tin_mcp_fail(id, -32601, "method not found: {method} (this server offers no completion)")
+  } else {
+    __tin_mcp_fail(id, -32601, "method not found: {method}")
+  }
+}
+
+fn __tin_mcp_call(id: string, modern: bool, params: Json, meta: Json) {
+  let names = __tin_mcp_names()
+  let asked = params.field("name")
+  var at = -1
+  var shown = ""
+  match asked {
+    Str(s) => {
+      shown = s
+      at = names.indexOf(s)
+    }
+    _ => {
+      __tin_mcp_fail(id, -32602, "tools/call needs params.name, the name of a tool (tools: " + __tin_mcp_none() + ")")
+      return
+    }
+  }
+  if at < 0 {
+    __tin_mcp_fail(id, -32602, "unknown tool: {shown} (tools: " + __tin_mcp_none() + ")")
+    return
+  }
+  // natively a paused call waits inside the request it started in (__tin_mcp_approve): a state here is never one of ours
+  if modern && params.has("requestState") {
+    __tin_mcp_fail(id, -32602, "requestState is unknown or has expired; send the tools/call again without it")
+    return
+  }
+  let given = params.field("arguments")
+  let input = match given {
+    Obj(_) => __tin_jsorder(given)
+    _ => Obj([])
+  }
+  // the schema says additionalProperties: false, so an argument it does not list is an error
+  let takes0 = __tin_mcp_params()[at]
+  var keys: string[] = []
+  match given {
+    Obj(_) => for kv in input.entries() { keys.push(kv.0) }
+    Arr(xs) => for i in 0..xs.len { keys.push(str(i)) }
+    _ => {}
+  }
+  var extra: string[] = []
+  for k in keys { if !takes0.contains(k) { extra.push("'" + k + "'") } }
+  // this request is the one a guarded call asks about, and whose progress the agents report
+  __raw_mcp_set(0, id)
+  __raw_mcp_set(1, if modern { "m" } else { "" })
+  __raw_mcp_set(2, if __tin_mcp_obj(meta) && meta.has("progressToken") { meta.field("progressToken").stringify() } else { "" })
+  __raw_mcp_set(3, "0")
+  __raw_mcp_set(6, if modern { if __tin_mcp_can_elicit(meta.field("io.modelcontextprotocol/clientCapabilities")) { "1" } else { "" } } else { __raw_mcp_get(5) })
+  __raw_mcp_set(7, "")
+  __raw_mcp_set(10, shown)
+  var r = ("", true)
+  if extra.len > 0 {
+    let takes = if takes0.len > 0 { join(takes0, ", ") } else { "nothing" }
+    r = ("Error: unknown argument" + (if extra.len > 1 { "s" } else { "" }) + " " + join(extra, ", ") + " (" + shown + " takes: " + takes + ")", true)
+  } else {
+    r = __tin_tool(__tin_mcp_site(), shown, input)
+  }
+  // the answer goes to the request that ended the wait (a modern retry has an id of its own)
+  let rid = __raw_mcp_get(0)
+  let rmodern = __raw_mcp_get(1) == "m"
+  let cancelled = __raw_mcp_get(7) == "1"
+  __raw_mcp_set(0, "")
+  __raw_mcp_set(2, "")
+  __raw_mcp_set(6, "")
+  if cancelled { return }
+  var more = ""
+  if !r.1 && __tin_mcp_structured()[at] {
+    match parseJson(r.0) {
+      Ok(v) => match v {
+        Obj(_) => { more = ",\"structuredContent\":" + r.0 }
+        _ => {}
+      }
+      Err(_) => {}
+    }
+  }
+  __tin_mcp_ok(rid, rmodern, "\"content\":[\{\"type\":\"text\",\"text\":" + Str(r.0).stringify() + "}],\"isError\":{r.1}" + more)
+}
+
+/// one step of an agent in the call (its turns and tool calls), for a request that asked for progress
+fn __tin_mcp_progress(line: string) {
+  let token = __raw_mcp_get(2)
+  if token.len == 0 { return }
+  let n = parseInt(__raw_mcp_get(3)).or(0) + 1
+  __raw_mcp_set(3, str(n))
+  __tin_mcp_send("\{\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":\{\"progressToken\":" + token + ",\"progress\":{n},\"message\":" + Str(line).stringify() + "}}")
+}
+
+/// May the guarded call run? TIN_APPROVE first (as tin mcp); then the person behind the client, when it can show a
+/// form (elicitation); else the host's own answer (--yes went before this; a terminal; else no)
+fn __tin_mcp_approve(name: string, call: string): bool {
+  let policy = env("TIN_APPROVE")
+  if policy.len > 0 {
+    if policy == "all" { return true }
+    for n in policy.split(",") { if n.trim() == name { return true } }
+    return false
+  }
+  if __raw_mcp_get(6) != "1" { return __tin_mcp_host_approve(name, call) }
+  let input = if call.startsWith("\{") { call } else { Obj([("call", Str(call))]).stringify() }
+  let message = "allow " + name + "(" + __tin_mcp_shown(input) + ")?"
+  let form = "\"message\":" + Str(message).stringify() + ",\"requestedSchema\":\{\"type\":\"object\",\"properties\":\{\"allow\":\{\"type\":\"boolean\",\"title\":" + Str("Allow " + name).stringify() + ",\"description\":" + Str("Run " + name + " with this input").stringify() + "}},\"required\":[\"allow\"]}"
+  if __raw_mcp_get(1) == "m" { __tin_mcp_ask_modern(__raw_mcp_get(10), form) } else { __tin_mcp_ask_legacy(form) }
+}
+
+/// modern: the request is answered input_required; the person's answer comes in a retry of the call (the tool `name`)
+/// with its requestState
+fn __tin_mcp_ask_modern(name: string, form: string): bool {
+  while true {
+    let state = randomBytes(16).hex()
+    __tin_mcp_reply(__raw_mcp_get(0), "\{\"resultType\":\"input_required\",\"inputRequests\":\{\"ask-1\":\{\"method\":\"elicitation/create\",\"params\":\{\"mode\":\"form\"," + form + "}}},\"requestState\":\"" + state + "\",\"_meta\":" + __tin_mcp_meta() + "}")
+    var answer = 0
+    while answer == 0 {
+      match __tin_mcp_stdin() {
+        None => return false
+        Some(line) => { answer = __tin_mcp_retry(line, name, state) }
+      }
+    }
+    if answer == 1 { return true }
+    if answer == 2 { return false }
+  }
+  false
+}
+/// 0: not the retry (answered or kept for later), 1: yes, 2: no, 3: the retry did not answer (ask again)
+fn __tin_mcp_retry(line: string, name: string, state: string): int {
+  if line.trim().len == 0 { return 0 }
+  let msg = match parseJson(line) {
+    Ok(m) => m
+    Err(_) => {
+      __tin_mcp_fail("null", -32700, "parse error: each line must be one JSON-RPC message")
+      return 0
+    }
+  }
+  let params = msg.field("params")
+  if msg.field("method").asStr().or("") != "tools/call" || msg.field("id").isNull() || params.field("requestState").asStr().or("") != state {
+    __tin_mcp_aside(msg, line)
+    return 0
+  }
+  let id = msg.field("id").stringify()
+  let meta = params.field("_meta")
+  if !(__tin_mcp_obj(meta) && meta.has("io.modelcontextprotocol/protocolVersion")) || !__tin_mcp_valid(id, meta) {
+    if !(__tin_mcp_obj(meta) && meta.has("io.modelcontextprotocol/protocolVersion")) { __tin_mcp_fail(id, -32602, "requestState is unknown or has expired; send the tools/call again without it") }
+    return 0
+  }
+  if params.field("name").asStr().or("") != name {
+    __tin_mcp_fail(id, -32602, "requestState is unknown or has expired; send the tools/call again without it")
+    return 0
+  }
+  __raw_mcp_set(0, id)
+  __raw_mcp_set(2, if meta.has("progressToken") { meta.field("progressToken").stringify() } else { "" })
+  let responses = params.field("inputResponses")
+  if !responses.has("ask-1") { return 3 }
+  let r = responses.field("ask-1")
+  if r.field("action").asStr().or("") == "accept" && r.field("content").field("allow").asBool().or(false) { 1 } else { 2 }
+}
+/// legacy: the server's own elicitation/create request, and the client's answer
+fn __tin_mcp_ask_legacy(form: string): bool {
+  let n = parseInt(__raw_mcp_get(8)).or(0) + 1
+  __raw_mcp_set(8, str(n))
+  let ask = "\"tin-ask-{n}\""
+  let mode = if __raw_mcp_get(4) >= "2025-11-25" { "\"mode\":\"form\"," } else { "" }
+  __tin_mcp_send("\{\"jsonrpc\":\"2.0\",\"id\":" + ask + ",\"method\":\"elicitation/create\",\"params\":\{" + mode + form + "}}")
+  while true {
+    let line = match __tin_mcp_stdin() {
+      Some(l) => l
+      None => return false
+    }
+    if line.trim().len == 0 { continue }
+    match parseJson(line) {
+      Err(_) => __tin_mcp_fail("null", -32700, "parse error: each line must be one JSON-RPC message")
+      Ok(msg) => {
+        let method = msg.field("method").asStr().or("")
+        if !msg.has("method") && msg.field("id").stringify() == ask {
+          let r = msg.field("result")
+          return r.field("action").asStr().or("") == "accept" && r.field("content").field("allow").asBool().or(false)
+        }
+        if method == "notifications/cancelled" && msg.field("id").isNull() && msg.field("params").field("requestId").stringify() == __raw_mcp_get(0) {
+          // the client gave up on the call: not approved, and no answer
+          __raw_mcp_set(7, "1")
+          return false
+        }
+        __tin_mcp_aside(msg, line)
+      }
+    }
+  }
+  false
+}
+/// while a call waits for its person: what needs nothing of it is answered now, another call waits its turn
+fn __tin_mcp_aside(msg: Json, line: string) {
+  let method = match msg.field("method") {
+    Str(s) => s
+    _ => return
+  }
+  if msg.field("id").isNull() { return }
+  if method == "tools/call" {
+    let q = __raw_mcp_get(9)
+    __raw_mcp_set(9, if q.len > 0 { q + "\n" + line } else { line })
+    return
+  }
+  __tin_mcp_message(msg)
+}
+"#
+
+/// The MCP executable for the program: its path. Err with exit status 1 or 3 and why.
+fn mcpBuild(file: string, yes: bool): Result<string, Stop> {
+  var j = load(file)?
+  j.wide = true
+  j.testing = true
+  let first = checkSource(j, file)?
+  if first.ck.metaTools.len == 0 { return Err(Stop { msg: "{file}: no tool fns to serve. Declare one with:  tool fn add(a: int, b: int): int => a + b", code: 1 }) }
+  // the functions' own names (a module's tool is ns.name here, ns_name to a model)
+  var tools = filled(first.ck.metaTools.len, "")
+  for kv in first.ck.toolIds.entries() {
+    if kv.1 < tools.len { tools[kv.1] = kv.0 }
+  }
+  var withAgent = j
+  withAgent.src = j.src + "\nagent " + mcpAgent() + " \{\n  model: \"mock\"\n  tools: [" + join(tools, ", ") + "]\n}\n"
+  let c = match checkSource(withAgent, file) {
+    Ok(x) => x
+    Err(s) => return Err(Stop { msg: "{me()} mcp: {file}: the native {me()} cannot serve these tools yet: " + stopText(s), code: 3 })
+  }
+  let meta = noJsMeta(c.ck)
+  var site = -1
+  var voiceless = 0
+  for i in 0..meta.agents.len {
+    if njStr(meta.agents[i], "name") == mcpAgent() { site = i } else if !meta.agents[i].field("voice").asBool().or(false) { voiceless += 1 }
+  }
+  if site < 0 { return Err(Stop { msg: "{me()} mcp: internal: the tool table is missing", code: 3 }) }
+  let mockOnly = countMockModels(j.src) >= voiceless
+  let agents = match agentsSource(meta, !mockOnly, None) {
+    Ok(t) => t
+    Err(why) => return Err(Stop { msg: "{me()} mcp: {file}: {why}; the Node tin serves it (tin mcp)", code: 3 })
+  }
+  let base = baseOf(file)
+  let name = if base.endsWith(".tin") { base.slice(0, base.len - 4) } else { base }
+  let extra = agents + otelSourceText(!mockOnly) + mcpServerSource(mcpList(first.ck, noJsMeta(first.ck)), site, name)
+  var jh = withAgent
+  var hooks = noHooks()
+  hooks.yes = yes
+  hooks.mcp = true
+  hooks.local = true
+  jh.hooks = hooks
+  let last = match checkSourceWith(jh, file, extra, true, ["__tin_agent_init", "__tin_agent_opts", "__raw_conv_drop", "__raw_conv_abandon", "__tin_otel"], false) {
+    Ok(x) => x
+    Err(s) => return Err(Stop { msg: "{me()} mcp: {file}: the native {me()} cannot serve these tools yet (the Node tin serves them: tin mcp)\n" + stopText(s), code: 3 })
+  }
+  let ck = last.ck
+  var opts = defaultGenOpts()
+  opts.dataStart = shimDataEnd("abi")
+  opts.backtrace = true
+  opts.resumable = ck.hosts.contains("spawn")
+  let wasm = generate(ck.ir, ck.hosts, ck.metaTypes, ck.metaTools, ck.toolFns, join(ck.metaAgents, ","), metaExtra(ck), opts)
+  emitBuild(file, RUN_OUT(), wasm, "abi", true, "", ck)
+}
+
+fn cmdMcp(argv: string[]): int {
+  var file = ""
+  var yes = false
+  var rest: string[] = []
+  var i = 1
+  while i < argv.len {
+    let a = argv[i]
+    if a == "--" {
+      for x in argv.slice(i + 1, argv.len) { rest.push(x) }
+      break
+    }
+    if a == "--yes" { yes = true } else if !a.startsWith("-") {
+      if file == "" { file = a } else { rest.push(a) }
+    }
+    i += 1
+  }
+  if file == "" {
+    if !exists("main.tin") {
+      eprint("{me()} mcp: which file? there is no main.tin here\n  {me()} mcp <file.tin>    ({me()} --help lists every command)")
+      return 2
+    }
+    file = "main.tin"
+  }
+  let exe = match mcpBuild(file, yes) {
+    Ok(p) => p
+    Err(s) => {
+      if needsNode(s) && nodeTin() != "" { return handOver() }
+      eprint(stopText(ranStop(s, "mcp")))
+      return s.code
+    }
+  }
+  // fd 3 = the real stdout, the program's stdout = stderr. macOS opens /dev/fd/3 as a duplicate of it, and so does Linux
+  // for a pipe or a file; Linux cannot reopen a socket (what a Node client gives a child), so there fd 3 is a pipe
+  // that cat copies to stdout, and the exit status is still the server's
+  let script = "if [ \"$(uname -s)\" = Darwin ] || [ ! -S /dev/fd/1 ]; then exec \"$0\" \"$@\" 3>&1 1>&2; fi\nexec 4>&1\nstatus=$(\{ \{ \"$0\" \"$@\" 3>&1 1>&2 4>&- 5>&-; echo $? >&5; } | cat >&4; } 5>&1)\nexit $\{status:-1}"
+  var cmd = command("sh", [])
+  var args: string[] = ["-c", script, exe]
+  for a in rest { args.push(a) }
+  cmd.args = args
+  match cmd.runInherit() {
+    Ok(status) => status
+    Err(e) => {
+      eprint("{me()} mcp: {e}")
+      1
+    }
+  }
+}

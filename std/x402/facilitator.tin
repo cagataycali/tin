@@ -1,0 +1,352 @@
+// An x402 facilitator written in Tin, for tests and local development: no chain and no money, an EIP-3009 ledger of
+// USDC balances, the authorizations already used and a clock, with the checks of the reference facilitator in its order
+// and with its error codes (the ones x402.org/facilitator answers): the signature by ecrecover, the recipient, the time
+// window, the exact value, the token, the nonce, the balance. /verify and /settle take a real facilitator's JSON;
+// settle moves the balance and gives a made-up but well-formed transaction hash.
+// import "std/x402/facilitator"
+//   in a test:    var l = facilitator.ledger()   l.fund(addr, x402.usd(1.0))   l.verify(body, now)   l.settle(body, now)
+//   as a server:  examples/x402/facilitator.tin keeps the ledger in SQLite (facilitator.open), since a server keeps
+//                 nothing in memory between requests.
+
+import "std/x402"
+import "std/eth"
+import "std/sqlite"
+
+/// The ledger: atomic USDC by address (lower case), the authorizations used (address:nonce, lower case), how far the
+/// clock is moved (seconds, for tests of expiry), how many settlements there were, and the networks it serves.
+type Ledger = { balances: Map<string, i64>, used: Set<string>, skew: i64, settlements: int, networks: string[] }
+
+/// An empty ledger serving Base Sepolia.
+fn ledger(): Ledger => Ledger { balances: newMap(), used: newSet(), skew: i64(0), settlements: 0, networks: ["eip155:84532"] }
+
+/// Add amount to an address (the test faucet).
+fn Ledger.fund(l: inout Ledger, address: string, amount: x402.Usdc) {
+  let k = address.lower()
+  l.balances[k] = l.balances.getOr(k, i64(0)) + amount.atomic
+}
+
+/// What an address holds.
+fn Ledger.balance(l: Ledger, address: string): x402.Usdc => x402.Usdc { atomic: l.balances.getOr(address.lower(), i64(0)) }
+
+/// The ledger's time for a wall clock reading (Unix seconds): moved by skew.
+fn Ledger.now(l: Ledger, wall: i64): i64 => wall + l.skew
+
+/// /verify's answer.
+type Verdict = { isValid: bool, invalidReason: string, payer: string }
+
+/// /settle's answer.
+type Settlement = { success: bool, errorReason: string, payer: string, transaction: string, network: string, amount: string }
+
+/// A payment that passed the checks that need no ledger: who pays whom how much, on which network, its nonce key and
+/// the digest that was signed.
+type Checked = { from: string, to: string, value: i64, key: string, network: string, digest: Bytes }
+
+/// Why a payment is refused: the reason code and who would have paid.
+type Refusal = { reason: string, payer: string }
+
+fn refuse(reason: string, payer: string): Result<Checked, Refusal> => Err(Refusal { reason: reason, payer: payer })
+
+/// The checks that need no ledger, on a /verify or /settle body (x402Version 2 or 1), in the reference facilitator's
+/// order: scheme, EIP-712 domain, network, signature, recipient, validBefore (at least 6 seconds left), validAfter,
+/// exact value, token. now is Unix seconds.
+fn check(body: string, now: i64, networks: string[]): Result<Checked, Refusal> {
+  let j = match parseJson(body) {
+    Ok(j) => j,
+    Err(_) => return refuse("invalid_payload", ""),
+  }
+  let version = j.field("x402Version").asInt().or(0)
+  if version != 1 && version != 2 { return refuse("invalid_x402_version", "") }
+  let pp = j.field("paymentPayload")
+  let rq = j.field("paymentRequirements")
+  let p = pp.field("payload")
+  let a = p.field("authorization")
+  let payer = a.field("from").asStr().or("")
+  if !pp.has("payload") || !p.has("authorization") || !p.has("signature") { return refuse("invalid_exact_evm_payload", payer) }
+  if !rq.has("scheme") || !rq.has("network") { return refuse("invalid_payment_requirements", payer) }
+  let paidScheme = if version == 2 { pp.field("accepted").field("scheme") } else { pp.field("scheme") }
+  if rq.field("scheme").asStr().or("") != "exact" || paidScheme.asStr().or("") != "exact" { return refuse("invalid_exact_evm_scheme", payer) }
+  let extra = rq.field("extra")
+  let name = extra.field("name").asStr().or("")
+  let tokenVersion = extra.field("version").asStr().or("")
+  if name.len == 0 || tokenVersion.len == 0 { return refuse("invalid_exact_evm_missing_eip712_domain", payer) }
+  let n = match x402.network(rq.field("network").asStr().or("")) {
+    Some(n) => n,
+    None => return refuse("invalid_network", payer),
+  }
+  if !networks.contains(n.id) { return refuse("invalid_network", payer) }
+  let paidNet = if version == 2 { pp.field("accepted").field("network") } else { pp.field("network") }
+  let pn = paidNet.asStr().or("")
+  if pn != rq.field("network").asStr().or("-") && pn != n.id && pn != n.v1Name { return refuse("invalid_exact_evm_network_mismatch", payer) }
+  let auth = eth.Authorization {
+    from: payer, to: a.field("to").asStr().or(""), value: a.field("value").asStr().or(""),
+    validAfter: a.field("validAfter").asStr().or(""), validBefore: a.field("validBefore").asStr().or(""), nonce: a.field("nonce").asStr().or(""),
+  }
+  let asset = rq.field("asset").asStr().or("")
+  // the signature: an EIP-712 TransferWithAuthorization in the token's domain, recovered to the payer
+  let structHash = match eth.authorizationHash(auth) {
+    Ok(h) => h,
+    Err(_) => return refuse("invalid_exact_evm_payload", payer),
+  }
+  let domain = match eth.domainSeparator(name, tokenVersion, n.chainId, asset) {
+    Ok(d) => d,
+    Err(_) => return refuse("invalid_payment_requirements", payer),
+  }
+  let digest = eth.typedDigest(domain, structHash)
+  let sig = match eth.unhex(p.field("signature").asStr().or("")) {
+    Ok(b) => b,
+    Err(_) => return refuse("invalid_exact_evm_signature", payer),
+  }
+  match eth.recoverAddress(digest, sig) {
+    Ok(who) => if !eth.sameAddress(who, payer) { return refuse("invalid_exact_evm_signature", payer) },
+    Err(_) => return refuse("invalid_exact_evm_signature", payer),
+  }
+  if !eth.sameAddress(auth.to, rq.field("payTo").asStr().or("")) { return refuse("invalid_exact_evm_recipient_mismatch", payer) }
+  let before = eth.uintI64(auth.validBefore).or(i64(0))
+  if before < now + i64(6) { return refuse("invalid_exact_evm_payload_authorization_valid_before", payer) }
+  let after = match eth.uintI64(auth.validAfter) {
+    Some(t) => t,
+    None => return refuse("invalid_exact_evm_payload_authorization_valid_after", payer),
+  }
+  if after > now { return refuse("invalid_exact_evm_payload_authorization_valid_after", payer) }
+  let wanted = if version == 2 { rq.field("amount") } else { rq.field("maxAmountRequired") }
+  let value = eth.uintI64(auth.value)
+  if value.isNone() || value != eth.uintI64(wanted.asStr().or("")) { return refuse("invalid_exact_evm_payload_authorization_value_mismatch", payer) }
+  // the token: this ledger holds only the network's USDC, whose domain is its name and version
+  if !eth.sameAddress(asset, n.usdc) { return refuse("asset_not_deployed_contract", payer) }
+  if name != n.usdcName { return refuse("invalid_exact_evm_token_name_mismatch", payer) }
+  if tokenVersion != n.usdcVersion { return refuse("invalid_exact_evm_token_version_mismatch", payer) }
+  Ok(Checked { from: payer.lower(), to: auth.to.lower(), value: value.or(i64(0)), key: "{payer.lower()}:{auth.nonce.lower()}", network: if version == 2 { n.id } else { n.v1Name }, digest: digest })
+}
+
+/// The ledger's checks after check(): the nonce unused, the balance enough.
+fn Ledger.admit(l: Ledger, body: string, now: i64): Result<Checked, Refusal> {
+  let c = check(body, now, l.networks)?
+  let payer = eth.address(c.from).or(c.from)
+  if l.used.has(c.key) { return refuse("invalid_exact_evm_nonce_already_used", payer) }
+  if l.balances.getOr(c.from, i64(0)) < c.value { return refuse("invalid_exact_evm_insufficient_balance", payer) }
+  Ok(c)
+}
+
+/// /verify: whether the payment would settle now. Changes nothing.
+fn Ledger.verify(l: Ledger, body: string, now: i64): Verdict => match l.admit(body, now) {
+  Ok(c) => Verdict { isValid: true, invalidReason: "", payer: eth.address(c.from).or(c.from) },
+  Err(r) => Verdict { isValid: false, invalidReason: r.reason, payer: r.payer },
+}
+
+/// /settle: verify again, then move the value from payer to payee, mark the nonce used and give a transaction hash
+/// (Keccak-256 of the signed digest and the settlement's number: well-formed, on no chain).
+fn Ledger.settle(l: inout Ledger, body: string, now: i64): Settlement => match l.apply(body, now) {
+  Ok(c) => Settlement { success: true, errorReason: "", payer: eth.address(c.from).or(c.from), transaction: l.transaction(c), network: c.network, amount: "{c.value}" },
+  Err(r) => Settlement { success: false, errorReason: r.reason, payer: r.payer, transaction: "", network: "", amount: "" },
+}
+
+/// settle() as the payment it moved, or why not.
+fn Ledger.apply(l: inout Ledger, body: string, now: i64): Result<Checked, Refusal> {
+  let c = l.admit(body, now)?
+  l.balances[c.from] = l.balances.getOr(c.from, i64(0)) - c.value
+  l.balances[c.to] = l.balances.getOr(c.to, i64(0)) + c.value
+  l.used.add(c.key)
+  l.settlements += 1
+  Ok(c)
+}
+
+/// The made-up hash of the latest settlement of c.
+fn Ledger.transaction(l: Ledger, c: Checked): string => eth.hexOf(eth.keccak256(c.digest.concat(eth.word(i64(l.settlements)))))
+
+/// The JSON a facilitator answers to /verify (no invalidReason when it is valid).
+fn Verdict.json(v: Verdict): string {
+  var fs: (string, Json)[] = [("isValid", Bool(v.isValid))]
+  if !v.isValid { fs.push(("invalidReason", Str(v.invalidReason))) }
+  if v.payer.len > 0 { fs.push(("payer", Str(v.payer))) }
+  Obj(fs).stringify()
+}
+
+/// The JSON a facilitator answers to /settle.
+fn Settlement.json(s: Settlement): string {
+  var fs: (string, Json)[] = [("success", Bool(s.success))]
+  if !s.success { fs.push(("errorReason", Str(s.errorReason))) }
+  if s.payer.len > 0 { fs.push(("payer", Str(s.payer))) }
+  fs.push(("transaction", Str(s.transaction)))
+  fs.push(("network", Str(s.network)))
+  if s.amount.len > 0 { fs.push(("amount", Str(s.amount))) }
+  Obj(fs).stringify()
+}
+
+/// /supported: exact on the networks, versions 2 and 1, with the ledger as the signer (an address on no chain).
+fn supported(networks: string[]): string {
+  var kinds: Json[] = []
+  for id in networks {
+    kinds.push(Obj([("x402Version", Num(2.0)), ("scheme", Str("exact")), ("network", Str(id))]))
+    match x402.network(id) {
+      Some(n) => kinds.push(Obj([("x402Version", Num(1.0)), ("scheme", Str("exact")), ("network", Str(n.v1Name))])),
+      None => {},
+    }
+  }
+  Obj([("kinds", Arr(kinds)), ("extensions", Arr([])), ("signers", Obj([("eip155:*", Arr([Str(signer())]))]))]).stringify()
+}
+
+/// The address this facilitator says it settles from: the address of the Keccak-256 of "tin local facilitator", on no
+/// chain.
+fn signer(): string => eth.account(eth.keccak256("tin local facilitator".bytes())).unwrap().address
+
+// ── the ledger in SQLite, for a facilitator that is a server ─────────────────
+
+/// A ledger kept in a SQLite file, so each request of a server (a fresh instance each) sees the last one's.
+type Store = { db: sqlite.Db }
+
+type BalanceRow = { address: string, atomic: i64 }
+type UsedRow = { key: string }
+type ClockRow = { skew: i64, settlements: int }
+
+/// The ledger in the SQLite file at path (made when missing). Write-ahead logging: a server's workers read while one of
+/// them writes, and a commit does not wait for the disk (a test ledger loses nothing it needs if the machine stops).
+fn open(path: string): Result<Store, string> {
+  let db = sqlite.open(path)?
+  db.exec("PRAGMA journal_mode=WAL")?
+  db.exec("PRAGMA synchronous=NORMAL")?
+  db.exec("CREATE TABLE IF NOT EXISTS balances (address TEXT PRIMARY KEY, atomic INTEGER NOT NULL)")?
+  db.exec("CREATE TABLE IF NOT EXISTS used (key TEXT PRIMARY KEY)")?
+  db.exec("CREATE TABLE IF NOT EXISTS clock (id INTEGER PRIMARY KEY CHECK (id = 1), skew INTEGER NOT NULL, settlements INTEGER NOT NULL)")?
+  // only a new file writes here: every request opens the ledger, and a write would make each one wait for the others
+  let clock: ClockRow[] = db.query("SELECT skew, settlements FROM clock WHERE id = 1", [])?
+  if clock.len == 0 { db.exec("INSERT OR IGNORE INTO clock (id, skew, settlements) VALUES (1, 0, 0)")? }
+  Ok(Store { db: db })
+}
+
+/// The ledger as it is in the file now.
+fn Store.load(st: Store): Result<Ledger, string> {
+  var l = ledger()
+  let rows: BalanceRow[] = st.db.query("SELECT address, atomic FROM balances", [])?
+  for r in rows { l.balances[r.address] = r.atomic }
+  let used: UsedRow[] = st.db.query("SELECT key FROM used", [])?
+  for u in used { l.used.add(u.key) }
+  let clock: ClockRow[] = st.db.query("SELECT skew, settlements FROM clock WHERE id = 1", [])?
+  if clock.len > 0 {
+    l.skew = clock[0].skew
+    l.settlements = clock[0].settlements
+  }
+  Ok(l)
+}
+
+fn wallNow(): i64 => i64(unixMillis()) / i64(1000)
+
+/// The clock row: the skew and how many settlements there were.
+fn Store.clock(st: Store): Result<ClockRow, string> {
+  let rows: ClockRow[] = st.db.query("SELECT skew, settlements FROM clock WHERE id = 1", [])?
+  Ok(if rows.len > 0 { rows[0] } else { ClockRow { skew: i64(0), settlements: 0 } })
+}
+
+/// What an address (lower case) holds in the file.
+fn Store.held(st: Store, address: string): Result<i64, string> {
+  let rows: BalanceRow[] = st.db.query("SELECT address, atomic FROM balances WHERE address = ?", [SqlStr(address)])?
+  Ok(if rows.len > 0 { rows[0].atomic } else { i64(0) })
+}
+
+/// The ledger's checks after check(), against the rows the payment touches (Ledger.admit's, in its order): the nonce
+/// unused, the balance enough.
+fn Store.admit(st: Store, c: Checked): Result<Result<Checked, Refusal>, string> {
+  let payer = eth.address(c.from).or(c.from)
+  let used: UsedRow[] = st.db.query("SELECT key FROM used WHERE key = ?", [SqlStr(c.key)])?
+  if used.len > 0 { return Ok(refuse("invalid_exact_evm_nonce_already_used", payer)) }
+  if st.held(c.from)? < c.value { return Ok(refuse("invalid_exact_evm_insufficient_balance", payer)) }
+  Ok(Ok(c))
+}
+
+/// The checks that need no ledger, at the ledger's time (the signature is recovered here, outside any transaction).
+fn Store.check(st: Store, body: string): Result<Result<Checked, Refusal>, string> {
+  let now = wallNow() + st.clock()?.skew
+  Ok(check(body, now, ledger().networks))
+}
+
+/// /verify against the file's ledger, as JSON: Ledger.verify's answer, reading only the rows the payment touches.
+fn Store.verify(st: Store, body: string): string {
+  let failed = Verdict { isValid: false, invalidReason: "unexpected_verify_error", payer: "" }.json()
+  let checked = match st.check(body) {
+    Ok(r) => r,
+    Err(_) => return failed,
+  }
+  let admitted = match checked {
+    Ok(c) => match st.admit(c) {
+      Ok(r) => r,
+      Err(_) => return failed,
+    },
+    Err(r) => Err(r),
+  }
+  match admitted {
+    Ok(c) => Verdict { isValid: true, invalidReason: "", payer: eth.address(c.from).or(c.from) }.json(),
+    Err(r) => Verdict { isValid: false, invalidReason: r.reason, payer: r.payer }.json(),
+  }
+}
+
+/// /settle against the file's ledger, as JSON: Ledger.settle's answer. The signature is checked first, outside the
+/// transaction; the nonce, the balance and the moves are one transaction, so two settlements of one authorization
+/// cannot both pass.
+fn Store.settle(st: Store, body: string): string {
+  let failed = Settlement { success: false, errorReason: "unexpected_settle_error", payer: "", transaction: "", network: "", amount: "" }
+  let c = match st.check(body) {
+    Ok(Ok(c)) => c,
+    Ok(Err(r)) => return Settlement { success: false, errorReason: r.reason, payer: r.payer, transaction: "", network: "", amount: "" }.json(),
+    Err(_) => return failed.json(),
+  }
+  if st.db.exec("BEGIN IMMEDIATE").isErr() { return failed.json() }
+  match st.move(c) {
+    Ok(Ok(n)) => {
+      if st.db.exec("COMMIT").isErr() {
+        let _ = st.db.exec("ROLLBACK")
+        return failed.json()
+      }
+      Settlement { success: true, errorReason: "", payer: eth.address(c.from).or(c.from), transaction: txHash(c, n), network: c.network, amount: "{c.value}" }.json()
+    }
+    Ok(Err(r)) => {
+      let _ = st.db.exec("ROLLBACK")
+      Settlement { success: false, errorReason: r.reason, payer: r.payer, transaction: "", network: "", amount: "" }.json()
+    }
+    Err(_) => {
+      let _ = st.db.exec("ROLLBACK")
+      failed.json()
+    }
+  }
+}
+
+/// Inside settle's transaction: admit c, then move the value (Ledger.apply's moves), mark the nonce used and count the
+/// settlement; its number.
+fn Store.move(st: Store, c: Checked): Result<Result<int, Refusal>, string> {
+  match st.admit(c)? {
+    Err(r) => return Ok(Err(r)),
+    Ok(_) => {},
+  }
+  var l = ledger()
+  l.balances[c.from] = st.held(c.from)?
+  if c.to != c.from { l.balances[c.to] = st.held(c.to)? }
+  l.balances[c.from] = l.balances.getOr(c.from, i64(0)) - c.value
+  l.balances[c.to] = l.balances.getOr(c.to, i64(0)) + c.value
+  l.settlements = st.clock()?.settlements + 1
+  st.save(l, c)?
+  Ok(Ok(l.settlements))
+}
+
+/// The made-up hash of settlement number n of c (Ledger.transaction's)
+fn txHash(c: Checked, n: int): string => eth.hexOf(eth.keccak256(c.digest.concat(eth.word(i64(n)))))
+
+/// Write a settled ledger's changes: the two balances, the used nonce, the count.
+fn Store.save(st: Store, l: Ledger, c: Checked): Result<bool, string> {
+  for k in [c.from, c.to] {
+    if k.len > 0 { st.db.run("INSERT INTO balances (address, atomic) VALUES (?, ?) ON CONFLICT(address) DO UPDATE SET atomic = excluded.atomic", [SqlStr(k), SqlI64(l.balances.getOr(k, i64(0)))])? }
+  }
+  if c.key.len > 0 { st.db.run("INSERT OR IGNORE INTO used (key) VALUES (?)", [SqlStr(c.key)])? }
+  st.db.run("UPDATE clock SET settlements = ? WHERE id = 1", [SqlInt(l.settlements)])?
+  Ok(true)
+}
+
+/// Add amount to an address in the file (the test faucet); the new balance.
+fn Store.fund(st: Store, address: string, amount: x402.Usdc): Result<x402.Usdc, string> {
+  let k = eth.address(address)?.lower()
+  st.db.run("INSERT INTO balances (address, atomic) VALUES (?, ?) ON CONFLICT(address) DO UPDATE SET atomic = atomic + excluded.atomic", [SqlStr(k), SqlI64(amount.atomic)])?
+  Ok(st.load()?.balance(k))
+}
+
+/// Move the ledger's clock: seconds ahead of the wall clock (negative: behind).
+fn Store.setSkew(st: Store, seconds: i64): Result<bool, string> {
+  st.db.run("UPDATE clock SET skew = ? WHERE id = 1", [SqlI64(seconds)])?
+  Ok(true)
+}

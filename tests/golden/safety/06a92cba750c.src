@@ -1,0 +1,5 @@
+agent A {
+  model: "gemini:gemini-3-pro"
+  serverTools: { fileSearch: { vectorStores: ["vs"] } }
+}
+fn main() { print(A("q")) }

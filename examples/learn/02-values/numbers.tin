@@ -1,0 +1,9 @@
+fn main() {
+  print(7 / 2)              // int / int is integer division
+  print(7 % 2)              // the remainder
+  print(7.0 / 2.0)
+  let n = 7
+  print(float(n) / 2)       // convert first to get a fraction
+  print(int(3.9))           // int() drops the fraction
+  print((2.0 / 3.0).fixed(2))
+}

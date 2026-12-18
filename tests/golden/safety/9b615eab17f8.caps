@@ -1,0 +1,12 @@
+agent Bot
+  tools:           t (guarded)
+  can call freely: nothing
+  needs approval:  t  (pre-approve: TIN_APPROVE=t)
+  capabilities:    model, proc
+
+tools
+  t  guarded  proc
+
+main
+  capabilities:    model, output
+[exit 0]

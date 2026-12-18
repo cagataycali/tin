@@ -1,0 +1,10 @@
+agent A
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model
+
+main
+  capabilities:    env, model, net.fetch, output
+  env:             BASE
+[exit 0]

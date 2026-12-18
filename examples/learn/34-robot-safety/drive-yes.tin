@@ -1,0 +1,16 @@
+// run: --yes --replay tests/tapes/learn-robot-drive.json
+robot Arm = so101
+
+agent Driver {
+  model: "tin:2b"
+  system: "You move a robot arm. Take seconds: 1 for every move. Answer done: true with the last move."
+}
+
+fn main() {
+  var arm = Arm()
+  arm.safe("shoulder_pan", -0.5rad, 0.5rad)
+  let d = arm.drive(Driver, "turn shoulder_pan to 1.5 rad", 3)
+  arm.wait(500ms)
+  print("approved: {d.approved}, moved {d.moved}, refused {d.refused}")
+  print("shoulder_pan: {arm.observe().at("shoulder_pan").rad().fixed(2)} rad")
+}

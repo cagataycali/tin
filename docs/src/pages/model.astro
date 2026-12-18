@@ -1,0 +1,62 @@
+---
+// The Tin model on one screen: what it is, how to run it, its sizes and its scores. Names, builds and sizes come from
+// the code that runs it (src/local-model.ts, lib/tin-webgpu.ts); the scores from the row the tests keep
+// (docs/src/data/truth.json, the same numbers tin.ad quotes) and the model card it links.
+import Base from '../layouts/Base.astro'
+import Style from '../components/Style.astro'
+import { TIN_BUILDS, TIN_DEFAULT_SIZE } from '../../../src/local-model.ts'
+import { WEB_BUILDS } from '../lib/tin-webgpu.ts'
+import { compile } from '../../../src/compiler.ts'
+import { highlight } from '../lib/highlight'
+import rows from '../data/truth.json'
+
+const what: string = rows.find((r) => r.id === 'the-tin-model-on-your-machine')!.what
+const score = (label: string) => {
+  const m = new RegExp(`${label} (\\d+(?:\\.\\d+)?)%?`).exec(what)
+  if (!m) throw new Error(`docs: truth.json no longer states "${label}" for the model page`)
+  return m[1]
+}
+const scores = [
+  ['Writes a program that compiles and prints the right output', score('writes a program that compiles and prints the right output')],
+  ['Fixes a broken program', score('fixes a broken program')],
+  ['Finishes an agent task', score('finishes an agent task with tin_check/tin_run')],
+  ['Knows Tin (knowledge)', score('knowledge')],
+]
+const hf = (repo: string) => (repo.startsWith('https://') ? repo : `https://huggingface.co/${repo}`)
+const name = (repo: string) => hf(repo).split('/').pop()
+const sizes = Object.keys(TIN_BUILDS).sort((a, b) => parseFloat(a) - parseFloat(b))
+const card = hf(TIN_BUILDS[TIN_DEFAULT_SIZE])
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const agent = `agent Helper { model: "tin:${TIN_DEFAULT_SIZE}" }
+
+fn main() { print(Helper("Write a Tin function that adds two numbers.")) }`
+compile(agent, 'agent.tin') // the build fails when this stops compiling
+---
+<Base title="The Tin model" description="Tin's own model, post-trained from Qwen3.5 to write Tin: sizes, how to run it, scores.">
+  <Style slot="head" file="book.css" />
+  <h1>The Tin model</h1>
+  <p class="lede">Our own model, post-trained from Qwen3.5 to write Tin.</p>
+
+  <h2 id="run">Run it</h2>
+  <pre tabindex="0" aria-label="agent.tin"><code set:html={highlight(agent)} /></pre>
+  <p>On a Mac with Apple silicon, with <a href="https://docs.astral.sh/uv/">uv</a>:</p>
+  <pre tabindex="0"><code>{`tin model pull ${'tin:' + TIN_DEFAULT_SIZE}    # about 1.75 GB, once
+tin run agent.tin`}</code></pre>
+  <p>In a browser (Chrome or Edge 137+): the <a href={`${base}/play/`}>playground</a> runs it on your GPU.</p>
+
+  <h2 id="sizes">Sizes</h2>
+  <div style="overflow-x: auto" tabindex="0"><table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Mac build</th><th scope="col">Browser build</th></tr></thead>
+    <tbody>{sizes.map((s) => (
+      <tr><th scope="row" style="white-space: nowrap"><code>tin:{s}</code></th><td style="white-space: nowrap"><a href={hf(TIN_BUILDS[s])}>{name(TIN_BUILDS[s])}</a></td>
+        <td style="white-space: nowrap">{WEB_BUILDS[s] ? <><a href={hf(WEB_BUILDS[s].repo)}>{WEB_BUILDS[s].mb.toLocaleString('en-US')} MB</a></> : '—'}</td></tr>
+    ))}</tbody>
+  </table></div>
+
+  <h2 id="scores">Scores of tin:{TIN_DEFAULT_SIZE}</h2>
+  <table>
+    <thead><tr><th scope="col">On Tin tasks it has not seen</th><th scope="col" style="white-space: nowrap">Right</th></tr></thead>
+    <tbody>{scores.map(([k, v]) => <tr><td>{k}</td><td style="white-space: nowrap">{v}%</td></tr>)}</tbody>
+  </table>
+  <p class="m">From the <a href={card}>model card</a>.</p>
+</Base>

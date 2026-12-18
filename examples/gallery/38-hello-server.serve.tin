@@ -1,0 +1,11 @@
+// Hello server: the smallest useful HTTP service — a text route, a path parameter, a JSON health check and a 404
+// that says what is there. Run it with  tin serve examples/gallery/38-hello-server.serve.tin  or build one native
+// executable with  tin build examples/gallery/38-hello-server.serve.tin --native -o hello
+
+type Health = { ok: bool, service: string, routes: string[] }
+
+server Hello grants [net.listen(8080)] {
+  get "/" (req) => "hello from Tin"
+  get "/hello/:name" (req) => "hello, {req.params.getOr("name", "you")}"
+  get "/health" (req) => Health { ok: true, service: "hello", routes: ["/", "/hello/:name", "/health"] }
+}

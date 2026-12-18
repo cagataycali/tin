@@ -1,0 +1,10 @@
+fn max3(a: int, b: int, c: int): int {
+  let ab = if a > b { a } else { b }
+  if ab > c { ab } else { c }
+}
+
+fn main() {
+  print(max3(3, 9, 4))
+  print(max3(-1, -5, -2))
+  print(max3(7, 7, 7))
+}

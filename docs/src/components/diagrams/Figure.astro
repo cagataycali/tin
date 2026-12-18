@@ -1,0 +1,105 @@
+---
+// One diagram: two hand-laid SVG drawings of the same idea (wide, and narrow for phones; the figure's own width picks
+// one), each with a title and a description for screen readers, and an optional caption in HTML so it wraps.
+//
+// The rules every diagram keeps (tests/diagrams.test.ts):
+// - the drawing without animation is complete: that is what prefers-reduced-motion and "Stop motion" show;
+// - motion is CSS only, made by motion.ts from the diagram's timeline and written here, all of it inside
+//   prefers-reduced-motion: no-preference: a labelled token carries the value along a path, the box at work is filled,
+//   the other paths are greyed. A token never covers a word: it travels in the gaps, and a label on its way is away
+//   while it passes (motion.ts between() and hide());
+// - Wind-up (docs/DESIGN-LANGUAGE.md): the figure is a plate on the wash, boxes are small plates (2 px ink outline, 12 px
+//   corners), calls and messages are capsules (pills), lines are muted; tomato is what waits for a person (solid) or is
+//   refused (dashed), --ok is what is allowed, only motion is cobalt (--flux), and a toy fill (the agents' sky) sits
+//   only inside an ink outline, with ink text on it.
+// - `bare` (the scenes of the docs home's cards, components/cards/): one drawing, no plate and no caption; the page that
+//   shows them gives one Stop motion for all (start.css .build-stop), so every moving figure can still be stopped.
+import type { Motion } from './motion'
+interface Props { id: string; title: string; desc: string; wide: [number, number]; narrow?: [number, number]; motion?: Motion; bare?: boolean }
+const { id, title, desc, wide, narrow, motion, bare } = Astro.props
+---
+<figure class:list={['dg', { bare, one: !narrow }]} data-dg={id}>
+  <svg class="dg-w" viewBox={`0 0 ${wide[0]} ${wide[1]}`} role="img" aria-labelledby={`${id}-wt ${id}-wd`}>
+    <title id={`${id}-wt`}>{title}</title>
+    <desc id={`${id}-wd`}>{desc}</desc>
+    <slot name="wide" />
+  </svg>
+  {narrow && <svg class="dg-n" viewBox={`0 0 ${narrow[0]} ${narrow[1]}`} role="img" aria-labelledby={`${id}-nt ${id}-nd`}>
+    <title id={`${id}-nt`}>{title}</title>
+    <desc id={`${id}-nd`}>{desc}</desc>
+    <slot name="narrow" />
+  </svg>}
+  {!bare && <figcaption><span><slot /></span><label class="dg-stop"><input type="checkbox" /> Stop motion</label></figcaption>}
+</figure>
+{motion && <style is:inline set:html={motion.css()} />}
+
+<style is:global>
+  .dg { container-type: inline-size; margin: 16px 0 32px; padding: 16px; background: var(--wash); border: var(--edge); border-radius: var(--r); }
+  .dg svg { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--sans); }
+  .dg .dg-n { display: none; max-width: 400px; margin: 0 auto; }
+  @container (max-width: 527px) {
+    .dg .dg-w { display: none; }
+    .dg .dg-n { display: block; }
+    .dg.one .dg-w { display: block; }
+  }
+  .dg.bare { margin: 0; padding: 0; background: none; border: 0; border-radius: 0; }
+  .dg text { fill: var(--fg); font-size: 15px; }
+  .dg text.t { font-weight: 800; font-variation-settings: "CASL" 1; }
+  .dg text.m { fill: var(--mute); font-size: 13px; }
+  .dg text.c { font-family: var(--mono); font-size: 13px; font-variation-settings: "MONO" 1, "CASL" .5; }
+  .dg text.mid { text-anchor: middle; }
+  .dg text.last { text-anchor: end; }
+  /* a box is a small plate; an agent's box has the agents' sky inside its ink outline, and ink text on it */
+  .dg .b { fill: var(--panel); stroke: var(--ink-line); stroke-width: 2; }
+  .dg .agent .b { fill: var(--sky); }
+  /* the other toy fills, each inside its ink outline (DESIGN-LANGUAGE.md: robots sun, the mesh sage, servers rose) */
+  .dg .sun .b { fill: var(--sun); }
+  .dg .mint .b { fill: var(--mint); }
+  .dg .bubble .b { fill: var(--bubble); }
+  .dg .agent text, .dg .agent text.m { fill: var(--on-fill); }
+  .dg .area { fill: none; stroke: var(--mute); stroke-width: 1.5; stroke-dasharray: 3 5; }
+  /* what waits for a person: a tomato outline; what is refused: tomato and dashed */
+  .dg :is(.warm, .no) .b { stroke: var(--heat); stroke-width: 2.5; }
+  .dg .no .b { stroke-dasharray: 7 5; }
+  .dg .off .b { fill: none; stroke: var(--mute); stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .dg :is(.warm, .no) text.t, .dg text.warm { fill: var(--acc); }
+  .dg .ok text.t, .dg text.ok { fill: var(--ok); }
+  .dg text.flux { fill: var(--flux); }
+  .dg .ln { fill: none; stroke: var(--mute); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .dg .head { fill: var(--mute); }
+  .dg .ln.ok { stroke: var(--ok); }
+  .dg .head.ok { fill: var(--ok); }
+  .dg .ln.warm { stroke: var(--acc); }
+  .dg .ln.warm:not(.draw) { stroke-dasharray: 6 5; }
+  .dg .head.warm { fill: var(--acc); }
+  .dg .ln.dash { stroke-dasharray: 5 5; }
+  .dg .x { fill: none; stroke: var(--acc); stroke-width: 3; stroke-linecap: round; }
+  .dg .warm-fill { fill: var(--heat); stroke: var(--ink-line); stroke-width: 2; }
+  .dg .ink-fill { fill: var(--fg); }
+  .dg .draw { stroke-dasharray: 100; }
+  /* what only motion shows: the fill of the active box, the colour of the active arrow, tokens, answers */
+  .dg .on, .dg .tok, .dg .flash { opacity: 0; }
+  .dg rect.on { fill: var(--flux); fill-opacity: 0.16; stroke: var(--flux); stroke-width: 3; }
+  .dg rect.on.ok { fill: var(--ok); stroke: var(--ok); }
+  .dg rect.on.warm { fill: var(--acc); stroke: var(--acc); }
+  .dg path.lit { fill: none; stroke: var(--flux); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+  .dg path.lit.head { fill: var(--flux); stroke: none; }
+  .dg path.lit.ok { stroke: var(--ok); }
+  .dg path.lit.head.ok { fill: var(--ok); stroke: none; }
+  .dg path.lit.warm { stroke: var(--acc); }
+  .dg path.lit.head.warm { fill: var(--acc); stroke: none; }
+  /* a capsule: the value that travels, a pill in an ink ring */
+  .dg .tok rect { fill: var(--flux); stroke: var(--ink-line); stroke-width: 2; }
+  .dg .tok.ok rect { fill: var(--ok); }
+  .dg .tok.warm rect { fill: var(--acc); }
+  .dg .tok text { fill: var(--bg); font-family: var(--mono); font-size: 13px; font-weight: 700; text-anchor: middle; }
+  .dg figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; font-size: var(--s1); color: var(--mute); }
+  .dg figcaption > span { flex: 1 1 16rem; }
+  .dg figcaption > span:not(:empty) { margin-top: 12px; }
+  .dg figcaption a { color: var(--mute); }
+  .dg figcaption :not(pre) > code { background: var(--panel); }
+  .dg-stop { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .dg-stop { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; margin: 8px 0 0 auto; cursor: pointer; }
+  }
+</style>

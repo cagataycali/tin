@@ -1,0 +1,11 @@
+type Order = { id: int, item: string }
+
+server Shop grants [net.listen(8080)] {
+  get "/orders/:id" (req): Result<Order, string> {
+    match parseInt(req.params.getOr("id", "")) {
+      Some(id) => Ok(Order { id: id, item: "teapot" }),
+      None => Err("an order id is a number"),
+    }
+  }
+  get "/old" (req) => Response { status: 301, headers: mapOf([("Location", "/orders/1")]), body: "" }
+}

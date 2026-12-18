@@ -1,0 +1,24 @@
+type Tree = | Leaf | Node { l: Tree, v: string, r: Tree }
+fn insert(t: Tree, v: string): Tree => match t {
+  Leaf => Node { l: Leaf, v, r: Leaf }
+  Node { l, v: x, r } => if v < x { Node { l: insert(l, v), v: x, r } } else { Node { l, v: x, r: insert(r, v) } }
+}
+fn walk(t: Tree, out: inout string[]) {
+  match t {
+    Leaf => {}
+    Node { l, v, r } => {
+      walk(l, &out)
+      out.push(v)
+      walk(r, &out)
+    }
+  }
+}
+fn main() {
+  var t = Leaf
+  for w in ["m", "c", "x", "a", "q"] { t = insert(t, "{w}{w}") }
+  var out: string[] = []
+  walk(t, &out)
+  print(out)
+  t = Leaf
+  print(out.len)
+}

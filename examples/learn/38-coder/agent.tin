@@ -1,0 +1,9 @@
+// run: --replay tests/tapes/learn-coder-agent.json
+agent Coder {
+  model: "tin:2b"
+  system: "You are a coding agent. Answer in one short line."
+}
+
+fn main() {
+  print(Coder("What can you help me with?"))
+}

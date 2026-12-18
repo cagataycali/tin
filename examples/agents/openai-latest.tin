@@ -1,0 +1,29 @@
+// OpenAI's newest models, with the knobs they have. `openai:` speaks the Responses API on api.openai.com.
+//   OPENAI_API_KEY=… tin run examples/agents/openai-latest.tin
+// The test suite replays it from tests/tapes/agents-openai-latest.json (recorded live, 2026-11-19).
+
+/// Look up how many people live in a city (millions).
+tool fn population(city: string): float => if city == "Tokyo" { 37.1 } else if city == "Paris" { 11.3 } else { 0.0 }
+
+type Answer = {
+  /// the bigger city
+  city: string
+  /// how many times bigger, one decimal
+  ratio: float
+}
+
+agent Analyst {
+  model: "openai:gpt-6.2-sol"
+  system: "Use the population tool for every number."
+  tools: [population]
+  effort: medium              // none | minimal | low | medium | high | xhigh
+  reasoningSummary: auto      // a summary of the reasoning, in lastReply().extra
+  verbosity: low              // low | medium | high
+}
+
+fn main() {
+  let a: Answer = Analyst.ask("Which is bigger, Tokyo or Paris, and by how much?")
+  print("{a.city} is {a.ratio}x bigger")
+  let r = Analyst.lastReply()
+  print("model {r.model}, stop {r.stopReason}")
+}

@@ -1,0 +1,10 @@
+/// d
+tool fn m(input: string): string => ""
+/// d
+tool fn w(q: string): string => q
+agent A {
+  model: "claude-haiku-4-5"
+  tools: [m]
+  clientTools: { textEditor: { tool: m, version: "20250124", maxCharacters: 5 } }
+}
+fn main() { print(A("q")) }

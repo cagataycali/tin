@@ -1,0 +1,31 @@
+// The same Gemini agent on every host: `tin run`, --target wasi (wasmtime run -S http -S inherit-env) and --native.
+// Needs GEMINI_API_KEY (AI Studio), or name the model vertex:gemini-3.5-flash with VERTEX_API_KEY.
+// Each line is a check, so the three hosts print the same thing.
+
+/// Add two integers.
+tool fn add(a: int, b: int): int => a + b
+
+agent Calc {
+  model: "gemini:gemini-3.8-flash"
+  system: "You are a calculator. Use the add tool for every sum. Answer with the number only."
+  tools: [add]
+  effort: low
+  temperature: 0.2
+  stop: ["###"]
+  tokenBudget: 8000
+}
+
+agent Eyes { model: "gemini:gemini-3.8-flash", thinking: budget(1024), tokenBudget: 4000 }
+
+fn main() {
+  let sum = Calc("What is 1234 + 4321, plus 5?")
+  print("tools: {sum.contains("5560")}")
+  let r = Calc.lastReply()
+  print("usage: {r.usage.input > 0 && r.usage.output > 0 && r.id.len > 0}")
+  print("turns: {Calc.turns() >= 2}")
+  // a small red PNG
+  let png = base64Bytes("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGP4z8BAEiJN9aiGUQ1DSgMAkPn/Afnh+ngAAAAASUVORK5CYII=").or("".bytes())
+  let colour = Eyes([text("One word: what colour is this image?"), image(png, "image/png")])
+  print("image: {colour.lower().contains("red")}")
+  print("thinking: {Eyes.lastReply().usage.thinking > 0}")
+}

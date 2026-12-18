@@ -1,0 +1,11 @@
+type Score = {
+  /// From 0.0 (bad) to 1.0 (great)
+  value: float
+}
+
+agent Judge { model: "mock" }
+
+fn main() {
+  let s: Score = Judge("how good is this draft? 0.8")
+  print(s.value)
+}

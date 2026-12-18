@@ -1,0 +1,169 @@
+// A Redis client speaking RESP2 over plain TCP (no TLS: use it on localhost, a private network or a TLS tunnel).
+// `cmd` sends any command; helpers cover the common ones. Reaches net.connect.
+
+/// One reply from the server.
+type Reply = | Simple(string) | Error(string) | Int(i64) | Bulk(Option<string>) | Many(Reply[]) | Nil
+
+/// A connection: the socket and what has been read but not yet parsed. `conn` is None in tests that parse fixed bytes.
+type Conn = { conn: Option<TcpConn>, buf: Bytes, pos: int }
+
+/// Connect to host:port; with a password, AUTH first.
+fn connect(host: string, port: int, password: string): Result<Conn, string> {
+  let t = tcpConnect(host, port)?
+  t.timeout(10s)
+  var c = Conn { conn: Some(t), buf: "".bytes(), pos: 0 }
+  if password != "" { expectOk(c.cmd(["AUTH", password])?)? }
+  Ok(c)
+}
+
+/// The bytes of a command as RESP: an array of bulk strings.
+fn encode(args: string[]): string {
+  var parts = ["*{args.len}\r\n"]
+  for a in args { parts.push("${a.bytes().len}\r\n{a}\r\n") }
+  join(parts, "")
+}
+
+fn Conn.fill(c: inout Conn): Result<bool, string> {
+  let t = match c.conn { Some(t) => t, None => return Err("connection closed") }
+  match t.read(65536)? {
+    Some(b) => {
+      c.buf = c.buf.slice(c.pos, c.buf.len).concat(b)
+      c.pos = 0
+      Ok(true)
+    }
+    None => Err("connection closed by the server")
+  }
+}
+
+fn Conn.line(c: inout Conn): Result<string, string> {
+  while true {
+    let nl = c.buf.indexOf(10, c.pos)
+    if nl >= 0 {
+      let end = if nl > c.pos && c.buf.at(nl - 1) == 13 { nl - 1 } else { nl }
+      let s = c.buf.slice(c.pos, end).text()?
+      c.pos = nl + 1
+      return Ok(s)
+    }
+    c.fill()?
+  }
+  Err("unreachable")
+}
+
+fn Conn.exactly(c: inout Conn, n: int): Result<string, string> {
+  while c.buf.len - c.pos < n + 2 { c.fill()? }
+  let s = c.buf.slice(c.pos, c.pos + n).text()?
+  c.pos = c.pos + n + 2
+  Ok(s)
+}
+
+fn num(s: string): Result<int, string> => match parseInt(s) { Some(n) => Ok(n), None => Err("bad length '{s}' from the server") }
+
+/// Read one reply.
+fn Conn.reply(c: inout Conn): Result<Reply, string> {
+  let l = c.line()?
+  if l.len == 0 { return Err("empty reply line") }
+  let kind = l.slice(0, 1)
+  let rest = l.slice(1, l.len)
+  if kind == "+" { Ok(Simple(rest)) }
+  else if kind == "-" { Ok(Error(rest)) }
+  else if kind == ":" { match parseI64(rest) { Some(n) => Ok(Int(n)), None => Err("bad integer '{rest}'") } }
+  else if kind == "$" {
+    let n = num(rest)?
+    if n < 0 { Ok(Bulk(None)) } else { Ok(Bulk(Some(c.exactly(n)?))) }
+  } else if kind == "*" {
+    let n = num(rest)?
+    if n < 0 { return Ok(Nil) }
+    var items: Reply[] = []
+    for i in 0..n { items.push(c.reply()?) }
+    Ok(Many(items))
+  } else { Err("unknown reply type '{kind}'") }
+}
+
+fn parseI64(s: string): Option<i64> {
+  if s.len == 0 { return None }
+  let neg = s.startsWith("-")
+  var n = i64(0)
+  for ch in (if neg { s.slice(1, s.len) } else { s }).chars() {
+    if ch < '0' || ch > '9' { return None }
+    n = n * i64(10) + i64(int(ch) - 48)
+  }
+  Some(if neg { i64(0) - n } else { n })
+}
+
+/// Send one command and read its reply. A Redis error comes back as Ok(Error(..)); see the helpers for an Err.
+fn Conn.cmd(c: inout Conn, args: string[]): Result<Reply, string> {
+  let t = match c.conn { Some(t) => t, None => return Err("not connected") }
+  t.write(encode(args))?
+  c.reply()
+}
+
+/// Send many commands at once and read all the replies (one round trip).
+fn Conn.pipeline(c: inout Conn, cmds: string[][]): Result<Reply[], string> {
+  let t = match c.conn { Some(t) => t, None => return Err("not connected") }
+  t.write(join(cmds.map(encode), ""))?
+  var out: Reply[] = []
+  for i in 0..cmds.len { out.push(c.reply()?) }
+  Ok(out)
+}
+
+fn expectOk(r: Reply): Result<bool, string> => match r { Simple(_) => Ok(true), Error(e) => Err(e), _ => Err("unexpected reply {r}") }
+
+fn asText(r: Reply): Result<Option<string>, string> => match r {
+  Bulk(v) => Ok(v), Simple(s) => Ok(Some(s)), Nil => Ok(None), Error(e) => Err(e), _ => Err("unexpected reply {r}")
+}
+
+fn asInt(r: Reply): Result<i64, string> => match r { Int(n) => Ok(n), Error(e) => Err(e), _ => Err("unexpected reply {r}") }
+
+fn asList(r: Reply): Result<string[], string> => match r {
+  Many(xs) => {
+    var out: string[] = []
+    for x in xs { match x { Bulk(Some(s)) => out.push(s), Simple(s) => out.push(s), Int(n) => out.push("{n}"), _ => out.push("") } }
+    Ok(out)
+  }
+  Nil => Ok([]), Error(e) => Err(e), _ => Err("unexpected reply {r}")
+}
+
+/// GET key.
+fn Conn.get(c: inout Conn, key: string): Result<Option<string>, string> => asText(c.cmd(["GET", key])?)
+/// SET key value.
+fn Conn.set(c: inout Conn, key: string, value: string): Result<bool, string> => expectOk(c.cmd(["SET", key, value])?)
+/// SET key value with an expiry (rounded to whole milliseconds).
+fn Conn.setFor(c: inout Conn, key: string, value: string, ttl: Duration): Result<bool, string> => expectOk(c.cmd(["SET", key, value, "PX", "{int(ttl / 1ms)}"])?)
+/// INCRBY key by.
+fn Conn.incr(c: inout Conn, key: string, by: int): Result<i64, string> => asInt(c.cmd(["INCRBY", key, "{by}"])?)
+/// DEL keys: how many existed.
+fn Conn.del(c: inout Conn, keys: string[]): Result<i64, string> => asInt(c.cmd(["DEL"].concat(keys))?)
+/// EXPIRE key after a time (whole seconds).
+fn Conn.expire(c: inout Conn, key: string, ttl: Duration): Result<i64, string> => asInt(c.cmd(["EXPIRE", key, "{int(ttl / 1s)}"])?)
+/// RPUSH key values: the new length.
+fn Conn.push(c: inout Conn, key: string, values: string[]): Result<i64, string> => asInt(c.cmd(["RPUSH", key].concat(values))?)
+/// LRANGE key from to (inclusive; -1 is the last).
+fn Conn.range(c: inout Conn, key: string, from: int, to: int): Result<string[], string> => asList(c.cmd(["LRANGE", key, "{from}", "{to}"])?)
+/// HSET key field value.
+fn Conn.hset(c: inout Conn, key: string, field: string, value: string): Result<i64, string> => asInt(c.cmd(["HSET", key, field, value])?)
+/// HGET key field.
+fn Conn.hget(c: inout Conn, key: string, field: string): Result<Option<string>, string> => asText(c.cmd(["HGET", key, field])?)
+/// PING.
+fn Conn.ping(c: inout Conn): Result<bool, string> => expectOk(c.cmd(["PING"])?)
+/// Close the connection.
+fn Conn.close(c: inout Conn) {
+  match c.conn { Some(t) => t.close(), None => {} }
+  c.conn = None
+}
+
+fn fixed(text: string): Conn => Conn { conn: None, buf: text.bytes(), pos: 0 }
+
+test "encode" {
+  assertEq(encode(["SET", "k", "héllo"]), "*3\r\n$3\r\nSET\r\n$1\r\nk\r\n$6\r\nhéllo\r\n")
+}
+
+test "parse replies" {
+  var c = fixed("+OK\r\n-ERR wrong\r\n:-42\r\n$5\r\nhe\r\no\r\n$-1\r\n*3\r\n$1\r\na\r\n:7\r\n*0\r\n")
+  assertEq(c.reply(), Ok(Simple("OK")))
+  assertEq(c.reply(), Ok(Error("ERR wrong")))
+  assertEq(c.reply(), Ok(Int(i64(0) - i64(42))))
+  assertEq(c.reply(), Ok(Bulk(Some("he\r\no"))))
+  assertEq(c.reply(), Ok(Bulk(None)))
+  assertEq(asList(c.reply().unwrap()), Ok(["a", "7", ""]))
+  assert(c.reply().isErr())
+}

@@ -1,0 +1,8 @@
+error: match is not exhaustive: missing Amber
+ --> forgot.fails.tin:3:32
+  |
+3 | fn action(l: Light): string => match l {
+  |                                ^^^^^^^^^
+  = note: add the missing arms, or a catch-all `_ => ...`
+  = fix: add an arm for Amber
+[exit 1]

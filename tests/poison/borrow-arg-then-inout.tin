@@ -1,0 +1,7 @@
+// an array argument before an argument that reassigns it
+fn clear(xs: inout string[]): int { xs = ["n{9}"]
+  var j = ["j{2}", "k"]
+  j.len }
+fn g(a: string[], n: int) { print("{a} {n}") }
+fn main() { var xs = ["a{1}", "b{2}"]
+  g(xs, clear(&xs)) }

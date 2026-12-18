@@ -1,0 +1,2 @@
+import js "./db.mjs" { extern fn query(sql: string): string }
+server Api grants [net.listen, js] { get "/q" (req) => query(if req.body.contains("all") { "select *" } else { "select 1" }) }

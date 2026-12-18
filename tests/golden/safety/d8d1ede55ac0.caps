@@ -1,0 +1,14 @@
+agent A
+  tools:           lookup
+  can call freely: lookup
+  needs approval:  nothing
+  capabilities:    model, code, env, net.fetch
+  env:             BLOCK
+
+tools
+  lookup  free     pure
+
+main
+  capabilities:    code, env, model, net.fetch, output
+  env:             BLOCK
+[exit 0]

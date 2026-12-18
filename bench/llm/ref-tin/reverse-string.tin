@@ -1,0 +1,8 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  let clean = line.replace("\r", "")
+  print(clean.reverse())
+}

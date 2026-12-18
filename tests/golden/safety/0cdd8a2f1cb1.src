@@ -1,0 +1,19 @@
+
+fn main() {
+  var total = 0
+  for item in catalogue() {
+    match stock(item.name) {
+      Ok(n) => {
+        total += n * item.cents
+        print("{item.name}: {n}")
+      }
+      Err(e) => print("skip {e}")
+    }
+  }
+  print("stock value: {total}")
+}
+
+type Item = { name: string, cents: int }
+extern fn catalogue(): Item[]
+extern fn stock(name: string): Result<int, string>
+extern fn reorder(name: string, quantity: int): string

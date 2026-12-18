@@ -1,0 +1,921 @@
+---
+import Style from '../components/Style.astro'
+import Base from '../layouts/Base.astro'
+import Canny from '../components/Canny.astro'
+import { summary } from '../lib/examples'
+import { examples, featured, groups, start } from '../lib/play-examples'
+import { highlight as highlightTin } from '../lib/highlight'
+import { VOICE_CHOICES } from '../lib/voice-panel'
+
+// The first program is in the static HTML, highlighted, so the editor paints with the page: on a slow phone it was
+// blank until the script ran, and it is the largest thing on screen.
+const startSrc = examples.find((e) => e.name === start)!.src
+const startLines = startSrc.split('\n').length - (startSrc.endsWith('\n') ? 1 : 0)
+const plain = (h: string) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+const gallery = featured.map(([name, label]) => ({ name, label, what: plain(summary(name)) }))
+---
+<Base title="Playground" current="play" wide description="Run Tin in your browser. Tin is a programming language for agents and the robots they move.">
+  <Style slot="head" file="play.css" />
+  <Style slot="head" file="run.css" />
+  <h1 class="vh">Playground</h1>
+  <div class="bar">
+    <button class="run go" id="run">Run</button>
+    <span id="model-slot"></span>
+    <label class="pick">Example <select id="example">
+      <option value="" disabled>your code</option>
+      {groups.map(([group, list]) => <optgroup label={group}>{list.map(([name, label]) => <option value={name} selected={name === start}>{label}</option>)}</optgroup>)}
+    </select></label>
+    <span class="status" id="status" data-state="idle">ready</span>
+    <details id="more">
+      <summary>More</summary>
+      <div class="more">
+        <p class="label">Your code compiles and runs in this tab. Some examples replay a saved run.</p>
+        <p class="row">
+          <button id="gallery-open" type="button" aria-haspopup="dialog">What each example shows</button>
+          <button id="share" title="Copy a link to this code">Copy link</button>
+        </p>
+        <p class="row"><label>Guarded tools <select id="approve"><option value="ask">ask me</option><option value="yes">approve all</option><option value="no">deny all</option></select></label></p>
+        <details class="byok" id="byok">
+          <summary>Use a cloud model <span id="byok-state">(off)</span></summary>
+          <p class="label">Your key stays in this tab and goes only to that provider (or your base URL). It is never put in a
+            link or a tape.</p>
+          <p class="row"><label for="provider">Provider</label>
+            <select id="provider">
+              <option value="anthropic">Anthropic (Claude)</option>
+              <option value="openai">OpenAI, or any OpenAI-compatible server</option>
+              <option value="openai-responses">OpenAI Responses API</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="mistral">Mistral</option>
+              <option value="ollama">Ollama (local)</option>
+              <option value="llamacpp">llama.cpp server (local)</option>
+              <option value="llamaapi">Llama API</option>
+              <option value="litellm">LiteLLM proxy</option>
+              <option value="writer">Writer</option>
+              <option value="vercel">Vercel AI Gateway</option>
+              <option value="bedrock">Amazon Bedrock (API key)</option>
+            </select></p>
+          <p class="row"><label for="apikey">API key</label>
+            <input id="apikey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" />
+            <label><input type="checkbox" id="remember" /> remember on this device</label>
+            <button id="forget" type="button">Forget key</button></p>
+          <p class="row"><label for="baseurl">Base URL</label>
+            <input id="baseurl" type="url" autocomplete="off" spellcheck="false" placeholder="default" />
+            <span class="out-dim" id="base-hint">optional: a proxy, or your own server</span></p>
+          <p class="row"><button id="to-claude" type="button">Switch this code's agents to Claude</button>
+            <span class="out-dim">replaces each <code>model:</code> with <code id="switch-model">model: "claude-opus-5-5"</code>.</span></p>
+          <p class="label">Some providers refuse calls from web pages. Then use <code>tin</code> on your computer. For Ollama,
+            set <code>OLLAMA_ORIGINS</code>.</p>
+        </details>
+      </div>
+    </details>
+  </div>
+  {/* a question that waits for a person: under a tomato band; Canny holds up the y/N? sign (a picture: the words say it) */}
+  <dialog id="approve-dialog" class="ask-dialog" aria-labelledby="approve-title">
+    <form method="dialog">
+      <div class="ask-head">
+        <span class="ask-badge"><Canny pose="wait" size={64} /></span>
+        <div><p class="label">A guarded tool wants to run</p>
+        <h2 id="approve-title"><code id="approve-tool"></code></h2></div>
+      </div>
+      <div class="ask-body">
+        <pre tabindex="0" class="ask-args"><code id="approve-args"></code></pre>
+        <p class="ask-why">The program is paused. If you deny, the tool does not run and the model is told the call was denied.</p>
+        <div class="ask-buttons"><button value="no" class="deny">Deny</button><button value="yes" class="allow">Allow once</button></div>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="input-dialog" class="ask-dialog" aria-labelledby="input-title">
+    <form method="dialog">
+      <div class="ask-head">
+        <div><p class="label">The program asks</p>
+        <h2 id="input-title"></h2></div>
+      </div>
+      <div class="ask-body">
+        <input id="input-field" type="text" autocomplete="off" aria-labelledby="input-title" />
+        <div class="ask-buttons"><button value="ok" class="allow">Send</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="gallery" class="gallery" aria-labelledby="gallery-h">
+    <div class="g-head"><h2 id="gallery-h">Examples</h2><input type="search" id="g-filter" placeholder="Filter: agent, match, tasks…" aria-label="Filter examples" autocomplete="off" /><button type="button" class="g-close" aria-label="Close">esc</button></div>
+    <ul class="g-list">
+      {gallery.map((g) => <li><button type="button" data-name={g.name}><code>{g.name.replace('agents/', '').replace('start/', '')}</code><span class="g-tag">{g.label}</span><span class="g-what">{g.what}</span></button></li>)}
+    </ul>
+  </dialog>
+
+  {/* shown for a program with a voice agent: its speech-to-speech model, the visitor's key, the call's state */}
+  <section id="voice" class="voice" aria-label="Voice" hidden>
+    <label>Voice model <select id="v-provider">{Object.entries(VOICE_CHOICES).map(([id, c]) => <option value={id}>{c.label}</option>)}</select></label>
+    <label data-real hidden>Model id <input id="v-model" list="v-models" autocomplete="off" spellcheck="false" /><datalist id="v-models"></datalist></label>
+    <label data-real hidden>API key <input id="v-key" type="password" autocomplete="off" spellcheck="false" /></label>
+    <label data-real hidden><input type="checkbox" id="v-keep" /> keep for this tab</label>
+    <button data-real hidden id="v-forget" type="button">Forget key</button>
+    <span id="v-state" class="out-dim" role="status"></span>
+    <p data-real hidden id="v-where" class="out-dim"></p>
+  </section>
+
+  {/* shown while a server program is served in this tab: pick an endpoint, send, read the answer in the output */}
+  <section id="serve" class="voice" aria-label="Requests" hidden>
+    <label>Endpoint <select id="s-endpoint"></select></label>
+    <label>Path <input id="s-path" autocomplete="off" spellcheck="false" /></label>
+    <label>Body <input id="s-body" autocomplete="off" spellcheck="false" /></label>
+    <button id="s-send" type="button">Send</button>
+    <p class="out-dim">The server runs in this tab: no port, no network.</p>
+  </section>
+
+  <div class="panes">
+    <div class="pane">
+      <div class="editor" id="editor">
+        <pre class="gutter" id="gutter" aria-hidden="true" set:html={Array.from({ length: startLines }, (_, i) => `<span>${i + 1}</span>`).join('')} />
+        <div class="stack">
+          <pre class="code" aria-hidden="true"><code id="highlight" set:html={highlightTin(startSrc) + '\n'} /></pre>
+          <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Tin source code" aria-describedby="editor-keys" aria-autocomplete="list" aria-controls="complete">{startSrc}</textarea>
+          <div class="tip" id="tip" role="tooltip" hidden></div>
+          <ul class="complete" id="complete" role="listbox" aria-label="Completions" hidden></ul>
+        </div>
+      </div>
+      <p class="vh" id="editor-keys"><kbd>Tab</kbd> indents · <kbd>Esc</kbd> then <kbd>Tab</kbd> leaves the editor · <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs</p>
+      <div class="fixbar" id="fixbar" hidden><span id="fixlabel"></span><button id="fix">Apply fix</button></div>
+    </div>
+    <div class="pane">
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="output" aria-selected="true">Output</button>
+        <button role="tab" data-tab="tools" aria-selected="false">Tool schemas</button>
+        <button role="tab" data-tab="caps" aria-selected="false">Capabilities</button>
+        <button role="tab" data-tab="trace" aria-selected="false">Agent trace</button>
+      </div>
+      <p class="model-load" id="model-load" hidden><progress id="model-bar" max="1" value="0" aria-label="Downloading the Tin model"></progress> <span id="model-text" class="out-dim"></span></p>
+      <canvas id="scene" class="scene" width="320" height="240" hidden aria-label="The robot's world, as the program runs"></canvas>
+      <div class="view">
+        <div id="live" class="learn-live" data-view="output" role="group" aria-label="What the model is doing"></div>
+        <ol id="v-log" class="v-log" data-view="output" aria-label="Live transcript" aria-live="polite"></ol>
+        <pre tabindex="0" data-view="output"><code id="output"><span class="out-dim press">Press Run.</span></code></pre>
+        <pre tabindex="0" data-view="tools" hidden><code id="tools"><span class="out-dim">Run a program with a tool fn to see the JSON Schema the compiler generates for the model.</span></code></pre>
+        <pre tabindex="0" data-view="caps" hidden><code id="caps"><span class="out-dim">Run a program with agents to see what each one can reach.</span></code></pre>
+        <pre tabindex="0" data-view="trace" hidden><code id="trace"><span class="out-dim">Each step of the agent loop appears here.</span></code></pre>
+        {/* nothing has run yet: Canny naps in the corner (a picture; "Press Run." says it) */}
+        <div class="idle"><Canny pose="sleep" size={96} /></div>
+      </div>
+    </div>
+  </div>
+  <p class="hint" id="hint"></p>
+
+  {/* only the starter's source is in the page; the other sources (70 KB) come from /play/examples.json after first paint */}
+  <script type="application/json" id="examples-data" set:html={JSON.stringify(examples.map((e) => (e.name === start ? e : { ...e, src: undefined }))).replace(/</g, '\\u003c')} />
+  <script>
+    import { highlight } from '../lib/highlight'
+    import { pageAudio } from '../../../src/audio-browser.ts'
+    import { shownText } from '../../../src/approve-policy.ts'
+    // (this script has its own `shown` and `switchable`: these two come in under other names)
+    import { askDownload, markDownloaded, modelSelect, notRun, plan, retarget, shown as pickedModel, switchable as asksSwitch, usesTin, type Plan } from '../lib/model-choice'
+    import { liveReply, type LiveReply } from '../lib/live-reply'
+    import { talks, voiceAgents, voicePanel } from '../lib/voice-panel'
+    import { servePanel } from '../lib/serve-panel'
+
+    type Example = { name: string; src?: string; tape?: unknown; tapeLabel?: string }
+    const examples: Example[] = JSON.parse(document.getElementById('examples-data')!.textContent!)
+    // the other examples' sources load after first paint; anything that needs one awaits this
+    const sources: Promise<void> = fetch(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/play/examples.json`).then((r) => r.json())
+      .then((all: { name: string; src: string }[]) => { for (const a of all) { const e = examples.find((x) => x.name === a.name); if (e) e.src = a.src } })
+      .catch(() => {})
+    const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+    const source = $<HTMLTextAreaElement>('source')
+    const picker = $<HTMLSelectElement>('example')
+    const runButton = $<HTMLButtonElement>('run')
+    const status = $('status')
+    const output = $('output')
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    // what a #code= link brought with it (see the bottom of this script)
+    const link: { src?: string; tape?: unknown; stdin?: string[]; test?: boolean; view?: string } = {}
+
+    // ── editor ───────────────────────────────────────────────────────────
+    /** Every error the checker found, as offsets into the source, with its message. */
+    let errorRanges: { start: number; end: number; message: string }[] = []
+    function paint() {
+      const text = source.value
+      let html = ''
+      let at = 0
+      for (const r of errorRanges) {
+        if (r.start < at || r.end > text.length || r.end <= r.start) continue
+        html += highlight(text.slice(at, r.start)) + `<span class="mark-error">${highlight(text.slice(r.start, r.end))}</span>`
+        at = r.end
+      }
+      html += highlight(text.slice(at))
+      $('highlight').innerHTML = html + '\n'
+      // line numbers, with the lines that have errors marked
+      const bad = new Set(errorRanges.map((r) => text.slice(0, r.start).split('\n').length))
+      const count = text.split('\n').length
+      $('gutter').innerHTML = Array.from({ length: count }, (_, i) => `<span${bad.has(i + 1) ? ' class="bad"' : ''}>${i + 1}</span>`).join('')
+    }
+    /** The open example's name: \`import "./other.tin"\` reads the files beside it. */
+    let openName = ''
+    function beside(src: string): { dir?: string; files?: Record<string, string> } {
+      if (!openName.includes('/') || !/^import\s+"\.{1,2}\//m.test(src)) return {}
+      const top = openName.slice(0, openName.indexOf('/') + 1)
+      return {
+        dir: openName.slice(0, openName.lastIndexOf('/')),
+        files: Object.fromEntries(examples.filter((e) => e.name.startsWith(top) && e.src !== undefined).map((e) => [e.name + '.tin', e.src!])),
+      }
+    }
+    function setSource(text: string) {
+      source.value = text
+      errorRanges = []
+      paint()
+      scheduleCheck()
+      showSwitch()
+    }
+    // the model switch shows when this code asks the Tin model
+    // the editor's code is the truth: picking a model rewrites its model: strings
+    const switcher = modelSelect(() => source.value, (choice) => setSource(retarget(source.value, choice)))
+    /** A program opened by link or from the list names the picked model (a replayed one stays as recorded). */
+    const aimed = (text: string) => retarget(text, pickedModel())
+    const alike = (a: string, b: string) => retarget(a, 'mock') === retarget(b, 'mock')
+    let live: LiveReply | undefined
+    $('model-slot').append(switcher)
+    const voice = voicePanel({ src: () => source.value, rewrite: (s) => { halt(); setSource(s) }, stop: () => halt() })
+    function showSwitch() {
+      switcher.hidden = !(asksSwitch(source.value) || usesTin(source.value))
+      voice.sync()
+      if (!runButton.dataset.running) runButton.textContent = runLabel()
+      dispatchEvent(new Event('tin-model'))
+    }
+    /** A program that talks (a voice agent reading mic()) is started with Talk: the microphone is asked for then. */
+    function runLabel() { return talks(source.value) ? 'Talk' : 'Run' }
+    showSwitch()
+    source.addEventListener('input', () => {
+      showSwitch()
+      errorRanges = []
+      paint()
+      scheduleCheck()
+      // once the code no longer matches the chosen example, the picker says so
+      const from = examples.find((e) => e.name === picker.value)?.src
+      if (picker.value && (from === undefined || !alike(from, source.value))) picker.value = ''
+    })
+    // Tab indents; Esc first lets the next Tab / Shift+Tab leave the editor (WCAG 2.1.2, no keyboard trap)
+    let tabLeaves = false
+    source.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { tabLeaves = true; return }
+      if (e.key === 'Tab' && tabLeaves) { tabLeaves = false; return }
+      if (!['Shift', 'Meta', 'Control', 'Alt'].includes(e.key)) tabLeaves = false
+      if (e.key === 'Tab') {
+        e.preventDefault()
+        source.setRangeText('  ', source.selectionStart, source.selectionEnd, 'end')
+        source.dispatchEvent(new Event('input'))
+      } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault()
+        run()
+      } else if (e.key === 'Enter') {
+        // keep the current line's indentation
+        const before = source.value.slice(0, source.selectionStart)
+        const line = before.slice(before.lastIndexOf('\n') + 1)
+        const indent = line.match(/^\s*/)![0] + (/[{(\[]\s*$/.test(line) ? '  ' : '')
+        e.preventDefault()
+        source.setRangeText('\n' + indent, source.selectionStart, source.selectionEnd, 'end')
+        source.dispatchEvent(new Event('input'))
+      }
+    })
+
+    // ── live checking, in its own worker ─────────────────────────────────
+    const newWorker = () => new Worker(new URL('../lib/play-worker.ts', import.meta.url), { type: 'module' })
+    const checker = newWorker()
+    let checkId = 0
+    let checkTimer = 0
+    let pendingFix: { start: number; end: number; text: string } | undefined
+    function scheduleCheck() {
+      clearTimeout(checkTimer)
+      checkTimer = window.setTimeout(async () => {
+        if (/^import\s+"\.{1,2}\//m.test(source.value)) await sources
+        checker.postMessage({ type: 'check', id: ++checkId, src: source.value, ...beside(source.value) })
+      }, 250)
+    }
+    function showDiagnostics(list: any[]) {
+      const mine = list.filter((d) => d && d.file === 'playground.tin')
+      const withFix = mine.find((d) => d.fix)
+      pendingFix = withFix?.fix
+      $('fixbar').hidden = !pendingFix
+      if (pendingFix) $('fixlabel').textContent = `The compiler suggests: ${withFix.fix.label}.`
+      // turn line/col into offsets for the squiggles
+      const lines = source.value.split('\n')
+      const offset = (line: number, col: number) => lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + col - 1
+      errorRanges = mine
+        .map((d) => ({ start: offset(d.line, d.col), end: Math.max(offset(d.endLine, d.endCol), offset(d.line, d.col) + 1), message: d.message + (d.notes?.length ? '\n' + d.notes.map((n: string) => 'note: ' + n).join('\n') : '') }))
+        .sort((x, y) => x.start - y.start)
+      paint()
+    }
+    const showDiagnostic = (d: any) => showDiagnostics(d ? [d] : [])
+    checker.onmessage = (event) => {
+      const m = event.data
+      if (m.type !== 'checked' || m.id !== checkId) return
+      if (m.ok) {
+        status.dataset.state = 'ok'
+        status.textContent = 'compiles'
+        showDiagnostic(undefined)
+      } else {
+        status.dataset.state = 'error'
+        const more = (m.diagnostics?.length ?? 1) - 1
+        status.textContent = (m.diagnostic ? `line ${m.diagnostic.line}: ${m.diagnostic.message}` : m.message.split('\n')[0]).slice(0, 110) + (more > 0 ? ` (+${more} more)` : '')
+        showDiagnostics(m.diagnostics ?? [m.diagnostic])
+      }
+    }
+    $('fix').addEventListener('click', () => {
+      if (!pendingFix) return
+      const { start, end, text } = pendingFix
+      setSource(source.value.slice(0, start) + text + source.value.slice(end))
+      source.focus()
+    })
+
+    // ── hover and completion, from the editor core in the worker (the same one tin lsp uses) ──
+    const tip = $('tip')
+    const list = $<HTMLUListElement>('complete')
+    const metrics = () => {
+      const cs = getComputedStyle(source)
+      const probe = document.createElement('span')
+      probe.textContent = 'M'.repeat(40)
+      probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:inherit'
+      $('highlight').parentElement!.appendChild(probe)
+      const cw = probe.getBoundingClientRect().width / 40
+      probe.remove()
+      return { cw, lh: parseFloat(cs.lineHeight), top: parseFloat(cs.paddingTop), left: parseFloat(cs.paddingLeft) }
+    }
+    const lineStart = (text: string, line: number) => {
+      let at = 0
+      for (let i = 0; i < line; i++) {
+        const n = text.indexOf('\n', at)
+        if (n < 0) return -1
+        at = n + 1
+      }
+      return at
+    }
+    /** Where offset `off` is drawn, in the editor's coordinates. */
+    const placeOf = (off: number) => {
+      const m = metrics()
+      const before = source.value.slice(0, off).split('\n')
+      return { x: m.left + before[before.length - 1].length * m.cw, y: m.top + before.length * m.lh }
+    }
+    let hoverId = 0
+    let hoverTimer = 0
+    let hoverAt = -1
+    const hideTip = () => {
+      clearTimeout(hoverTimer)
+      hoverAt = -1
+      tip.hidden = true
+    }
+    function showTip(off: number, html: string) {
+      const { x, y } = placeOf(off)
+      tip.innerHTML = html
+      tip.style.left = `${x}px`
+      tip.style.top = `${y + 2}px`
+      tip.hidden = false
+    }
+    const hoverHtml = (markdown: string) => {
+      const m = /^```tin\n([\s\S]*?)\n```\s*([\s\S]*)$/.exec(markdown)
+      const code = m ? m[1] : markdown
+      const doc = m ? m[2].trim() : ''
+      return `<code>${highlight(code)}</code>` + (doc ? `<p>${esc(doc).replace(/`([^`]+)`/g, '<code>$1</code>')}</p>` : '')
+    }
+    source.addEventListener('mousemove', (e) => {
+      if (!list.hidden) return
+      const m = metrics()
+      const line = Math.floor((e.offsetY - m.top) / m.lh)
+      const col = Math.floor((e.offsetX - m.left) / m.cw)
+      const text = source.value
+      const start = line >= 0 ? lineStart(text, line) : -1
+      const end = start < 0 ? -1 : text.indexOf('\n', start) < 0 ? text.length : text.indexOf('\n', start)
+      if (start < 0 || col < 0 || start + col >= end) return hideTip()
+      const off = start + col
+      if (off === hoverAt) return
+      hoverAt = off
+      tip.hidden = true
+      clearTimeout(hoverTimer)
+      hoverTimer = window.setTimeout(() => {
+        // an error under the mouse shows its message; anything else asks the checker
+        const err = errorRanges.find((r) => off >= r.start && off < r.end)
+        if (err) return showTip(err.start, `<p class="tip-error">${esc(err.message)}</p>`)
+        checker.postMessage({ type: 'hover', id: ++hoverId, src: text, offset: off, ...beside(text) })
+      }, 180)
+    })
+    source.addEventListener('mouseleave', hideTip)
+    source.addEventListener('scroll', hideTip)
+
+    let completeId = 0
+    let items: { label: string; kind: string; detail: string; doc?: string }[] = []
+    let shown: typeof items = []
+    let selected = 0
+    let completeFrom = 0
+    const closeList = () => {
+      list.hidden = true
+      shown = []
+    }
+    const prefixAt = (off: number) => /[A-Za-z_]\w*$/.exec(source.value.slice(0, off))?.[0] ?? ''
+    function requestCompletion() {
+      const off = source.selectionStart
+      completeFrom = off - prefixAt(off).length
+      checker.postMessage({ type: 'complete', id: ++completeId, src: source.value, offset: off, ...beside(source.value) })
+    }
+    function renderList() {
+      const prefix = source.value.slice(completeFrom, source.selectionStart)
+      shown = items.filter((i) => i.label.startsWith(prefix)).slice(0, 12)
+      if (!shown.length || source.selectionStart < completeFrom || /\W/.test(prefix)) return closeList()
+      selected = Math.min(selected, shown.length - 1)
+      list.innerHTML = shown
+        .map((i, n) => `<li role="option" id="complete-${n}" aria-selected="${n === selected}" data-n="${n}"><span class="c-label">${esc(i.label)}</span> <span class="c-kind">${esc(i.kind)}</span><span class="c-detail">${esc(i.detail)}</span></li>`)
+        .join('')
+      const { x, y } = placeOf(completeFrom)
+      list.style.left = `${x}px`
+      list.style.top = `${y + 2}px`
+      list.hidden = false
+      hideTip()
+      source.setAttribute('aria-activedescendant', `complete-${selected}`)
+    }
+    function accept(n = selected) {
+      const item = shown[n]
+      if (!item) return closeList()
+      source.setRangeText(item.label, completeFrom, source.selectionStart, 'end')
+      closeList()
+      source.dispatchEvent(new Event('input'))
+    }
+    list.addEventListener('mousedown', (e) => {
+      const li = (e.target as HTMLElement).closest('li')
+      if (!li) return
+      e.preventDefault()
+      accept(Number(li.dataset.n))
+    })
+    source.addEventListener(
+      'keydown',
+      (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === ' ') {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          selected = 0
+          return requestCompletion()
+        }
+        if (list.hidden) return
+        const keys: Record<string, () => void> = {
+          ArrowDown: () => ((selected = (selected + 1) % shown.length), renderList()),
+          ArrowUp: () => ((selected = (selected - 1 + shown.length) % shown.length), renderList()),
+          Enter: () => accept(),
+          Tab: () => accept(),
+          Escape: closeList,
+        }
+        const act = keys[e.key]
+        if (!act || ((e.key === 'Enter') && (e.metaKey || e.ctrlKey))) return
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        act()
+      },
+      { capture: true },
+    )
+    source.addEventListener('input', (e) => {
+      const typed = (e as InputEvent).data
+      if (typed === '.') {
+        selected = 0
+        return requestCompletion()
+      }
+      if (!list.hidden) renderList()
+    })
+    source.addEventListener('blur', () => setTimeout(closeList, 100))
+    checker.addEventListener('message', (event) => {
+      const m = event.data
+      if (m.type === 'hovered' && m.id === hoverId && hoverAt >= 0 && m.hover) {
+        showTip(m.hover.span.s, hoverHtml(m.hover.markdown))
+      }
+      if (m.type === 'completed' && m.id === completeId) {
+        items = m.items
+        renderList()
+      }
+    })
+
+    // ── running ──────────────────────────────────────────────────────────
+    let runner: Worker | undefined
+    // a talking agent's microphone and speaker live here, on the page
+    const sound = pageAudio(() => runner, { listening: () => voice.listening() })
+    /** Stop a running program (a call hangs up and the microphone is released). */
+    function halt() { if (runner || asking) stop('\n[stopped]\n') }
+    let buffer = ''
+    let frame = 0
+    const flush = () => {
+      frame = 0
+      output.insertAdjacentHTML('beforeend', esc(buffer))
+      buffer = ''
+      const view = output.closest('.view')!
+      view.scrollTop = view.scrollHeight
+    }
+    const print = (text: string) => {
+      buffer += text
+      if (!frame) frame = requestAnimationFrame(flush)
+    }
+    const note = (cls: string, text: string) => {
+      if (buffer) flush()
+      output.insertAdjacentHTML('beforeend', `<span class="${cls}">${esc(text)}</span>`)
+    }
+    let asking: AbortController | undefined
+    const requests = servePanel((r) => { print(`\n→ ${r.method} ${r.path}${r.body ? '  ' + r.body : ''}\n`); runner?.postMessage({ type: 'request', ...r }) })
+    function stop(message?: string) {
+      live?.end()
+      asking?.abort()
+      asking = undefined
+      $('model-load').hidden = true
+      sound.close()
+      runner?.terminate()
+      runner = undefined
+      voice.end()
+      requests.hide()
+      // a question the stopped program was still asking
+      const open = $<HTMLDialogElement>('approve-dialog')
+      if (open.open) open.close('stopped')
+      delete runButton.dataset.running
+      runButton.textContent = runLabel()
+      if (message) note('out-dim', message)
+    }
+    async function run() {
+      if (runner || asking) return stop('\n[stopped]\n')
+      const src = source.value
+      const example = examples.find((e) => e.name === picker.value)
+      const fromLink = link.src !== undefined && link.src === src
+      const replay = example?.tape && example.src === src ? example.tape : fromLink ? link.tape : undefined
+      const stdin = fromLink && link.stdin ? [...link.stdin] : []
+      // a real speech-to-speech model needs the visitor's key before anything starts (and before the microphone is asked for)
+      const voiceKeys = replay ? {} : voice.keysFor(src)
+      if (!voiceKeys) return
+      voice.start()
+      if (talks(src)) sound.prime()
+      output.innerHTML = ''
+      $('scene').hidden = true
+      delete $('scene').dataset.on
+      $('trace').innerHTML = ''
+      select('output')
+      runButton.dataset.running = 'true'
+      runButton.textContent = 'Stop'
+      live?.end()
+      $('live').textContent = ''
+      // which model answers is what the code says: asked about (once per size) before anything heavy loads
+      const cloud = modelEnv()
+      let model: Plan | undefined
+      if (!replay && !(fromLink && link.view) && usesTin(src)) {
+        const abort = (asking = new AbortController())
+        model = await plan(src, (q) => askDownload($('model-load').parentElement!, $('model-load'), q, abort.signal))
+        if (asking !== abort) return   // stopped while asking
+        asking = undefined
+        if (model.kind === 'cannot') {
+          // nothing runs in the model's place unless the reader asks for the mock
+          stop()
+          output.textContent = ''
+          $('live').append(notRun(model.model, model.why, model.todo, () => { setSource(retarget(source.value, 'mock')); $('live').textContent = ''; void run() }))
+          return
+        }
+        if (model.kind === 'tin') note('out-dim', `[${model.label}]\n`)
+      }
+      // the mock by name, alone or inside a fallback chain or a route
+      const mocked = /\bmodel:\s*"([^"]*\W)?mock(\W[^"]*)?"/
+      // inside a chain or a route the mock answers when no key is set (with one, the models before it may)
+      if (!replay && (/\bmodel:\s*"mock"/.test(src) || (mocked.test(src) && !cloud))) note('out-dim', '[mock output, not a real model]\n')
+      const real = model?.kind === 'tin' ? model : undefined
+      const env = real ? { ...cloud, ...real.env } : cloud
+      live = liveReply($('live'), () => (real ? real.label.replace(' on your GPU', '') : /\bmodel:\s*"mock"/.test(src) || !cloud ? 'mock' : 'model'))
+      runner = newWorker()
+      if (replay) note('out-dim', example?.tape ? `[replaying the ${example?.tapeLabel === 'scripted tape' ? 'scripted tape' : 'recorded session with Claude'}]\n` : '[replaying the tape this snippet runs from]\n')
+      runner.onmessage = (event) => {
+        const m = event.data
+        if (m.type === 'audio-mic-start') note('out-dim', '[the program is listening: allow the microphone, then talk. Stop ends the call]\n')
+        if (sound.handle(m)) return
+        if (m.type === 'voice-event') return voice.event(m.event)
+        if (m.type === 'serving') { requests.show(m.endpoints); note('out-dim', '[serving in this tab: send a request above; Stop ends it]\n') }
+        else if (m.type === 'response') print(`← ${m.status}\n${m.body.trimEnd()}\n`)
+        else if (m.type === 'ws-message') print(`← ${m.text}\n`)
+        if (m.type === 'out') print(m.text)
+        else if (m.type === 'frame') {
+          // a robot program's world (MuJoCo), one frame per 1/15 s of simulated time
+          const c = $('scene') as HTMLCanvasElement
+          if (c.width !== m.w) { c.width = m.w; c.height = m.h }
+          c.dataset.on = '1'
+          c.hidden = document.querySelector('[data-tab="output"]')?.getAttribute('aria-selected') !== 'true'
+          c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(m.rgba.buffer), m.w, m.h), 0, 0)
+          c.title = `${m.robot} at t = ${m.t.toFixed(2)} s`
+        }
+        else if (m.type === 'model-progress') {
+          // the Tin model's download and GPU setup (first run: the weights; later runs: from the Cache API)
+          const box = $('model-load'), bar = $<HTMLProgressElement>('model-bar')
+          box.hidden = m.progress >= 1
+          bar.value = m.progress
+          if (m.progress >= 1) markDownloaded(m.size)
+          $('model-text').textContent = `loading tin:${m.size} (${m.mb.toLocaleString('en-US')} MB, kept in this browser): ${Math.floor(m.progress * 100)}%`
+        }
+        else if (m.type === 'model-note') note('out-dim', m.text)
+        else if (m.type === 'mock') note('out-dim', '[mock output, not a real model]\n')
+        else if (m.type === 'agent-event') live?.event(m.event)
+        else if (m.type === 'trace') $('trace').insertAdjacentHTML('beforeend', esc(m.line) + '\n')
+        else if (m.type === 'compiled') {
+          $('tools').innerHTML = m.tools.length ? esc(JSON.stringify(m.tools, null, 2)) : '<span class="out-dim">This program declares no tool fn.</span>'
+          $('caps').innerHTML = m.caps ? esc(m.caps) : '<span class="out-dim">This program declares no agents or tools.</span>'
+          if (!m.jspi) note('out-dim', '[this browser has no WebAssembly JSPI: sleep, spawn, await, fetch and agents will not work here]\n')
+        } else if (m.type === 'compile-error') {
+          note('out-error', m.message + '\n')
+          showDiagnostic(m.diagnostic)
+          if (needsCli(src)) note('out-dim', `\n[${needsCli(src)}]\n`)
+          stop()
+        } else if (m.type === 'failed') {
+          note('out-error', `\n${m.kind}: ${m.message}\n`)
+          if (needsCli(src)) note('out-dim', `[${needsCli(src)}]\n`)
+          stop()
+        } else if (m.type === 'done') {
+          if (fromLink && link.view) {
+            note('out-dim', `[compiled only: see the ${link.view === 'caps' ? 'Capabilities' : 'Tools'} tab]\n`)
+            select(link.view)
+          } else note('out-dim', `\n[finished in ${m.ms < 10 ? m.ms.toFixed(1) : Math.round(m.ms)} ms]\n`)
+          stop()
+        } else if (m.type === 'ask') {
+          if (buffer) flush()
+          const reply = (value: string | boolean) => runner?.postMessage({ type: 'reply', id: m.id, value })
+          // input() answers from the snippet's stdin lines first, then asks in a dialog
+          if (m.kind === 'input' && stdin.length) { const value = stdin.shift()!; print(m.prompt + value + '\n'); reply(value) }
+          else if (m.kind === 'input') askInput(m.prompt).then((value) => { print(m.prompt + value + '\n'); reply(value) })
+          else askApprove(m.detail?.tool ?? '', m.detail?.input ?? m.prompt, m.id).then(reply)
+        } else if (m.type === 'ask-gone') withdrawApproval(m.id)
+      }
+      runner.onerror = (event) => {
+        note('out-error', `\nworker error: ${event.message}\n`)
+        stop()
+      }
+      // a real model (the Tin one, or a voice provider) always asks, whatever a link set
+      if (/^import\s+"\.{1,2}\//m.test(src)) await sources
+      runner.postMessage({ type: 'run', ...beside(src), src, approve: real || Object.keys(voiceKeys).length ? 'ask' : $<HTMLSelectElement>('approve').value, replay, modelEnv: replay ? undefined : env, voiceKeys, otelEnv: otelEnv(), test: fromLink && link.test, compileOnly: fromLink && !!link.view })
+    }
+    runButton.addEventListener('click', run)
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && document.activeElement !== source) run()
+    })
+
+    // ── approval and input, in the page ──────────────────────────────────
+    // the runtime asks one question at a time; the one on screen can be withdrawn (the program stopped waiting for it)
+    let approval: { id: number; withdraw: () => void } | undefined
+    function askApprove(tool: string, input: unknown, id: number): Promise<boolean> {
+      const d = $<HTMLDialogElement>('approve-dialog')
+      $('approve-tool').textContent = tool || 'approve'
+      $('approve-args').textContent = shownText(typeof input === 'string' ? input : JSON.stringify(input, null, 2))
+      d.returnValue = 'no'
+      d.showModal()
+      ;(d.querySelector('.deny') as HTMLElement).focus() // the safe answer has focus; Esc also denies
+      return new Promise((resolve) => {
+        const closed = () => {
+          if (d.open) return // the close event of a withdrawn question, arriving after this one opened
+          d.removeEventListener('close', closed)
+          approval = undefined
+          if (d.returnValue === 'stopped') return resolve(false)
+          const ok = d.returnValue === 'yes'
+          note(ok ? 'out-dim' : 'out-error', `[${ok ? 'you allowed' : 'you denied'} ${tool}]\n`)
+          resolve(ok)
+        }
+        d.addEventListener('close', closed)
+        approval = {
+          id,
+          withdraw: () => {
+            d.removeEventListener('close', closed)
+            approval = undefined
+            d.close('stopped')
+            note('out-dim', `[${tool}: nobody waits for this answer any more]\n`)
+            resolve(false)
+          },
+        }
+      })
+    }
+    function withdrawApproval(id: number) {
+      if (approval?.id === id) approval.withdraw()
+    }
+    function askInput(prompt: string): Promise<string> {
+      const d = $<HTMLDialogElement>('input-dialog'), field = $<HTMLInputElement>('input-field')
+      $('input-title').textContent = prompt.trim() || 'Input'
+      field.value = ''
+      d.showModal(); field.focus()
+      return new Promise((resolve) => d.addEventListener('close', () => resolve(field.value), { once: true }))
+    }
+
+    // ── bring your own key, for any provider ─────────────────────────────
+    // per provider: the variables the worker hands to envModels, the switch-to model and a key hint
+    const PROVIDERS: Record<string, { key: string; base: string; model: string; placeholder: string; baseHint: string }> = {
+      anthropic: { key: 'ANTHROPIC_API_KEY', base: 'ANTHROPIC_BASE_URL', model: 'claude-opus-5-5', placeholder: 'sk-ant-…', baseHint: 'default https://api.anthropic.com' },
+      openai: { key: 'OPENAI_API_KEY', base: 'OPENAI_BASE_URL', model: 'openai:gpt-5.1', placeholder: 'sk-… (empty for a local server)', baseHint: 'default https://api.openai.com/v1; e.g. http://localhost:8000/v1' },
+      'openai-responses': { key: 'OPENAI_API_KEY', base: 'OPENAI_BASE_URL', model: 'openai-responses:gpt-5.1', placeholder: 'sk-…', baseHint: 'default https://api.openai.com/v1' },
+      gemini: { key: 'GEMINI_API_KEY', base: 'GEMINI_BASE_URL', model: 'gemini:gemini-3.8-flash', placeholder: 'AIza…', baseHint: 'default https://generativelanguage.googleapis.com/v1beta' },
+      mistral: { key: 'MISTRAL_API_KEY', base: 'MISTRAL_BASE_URL', model: 'mistral:mistral-large-latest', placeholder: 'Mistral key', baseHint: 'default https://api.mistral.ai/v1' },
+      ollama: { key: 'OLLAMA_API_KEY', base: 'OLLAMA_HOST', model: 'ollama:llama3.2', placeholder: 'none needed locally', baseHint: 'default http://localhost:11434' },
+      llamacpp: { key: 'LLAMACPP_API_KEY', base: 'LLAMACPP_BASE_URL', model: 'llamacpp:default', placeholder: 'none unless --api-key', baseHint: 'default http://localhost:8080' },
+      llamaapi: { key: 'LLAMA_API_KEY', base: 'LLAMA_API_BASE_URL', model: 'llamaapi:Llama-4-Maverick-17B-128E-Instruct-FP8', placeholder: 'LLM|…', baseHint: 'default https://api.llama.com/v1' },
+      litellm: { key: 'LITELLM_API_KEY', base: 'LITELLM_BASE_URL', model: 'litellm:gpt-4o', placeholder: 'sk-… (proxy key)', baseHint: 'default http://localhost:4000' },
+      writer: { key: 'WRITER_API_KEY', base: 'WRITER_BASE_URL', model: 'writer:palmyra-x5', placeholder: 'Writer key', baseHint: 'default https://api.writer.com/v1' },
+      vercel: { key: 'AI_GATEWAY_API_KEY', base: 'AI_GATEWAY_BASE_URL', model: 'vercel:anthropic/claude-opus-5-5', placeholder: 'AI Gateway key', baseHint: 'default https://ai-gateway.vercel.sh/v1' },
+      bedrock: { key: 'AWS_BEARER_TOKEN_BEDROCK', base: 'BEDROCK_BASE_URL', model: 'bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0', placeholder: 'Bedrock API key (ABSK…)', baseHint: 'default https://bedrock-runtime.us-west-2.amazonaws.com; for another region use https://bedrock-runtime.<region>.amazonaws.com' },
+    }
+    const LOCAL = new Set(['ollama', 'llamacpp', 'litellm'])
+    const providerField = $<HTMLSelectElement>('provider'), keyField = $<HTMLInputElement>('apikey'), baseField = $<HTMLInputElement>('baseurl'), remember = $<HTMLInputElement>('remember')
+    // the Anthropic key keeps its old storage name, so a remembered key survives this change
+    const storeKey = (p: string) => (p === 'anthropic' ? 'tin.anthropicKey' : `tin.key.${p}`)
+    const storeBase = (p: string) => `tin.base.${p}`
+    const keys: Record<string, string> = {}, bases: Record<string, string> = {}
+    for (const p of Object.keys(PROVIDERS)) {
+      keys[p] = localStorage.getItem(storeKey(p)) ?? ''
+      bases[p] = localStorage.getItem(storeBase(p)) ?? ''
+    }
+    let provider = localStorage.getItem('tin.provider') ?? 'anthropic'
+    if (!PROVIDERS[provider]) provider = 'anthropic'
+    /**
+     * OpenTelemetry in the page (src/otel.ts): ?otel=console prints spans in the trace pane; an OTLP/HTTP endpoint in
+     * localStorage 'tin.otel.endpoint' (+ 'tin.otel.headers', k=v,...) exports there with fetch (the collector must allow CORS).
+     */
+    const otelEnv = (): Record<string, string> | undefined => {
+      const endpoint = localStorage.getItem('tin.otel.endpoint')?.trim()
+      // a program that makes its own spans, or sets telemetry, shows them in the trace pane
+      const console = new URLSearchParams(location.search).get('otel') === 'console' || /\btelemetry:|\bspan\(/.test(source.value)
+      if (!endpoint && !console) return undefined
+      const vars: Record<string, string> = { OTEL_SERVICE_NAME: 'tin-playground', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json', OTEL_TRACES_EXPORTER: [endpoint ? 'otlp' : '', console ? 'console' : ''].filter(Boolean).join(',') }
+      if (endpoint) vars.OTEL_EXPORTER_OTLP_ENDPOINT = endpoint
+      const headers = localStorage.getItem('tin.otel.headers')
+      if (headers) vars.OTEL_EXPORTER_OTLP_HEADERS = headers
+      return vars
+    }
+    /** The variables for the chosen provider, or undefined when it is not set up (agents then use the mock). */
+    const modelEnv = (): Record<string, string> | undefined => {
+      const cfg = PROVIDERS[provider], key = keys[provider].trim(), base = bases[provider].trim()
+      if (!key && !(LOCAL.has(provider) || (provider === 'openai' && base))) return undefined
+      const vars: Record<string, string> = { TIN_MODEL: cfg.model }
+      if (key) vars[cfg.key] = key
+      if (base) vars[cfg.base] = base
+      return vars
+    }
+    const showKeyState = () => {
+      const on = modelEnv()
+      $('byok-state').textContent = on ? `(on: ${providerField.selectedOptions[0]?.textContent}, your settings stay in this browser)` : '(off)'
+    }
+    const showProvider = () => {
+      const cfg = PROVIDERS[provider]
+      providerField.value = provider
+      keyField.value = keys[provider]
+      keyField.placeholder = cfg.placeholder
+      baseField.value = bases[provider]
+      $('base-hint').textContent = cfg.baseHint
+      remember.checked = localStorage.getItem(storeKey(provider)) !== null
+      $('to-claude').textContent = `Switch this code's agents to ${cfg.model}`
+      $('switch-model').textContent = `model: "${cfg.model}"`
+      showKeyState()
+    }
+    const saveKey = () => {
+      keys[provider] = keyField.value
+      bases[provider] = baseField.value
+      if (remember.checked && keys[provider]) localStorage.setItem(storeKey(provider), keys[provider])
+      else localStorage.removeItem(storeKey(provider))
+      if (remember.checked && bases[provider]) localStorage.setItem(storeBase(provider), bases[provider])
+      else localStorage.removeItem(storeBase(provider))
+      showKeyState()
+    }
+    keyField.addEventListener('input', saveKey)
+    baseField.addEventListener('input', saveKey)
+    remember.addEventListener('change', saveKey)
+    providerField.addEventListener('change', () => {
+      provider = providerField.value
+      localStorage.setItem('tin.provider', provider)
+      showProvider()
+    })
+    $('forget').addEventListener('click', () => { keyField.value = ''; saveKey() })
+    const reEscape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const switchable = new RegExp('model:\\s*"(mock|tin:0\\.8b|tin:2b|' + Object.values(PROVIDERS).map((c) => reEscape(c.model)).join('|') + ')"', 'g')
+    // a voice agent keeps its model: it takes a speech-to-speech one, picked in the voice section
+    $('to-claude').addEventListener('click', () => {
+      const spoken = voiceAgents(source.value).flatMap((b) => (b.model ? [b.model] : []))
+      setSource(source.value.replace(switchable, (m: string, _name: string, at: number) =>
+        spoken.some((s) => s.s >= at && s.s < at + m.length) ? m : `model: "${PROVIDERS[provider].model}"`))
+    })
+    showProvider()
+
+    // ── tabs ─────────────────────────────────────────────────────────────
+    function select(tab: string) {
+      document.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)))
+      document.querySelectorAll<HTMLElement>('[data-view]').forEach((v) => (v.hidden = v.dataset.view !== tab))
+      const scene = document.getElementById('scene')
+      if (scene) scene.hidden = tab !== 'output' || !scene.dataset.on
+    }
+    const tabButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-tab]')]
+    const syncTabStops = () => tabButtons.forEach((b) => (b.tabIndex = b.getAttribute('aria-selected') === 'true' ? 0 : -1))
+    let currentTab = 'output'
+    const pick = (tab: string, focus = false) => {
+      currentTab = tab; select(tab); syncTabStops()
+      if (focus) tabButtons.find((b) => b.dataset.tab === tab)?.focus()
+      // the tab is part of a shared link: keep it in the address bar when there is one
+      if (location.hash.startsWith('#code=') || location.hash.startsWith('#ex=')) {
+        const h = location.hash.replace(/&tab=\w+/, '')
+        history.replaceState(null, '', location.pathname + h + (tab === 'output' ? '' : `&tab=${tab}`))
+      }
+    }
+    tabButtons.forEach((b, i) => {
+      b.addEventListener('click', () => pick(b.dataset.tab!))
+      b.addEventListener('keydown', (e) => {   // WAI-ARIA tabs: arrows, Home, End
+        const n = tabButtons.length
+        const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1
+        if (to >= 0) { e.preventDefault(); pick(tabButtons[to].dataset.tab!, true) }
+      })
+    })
+    syncTabStops()
+
+    // ── what a browser cannot do, said before the program fails ──────────
+    /** Why this program needs `tin run` on a computer, or undefined when the browser can try it. */
+    function needsCli(src: string): string | undefined {
+      if (/\b(tcpListen|tcpListenOn|tcpConnect|tcpConnectWithin|udpBind|udpBindOn)\s*\(/.test(src)) return 'This program opens network sockets, which a web page cannot do. Run it on your computer with tin run.'
+      if (/(?<![.\w])(exec|execInherit)\s*\(/.test(src)) return 'This program runs other programs, which a web page cannot do. Run it on your computer with tin run.'
+      if (/model:\s*"bedrock-sonic:/.test(src)) return 'Nova Sonic needs a connection a web page cannot open. Run it on your computer with tin run.'
+      if (/^\s*import\s+(js|py|mcp)\s/m.test(src)) return 'This program calls JavaScript, Python or an MCP server on your computer. Run it there with tin run.'
+    }
+    /** An example opened by name or link: say what it needs. */
+    function opened(src: string) {
+      const why = needsCli(src)
+      const text = why ? `[${why}]\n` : ''
+      output.innerHTML = text ? `<span class="out-dim">${esc(text)}</span>` : `<span class="out-dim press">Press ${runLabel()}.</span>`
+    }
+
+    // ── examples and sharing ─────────────────────────────────────────────
+    const encode = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    const decode = (data: string) => new TextDecoder().decode(Uint8Array.from(atob(data.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))
+    picker.addEventListener('change', async () => {
+      const name = picker.value
+      if (examples.find((e) => e.name === name)?.src === undefined) await sources
+      const example = examples.find((e) => e.name === name)
+      if (example?.src !== undefined && picker.value === name) { openName = name; setSource(example.tape ? example.src : aimed(example.src)); $('live').textContent = ''; if (!runner) opened(example.src) }
+      history.replaceState(null, '', location.pathname)
+    })
+    $('share').addEventListener('click', async () => {
+      const url = `${location.origin}${location.pathname}#code=${encode(source.value)}${currentTab === 'output' ? '' : `&tab=${currentTab}`}`
+      history.replaceState(null, '', url)
+      try {
+        await navigator.clipboard.writeText(url)
+        $('share').textContent = 'Copied'
+      } catch {
+        $('share').textContent = 'Link is in the address bar'
+      }
+      setTimeout(() => ($('share').textContent = 'Copy link'), 1600)
+    })
+    if (!(typeof (WebAssembly as any).Suspending === 'function')) {
+      $('hint').insertAdjacentHTML('afterbegin', '<strong>This browser has no WebAssembly JSPI.</strong> Plain programs run; <code>sleep</code>, <code>spawn</code>, <code>await</code> and agents need Chrome or Edge 137+ (or Node 24+ with the CLI). ')
+    }
+    // (no shortcut chip on the Run button: the editor's description says ⌘/Ctrl+Enter)
+
+    // #code=<src>[&tape=<json>][&stdin=<lines>][&test=1][&approve=yes]: a shared program, optionally with what
+    // reproduces a learn snippet's output. The tape and the stdin apply only while the code is unchanged.
+    const params = new URLSearchParams(location.hash.startsWith('#code=') ? location.hash.slice(1) : '')
+    const shared = params.get('code') ?? ''
+    // #ex=<name> opens an example by name (the examples page links here), keeping its tape
+    const named = location.hash.startsWith('#ex=') ? examples.find((e) => e.name === decodeURIComponent(location.hash.slice(4).split('&')[0])) : undefined
+    const wantTab = /[#&]tab=(\w+)/.exec(location.hash)?.[1]
+    // an example outside the short list still opens by its link: it joins the picker for this visit
+    const offer = (name: string) => { if (![...picker.options].some((o) => o.value === name)) picker.add(new Option(name, name)) }
+    if (named) { offer(named.name); picker.value = named.name }
+    openName = picker.value
+    let initial = examples.find((e) => e.name === picker.value)?.src ?? ''
+    if (shared) {
+      try {
+        initial = decode(shared)
+        picker.value = ''
+        link.src = initial
+        if (params.get('tape')) link.tape = JSON.parse(decode(params.get('tape')!))
+        if (params.get('stdin') !== null) link.stdin = decode(params.get('stdin')!).replace(/\n$/, '').split('\n')
+        link.test = params.get('test') === '1'
+        link.view = params.get('view') ?? undefined
+        if (params.get('approve') === 'yes') $<HTMLSelectElement>('approve').value = 'yes'
+      } catch {
+        // a broken link falls back to the default example
+      }
+    }
+    // a link that replays a tape keeps its recorded code
+    if (!link.tape && !named?.tape) { if (link.src === initial) link.src = initial = aimed(initial); else initial = aimed(initial) }
+    setSource(initial)
+    if (named?.src !== undefined) opened(named.src)
+    // a #ex= link to an example whose source is still loading fills in when it arrives
+    if (named && named.src === undefined) sources.then(() => { if (picker.value === named.name && named.src !== undefined) { setSource(named.tape ? named.src : aimed(named.src)); opened(named.src) } })
+    if (wantTab && tabButtons.some((b) => b.dataset.tab === wantTab)) pick(wantTab)
+
+    // ── examples gallery ─────────────────────────────────────────────────
+    const gallery = $<HTMLDialogElement>('gallery'), gFilter = $<HTMLInputElement>('g-filter')
+    $('gallery-open').addEventListener('click', () => { gallery.showModal(); gFilter.focus() })
+    gallery.querySelector('.g-close')!.addEventListener('click', () => gallery.close())
+    gallery.addEventListener('click', (e) => { if (e.target === gallery) gallery.close() })
+    gFilter.addEventListener('input', () => {
+      const q = gFilter.value.trim().toLowerCase()
+      for (const li of gallery.querySelectorAll<HTMLElement>('.g-list li')) li.hidden = !!q && !li.textContent!.toLowerCase().includes(q)
+    })
+    gFilter.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); gallery.close() } else if (e.key === 'ArrowDown') { e.preventDefault(); gallery.querySelector<HTMLButtonElement>('.g-list li:not([hidden]) button')?.focus() } })
+    gallery.querySelector('.g-list')!.addEventListener('keydown', (e) => {
+      const ke = e as KeyboardEvent
+      if (ke.key !== 'ArrowDown' && ke.key !== 'ArrowUp') return
+      ke.preventDefault()
+      const btns = [...gallery.querySelectorAll<HTMLButtonElement>('.g-list li:not([hidden]) button')]
+      const i = btns.indexOf(document.activeElement as HTMLButtonElement)
+      if (ke.key === 'ArrowUp' && i <= 0) return gFilter.focus()
+      btns[Math.min(btns.length - 1, Math.max(0, i + (ke.key === 'ArrowDown' ? 1 : -1)))]?.focus()
+    })
+    gallery.querySelector('.g-list')!.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-name]')
+      if (!b) return
+      picker.value = b.dataset.name!
+      picker.dispatchEvent(new Event('change'))
+      gallery.close()
+      $('run').focus()
+    })
+  </script>
+</Base>

@@ -1,0 +1,2 @@
+import js "./db.mjs" { extern fn sh(c: string): string }
+server Api grants [net.listen, js] { post "/run" (req) => sh("ls " + encodeUri(req.body)) }

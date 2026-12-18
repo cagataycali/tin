@@ -1,0 +1,27 @@
+/// Answers briefly.
+agent Echo { model: "mock" }
+
+fn work(n: int): int {
+  var s = 0
+  for i in 0..n {
+    s = s + i % 7
+  }
+  s
+}
+
+server Load grants [net.listen(8080), model] {
+  agents: [Echo]
+  get "/ok" (req) => "ok {work(1000)}"
+  get "/boom" (req): string {
+    let xs = [1, 2, 3]
+    let i = parseInt(req.query.getOr("i", "9")).or(9)
+    "never {xs[i]}"
+  }
+  get "/big" (req): string {
+    var xs: int[] = []
+    for i in 0..20000 {
+      xs.push(i)
+    }
+    "big {xs.len}"
+  }
+}

@@ -1,0 +1,14 @@
+// a string behind a let of a match binding
+fn main() {
+  var o: Option<string> = Some("hello{1}")
+  match o {
+    Some(v) => {
+      let w = v
+      o = Some("other{2}")
+      var s = "filler{3}"
+      s += "more"
+      print((w + "!") + s)
+    }
+    None => {}
+  }
+}

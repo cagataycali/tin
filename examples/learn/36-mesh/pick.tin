@@ -1,0 +1,20 @@
+// A message may pick between moves the program wrote itself.
+import "std/mesh"
+
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  let wishes = mesh.subscribe("lab/wishes")
+  mesh.publish("lab/wishes", Str("open")).unwrap()
+  match wishes.next(2s) {
+    Ok(Some(wish)) => match wish.asStr().or("") {
+      "open" => arm.reach(Pose { gripper: 40deg }, 1s)
+      "close" => arm.reach(Pose { gripper: 0deg }, 1s)
+      _ => print("ignored")
+    }
+    _ => print("nothing came")
+  }
+  arm.wait(500ms)
+  print("gripper: {arm.observe().at("gripper").deg().fixed(0)}deg")
+}

@@ -1,0 +1,107 @@
+{
+ "date": "2026-12-13",
+ "machine": "darwin arm64, 15 cores, 24 GiB",
+ "load": "2.94 3.16 4.15",
+ "n": 1000,
+ "path": "HTTP on 127.0.0.1 → a worker → the server's mesh process (unix socket) → Zenoh on 127.0.0.1 → the helper, and back",
+ "none": {
+  "n": 1000,
+  "p50_ms": 0.091,
+  "p90_ms": 0.138,
+  "p99_ms": 0.364,
+  "max_ms": 1.145
+ },
+ "put": {
+  "n": 1000,
+  "p50_ms": 0.106,
+  "p90_ms": 0.154,
+  "p99_ms": 0.308,
+  "max_ms": 0.581
+ },
+ "ask": {
+  "n": 1000,
+  "p50_ms": 0.189,
+  "p90_ms": 0.25,
+  "p99_ms": 0.708,
+  "max_ms": 2.682
+ },
+ "ask_4_at_a_time": {
+  "n": 4000,
+  "p50_ms": 0.32,
+  "p90_ms": 1.375,
+  "p99_ms": 2.873,
+  "max_ms": 3.209,
+  "per_s": 8136
+ },
+ "direct": {
+  "n": 1000,
+  "p50_ms": 0.092,
+  "p90_ms": 0.182,
+  "p99_ms": 0.306,
+  "max_ms": 1.671
+ },
+ "cold": {
+  "n": 10,
+  "p50_ms": 3816.434,
+  "p90_ms": 4693.082,
+  "p99_ms": 4880.209,
+  "max_ms": 4880.209
+ },
+ "estop": {
+  "n": 200,
+  "p50_ms": 0.212,
+  "p90_ms": 0.371,
+  "p99_ms": 0.819,
+  "max_ms": 1.936,
+  "lost": 0
+ },
+ "estop_with_8_waiting": {
+  "n": 200,
+  "p50_ms": 0.216,
+  "p90_ms": 0.395,
+  "p99_ms": 1.468,
+  "max_ms": 2.852,
+  "lost": 0
+ },
+ "memory_kib": {
+  "supervisor": 6848,
+  "children": [
+   7952,
+   2336,
+   2336,
+   2320,
+   2320,
+   2288,
+   2288,
+   2288,
+   2272,
+   2240,
+   2080,
+   1488,
+   1488,
+   1488,
+   1488,
+   1488,
+   1488
+  ],
+  "total": 46496,
+  "note": "the largest child is the mesh process (Zenoh); the rest are workers"
+ },
+ "slow_requests_4_at_a_time_pool": {
+  "n": 400,
+  "p50_ms": 22.747,
+  "p90_ms": 23.675,
+  "p99_ms": 25.776,
+  "max_ms": 26.187,
+  "per_s": 176
+ },
+ "slow_requests_4_at_a_time_one_process": {
+  "n": 400,
+  "p50_ms": 90.288,
+  "p90_ms": 92.09,
+  "p99_ms": 93.836,
+  "max_ms": 94.265,
+  "per_s": 44
+ },
+ "retried": 8
+}

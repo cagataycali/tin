@@ -1,0 +1,8 @@
+error: '+' joins two strings, found string and int
+ --> mix.fails.tin:3:9
+  |
+3 |   print("It is " + year)
+  |         ^^^^^^^^^^^^^^^
+  = note: put the value in the string instead: "total: {n}"
+  = fix: interpolate it
+[exit 1]

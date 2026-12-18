@@ -1,0 +1,10 @@
+fn main() {
+  let items = catalogue()
+  print(items.len)
+  print(items[2])
+}
+
+type Item = { name: string, cents: int }
+extern fn catalogue(): Item[]
+extern fn stock(name: string): Result<int, string>
+extern fn reorder(name: string, quantity: int): string

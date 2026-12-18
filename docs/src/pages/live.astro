@@ -1,0 +1,313 @@
+---
+// /live/: the agent tin.ad runs on its front page, in a frame. The program (site/snippets/live.tin to start with) is
+// editable, compiled in this tab by the real compiler (the playground's worker) and its agent answers the visitor's own
+// message: on tin:0.8b or tin:2b on the visitor's GPU (lib/tin-webgpu.ts), or on the offline mock, which is always
+// labelled as such. Nothing heavy loads before a click: this HTML and one small script; the compiler, WebLLM and the
+// weights (from huggingface.co) come only after Run, and the button states the download first. A guarded tool waits for
+// the visitor's Yes whatever answers, with "No" in focus. No header or footer: it is a frame, and works on its own too.
+// It fills the frame's height and scrolls inside, so nothing on the page around it moves.
+import Style from '../components/Style.astro'
+import Canny from '../components/Canny.astro'
+import { themeHead } from '../../../site/theme.mjs'
+import { highlight } from '../lib/highlight'
+import source from '../../../site/snippets/live.tin?raw'
+import recording from '../../../site/data/live-demo.json'
+// what the mock can follow: it calls the tools a message names, with the words in quotes
+const PRESETS = ["Check the price of 'bread', then pay 'bakery' 4 euros.", "What is the price of 'bread'?", "Pay 'florist' 20 euros."]
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+// without JavaScript nothing can run: the page says so and shows the recorded run (the same one a browser without JSPI plays)
+const said = recording.runs.find((r) => r.pressed === 'Yes')!
+const rows = said.trace.map((line) => { const at = line.indexOf(': '); return [line.slice(0, at), line.slice(at + 2)] })
+// the policy of this page: its own scripts, and the weights from Hugging Face and the hosts it redirects to
+const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; base-uri 'none'; form-action 'none'"
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content={csp} />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {/* the theme the page around it shows (same origin: one choice, site/theme.mjs), before first paint */}
+    <Fragment set:html={themeHead(`${base}/theme.js`)} />
+    <meta name="robots" content="noindex" />
+    <title>Run a Tin agent in your browser</title>
+    <meta name="description" content="Edit a Tin agent, type your own message and run it in this tab. A guarded tool asks you first." />
+    <link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
+    <link rel="preload" href={`${base}/fonts/recursive.woff2`} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={`${base}/fonts/recursive-mono.woff2`} as="font" type="font/woff2" crossorigin />
+    <Style file="m.css" />
+    <Style file="live.css" />
+  </head>
+  <body>
+    <main id="main" class="demo" data-base={base}>
+      <h1 class="vh">Run a Tin agent in your browser</h1>
+      <div class="code-col">
+        <p class="head"><label for="source">agent.tin</label><button type="button" id="reset" hidden>Reset</button><a id="open" href={`${base}/play/`} target="_top">Open in playground</a></p>
+        <div class="editor">
+          <pre aria-hidden="true"><code id="highlight" set:html={highlight(source) + '\n'} /></pre>
+          <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off">{source}</textarea>
+        </div>
+      </div>
+      <div class="run-col">
+        <form id="form">
+          <input id="message" type="text" aria-label="Your message to the agent" value={PRESETS[0]} maxlength="400" enterkeyhint="go" autocomplete="off" />
+          <select id="preset" aria-label="A message the mock can follow" hidden>{PRESETS.map((m) => <option>{m}</option>)}</select>
+          <div class="row"><span id="pick"></span><button type="submit" id="run" class="go" disabled>Run</button><button type="button" id="mock-run" class="idle">Run the mock</button></div>
+        </form>
+        <noscript>
+          <style is:inline>#form, #status, #trace { display:none } .run-col noscript { display:contents }</style>
+          <p class="status">Needs JavaScript.</p>
+          <p class="m">A recorded run of tin:{said && recording.model.slice(4)} on {recording.date}, on another machine:</p>
+          <div class="trace" tabindex="0" aria-label="A recorded run">{rows.map(([label, text]) => <div class="e"><b>{label}</b><span>{text}</span></div>)}</div>
+        </noscript>
+        <p id="status" class="status" role="status"></p>
+        {/* a yes/no question shows Canny holding up the y/N? sign (a picture: the question says it) */}
+        <template id="canny-wait"><Canny pose="wait" size={56} /></template>
+        <div id="trace" class="trace" role="log" aria-label="What happened" tabindex="0"></div>
+      </div>
+    </main>
+    <script>
+      import { highlight } from '../lib/highlight'
+      import { WEB_BUILDS, webgpuProblem } from '../lib/tin-webgpu'
+      import { downloaded, markDownloaded, modelSelect, retarget, shown, written, type Choice } from '../lib/model-choice'
+      import { liveReply, type LiveReply } from '../lib/live-reply'
+      import recorded from '../../../site/data/live-demo.json'
+
+      const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+      const source = $<HTMLTextAreaElement>('source'), message = $<HTMLInputElement>('message'), run = $<HTMLButtonElement>('run')
+      const status = $('status'), trace = $('trace'), open = $<HTMLAnchorElement>('open'), reset = $<HTMLButtonElement>('reset')
+      const start = source.value, base = $('main').dataset.base!
+      // the code is the truth: picking a model rewrites its model: string
+      const select = modelSelect(() => source.value, (choice) => { source.value = retarget(source.value, choice); edited() })
+      let live: LiveReply | undefined
+      let noGpu = false, worker: Worker | undefined, running = false, mock = false
+      /** The size to run, or undefined for the mock. */
+      const size = () => (select.value === 'mock' ? undefined : (select.value as Choice).slice(4))
+      const say = (text: string) => { status.textContent = text }
+      const preset = $<HTMLSelectElement>('preset'), mockRun = $<HTMLButtonElement>('mock-run')
+
+      // the editor: the highlighted copy lies under the text area and follows it
+      const encode = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      function edited() {
+        $('highlight').innerHTML = highlight(source.value) + '\n'
+        open.href = `${base}/play/#code=${encode(source.value)}`
+        reset.hidden = retarget(source.value, 'mock') === retarget(start, 'mock')
+        dispatchEvent(new Event('tin-model'))
+        label()
+        scrolled()
+      }
+      const scrolled = () => { const pre = $('highlight').parentElement!; pre.scrollTop = source.scrollTop; pre.scrollLeft = source.scrollLeft }
+
+      /** One entry of the trace: a short label and what it says. */
+      function entry(kind: string, label: string, text = ''): HTMLElement {
+        const row = Object.assign(document.createElement('div'), { className: `e is-${kind}` })
+        row.append(Object.assign(document.createElement('b'), { textContent: label }), Object.assign(document.createElement('span'), { textContent: text }))
+        trace.append(row)
+        trace.scrollTop = trace.scrollHeight
+        return row
+      }
+      const mockNote = () => { if (!mock) { mock = true; entry('mock', 'mock', 'Not a model: it only follows the words of your message.') } }
+
+      // a browser without JSPI cannot run an agent: it plays a recording instead (replay)
+      const WA = WebAssembly as unknown as { Suspending?: unknown; promising?: unknown }
+      const canned = typeof WA.Suspending !== 'function' || typeof WA.promising !== 'function'
+      /** What the button will do, said on it before the click. */
+      async function label() {
+        if (canned) return
+        const s = size()
+        // the mock takes preset messages: it cannot read free text
+        message.hidden = !s
+        preset.hidden = !!s
+        const have = !s || (await downloaded(s))
+        if (s !== size()) return
+        // beside a download, the mock is one press away (the button keeps its place when it is not offered)
+        mockRun.classList.toggle('idle', running || have)
+        if (!running) run.textContent = !s ? 'Run the mock' : have ? 'Run' : `Download ${WEB_BUILDS[s].mb.toLocaleString('en-US')} MB and run`
+      }
+      /** The line about who will answer. */
+      function who() {
+        const s = size()
+        say(noGpu ? 'Mock model: no usable GPU.' : s ? `tin:${s} runs on your GPU, from huggingface.co. It can be wrong.` : 'The mock is not a model: it follows these messages only. Free text needs a model.')
+      }
+
+      function idle(keep = true) {
+        running = false
+        live?.end()
+        if (!keep) { worker?.terminate(); worker = undefined }
+        trace.querySelectorAll('.ask, .is-load').forEach((e) => e.remove())
+        source.readOnly = message.readOnly = false
+        select.disabled = preset.disabled = false
+        label()
+      }
+
+      /** A question in the trace; resolves with what the visitor picks. A yes/no question shows Canny's y/N? sign. */
+      function question(text: string, build: (box: HTMLElement, done: () => void) => void, yesNo = false) {
+        const box = Object.assign(document.createElement('div'), { className: 'ask' })
+        box.setAttribute('role', 'group')
+        box.setAttribute('aria-label', text)
+        const sign = yesNo && document.querySelector<HTMLTemplateElement>('#canny-wait')?.content.firstElementChild
+        if (sign) box.append(sign.cloneNode(true))
+        box.append(Object.assign(document.createElement('p'), { textContent: text }))
+        trace.append(box)
+        build(box, () => box.remove())
+        trace.scrollTop = trace.scrollHeight
+      }
+      const button = (text: string, cls: string, onclick: () => void) => Object.assign(document.createElement('button'), { type: 'button', textContent: text, className: cls, onclick })
+
+      function go() {
+        if (noGpu) { source.value = retarget(source.value, 'mock'); edited(); select.value = 'mock' }
+        const real = size()
+        running = true
+        mock = false
+        trace.textContent = ''
+        live = liveReply(trace, () => (real ? `tin:${real}` : 'mock (not a model)'), () => (trace.scrollTop = trace.scrollHeight))
+        run.textContent = 'Stop'
+        mockRun.classList.add('idle')
+        source.readOnly = message.readOnly = true
+        select.disabled = preset.disabled = true
+        const words = real ? message.value : preset.value
+        entry('you', 'you', words)
+        if (!real) mockNote()
+        say('Compiling…')
+        const started = performance.now()
+        let asked = false, printed: HTMLElement | undefined
+        worker ??= new Worker(new URL('../lib/play-worker.ts', import.meta.url), { type: 'module' })
+        const reply = (id: number, value: string | boolean) => worker?.postMessage({ type: 'reply', id, value })
+        worker.onmessage = ({ data: m }) => {
+          if (!running) return
+          if (m.type !== 'out') printed = undefined
+          // the reply streams in its own row; calls and results are the trace lines below
+          if (m.type === 'agent-event') { if (m.event.type !== 'text') live?.end(); else { live?.event(m.event); if (real) say(`tin:${real} is answering…`) } return }
+          if (m.type === 'compiled') {
+            entry('dim', 'compiled', `${m.bytes.toLocaleString('en-US')} bytes of WebAssembly in ${Math.round(m.ms)} ms`)
+            say(real ? 'Loading the model…' : 'Running…')
+          } else if (m.type === 'model-progress') {
+            let row = trace.querySelector<HTMLElement>('.is-load')
+            if (!row) { row = entry('load', 'loading'); row.lastElementChild!.append(Object.assign(document.createElement('progress'), { max: 1 })); row.querySelector('progress')!.setAttribute('aria-label', 'Loading the model') }
+            row.querySelector('progress')!.value = m.progress
+            if (m.progress >= 1) { row.remove(); say('The model is thinking…') } else say(`Loading ${Math.floor(m.progress * 100)}%`)
+          } else if (m.type === 'mock') mockNote()
+          else if (m.type === 'model-note') { mockNote(); entry('dim', 'note', m.text.trim()) }
+          else if (m.type === 'trace') {
+            const line = m.line.replace(/\u001b\[[0-9;]*m/g, '')
+            const turn = /^\[.+?\] turn (\d+) → (.*)$/.exec(line), call = /^\[.+?\]\s+call ([\s\S]*)$/.exec(line), got = /^\[.+?\]\s+(result|error) ([\s\S]*)$/.exec(line)
+            if (turn) entry('dim', 'model', `turn ${turn[1]}: ${turn[2] === 'mock' ? 'mock (not a model)' : turn[2]}`)
+            else if (call) entry('call', 'tool call', call[1])
+            else if (got) entry(got[1] === 'error' ? 'bad' : 'result', got[1] === 'error' ? 'tool error' : 'result', got[2])
+            else entry('dim', 'trace', line)
+          } else if (m.type === 'out') {
+            printed ??= entry('out', mock ? 'printed (mock)' : 'printed')
+            printed.lastElementChild!.textContent += m.text
+            trace.scrollTop = trace.scrollHeight
+          } else if (m.type === 'ask' && m.kind === 'input') {
+            // the program's first input() is the message box; any later one asks here
+            if (!asked) { asked = true; reply(m.id, words) }
+            else question(m.prompt || 'The program asks:', (box, done) => {
+              const form = document.createElement('form'), field = Object.assign(document.createElement('input'), { type: 'text' })
+              field.setAttribute('aria-label', m.prompt || 'Your answer')
+              form.append(field, Object.assign(document.createElement('button'), { type: 'submit', textContent: 'Send' }))
+              form.onsubmit = (e) => { e.preventDefault(); done(); entry('you', 'you', field.value); reply(m.id, field.value) }
+              box.append(form)
+              field.focus()
+            })
+          } else if (m.type === 'ask') {
+            say('Waiting for you.')
+            question(m.prompt, (box, done) => {
+              const answer = (yes: boolean) => { done(); entry('you', 'you', yes ? 'Yes' : 'No'); say('Running…'); reply(m.id, yes); run.focus() }
+              const no = button('No', '', () => answer(false))
+              const bar = Object.assign(document.createElement('p'), { className: 'answers' })
+              bar.append(no, button('Yes', 'go', () => answer(true)))
+              box.append(bar)
+              no.focus() // the safe answer has the focus
+            }, true)
+          } else if (m.type === 'done') {
+            if (real && !mock) { markDownloaded(real) }
+            idle()
+            say(`Done in ${((performance.now() - started) / 1000).toFixed(1)} s.${mock ? ' That was the mock, not a model.' : ''}`)
+          } else if (m.type === 'compile-error') {
+            entry('bad', 'does not compile', m.message)
+            idle()
+            say('The compiler says no.')
+          } else if (m.type === 'failed') {
+            entry('bad', m.kind ?? 'error', m.message)
+            idle(false)
+            say('It did not finish.')
+          }
+        }
+        worker.onerror = (e) => { entry('bad', 'error', e.message ?? 'the worker did not start'); idle(false); say('It did not start. Try again.') }
+        worker.postMessage({ type: 'run', src: source.value, file: 'agent.tin', approve: 'ask', modelEnv: real ? { TIN_WEBGPU: '1' } : undefined })
+      }
+
+      /** A browser that cannot run agents: a run of tin:0.8b recorded earlier (site/live-check.mjs), said to be one,
+       *  stopping at its question as the real one does. */
+      async function replay() {
+        const yes = recorded.runs.find((r) => r.pressed === 'Yes')!, no = recorded.runs.find((r) => r.pressed === 'No' && r.message === yes.message)!
+        const kinds: Record<string, string> = { you: 'you', compiled: 'dim', model: 'dim', 'tool call': 'call', result: 'result', 'tool error': 'bad', printed: 'out' }
+        const show = async (lines: string[]) => {
+          for (const line of lines.filter((l) => !l.startsWith('compiled: '))) {
+            const at = line.indexOf(': ')
+            entry(kinds[line.slice(0, at)] ?? 'dim', line.slice(0, at), line.slice(at + 2).replace(' (in this tab)', ''))
+            await new Promise((r) => setTimeout(r, 450))
+          }
+        }
+        const answered = (r: typeof yes) => r.trace.findIndex((l) => l === `you: ${r.pressed}`)
+        run.disabled = true
+        trace.textContent = ''
+        entry('mock', 'recording', `tin:${recorded.model.slice(4)} on ${recorded.date}, on another machine. Nothing is running here.`)
+        await show(yes.trace.slice(0, answered(yes)))
+        question(yes.asked!, (box, done) => {
+          const answer = async (r: typeof yes) => { done(); await show(r.trace.slice(answered(r))); entry('mock', 'recording', 'The end.'); run.disabled = false }
+          const bar = Object.assign(document.createElement('p'), { className: 'answers' })
+          const first = button('No', '', () => answer(no))
+          bar.append(first, button('Yes', 'go', () => answer(yes)))
+          box.append(bar)
+          first.focus({ preventScroll: true })
+        }, true)
+      }
+
+      // what this browser can do, found before Run is enabled (asking for a GPU adapter downloads nothing)
+      async function boot() {
+        $('pick').append(select)
+        edited()
+        source.oninput = edited
+        source.onscroll = scrolled
+        // without a GPU the button runs the mock and the code says so
+        reset.onclick = () => { source.value = retarget(start, noGpu ? 'mock' : written(source.value) ?? shown()); edited(); source.focus() }
+        if (canned) {
+          $('pick').hidden = select.hidden = message.hidden = preset.hidden = true
+          mockRun.hidden = true
+          source.readOnly = true
+          say('This browser cannot run agents, so this is a recording. A recent Chrome or Edge runs them.')
+          run.textContent = 'Play the recording again'
+          $('form').onsubmit = (e) => { e.preventDefault(); replay() }
+          replay()
+          return
+        }
+        const why = await webgpuProblem()
+        noGpu = !!why
+        mockRun.hidden = noGpu // without a GPU the main button is the mock's
+        source.value = retarget(source.value, noGpu ? 'mock' : shown())
+        edited()
+        if (noGpu) {
+          for (const o of select.options) o.disabled = o.value !== 'mock'
+          select.value = 'mock'
+        }
+        select.addEventListener('change', () => { who(); label() })
+        // a pick made on another page of this site shows here too (and never un-picks the only choice there is)
+        addEventListener('storage', () => { if (noGpu) select.value = 'mock'; label() })
+        who()
+        await label()
+        run.disabled = false
+        // the mock by button: the code and the switch say so, as for any pick
+        mockRun.onclick = () => { select.value = 'mock'; source.value = retarget(source.value, 'mock'); edited(); who(); go() }
+        $('form').onsubmit = (e) => {
+          e.preventDefault()
+          if (running) { entry('dim', 'stopped'); idle(false); return }
+          if (size() && !message.value.trim()) { message.focus(); say('Type a message first.'); return }
+          go()
+        }
+      }
+      boot()
+    </script>
+  </body>
+</html>

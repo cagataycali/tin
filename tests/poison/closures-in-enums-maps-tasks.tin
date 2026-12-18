@@ -1,0 +1,36 @@
+type Rule = | Always | When((int) => bool) | Both { a: (int) => bool, b: (int) => bool }
+fn check(r: Rule, x: int): bool => match r {
+  Always => true
+  When(f) => f(x)
+  Both { a, b } => a(x) && b(x)
+}
+fn above(n: int): (int) => bool => x => x > n
+fn work(f: (int) => int, x: int): int {
+  sleep(1ms)
+  f(x)
+}
+fn main() {
+  var rules: Map<string, Rule> = newMap()
+  rules.set("pos", When(above(0)))
+  rules.set("band", Both { a: above(2), b: x => x < 9 })
+  rules.set("any", Always)
+  let band = rules.get("band").unwrap()
+  rules.set("band", Always)
+  print("{check(band, 5)} {check(band, 10)} {check(rules.get("pos").unwrap(), 0 - 1)}")
+  var opt: Option<(int) => bool> = Some(above(4))
+  let copy = opt
+  opt = None
+  print(match copy { Some(f) => f(5), None => false })
+  let offset = [10, 20]
+  let t = spawn work(x => x + offset[1], 1)
+  print(await t)
+  let ws = ["ccc", "a", "bb"]
+  let byLen = ws.sortBy((p, q) => p.len < q.len)
+  print(byLen)
+  let label = "chunk"
+  let poet = agent {
+    model: "mock"
+    on text(c) => print("{label}: {c.len > 0}")
+  }
+  poet("hello")
+}

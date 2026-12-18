@@ -1,0 +1,60 @@
+// JSON Web Tokens (RFC 7519) signed with HS256 (HMAC-SHA256). Only HS256 is accepted on verify, so a token
+// cannot pick a weaker algorithm ("none") for itself. Reaches clock (for exp/nbf).
+
+fn b64url(b: Bytes): string => b.base64().replace("+", "-").replace("/", "_").replace("=", "")
+
+fn sig(secret: string, data: string): string => b64url(hmacSha256(secret.bytes(), data.bytes()))
+
+/// A signed token for these claims, e.g. Obj([("sub", Str("ada")), ("exp", Num(1.9e9))]).
+fn sign(claims: Json, secret: string): string {
+  let head = b64url("\{\"alg\":\"HS256\",\"typ\":\"JWT\"\}".bytes())
+  let body = b64url(claims.stringify().bytes())
+  "{head}.{body}.{sig(secret, head + "." + body)}"
+}
+
+fn part(s: string): Result<Json, string> {
+  let b = base64Bytes(s)?
+  parseJson(b.text()?)
+}
+
+/// The claims of a token WITHOUT checking its signature (for reading a token you already trust).
+fn decode(token: string): Result<Json, string> {
+  let ps = token.split(".")
+  if ps.len != 3 { return Err("a JWT has three parts separated by '.'") }
+  part(ps[1])
+}
+
+/// The claims, when the signature matches `secret`, the algorithm is HS256, and the time `nowSec` (Unix seconds)
+/// is before "exp" and not before "nbf" (with `leewaySec` slack).
+fn verifyAt(token: string, secret: string, nowSec: float, leewaySec: float): Result<Json, string> {
+  let ps = token.split(".")
+  if ps.len != 3 { return Err("a JWT has three parts separated by '.'") }
+  let head = part(ps[0])?
+  if head.field("alg").asStr() != Some("HS256") { return Err("algorithm must be HS256") }
+  let want = sig(secret, ps[0] + "." + ps[1])
+  if !constantTimeEquals(want.bytes(), ps[2].bytes()) { return Err("bad signature") }
+  let claims = part(ps[1])?
+  match claims.field("exp").asNum() { Some(exp) => if nowSec > exp + leewaySec { return Err("token expired") }, None => {} }
+  match claims.field("nbf").asNum() { Some(nbf) => if nowSec + leewaySec < nbf { return Err("token not valid yet") }, None => {} }
+  Ok(claims)
+}
+
+/// verifyAt for the current time, with 30 s leeway.
+fn verify(token: string, secret: string): Result<Json, string> => verifyAt(token, secret, unixMillis() / 1000.0, 30.0)
+
+test "sign matches the RFC 7515-style reference" {
+  // from jwt.io's HS256 example (secret "your-256-bit-secret")
+  let t = sign(Obj([("sub", Str("1234567890")), ("name", Str("John Doe")), ("iat", Num(1516239022.0))]), "your-256-bit-secret")
+  assertEq(t, "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c")
+}
+
+test "verify checks signature, alg and time" {
+  let t = sign(Obj([("sub", Str("ada")), ("exp", Num(2000.0)), ("nbf", Num(1000.0))]), "k")
+  assertEq(verifyAt(t, "k", 1500.0, 0.0).map((c) => c.field("sub").asStr()), Ok(Some("ada")))
+  assertEq(verifyAt(t, "wrong", 1500.0, 0.0).isErr(), true)
+  assertEq(verifyAt(t, "k", 2500.0, 0.0), Err("token expired"))
+  assertEq(verifyAt(t, "k", 500.0, 0.0), Err("token not valid yet"))
+  let none = "eyJhbGciOiJub25lIn0." + t.split(".")[1] + "."
+  assertEq(verifyAt(none, "k", 1500.0, 0.0), Err("algorithm must be HS256"))
+  assertEq(decode(t).map((c) => c.field("sub").asStr()), Ok(Some("ada")))
+}

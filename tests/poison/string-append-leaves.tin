@@ -1,0 +1,115 @@
+// A chain that leaves its statement (`?`, return, break, continue) after the first piece must leave the target as it
+// was; before this was fixed the target kept a freed or moved block (a wrong value, and a double free when poisoned).
+type S = { text: string, items: string[] }
+
+fn long(): string => "0123456789012345678901234567890123456789012345678901234567890123456789"
+
+fn byTry(p: Option<string>): Option<string> {
+  var x = "T" + ":"
+  x = x + long() + p?
+  Some(x)
+}
+
+fn byTryFields(p: Option<string>): Option<string> {
+  var s = S { text: "F" + ":", items: ["I" + ":"] }
+  s.text = s.text + long() + p?
+  s.items[0] += long() + p?
+  Some(s.text + s.items[0])
+}
+
+fn byReturn(o: Option<string>): string {
+  var x = "head" + ":"
+  var s = S { text: "kept" + ":", items: [] }
+  x = x + long() + (match o { Some(v) => v, None => return "left" })
+  s.text = s.text + long() + (match o { Some(v) => v, None => return "left too" })
+  x + s.text
+}
+
+// a piece changes the index of the item, and a later one may leave: the item is the one the index named first
+fn byIndex(p: Option<string>): Option<string> {
+  var xs = ["a" + "", "b" + ""]
+  var i = 0
+  xs[i] = xs[i] + { i = 1
+    "!" } + p?
+  Some(xs.join(",") + " {i}")
+}
+
+fn byContinue(n: int): string {
+  var x = "L" + ":"
+  var i = 0
+  while i < n {
+    i += 1
+    var o: Option<string> = if i < n { None } else { Some("end") }
+    x = x + long() + (match o { Some(v) => v, None => continue })
+  }
+  x
+}
+
+fn byBreak(n: int): string {
+  var s = S { text: "B" + ":", items: [] }
+  for i in 0..n {
+    s.text = s.text + long() + (if i < 2 { str(i) } else { break })
+  }
+  s.text
+}
+
+fn fieldKept(s: inout S, p: Option<string>): Option<int> {
+  s.text = s.text + long() + p?
+  Some(s.text.len)
+}
+
+fn said(name: string, v: int): int {
+  print("{name} runs")
+  v
+}
+
+type Count = { n: int }
+
+fn Count.next(c: inout Count): int {
+  c.n += 1
+  c.n - 1
+}
+
+fn main() {
+  print(byTry(None))
+  print(byTry(Some("!")))
+  print(byTryFields(None))
+  print(byTryFields(Some("!")))
+  print(byReturn(None))
+  print(byReturn(Some("!")))
+  print(byContinue(3))
+  print(byIndex(Some("?")))
+  print(byIndex(None))
+  print(byBreak(5))
+  var s = S { text: "kept" + "", items: [] }
+  print(fieldKept(&s, None))
+  print(s.text)
+  print(fieldKept(&s, Some("!")))
+  // blocks freed above are handed out again here: nothing may still point at one
+  var after: string[] = []
+  for i in 0..8 { after.push("x".repeat(8 + i * 16)) }
+  print(after.map((a) => a.len))
+  // the pieces of one chain run left to right
+  var x = ""
+  x = x + str(said("f", 1)) + str(said("g", 2)) + "{said("h", 3)}"
+  s.text = s.text + str(said("i", 4)) + str(said("j", 5))
+  print("{x} {s.text.len}")
+  // `place op= value` finds its place once
+  var ss = [S { text: "a" + "", items: ["p" + ""] }, S { text: "b" + "", items: ["q" + ""] }]
+  var c = Count { n: 0 }
+  ss[c.next()].text += "!"
+  var d = Count { n: 0 }
+  ss[d.next()].items[0] += "?"
+  var words = ["u" + "", "v" + ""]
+  var e = Count { n: 0 }
+  words[e.next()] += "."
+  var tally: Map<int, int> = newMap()
+  tally[0] = 5
+  tally[1] = 7
+  var f = Count { n: 0 }
+  tally[f.next()] += 1
+  var nums = [10, 20]
+  var g = Count { n: 0 }
+  nums[g.next()] += 1
+  print("{ss[0].text}{ss[1].text} {ss[0].items}{ss[1].items} {words} {tally} {nums} {c.n}{d.n}{e.n}{f.n}{g.n}")
+}

@@ -1,0 +1,2556 @@
+// The Tin parser, written in Tin: tokens -> AST. A port of src/parser.ts (recursive descent),
+// function by function, with the same error messages, spans, notes and fixes.
+// tests/selfhost-parser.test.ts compares the two on the whole corpus.
+//
+// The TS parser throws; here every step returns a Result and `?` passes errors up. The one
+// place the TS parser catches an error (a tuple return type, in fnDecl) does the same here.
+
+import "./lexer.tin"
+import "./ast.tin"
+import "./regex.tin"
+
+type Parser = {
+  toks: Tok[],
+  p: int,
+  prelude: bool,
+  /// true while parsing an if/while/match/for head, where `Name {` is not a struct literal
+  noStruct: bool,
+  /// in a match guard: `x => ...` is not a lambda there (`if a == b => body` ends the guard at its `=>`)
+  noArrow: bool,
+  /// externs from an `import js "m" { ... }` block, waiting to be added after the import
+  bound: FnDecl[],
+  /// the bounds of the last type parameter list read
+  lastBounds: Option<BoundList[]>,
+  /// the whole source (token positions index into it), for fixes that quote it
+  src: string,
+}
+
+fn newParser(toks: Tok[], prelude: bool, src: string): Parser =>
+  Parser { toks, p: 0, prelude, noStruct: false, noArrow: false, bound: [], lastBounds: None, src }
+
+/// The expression inside `{...}` of a string. A parser holds its own copy of the source text, which only messages
+/// and fixes read: a hole is parsed with a stand-in first (so a file of many strings is not copied once per hole), and
+/// again with the source when that finds anything wrong, for the exact message.
+fn hole(toks: Tok[], prelude: bool, outer: Parser): Result<Expr, LexErr> {
+  var quick = newParser(toks, prelude, " ")
+  match expr(&quick) {
+    Ok(e) => if cur(quick).kind == KEof { return Ok(e) }
+    Err(_) => {}
+  }
+  var sub = newParser(toks, prelude, outer.src)
+  let e = expr(&sub)?
+  if cur(sub).kind != KEof { return Err(failHere(sub, "unexpected '{cur(sub).text}' inside \{interpolation}")) }
+  Ok(e)
+}
+
+// ── format specs ──────────────────────────────────────────────────────────
+
+/// `>8.2`, `08`, `?`, `x`, `*^10`: see FormatSpec.
+fn parseSpec(text: string, s: int, e: int): Result<FormatSpec, LexErr> {
+  let re = regex(r"^(?:(.)?([<>^]))?(0)?([0-9]+)?(?:\.([0-9]+))?([?xXbe])?$", "u")
+  match reExec(re, text) {
+    Some(m) => {
+      if text != "" {
+        let g = m.groups
+        return Ok(FormatSpec {
+          fill: if m.has[1] { g[1] } else { " " },
+          align: g[2],
+          zero: m.has[3],
+          width: if m.has[4] { stripZeros(g[4]) } else { "" },
+          precision: if m.has[5] { stripZeros(g[5]) } else { "" },
+          ty: g[6],
+          span: Span { s, e },
+        })
+      }
+    }
+    None => {}
+  }
+  Err(lexErr("'{text}' is not a format spec", s, e, [
+    "a spec is [[fill]align][0][width][.precision][type]: \{x:.2} \{n:>8} \{n:08} \{s:<10} \{x:*^9} \{s:?} \{n:x} \{n:X} \{n:b}",
+    "align is < left, > right, ^ centre; type is ? (quoted), x / X (hex), b (binary)",
+  ]))
+}
+
+fn binaryPrec(op: string): int {
+  if op == "|>" { return 1 }
+  if op == "||" { return 2 }
+  if op == "&&" { return 3 }
+  if op == "==" || op == "!=" || op == "<" || op == ">" || op == "<=" || op == ">=" { return 4 }
+  // bitwise, tighter than comparisons (unlike C): flags & MASK == MASK means what it says
+  if op == "|" { return 5 }
+  if op == "^" { return 6 }
+  if op == "&" { return 7 }
+  if op == "+" || op == "-" { return 8 }
+  if op == "*" || op == "/" || op == "%" { return 9 }
+  -1
+}
+
+fn isUpperName(s: string): bool => s.len > 0 && s.byteAt(0) >= 65 && s.byteAt(0) <= 90
+
+/// The part after the last '.', as `litName.split('.').pop()`.
+fn lastSegment(s: string): string {
+  var i = s.len - 1
+  while i >= 0 && s.byteAt(i) != 46 { i -= 1 }
+  s.slice(i + 1, s.len)
+}
+
+// ── token helpers ─────────────────────────────────────────────────────────
+
+fn cur(ps: Parser): Tok => ps.toks[ps.p]
+fn peekTok(ps: Parser, n: int): Tok => ps.toks[min(ps.p + n, ps.toks.len - 1)]
+fn prevTok(ps: Parser): Tok => ps.toks[max(ps.p - 1, 0)]
+fn isTok(t: Tok, text: string): bool => (t.kind == KOp || t.kind == KKw) && t.text == text
+fn isAt(ps: Parser, text: string): bool => isTok(ps.toks[ps.p], text)
+fn isIdentTok(t: Tok, text: string): bool => t.kind == KIdent && t.text == text
+fn tspan(t: Tok): Span => Span { s: t.s, e: t.e }
+
+fn eat(ps: inout Parser, text: string): bool {
+  if isAt(ps, text) {
+    ps.p += 1
+    return true
+  }
+  false
+}
+
+fn eatSemis(ps: inout Parser) {
+  while eat(&ps, ";") {}
+}
+
+/// Fail at the current token.
+fn failHere(ps: Parser, msg: string): LexErr {
+  let t = cur(ps)
+  lexErr(msg, t.s, t.e, [])
+}
+
+fn errFix(msg: string, s: int, e: int, notes: string[], fix: Fix): LexErr => LexErr { msg, s, e, notes, fix: Some(fix) }
+
+fn fixAt(s: int, e: int, text: string, label: string): Fix => Fix { s, e, text, label, placeholder: "" }
+
+fn spanFrom(ps: Parser, s: int): Span => Span { s, e: ps.toks[max(ps.p - 1, 0)].e }
+
+fn expectWhat(ps: inout Parser, text: string, what: string): Result<Tok, LexErr> {
+  if !isAt(ps, text) {
+    let t = cur(ps)
+    if ps.p > 0 {
+      let prev = ps.toks[ps.p - 1]
+      // not x (Python)
+      if prev.kind == KIdent && prev.text == "not" && t.s > prev.e {
+        return Err(errFix("Tin writes not as !", prev.s, prev.e, [], fixAt(prev.s, t.s, "!", "use !")))
+      }
+      // f"{x}" (Python): every Tin string interpolates
+      if prev.kind == KIdent && prev.text == "f" && t.kind == KStr && prev.e == t.s {
+        // Python's {{ and }} are literal braces; without the f they would not be
+        if t.text.contains("\{\{") || t.text.contains("}}") { return Err(lexErr("every Tin string interpolates: write \"\{x}\", without the f; a literal brace is \\\{", prev.s, prev.e, [])) }
+        return Err(errFix("every Tin string interpolates: write \"\{x}\", without the f", prev.s, prev.e, [], fixAt(prev.s, prev.e, "", "drop the f")))
+      }
+    }
+    // xs[1:3] (Python slice)
+    if text == "]" && t.text == ":" {
+      return Err(lexErr("Tin has no slice syntax: use xs.slice(from, to)", t.s, t.e, ["to is excluded, as in Python: xs.slice(1, 3) is items 1 and 2"]))
+    }
+    // 1 -> x in a match arm
+    let nx = peekTok(ps, 1)
+    if text == "=>" && t.text == "-" && nx.text == ">" && t.e == nx.s {
+      return Err(errFix("a match arm uses =>, not ->", t.s, nx.e, [], fixAt(t.s, nx.e, "=>", "use =>")))
+    }
+    let tail = if what != "" { " " + what } else { "" }
+    // print(1 }: a bracket left open, then another one closes (or the file ends)
+    let opener = if text == ")" { "(" } else if text == "]" { "[" } else if text == "\}" { "\{" } else { "" }
+    if opener != "" && ((t.kind == KOp && (t.text == ")" || t.text == "]" || t.text == "\}")) || t.kind == KEof) {
+      let at = if ps.p > 0 { ps.toks[ps.p - 1].e } else { t.s }
+      return Err(unclosed(ps, "expected '{text}'{tail}, found '{t.text}'", t, "a '{opener}' is still open here: close it with '{text}'", at, text))
+    }
+    // [1, 2 and a new line: the bracket was left open at the end of the line before
+    if opener != "" && t.nl && ps.p > 0 {
+      let prev = ps.toks[ps.p - 1]
+      return Err(unclosed(ps, "expected '{text}'{tail}, found '{t.text}'", t, "a '{opener}' is still open at the end of the line before: close it with '{text}'", prev.e, text))
+    }
+    return Err(failHere(ps, "expected '{text}'{tail}, found '{t.text}'"))
+  }
+  ps.p += 1
+  Ok(ps.toks[ps.p - 1])
+}
+
+fn expect(ps: inout Parser, text: string): Result<Tok, LexErr> => expectWhat(&ps, text, "")
+
+/// A bracket left open: the fix that closes it is offered only when there is one place it can go.
+fn unclosed(ps: Parser, msg: string, t: Tok, note: string, at: int, close: string): LexErr {
+  if oneReading(ps) { return errFix(msg, t.s, t.e, [note], fixAt(at, at, close, "close it with {close}")) }
+  lexErr(msg, t.s, t.e, [note])
+}
+
+/// Walking back from here to the bracket that is still open: false when it could also close earlier and mean something
+/// else, as in `assert(even(1 == 1)` (an operator or a comma inside a nested pair) or `(a + b * c` (two operators).
+fn oneReading(ps: Parser): bool {
+  var depth = 0
+  var own = 0
+  var i = ps.p - 1
+  while i >= 0 {
+    let t = ps.toks[i]
+    if isTok(t, ")") || isTok(t, "]") || isTok(t, "}") {
+      depth += 1
+    } else if isTok(t, "(") || isTok(t, "[") || isTok(t, "\{") {
+      if depth == 0 { return own < 2 }
+      depth -= 1
+    } else if t.kind == KOp {
+      let binary = binaryPrec(t.text) >= 0 && i > 0 && endsValue(ps.toks[i - 1])
+      if depth > 0 && (binary || t.text == ",") { return false }
+      if binary { own += 1 }
+    }
+    i -= 1
+  }
+  true
+}
+
+fn identWhat(ps: inout Parser, what: string): Result<Tok, LexErr> {
+  let t = cur(ps)
+  if t.kind != KIdent { return Err(failHere(ps, "expected {what}, found '{t.text}'")) }
+  ps.p += 1
+  Ok(t)
+}
+
+/// A field name: a name, or a keyword (`b.agent`, `{ type: string }`).
+fn fieldName(ps: inout Parser, what: string): Result<Tok, LexErr> {
+  let t = cur(ps)
+  if t.kind == KKw {
+    ps.p += 1
+    return Ok(t)
+  }
+  identWhat(&ps, what)
+}
+
+/// A keyword field can't be a shorthand `{ agent }`: that would also be a variable named `agent`.
+fn keywordShorthand(f: Tok): Option<LexErr> {
+  if f.kind != KKw { return None }
+  Some(lexErr("'{f.text}' is a keyword, so it can't also be a variable here: write `{f.text}: value`", f.s, f.e, []))
+}
+
+fn ident(ps: inout Parser): Result<Tok, LexErr> => identWhat(&ps, "a name")
+
+// ── declarations ──────────────────────────────────────────────────────────
+
+fn program(ps: inout Parser): Result<Decl[], LexErr> {
+  var decls: Decl[] = []
+  while cur(ps).kind != KEof {
+    decls.push(decl(&ps)?)
+    // `import js "m" { extern fn ... }` declares its externs after the import
+    for f in ps.bound { decls.push(DFn(f)) }
+    ps.bound = []
+    eatSemis(&ps)
+  }
+  Ok(decls)
+}
+
+fn tokDoc(t: Tok): Option<string> => if t.hasDoc { Some(t.doc) } else { None }
+
+fn plainParts(t: Tok): bool {
+  for p in t.parts {
+    match p {
+      Lit(_) => {}
+      Hole(_) => return false
+    }
+  }
+  true
+}
+
+fn joinedLits(t: Tok): string {
+  var out = ""
+  for p in t.parts {
+    match p {
+      Lit(s) => { out += s }
+      Hole(_) => {}
+    }
+  }
+  out
+}
+
+fn decl(ps: inout Parser): Result<Decl, LexErr> {
+  let start = cur(ps)
+  let doc = tokDoc(start)
+  let nx = peekTok(ps, 1)
+  if isIdentTok(start, "import") && nx.kind == KStr {
+    return Err(failHere(ps, "importing Tin files needs the tin command line (`tin run main.tin`); here a program is one file"))
+  }
+  if isIdentTok(start, "import") && nx.kind == KIdent {
+    ps.p += 1
+    let lang = identWhat(&ps, "a language: js, mcp or py")?
+    if lang.text != "js" && lang.text != "mcp" && lang.text != "py" {
+      return Err(lexErr("Tin imports a JavaScript module, an MCP server or a Python module: `import js \"./file.mjs\"`, `import mcp \"command\"`, `import py \"module\" \{ extern fn ... }`", lang.s, lang.e, []))
+    }
+    let example = if lang.text == "js" { "import js \"./mathx.mjs\"" } else if lang.text == "mcp" { "import mcp \"node server.mjs\"" } else { "import py \"statistics\"" }
+    let st = cur(ps)
+    if st.kind != KStr || !plainParts(st) {
+      let what = if lang.text == "mcp" { "command" } else { "module" }
+      return Err(failHere(ps, "expected the {what} as a plain string: `{example}`"))
+    }
+    let spec = st
+    ps.p += 1
+    // mcp and py specs carry their kind, so the runtime knows how to answer their externs
+    let text = (if lang.text == "js" { "" } else { lang.text + ":" }) + joinedLits(spec)
+    if lang.text == "py" && !(isAt(ps, "\{") && !cur(ps).nl) {
+      return Err(lexErr("a Python import lists its functions: `import py \"{joinedLits(spec)}\" \{ extern fn name(x: int): int }`", spec.s, spec.e, []))
+    }
+    if isAt(ps, "\{") && !cur(ps).nl {
+      // a block of externs that this module, and only this module, answers
+      ps.p += 1
+      eatSemis(&ps)
+      while !isAt(ps, "}") {
+        let s = cur(ps)
+        if !(isIdentTok(s, "extern") && isTok(peekTok(ps, 1), "fn")) {
+          return Err(failHere(ps, "an `import {lang.text}` block holds only `extern fn` declarations"))
+        }
+        ps.p += 1
+        var f = fnDecl(&ps, tokDoc(s), true)?
+        f.span = Span { s: s.s, e: f.span.e }
+        f.module = Some(text)
+        ps.bound.push(f)
+        eatSemis(&ps)
+      }
+      expect(&ps, "}")?
+    }
+    return Ok(DImport { name: "import:{text}", spec: text, prelude: ps.prelude, span: Span { s: start.s, e: spec.e } })
+  }
+  if isIdentTok(start, "extern") && isTok(nx, "fn") {
+    ps.p += 1
+    var f = fnDecl(&ps, doc, true)?
+    f.span = Span { s: start.s, e: f.span.e }
+    return Ok(DFn(f))
+  }
+  if isAt(ps, "fn") || isAt(ps, "tool") || (isIdentTok(start, "guarded") && (isTok(nx, "tool") || isTok(nx, "fn"))) {
+    return Ok(DFn(fnDecl(&ps, doc, false)?))
+  }
+  if isAt(ps, "type") { return Ok(DType(typeDecl(&ps, doc)?)) }
+  // resource type Conn = { ... }   (`resource` is only special before `type`)
+  if isIdentTok(start, "resource") && isTok(nx, "type") {
+    ps.p += 1
+    let d = typeDecl(&ps, doc)?
+    match d.def {
+      DefStruct(_) => {}
+      _ => return Err(lexErr("a resource is a struct: `resource type Conn = \{ fd: int }`; a sum type is a value", start.s, start.e, []))
+    }
+    return Ok(DType(TypeDecl { name: d.name, typeParams: d.typeParams, def: d.def, doc: d.doc, prelude: d.prelude, span: d.span, resource: true }))
+  }
+  // trait Show { fn show(x: Self): string }   (`trait` is only special here, before a name)
+  if isIdentTok(start, "trait") && nx.kind == KIdent { return traitDecl(&ps, doc) }
+  // test "adds numbers" { ... }   (`test` is only special here, before a string); test.skip / test.only "x" { ... }
+  var mode = ""
+  if isIdentTok(start, "test") && isTok(nx, ".") && peekTok(ps, 2).kind == KIdent && (peekTok(ps, 2).text == "skip" || peekTok(ps, 2).text == "only") && peekTok(ps, 3).kind == KStr {
+    mode = peekTok(ps, 2).text
+    ps.p += 2
+  }
+  if (isIdentTok(start, "test") && nx.kind == KStr) || mode != "" {
+    ps.p += 1
+    let title = cur(ps)
+    ps.p += 1
+    if title.parts.len != 1 || !plainParts(title) { return Err(lexErr("a test name cannot contain \{interpolation}", title.s, title.e, [])) }
+    if !isAt(ps, "\{") { return Err(failHere(ps, "expected '\{' to start the test body")) }
+    let body = block(&ps)?
+    return Ok(DTest { name: joinedLits(title), mode, body, prelude: ps.prelude, span: Span { s: start.s, e: title.e } })
+  }
+  // server Api grants [net.listen(8080)] { get "/" (req) => "hi" }   (`server` is only special before a name)
+  if isIdentTok(start, "server") && nx.kind == KIdent { return Ok(DServer(serverDecl(&ps, doc)?)) }
+  // robot Arm = so101 { hz: 50Hz }   (`robot` is only special before `Name =`)
+  if isIdentTok(start, "robot") && nx.kind == KIdent && ps.p + 2 < ps.toks.len && isTok(ps.toks[ps.p + 2], "=") { return Ok(DRobot(robotDecl(&ps, doc)?)) }
+  // `voice agent Name { ... }`: a talking agent; `voice` is not a keyword elsewhere
+  let voice = isIdentTok(start, "voice") && nx.kind == KKw && nx.text == "agent"
+  if voice { ps.p += 1 }
+  if isAt(ps, "agent") {
+    ps.p += 1
+    let name = identWhat(&ps, "an agent name")?
+    // `agent Reader grants [fs.read("notes/")] { ... }`: what its tools may reach when it calls them
+    var grants: Option<GrantsClause> = None
+    if isIdentTok(cur(ps), "grants") && isTok(peekTok(ps, 1), "[") { grants = Some(grantsClause(&ps)?) }
+    let body = agentBody(&ps, voice)?
+    return Ok(DAgent { name: name.text, body, voice, grants, doc, prelude: ps.prelude, span: Span { s: start.s, e: name.e } })
+  }
+  if isAt(ps, "let") {
+    ps.p += 1
+    let name = ident(&ps)?
+    let ty = if eat(&ps, ":") { Some(typeExpr(&ps)?) } else { None }
+    expect(&ps, "=")?
+    let value = expr(&ps)?
+    return Ok(DConst { name: name.text, ty, value, prelude: ps.prelude, span: spanFrom(ps, start.s) })
+  }
+  if isAt(ps, "var") { return Err(failHere(ps, "top-level variables must be constants: use `let`")) }
+  match declHabit(ps) {
+    Some(e) => return Err(e),
+    None => {}
+  }
+  Err(failHere(ps, "expected a declaration (fn, tool fn, type, trait, agent, voice agent, server, robot, import, let, test), found '{cur(ps).text}'"))
+}
+
+fn robotDecl(ps: inout Parser, doc: Option<string>): Result<RobotDecl, LexErr> {
+  let start = cur(ps)
+  ps.p += 1
+  let name = identWhat(&ps, "a robot name")?
+  if !isUpperName(name.text) { return Err(lexErr("robot names start with an uppercase letter, like types: `robot Arm = so101`", name.s, name.e, [])) }
+  expect(&ps, "=")?
+  let of = identWhat(&ps, "a robot from the registry, like so101")?
+  var decl = RobotDecl { name: name.text, of: of.text, ofSpan: tspan(of), fields: [], doc, prelude: ps.prelude, span: Span { s: start.s, e: of.e } }
+  if isAt(ps, "\{") && !cur(ps).nl {
+    ps.p += 1
+    let saved = ps.noStruct
+    let savedArrow = ps.noArrow
+    ps.noStruct = false
+    ps.noArrow = false
+    let r = robotFields(&ps, &decl)
+    ps.noStruct = saved
+    ps.noArrow = savedArrow
+    r?
+    expect(&ps, "}")?
+  }
+  Ok(decl)
+}
+
+fn robotFields(ps: inout Parser, decl: inout RobotDecl): Result<bool, LexErr> {
+  while !isAt(ps, "}") {
+    let key = fieldName(&ps, "a robot field (world, port, calibration, scene, device, mesh, skills)")?
+    expect(&ps, ":")?
+    let value = expr(&ps)?
+    decl.fields.push(RobotField { name: key.text, value, span: tspan(key) })
+    if !eat(&ps, ",") && !cur(ps).nl { break }
+  }
+  Ok(true)
+}
+
+fn serverDecl(ps: inout Parser, doc: Option<string>): Result<ServerDecl, LexErr> {
+  let start = cur(ps)
+  ps.p += 1
+  let name = identWhat(&ps, "a server name")?
+  if !isUpperName(name.text) { return Err(lexErr("server names start with an uppercase letter, like agents: `server Api`", name.s, name.e, [])) }
+  var grants: Grant[] = []
+  var grantsSpan = Span { s: name.e, e: name.e }
+  if isIdentTok(cur(ps), "grants") {
+    let clause = grantsClause(&ps)?
+    grants = clause.items
+    grantsSpan = clause.span
+  }
+  var decl = ServerDecl { name: name.text, grants, grantsSpan, agents: None, tools: None, routes: [], ws: [], wsHandlers: [], telemetry: None, doc, prelude: ps.prelude, span: Span { s: start.s, e: name.e } }
+  expectWhat(&ps, "\{", "to start the server '{name.text}'")?
+  let saved = ps.noStruct
+  let savedArrow = ps.noArrow
+  ps.noStruct = false
+  ps.noArrow = false
+  let r = serverItems(&ps, &decl)
+  ps.noStruct = saved
+  ps.noArrow = savedArrow
+  r?
+  expect(&ps, "}")?
+  Ok(decl)
+}
+
+fn serverNames(ps: inout Parser): Result<NameSpan[], LexErr> {
+  var out: NameSpan[] = []
+  expect(&ps, "[")?
+  while !isAt(ps, "]") {
+    let t = identWhat(&ps, "a name")?
+    out.push(NameSpan { name: t.text, span: tspan(t) })
+    if !eat(&ps, ",") { break }
+  }
+  expect(&ps, "]")?
+  Ok(out)
+}
+
+type RoutePath = { path: string, params: string[], span: Span }
+
+/// `grants [net.listen(8080), model]` on a server, `grants [fs.read("notes/"), net.fetch("api.example.com")]` on a fn or
+/// an agent: capability names, each with a port or with plain strings (src/parser.ts grantsClause).
+fn grantsClause(ps: inout Parser): Result<GrantsClause, LexErr> {
+  let g0 = cur(ps)
+  ps.p += 1
+  expectWhat(&ps, "[", "after `grants`: `grants [fs.read(\"notes/\"), net.fetch(\"api.example.com\")]`")?
+  var items: Grant[] = []
+  while !isAt(ps, "]") {
+    let first = identWhat(&ps, "a capability (fs.read, fs.write, net.fetch, net.connect, net.listen, proc, env, model, db, js, py, mcp, spawn, mesh)")?
+    var gname = first.text
+    var e = first.e
+    while eat(&ps, ".") {
+      let part = identWhat(&ps, "a capability name")?
+      gname += "." + part.text
+      e = part.e
+    }
+    var arg = ""
+    var args: GrantArg[] = []
+    if eat(&ps, "(") {
+      while !isAt(ps, ")") {
+        let n = cur(ps)
+        if n.kind == KInt && arg == "" && args.len == 0 {
+          ps.p += 1
+          arg = n.val
+        } else if n.kind == KStr && arg == "" {
+          if n.parts.len != 1 || !plainParts(n) { return Err(lexErr("a grant names a fixed path, host, command or variable: a plain string, without \{interpolation}", n.s, n.e, [])) }
+          ps.p += 1
+          args.push(GrantArg { v: joinedLits(n), span: Span { s: n.s, e: n.e } })
+        } else {
+          return Err(lexErr("a capability takes a port (`net.listen(8080)`) or plain strings (`fs.read(\"notes/\", \"data/\")`)", n.s, n.e, []))
+        }
+        if !eat(&ps, ",") { break }
+      }
+      e = expect(&ps, ")")?.e
+    }
+    items.push(Grant { name: gname, arg, args, span: Span { s: first.s, e } })
+    if !eat(&ps, ",") { break }
+  }
+  Ok(GrantsClause { items, span: Span { s: g0.s, e: expect(&ps, "]")?.e } })
+}
+
+fn routePath(ps: inout Parser): Result<RoutePath, LexErr> {
+  let t = cur(ps)
+  if t.kind != KStr || !plainParts(t) { return Err(failHere(ps, "expected the path as a plain string: `get \"/hello/:name\" (req) => ...`")) }
+  ps.p += 1
+  let text = joinedLits(t)
+  let span = tspan(t)
+  if !text.startsWith("/") {
+    return Err(errFix("a route path starts with '/': \"{text}\"", span.s, span.e, [], fixAt(span.s, span.e, jsonStr("/" + text), "add the leading /")))
+  }
+  var params: string[] = []
+  let segs = text.split("/")
+  let nameRe = regex("^[A-Za-z_][A-Za-z0-9_]*$", "")
+  let plainRe = regex("^[A-Za-z0-9._~!$&'()+,;=@-]*$", "")
+  var k = 1
+  while k < segs.len {
+    let seg = segs[k]
+    if seg.startsWith("*") {
+      // *name: the rest of the path, one or more segments ("a/b.css"), only last
+      let p = seg.slice(1, seg.len)
+      if !reTest(nameRe, p) { return Err(lexErr("a rest parameter is '*' and a name: '{seg}' in \"{text}\"", span.s, span.e, [])) }
+      if k != segs.len - 1 { return Err(lexErr("'{seg}' takes the rest of the path, so it comes last in \"{text}\"", span.s, span.e, [])) }
+      if params.contains(p) { return Err(lexErr("path parameter ':{p}' appears twice in \"{text}\"", span.s, span.e, [])) }
+      params.push(p)
+    } else if seg.startsWith(":") {
+      let p = seg.slice(1, seg.len)
+      if !reTest(nameRe, p) { return Err(lexErr("a path parameter is ':' and a name: '{seg}' in \"{text}\"", span.s, span.e, [])) }
+      if params.contains(p) { return Err(lexErr("path parameter ':{p}' appears twice in \"{text}\"", span.s, span.e, [])) }
+      params.push(p)
+    } else if !reTest(plainRe, seg) {
+      return Err(lexErr("'{seg}' is not a plain path segment in \"{text}\" (letters, digits and - . _ ~; parameters are :name, the rest of the path *name)", span.s, span.e, []))
+    }
+    k += 1
+  }
+  Ok(RoutePath { path: text, params, span })
+}
+
+fn httpMethod(key: string): string => match key {
+  "get" => "GET"
+  "post" => "POST"
+  "put" => "PUT"
+  "patch" => "PATCH"
+  "delete" => "DELETE"
+  _ => ""
+}
+
+/// A type as the ws handler checks write it (src/parser.ts wsHandlers typeText).
+fn wsTypeText(t: TypeExpr): string => match t {
+  TArray { elem, span: _ } => wsTypeText(elem) + "[]"
+  TFn { params, ret, span: _ } => {
+    var ps: string[] = []
+    for x in params { ps.push(wsTypeText(x)) }
+    "(" + join(ps, ", ") + ") => " + wsTypeText(ret)
+  }
+  TName { name, args, span: _ } => if args.len == 0 { name } else {
+    var xs: string[] = []
+    for x in args { xs.push(wsTypeText(x)) }
+    name + "<" + join(xs, ", ") + ">"
+  }
+}
+
+/// The positional parameters of a ws handler: (name, type).
+fn wsPositional(k: string): (string, string)[] => match k {
+  "open" => [("c", "WsPeer")]
+  "message" => [("c", "WsPeer"), ("m", "WsMessage")]
+  _ => [("c", "WsPeer"), ("code", "int"), ("reason", "string")]
+}
+
+/// The block of `ws "/room/:id" \{ ... }` (src/parser.ts wsHandlers): options and the open / message / close handlers.
+fn wsHandlers(ps: inout Parser, key: Tok, p: RoutePath, index: int): Result<WsHandlerDecl, LexErr> {
+  var decl = WsHandlerDecl { path: p.path, params: p.params, maxMessage: None, maxBuffered: None, onSlow: None, idleMs: None, open: None, message: FnDecl { name: "", typeParams: [], bounds: None, params: [], ret: None, body: EBreak(tspan(key)), arrow: false, doc: None, tool: false, isRoute: true, guarded: false, extern: false, module: None, grants: None, prelude: ps.prelude, span: tspan(key) }, close: None, data: None, span: Span { s: key.s, e: p.span.e } }
+  var hasMessage = false
+  expect(&ps, "\{")?
+  eatSemis(&ps)
+  while !isAt(ps, "}") {
+    let k = identWhat(&ps, "a ws handler (open, message, close) or an option (maxMessage, maxBuffered, onSlow, idle)")?
+    if k.text == "maxMessage" || k.text == "maxBuffered" || k.text == "onSlow" || k.text == "idle" {
+      expectWhat(&ps, ":", "after '{k.text}'")?
+      let seen = if k.text == "idle" { decl.idleMs.isSome() } else if k.text == "onSlow" { decl.onSlow.isSome() } else if k.text == "maxMessage" { decl.maxMessage.isSome() } else { decl.maxBuffered.isSome() }
+      if seen { return Err(lexErr("'{k.text}' is set twice", k.s, k.e, [])) }
+      let v = cur(ps)
+      if k.text == "onSlow" {
+        if v.kind != KIdent || (v.text != "drop" && v.text != "close") { return Err(lexErr("onSlow is drop (skip that message for a client whose queue is full) or close (close it with 1013)", v.s, v.e, [])) }
+        decl.onSlow = Some(v.text)
+      } else if k.text == "idle" {
+        if v.kind != KDuration { return Err(lexErr("idle is a duration: `idle: 120s`", v.s, v.e, [])) }
+        if v.num != float(int(v.num)) { return Err(lexErr("idle is a whole number of milliseconds", v.s, v.e, [])) }
+        if v.num < 1000.0 { return Err(lexErr("idle is at least 1s", v.s, v.e, [])) }
+        decl.idleMs = Some(int(v.num))
+      } else {
+        if v.kind != KInt { return Err(lexErr("{k.text} is a number of bytes: `{k.text}: 65536`", v.s, v.e, [])) }
+        let n = parseInt(v.val).or(0)
+        if n < 1 || n > 1073741824 { return Err(lexErr("{k.text} is between 1 and 1073741824 bytes", v.s, v.e, [])) }
+        if k.text == "maxMessage" { decl.maxMessage = Some(n) } else { decl.maxBuffered = Some(n) }
+      }
+      ps.p += 1
+    } else if k.text == "open" || k.text == "message" || k.text == "close" {
+      let twice = if k.text == "open" { decl.open.isSome() } else if k.text == "message" { hasMessage } else { decl.close.isSome() }
+      if twice { return Err(lexErr("'{k.text}' is declared twice in ws \"{p.path}\"", k.s, k.e, [])) }
+      let want = wsPositional(k.text)
+      var names: string[] = []
+      for w in want { names.push(w.0) }
+      var params: Param[] = []
+      expectWhat(&ps, "(", "after '{k.text}': `{k.text}({join(names, ", ")})`")?
+      while !isAt(ps, ")") {
+        let pn = identWhat(&ps, "a parameter name")?
+        let i = params.len
+        if i < want.len {
+          if isAt(ps, ":") { return Err(failHere(ps, "'{pn.text}' is always a {want[i].1} here; write it without a type")) }
+          params.push(Param { name: pn.text, ty: TName { name: want[i].1, args: [], span: tspan(pn) }, inout: false, doc: None, default: None, span: tspan(pn) })
+        } else if i == want.len && k.text != "open" {
+          let io = k.text == "message"
+          let ioText = if io { "inout " } else { "" }
+          expectWhat(&ps, ":", "the connection's data needs its type: `{pn.text}: {ioText}T` (T is what open returns)")?
+          let got = isIdentTok(cur(ps), "inout") && (peekTok(ps, 1).kind == KIdent || isTok(peekTok(ps, 1), "("))
+          if got { ps.p += 1 }
+          if got != io {
+            let at = ps.toks[ps.p - 1]
+            let msg = if io { "message changes the connection's data in place: `{pn.text}: inout T`" } else { "close sees the data last and cannot change it: `{pn.text}: T` (no inout)" }
+            return Err(lexErr(msg, at.s, at.e, []))
+          }
+          let ty = typeExpr(&ps)?
+          params.push(Param { name: pn.text, ty, inout: io, doc: None, span: Span { s: pn.s, e: typeSpan(ty).e }, default: None })
+        } else {
+          let msg = if k.text == "open" { "open takes one parameter, the connection: `open(c)`" } else { "{k.text} takes {join(names, ", ")} and, when open returns the connection's data, that data" }
+          return Err(lexErr(msg, pn.s, pn.e, []))
+        }
+        if !eat(&ps, ",") { break }
+      }
+      expect(&ps, ")")?
+      let ret = if eat(&ps, ":") { Some(typeExpr(&ps)?) } else { None }
+      match ret {
+        Some(r) => if k.text != "open" {
+          let rs = typeSpan(r)
+          return Err(lexErr("{k.text} returns nothing; only open returns a value (the connection's data)", rs.s, rs.e, []))
+        }
+        None => {}
+      }
+      var body = EBreak(tspan(k))
+      if eat(&ps, "=>") {
+        body = expr(&ps)?
+      } else if isAt(ps, "\{") {
+        body = block(&ps)?
+      } else {
+        return Err(failHere(ps, "expected '=>' or '\{' to start {k.text}"))
+      }
+      let f = FnDecl { name: "__ws{index}_{k.text}", typeParams: [], bounds: None, params, ret, body, arrow: false, doc: None, tool: false, isRoute: true, guarded: false, extern: false, module: None, grants: None, prelude: ps.prelude, span: tspan(k) }
+      if k.text == "open" {
+        decl.open = Some(f)
+        decl.data = ret
+      } else if k.text == "message" {
+        decl.message = f
+        hasMessage = true
+      } else { decl.close = Some(f) }
+    } else {
+      return Err(lexErr("'{k.text}' is not a ws handler (open, message, close) or option (maxMessage, maxBuffered, onSlow, idle)", k.s, k.e, []))
+    }
+    eatSemis(&ps)
+  }
+  let end = expect(&ps, "}")?
+  if !hasMessage { return Err(lexErr("ws \"{p.path}\" needs a message handler: `message(c, m) \{ ... }`", key.s, end.e, [])) }
+  for h in ["message", "close"] {
+    let f = if h == "message" { Some(decl.message) } else { decl.close }
+    match f {
+      Some(fd) => {
+        let n = wsPositional(h).len
+        if fd.params.len > n {
+          let d = fd.params[n]
+          match decl.data {
+            None => return Err(lexErr("{h} takes the connection's data, but open does not return any: write `open(c): {wsTypeText(d.ty)} => ...`", d.span.s, d.span.e, []))
+            Some(t) => if wsTypeText(d.ty) != wsTypeText(t) {
+              let ds = typeSpan(d.ty)
+              return Err(lexErr("the connection's data is a {wsTypeText(t)} (what open returns), not {wsTypeText(d.ty)}", ds.s, ds.e, []))
+            }
+          }
+        }
+      }
+      None => {}
+    }
+  }
+  Ok(decl)
+}
+
+fn serverItems(ps: inout Parser, decl: inout ServerDecl): Result<bool, LexErr> {
+  eatSemis(&ps)
+  while !isAt(ps, "}") {
+    let key = identWhat(&ps, "a route (get, post, put, patch, delete, ws) or a field (agents, tools, telemetry)")?
+    let method = httpMethod(key.text)
+    if key.text == "telemetry" {
+      expect(&ps, ":")?
+      if decl.telemetry.isSome() { return Err(lexErr("'telemetry' is set twice", key.s, key.e, [])) }
+      decl.telemetry = Some(AgentOpt { key: "telemetry", span: tspan(key), value: optValue(&ps)? })
+    } else if key.text == "agents" || key.text == "tools" {
+      expect(&ps, ":")?
+      let set = if key.text == "agents" { decl.agents.isSome() } else { decl.tools.isSome() }
+      if set { return Err(lexErr("'{key.text}' is set twice", key.s, key.e, [])) }
+      let ns = serverNames(&ps)?
+      if key.text == "agents" { decl.agents = Some(ns) } else { decl.tools = Some(ns) }
+    } else if key.text == "ws" {
+      let p = routePath(&ps)?
+      if isAt(ps, "\{") {
+        decl.wsHandlers.push(wsHandlers(&ps, key, p, decl.wsHandlers.len)?)
+        eatSemis(&ps)
+        continue
+      }
+      if p.params.len > 0 { return Err(lexErr("a ws path answered by an agent has no :parameters (a ws block with handlers may: `ws \"/room/:id\" \{ message(c, m) \{...} }`)", p.span.s, p.span.e, [])) }
+      expectWhat(&ps, "=", "after the ws path: `ws \"/voice\" = VoiceAgent`")?
+      let a = identWhat(&ps, "an agent name")?
+      decl.ws.push(WsRouteDecl { path: p.path, agent: NameSpan { name: a.text, span: tspan(a) }, span: Span { s: key.s, e: a.e } })
+    } else if method != "" {
+      let p = routePath(&ps)?
+      // (req): the request, typed Request; leave it out when the handler does not read it
+      var params: NameSpan[] = []
+      if eat(&ps, "(") {
+        while !isAt(ps, ")") {
+          let pn = identWhat(&ps, "a parameter name: (req)")?
+          if isAt(ps, ":") { return Err(failHere(ps, "the handler's parameter is always a Request; write `({pn.text})` without a type")) }
+          params.push(NameSpan { name: pn.text, span: tspan(pn) })
+          if !eat(&ps, ",") { break }
+        }
+        expect(&ps, ")")?
+        if params.len > 1 { return Err(lexErr("a handler takes one parameter, the request: `(req)`", params[1].span.s, params[1].span.e, [])) }
+      }
+      let ret = if eat(&ps, ":") { Some(typeExpr(&ps)?) } else { None }
+      var body = EBreak(tspan(key))
+      if eat(&ps, "=>") {
+        body = expr(&ps)?
+      } else if isAt(ps, "\{") {
+        body = block(&ps)?
+      } else {
+        return Err(failHere(ps, "expected '=>' or '\{' to start the handler of {key.text} \"{p.path}\""))
+      }
+      let span = Span { s: key.s, e: p.span.e }
+      var fps: Param[] = []
+      for x in params { fps.push(Param { name: x.name, ty: TName { name: "Request", args: [], span: x.span }, inout: false, doc: None, default: None, span: x.span }) }
+      let f = FnDecl {
+        name: "route:{decl.routes.len}",
+        typeParams: [],
+        bounds: None,
+        params: fps,
+        ret,
+        body,
+        arrow: ret.isNone(),
+        doc: None,
+        tool: false,
+        isRoute: true,
+        guarded: false,
+        extern: false,
+        module: None,
+        grants: None,
+        prelude: ps.prelude,
+        span,
+      }
+      decl.routes.push(RouteDecl { method, path: p.path, params: p.params, fnDecl: f, span })
+    } else {
+      return Err(lexErr("'{key.text}' is not a route or a server field (get, post, put, patch, delete, ws, agents, tools)", key.s, key.e, []))
+    }
+    eatSemis(&ps)
+  }
+  Ok(true)
+}
+
+/// `<A, B: Show + Ord>`; the bounds are left in ps.lastBounds.
+fn typeParams(ps: inout Parser): Result<string[], LexErr> {
+  var out: string[] = []
+  ps.lastBounds = None
+  var bounds: BoundList[] = []
+  var any = false
+  if eat(&ps, "<") {
+    while true {
+      let name = identWhat(&ps, "a type parameter")?.text
+      out.push(name)
+      if eat(&ps, ":") {
+        var bs: NameSpan[] = []
+        while true {
+          let b = identWhat(&ps, "a trait name")?
+          bs.push(NameSpan { name: b.text, span: tspan(b) })
+          if !eat(&ps, "+") { break }
+        }
+        // a repeated name replaces its bounds in place, as assigning an object key does
+        var found = false
+        var k = 0
+        while k < bounds.len {
+          if bounds[k].param == name {
+            bounds[k].bounds = bs
+            found = true
+          }
+          k += 1
+        }
+        if !found { bounds.push(BoundList { param: name, bounds: bs }) }
+        any = true
+        ps.lastBounds = Some(bounds)
+      }
+      if !eat(&ps, ",") { break }
+    }
+    expect(&ps, ">")?
+  }
+  Ok(out)
+}
+
+/// One parameter list entry `name: [inout] Type` (shared by fn and trait methods).
+fn param(ps: inout Parser): Result<Param, LexErr> {
+  let pn = identWhat(&ps, "a parameter name")?
+  expectWhat(&ps, ":", "after parameter '{pn.text}' (parameters need types)")?
+  var inout = false
+  if isIdentTok(cur(ps), "inout") && (peekTok(ps, 1).kind == KIdent || isTok(peekTok(ps, 1), "(")) {
+    inout = true
+    ps.p += 1
+  }
+  let ty = typeExpr(&ps)?
+  Ok(Param { name: pn.text, ty, inout, doc: tokDoc(pn), span: Span { s: pn.s, e: typeSpan(ty).e }, default: None })
+}
+
+fn traitDecl(ps: inout Parser, doc: Option<string>): Result<Decl, LexErr> {
+  let start = cur(ps)
+  ps.p += 1
+  let name = identWhat(&ps, "a trait name")?
+  if !isUpperName(name.text) { return Err(lexErr("trait names start with an uppercase letter", name.s, name.e, [])) }
+  if isAt(ps, "<") { return Err(failHere(ps, "a trait takes no type parameters yet; use `Self` for the type that satisfies it")) }
+  expectWhat(&ps, "\{", "to start the trait '{name.text}'")?
+  var methods: TraitMethod[] = []
+  eatSemis(&ps)
+  while !isAt(ps, "}") {
+    let ms = cur(ps)
+    if !isAt(ps, "fn") { return Err(failHere(ps, "a trait lists methods: `fn show(x: Self): string`")) }
+    ps.p += 1
+    let mn = identWhat(&ps, "a method name")?
+    if isAt(ps, "<") { return Err(failHere(ps, "a trait method cannot be generic")) }
+    expect(&ps, "(")?
+    var params: Param[] = []
+    while !isAt(ps, ")") {
+      var pm = param(&ps)?
+      pm.doc = None
+      params.push(pm)
+      if !eat(&ps, ",") { break }
+    }
+    expect(&ps, ")")?
+    let ret = if eat(&ps, ":") { Some(typeExpr(&ps)?) } else { None }
+    if isAt(ps, "\{") || isAt(ps, "=>") { return Err(failHere(ps, "a trait method has no body: each type writes its own (`fn Point.show(p: Point): string \{ ... }`)")) }
+    methods.push(TraitMethod { name: mn.text, params, ret, doc: tokDoc(ms), span: Span { s: ms.s, e: ps.toks[ps.p - 1].e } })
+    eatSemis(&ps)
+  }
+  expect(&ps, "}")?
+  Ok(DTrait { name: name.text, methods, doc, prelude: ps.prelude, span: Span { s: start.s, e: name.e } })
+}
+
+fn fnDecl(ps: inout Parser, doc: Option<string>, extern: bool): Result<FnDecl, LexErr> {
+  let start = cur(ps)
+  var guarded = false
+  var isTool = false
+  if isIdentTok(cur(ps), "guarded") {
+    guarded = true
+    ps.p += 1
+  }
+  if eat(&ps, "tool") { isTool = true }
+  expect(&ps, "fn")?
+  let nameTok = identWhat(&ps, "a function name")?
+  var name = nameTok.text
+  var nameEnd = nameTok.e
+  // `fn string.shout(s: string)` declares a method: callable as s.shout()
+  if eat(&ps, ".") {
+    let method = identWhat(&ps, "a method name")?
+    name = "{name}.{method.text}"
+    nameEnd = method.e
+  }
+  let tps = typeParams(&ps)?
+  let bounds = ps.lastBounds
+  expect(&ps, "(")?
+  var params: Param[] = []
+  while !isAt(ps, ")") {
+    var pm = param(&ps)?
+    // `size: int = 3`: a default, for calls that leave the parameter out
+    if eat(&ps, "=") {
+      let d = expr(&ps)?
+      pm.span = Span { s: pm.span.s, e: exprSpan(d).e }
+      pm.default = Some(d)
+    }
+    params.push(pm)
+    if !eat(&ps, ",") { break }
+  }
+  expect(&ps, ")")?
+  var ret: Option<TypeExpr> = None
+  if eat(&ps, ":") {
+    // `(int, int) => (1, 2)`: a tuple return type and an arrow body, not a function type
+    let at = ps.p
+    match typeExpr(&ps) {
+      Ok(t) => { ret = Some(t) }
+      Err(e) => {
+        if !isTok(ps.toks[at], "(") { return Err(e) }
+        ps.p = at
+        ret = Some(tupleType(&ps)?)
+        if !isAt(ps, "=>") { return Err(e) }
+      }
+    }
+  }
+  // `fn note(name: string): string grants [fs.read("notes/")] => ...`: all it (and everything it calls) may reach
+  var grants: Option<GrantsClause> = None
+  if isIdentTok(cur(ps), "grants") && isTok(peekTok(ps, 1), "[") {
+    let g = grantsClause(&ps)?
+    if extern { return Err(lexErr("an extern fn has no body to hold to grants", g.span.s, g.span.e, ["put the grants on the fn that calls it"])) }
+    grants = Some(g)
+  }
+  var body = EBlock { stmts: [], span: Span { s: nameTok.s, e: nameEnd } }
+  var arrow = false
+  if extern {
+    if isAt(ps, "\{") || isAt(ps, "=>") { return Err(failHere(ps, "an extern fn has no body: the host provides it")) }
+  } else if eat(&ps, "=>") {
+    arrow = true
+    body = expr(&ps)?
+  } else {
+    let t = cur(ps)
+    let nx = peekTok(ps, 1)
+    if isAt(ps, "-") && isTok(nx, ">") && nx.s == t.e {
+      // the Rust / Python / Swift habit
+      let msg = "Tin writes the return type after a colon: `fn f(x: int): int`"
+      if ret.isNone() { return Err(errFix(msg, t.s, nx.e, [], fixAt(ps.toks[ps.p - 1].e, nx.e, ":", "use :"))) }
+      // `fn f(): int -> ...`: the type is there already, so the arrow starts the body
+      let body = peekTok(ps, 2)
+      let fix = if isTok(body, "\{") { fixAt(t.s, body.s, "", "remove ->") } else { fixAt(t.s, nx.e, "=>", "use =>") }
+      return Err(errFix(msg, t.s, nx.e, ["the body follows the type: `\{ ... }`, or `=>` and one value"], fix))
+    }
+    if !isAt(ps, "\{") { return Err(failHere(ps, "expected '\{' or '=>' to start the body of '{name}'")) }
+    body = block(&ps)?
+  }
+  Ok(FnDecl {
+    name,
+    typeParams: tps,
+    bounds,
+    params,
+    ret,
+    body,
+    arrow,
+    doc,
+    tool: isTool,
+    isRoute: false,
+    guarded,
+    extern,
+    module: None,
+    grants,
+    prelude: ps.prelude,
+    span: Span { s: start.s, e: nameEnd },
+  })
+}
+
+/// The types and traits the standard library declares, so no fix gives a program's own one of these names
+/// (tests/safe-fixes.test.ts keeps the list complete).
+fn stdDeclName(name: string): bool => ["AgentError", "Audio", "AudioIn", "AudioOut", "Bytes", "Datagram", "Eq", "ExecCommand", "ExecProcess", "ExecResult", "FileStat", "HttpResponse", "Json", "Map", "MessagePart", "ModelReply", "Option", "Ord", "Result", "Session", "Set", "Show", "SqlText", "SqlValue", "TcpConn", "TcpListener", "TokenUsage", "UdpSocket", "VoiceEvent", "WsConn", "WsMessage"].contains(name)
+
+/// A declaration written the way another language spells it (`struct P {`, `func f`, `pub fn`): Tin's spelling,
+/// with a fix when one edit gets there. None when the token is no such habit.
+fn declHabit(ps: Parser): Option<LexErr> {
+  let w = cur(ps)
+  let nx = peekTok(ps, 1)
+  if w.kind != KIdent { return None }
+  let swap = (msg: string, text: string) => errFix(msg, w.s, w.e, [], fixAt(w.s, w.e, text, "use {text}"))
+  let named = nx.kind == KIdent
+  if named && (w.text == "func" || w.text == "function" || w.text == "def" || w.text == "fun") { return Some(swap("Tin declares a function with `fn`, not `{w.text}`", "fn")) }
+  if named && w.text == "const" { return Some(swap("Tin writes a constant as `let`", "let")) }
+  let taken = named && stdDeclName(nx.text)
+  let takenNote = if taken { ["{nx.text} is the standard library's: give yours another name"] } else { [] }
+  if named && (w.text == "interface" || w.text == "protocol") {
+    let msg = "Tin calls " + (if w.text == "interface" { "an interface" } else { "a protocol" }) + " a trait: `trait Named \{ fn name(x: Self): string }`"
+    return Some(if taken { lexErr(msg, w.s, w.e, takenNote) } else { swap(msg, "trait") })
+  }
+  if named && (w.text == "struct" || w.text == "class" || w.text == "record") {
+    let msg = "Tin declares a record type as `type {nx.text} = \{ x: int }`, not `{w.text} {nx.text} \{ ... }`"
+    let notes = if w.text == "class" { ["methods are plain functions named after the type: `fn {nx.text}.name(p: {nx.text}): string`"] } else { [] }
+    let brace = peekTok(ps, 2)
+    if isTok(brace, "\{") && !taken { return Some(errFix(msg, w.s, w.e, notes, fixAt(w.s, brace.s, "type {nx.text} = ", "use type {nx.text} ="))) }
+    var all = notes
+    for n in takenNote { all.push(n) }
+    return Some(lexErr(msg, w.s, w.e, all))
+  }
+  if named && w.text == "enum" { return Some(lexErr("Tin writes an enum as a sum type: `type {nx.text} = Red | Green`", w.s, w.e, ["a variant can carry fields: `type Shape = Circle \{ r: float } | Square \{ side: float }`"])) }
+  if named && w.text == "impl" { return Some(lexErr("Tin has no impl blocks: a method is a function named after its type, `fn P.area(p: P): float`", w.s, w.e, [])) }
+  if (w.text == "pub" || w.text == "export") && (nx.kind == KKw || (named && (nx.text == "trait" || nx.text == "server" || nx.text == "robot" || nx.text == "guarded" || nx.text == "resource"))) {
+    return Some(errFix("Tin has no `{w.text}`: every top-level name is visible to the files that import it", w.s, w.e, [], fixAt(w.s, nx.s, "", "remove {w.text}")))
+  }
+  None
+}
+
+fn typeDecl(ps: inout Parser, doc: Option<string>): Result<TypeDecl, LexErr> {
+  let start = expect(&ps, "type")?
+  let name = identWhat(&ps, "a type name")?
+  if !isUpperName(name.text) { return Err(lexErr("type names start with an uppercase letter", name.s, name.e, [])) }
+  let tps = typeParams(&ps)?
+  match ps.lastBounds {
+    Some(bl) => {
+      let b = bl[0]
+      return Err(lexErr("a type's parameters take no bounds; put `{b.param}: {b.bounds[0].name}` on the functions that need it", b.bounds[0].span.s, b.bounds[0].span.e, []))
+    }
+    None => {}
+  }
+  if isAt(ps, "\{") {
+    let t = cur(ps)
+    return Err(errFix("expected '=' before the fields: `type {name.text} = \{ ... }`", t.s, t.e, [], fixAt(t.s, t.s, "= ", "add '='")))
+  }
+  expect(&ps, "=")?
+  if isAt(ps, "\{") {
+    let fs = fields(&ps)?
+    return Ok(TypeDecl { name: name.text, typeParams: tps, def: DefStruct(fs), doc, prelude: ps.prelude, span: Span { s: start.s, e: name.e }, resource: false })
+  }
+  var variants: VariantDecl[] = []
+  eat(&ps, "|")
+  while true {
+    let vn = identWhat(&ps, "a variant name")?
+    if !isUpperName(vn.text) { return Err(lexErr("variant names start with an uppercase letter", vn.s, vn.e, [])) }
+    var fs: FieldDecl[] = []
+    var positional = false
+    if isAt(ps, "\{") && !cur(ps).nl {
+      fs = fields(&ps)?
+    } else if isAt(ps, "(") && !cur(ps).nl {
+      positional = true
+      ps.p += 1
+      while !isAt(ps, ")") {
+        let t = typeExpr(&ps)?
+        let fname = if fs.len == 0 { "value" } else { "value{fs.len + 1}" }
+        fs.push(FieldDecl { name: fname, ty: t, doc: None, span: typeSpan(t) })
+        if !eat(&ps, ",") { break }
+      }
+      expect(&ps, ")")?
+      if fs.len == 0 { return Err(lexErr("empty () on a variant; drop the parentheses", vn.s, vn.e, [])) }
+    }
+    variants.push(VariantDecl { name: vn.text, positional, fields: fs, span: tspan(vn) })
+    if !eat(&ps, "|") { break }
+  }
+  Ok(TypeDecl { name: name.text, typeParams: tps, def: DefEnum(variants), doc, prelude: ps.prelude, span: Span { s: start.s, e: name.e }, resource: false })
+}
+
+fn fields(ps: inout Parser): Result<FieldDecl[], LexErr> {
+  expect(&ps, "\{")?
+  var out: FieldDecl[] = []
+  while !isAt(ps, "}") {
+    let fname = fieldName(&ps, "a field name")?
+    expect(&ps, ":")?
+    let ty = typeExpr(&ps)?
+    out.push(FieldDecl { name: fname.text, ty, doc: tokDoc(fname), span: Span { s: fname.s, e: typeSpan(ty).e } })
+    if !eat(&ps, ",") && !eat(&ps, ";") && !cur(ps).nl && !isAt(ps, "}") { return Err(failHere(ps, "expected ',' or a new line between fields")) }
+  }
+  expect(&ps, "}")?
+  Ok(out)
+}
+
+fn agentBody(ps: inout Parser, voice: bool): Result<AgentBody, LexErr> {
+  let start = expectWhat(&ps, "\{", "to start the agent body")?
+  var body = AgentBody { model: None, system: None, maxTurns: None, tokenBudget: None, budgetKey: None, code: None, voice: None, restartAfter: None, tools: [], handlers: [], opts: [], span: tspan(start) }
+  let saved = ps.noStruct
+  let savedArrow = ps.noArrow
+  ps.noStruct = false
+  ps.noArrow = false
+  let r = agentFields(&ps, &body, voice)
+  ps.noStruct = saved
+  ps.noArrow = savedArrow
+  r?
+  expect(&ps, "}")?
+  Ok(body)
+}
+
+fn agentFields(ps: inout Parser, body: inout AgentBody, voice: bool): Result<bool, LexErr> {
+  while !isAt(ps, "}") {
+    let key = identWhat(&ps, "an agent field (model, system, tools, maxTurns, tokenBudget, code) or `on`")?
+    if key.text == "on" {
+      let event = identWhat(&ps, "an event name (text, toolCall, toolResult)")?
+      var params: NameSpan[] = []
+      if eat(&ps, "(") {
+        while !isAt(ps, ")") {
+          let pn = identWhat(&ps, "a parameter name")?
+          params.push(NameSpan { name: pn.text, span: tspan(pn) })
+          if !eat(&ps, ",") { break }
+        }
+        expect(&ps, ")")?
+      }
+      let hb = if eat(&ps, "=>") { expr(&ps)? } else { block(&ps)? }
+      body.handlers.push(AgentHandler { event: event.text, params, body: hb, span: Span { s: key.s, e: event.e } })
+    } else {
+      expect(&ps, ":")?
+      let k = key.text
+      if k == "model" {
+        body.model = Some(expr(&ps)?)
+      } else if k == "system" {
+        body.system = Some(expr(&ps)?)
+      } else if k == "maxTurns" {
+        body.maxTurns = Some(expr(&ps)?)
+      } else if k == "tokenBudget" || k == "maxTokens" {
+        body.budgetKey = Some(tspan(key))
+        body.tokenBudget = Some(expr(&ps)?)
+      } else if k == "code" {
+        body.code = Some(expr(&ps)?)
+      } else if voice && k == "voice" {
+        body.voice = Some(expr(&ps)?)
+      } else if voice && k == "restartAfter" {
+        body.restartAfter = Some(expr(&ps)?)
+      } else if isAgentOpt(k) && (!voice || k == "effort") {
+        // a voice agent takes one request option, effort: (the realtime models' reasoning effort)
+        body.opts.push(AgentOpt { key: k, span: tspan(key), value: optValue(&ps)? })
+      } else if k == "tools" {
+        expect(&ps, "[")?
+        while !isAt(ps, "]") {
+          let t = identWhat(&ps, "a tool fn or agent name")?
+          var name = t.text
+          var span = tspan(t)
+          // tools: [files.read] names a tool fn of a module or package imported as `files`; tools: [arm.tool()]
+          // would hand the agent a copy of the robot, so a call there is refused
+          if eat(&ps, ".") {
+            let m = fieldName(&ps, "a tool fn or agent name")?
+            if isAt(ps, "(") || m.kind == KKw { return Err(lexErr("tools name fns or agents; '{t.text}.…' would hand the agent a copy of a value (Tin values are copies), so a robot's tool could not move the program's robot or pass its safety gate", t.s, t.e, ["let the agent drive the robot instead: arm.drive(Driver, goal, turns) — each turn it sees the joints and the cameras (arm.look) and answers one command the gate checks"])) }
+            name = t.text + "." + m.text
+            span = Span { s: t.s, e: m.e }
+          }
+          body.tools.push(NameSpan { name, span })
+          if !eat(&ps, ",") { break }
+        }
+        expect(&ps, "]")?
+      } else if voice {
+        return Err(lexErr("unknown voice agent field '{k}' (expected model, system, voice, tools, restartAfter, effort, or an `on` handler)", key.s, key.e, []))
+      } else {
+        return Err(lexErr("unknown agent field '{k}' (expected model, system, tools, maxTurns, tokenBudget, code, an option such as thinking, effort, stop, toolChoice, cache, headers or body, or an `on` handler)", key.s, key.e, []))
+      }
+    }
+    if !eat(&ps, ",") && !eat(&ps, ";") && !cur(ps).nl && !isAt(ps, "}") {
+      let prev = ps.toks[ps.p - 1]
+      let t = cur(ps)
+      return Err(errFix("expected ',' or a new line between agent fields", t.s, t.e, [], fixAt(prev.e, prev.e, ",", "add ','")))
+    }
+  }
+  Ok(true)
+}
+
+/// An agent option's value: `{ key: value, ... }` (keys are names or plain strings, values nest) or an expression.
+fn optValue(ps: inout Parser): Result<OptValue, LexErr> {
+  if !isAt(ps, "\{") { return Ok(OptExpr(expr(&ps)?)) }
+  let start = expect(&ps, "\{")?
+  var entries: AgentOpt[] = []
+  let saved = ps.noStruct
+  let savedArrow = ps.noArrow
+  ps.noStruct = false
+  ps.noArrow = false
+  let r = optEntries(&ps, &entries)
+  ps.noStruct = saved
+  ps.noArrow = savedArrow
+  r?
+  let end = expect(&ps, "}")?
+  Ok(OptObject(OptObj { entries, span: Span { s: start.s, e: end.e } }))
+}
+
+fn optEntries(ps: inout Parser, entries: inout AgentOpt[]): Result<bool, LexErr> {
+  while !isAt(ps, "}") {
+    let t = cur(ps)
+    var key = ""
+    if t.kind == KStr {
+      if t.parts.len != 1 || !plainParts(t) { return Err(lexErr("an option key cannot contain \{interpolation}", t.s, t.e, [])) }
+      key = joinedLits(t)
+      ps.p += 1
+    } else {
+      key = fieldName(&ps, "an option key (a name or a plain string)")?.text
+    }
+    expect(&ps, ":")?
+    entries.push(AgentOpt { key, span: tspan(t), value: optValue(&ps)? })
+    if !eat(&ps, ",") && !cur(ps).nl && !isAt(ps, "}") { return Err(failHere(ps, "expected ',' or a new line between option entries")) }
+  }
+  Ok(true)
+}
+
+// ── types ─────────────────────────────────────────────────────────────────
+
+/// `(A, B)` alone, without reading a following `=>` as a function type.
+fn tupleType(ps: inout Parser): Result<TypeExpr, LexErr> {
+  let start = cur(ps)
+  expect(&ps, "(")?
+  var items: TypeExpr[] = []
+  while !isAt(ps, ")") {
+    items.push(typeExpr(&ps)?)
+    if !eat(&ps, ",") { break }
+  }
+  expect(&ps, ")")?
+  if items.len == 1 { return Ok(items[0]) }
+  Ok(TName { name: "()", args: items, span: spanFrom(ps, start.s) })
+}
+
+fn typeExpr(ps: inout Parser): Result<TypeExpr, LexErr> {
+  let start = cur(ps)
+  var t = TName { name: "", args: [], span: tspan(start) }
+  if eat(&ps, "(") {
+    // function type: (int, string) => bool   (parameter names are allowed and ignored)
+    var params: TypeExpr[] = []
+    while !isAt(ps, ")") {
+      if cur(ps).kind == KIdent && isTok(peekTok(ps, 1), ":") { ps.p += 2 }
+      params.push(typeExpr(&ps)?)
+      if !eat(&ps, ",") { break }
+    }
+    expect(&ps, ")")?
+    // (int) -> int (Rust, Swift, Haskell): Tin writes =>
+    if isAt(ps, "-") && isTok(peekTok(ps, 1), ">") && peekTok(ps, 1).s == cur(ps).e {
+      let a = cur(ps)
+      let g = peekTok(ps, 1)
+      return Err(errFix("Tin writes a function type with `=>`: `(int) => int`", a.s, g.e, [], fixAt(a.s, g.e, "=>", "use =>")))
+    }
+    if !isAt(ps, "=>") && params.len >= 2 {
+      t = TName { name: "()", args: params, span: spanFrom(ps, start.s) }
+    } else if !isAt(ps, "=>") && params.len == 1 {
+      t = params[0]
+    } else {
+      expectWhat(&ps, "=>", "in function type")?
+      let ret = typeExpr(&ps)?
+      t = TFn { params, ret, span: spanFrom(ps, start.s) }
+    }
+  } else {
+    // `agent` declares one; the type of an agent value is `Agent`
+    if start.kind == KKw && start.text == "agent" {
+      return Err(errFix("expected a type, found 'agent'", start.s, start.e, ["the type of an agent value is `Agent`"], fixAt(start.s, start.e, "Agent", "use Agent")))
+    }
+    // fn(string) -> int (Rust): Tin writes (string) => int
+    if isAt(ps, "fn") && isTok(peekTok(ps, 1), "(") {
+      let fnTok = cur(ps)
+      ps.p += 2
+      var fps: TypeExpr[] = []
+      while !isAt(ps, ")") {
+        if cur(ps).kind == KIdent && isTok(peekTok(ps, 1), ":") { ps.p += 2 }
+        fps.push(typeExpr(&ps)?)
+        if !eat(&ps, ",") { break }
+      }
+      let close = cur(ps)
+      expect(&ps, ")")?
+      let arrow = if isAt(ps, "-") && isTok(peekTok(ps, 1), ">") && peekTok(ps, 1).s == cur(ps).e { 2 } else if isAt(ps, "=>") || isAt(ps, ":") { 1 } else { 0 }
+      var ret: Option<TypeExpr> = None
+      if arrow > 0 {
+        ps.p += arrow
+        match typeExpr(&ps) {
+          Ok(r) => ret = Some(r),
+          Err(_) => {}
+        }
+      }
+      var pieces: string[] = []
+      for x in fps {
+        let sp = typeSpan(x)
+        pieces.push(ps.src.slice(sp.s, sp.e))
+      }
+      let rtext = match ret {
+        Some(r) => {
+          let sp = typeSpan(r)
+          ps.src.slice(sp.s, sp.e)
+        }
+        None => "void",
+      }
+      let text = "(" + join(pieces, ", ") + ") => " + rtext
+      let msg = "Tin writes a function type as `{text}`, not with `fn`"
+      let fixEnd = match ret {
+        Some(r) => typeSpan(r).e,
+        None => close.e,
+      }
+      if ps.src != "" && (ret.isSome() || arrow == 0) { return Err(errFix(msg, fnTok.s, close.e, [], fixAt(fnTok.s, fixEnd, text, "use {text}"))) }
+      return Err(lexErr(msg, fnTok.s, close.e, []))
+    }
+    // [int] (Swift, Haskell, Python's list[int]): Tin writes int[]
+    if isAt(ps, "[") {
+      let open = cur(ps)
+      ps.p += 1
+      let inner = typeExpr(&ps)?
+      if isAt(ps, "]") && ps.src != "" {
+        let close = cur(ps)
+        let sp = typeSpan(inner)
+        let txt = ps.src.slice(sp.s, sp.e)
+        let elem = match inner {
+          TFn { params: _, ret: _, span: _ } => "(" + txt + ")",
+          _ => txt,
+        }
+        return Err(errFix("Tin writes an array type as `{elem}[]`, not `[{txt}]`", open.s, close.e, [], fixAt(open.s, close.e, elem + "[]", "use {elem}[]")))
+      }
+      return Err(lexErr("Tin writes an array type as `int[]`, not `[int]`", open.s, open.e, []))
+    }
+    let name = identWhat(&ps, "a type")?
+    var typeName = name.text
+    // kin.Pose: a type from a module imported with `as kin`
+    if !isUpperName(name.text) && isAt(ps, ".") && peekTok(ps, 1).kind == KIdent && isUpperName(peekTok(ps, 1).text) {
+      ps.p += 1
+      typeName += "." + identWhat(&ps, "a type")?.text
+    }
+    var args: TypeExpr[] = []
+    if eat(&ps, "<") {
+      while true {
+        args.push(typeExpr(&ps)?)
+        if !eat(&ps, ",") { break }
+      }
+      expect(&ps, ">")?
+    }
+    t = TName { name: typeName, args, span: spanFrom(ps, start.s) }
+  }
+  while isAt(ps, "[") && isTok(peekTok(ps, 1), "]") && !cur(ps).nl {
+    ps.p += 2
+    t = TArray { elem: t, span: spanFrom(ps, start.s) }
+  }
+  Ok(t)
+}
+
+/// A match arm's guard: an expression where a name followed by `=>` ends the guard instead of starting a lambda (`Rect
+/// { w, h } if w == h => ...`); inside brackets lambdas are allowed again (`if xs.any(x => x > 1) => ...`).
+fn guardExpr(ps: inout Parser): Result<Expr, LexErr> {
+  let saved = ps.noArrow
+  ps.noArrow = true
+  let r = expr(&ps)
+  ps.noArrow = saved
+  r
+}
+
+// ── statements ────────────────────────────────────────────────────────────
+
+fn block(ps: inout Parser): Result<Expr, LexErr> {
+  let start = expect(&ps, "\{")?
+  let saved = ps.noStruct
+  let savedArrow = ps.noArrow
+  ps.noStruct = false
+  ps.noArrow = false
+  let r = blockStmts(&ps, start)
+  ps.noStruct = saved
+  ps.noArrow = savedArrow
+  let stmts = r?
+  expect(&ps, "}")?
+  Ok(EBlock { stmts, span: spanFrom(ps, start.s) })
+}
+
+fn blockStmts(ps: inout Parser, start: Tok): Result<Stmt[], LexErr> {
+  var stmts: Stmt[] = []
+  while !isAt(ps, "}") {
+    if cur(ps).kind == KEof { return Err(lexErr("missing '}' to close this block", start.s, start.e, [])) }
+    stmts.push(stmt(&ps)?)
+    eatSemis(&ps)
+  }
+  Ok(stmts)
+}
+
+fn stmt(ps: inout Parser): Result<Stmt, LexErr> {
+  let start = cur(ps)
+  let first = ps.p
+  // `const n = 1` (JS, Swift's let): a constant in Tin is `let`
+  if isIdentTok(start, "const") && peekTok(ps, 1).kind == KIdent && (isTok(peekTok(ps, 2), "=") || isTok(peekTok(ps, 2), ":")) {
+    return Err(errFix("Tin writes a constant as `let`", start.s, start.e, [], fixAt(start.s, start.e, "let", "use let")))
+  }
+  if isAt(ps, "let") || isAt(ps, "var") {
+    let mutable = start.text == "var"
+    ps.p += 1
+    // `let mut x` (Rust): Tin's changeable variable is `var x`
+    if isIdentTok(cur(ps), "mut") && peekTok(ps, 1).kind == KIdent {
+      let m = cur(ps)
+      return Err(errFix("Tin writes a variable that can change as `var`, not `let mut`", start.s, m.e, [], fixAt(start.s, m.e, "var", "use var")))
+    }
+    if isAt(ps, "(") {
+      // let (a, b) = pair
+      ps.p += 1
+      var names: string[] = []
+      while !isAt(ps, ")") {
+        names.push(identWhat(&ps, "a name to bind")?.text)
+        if !eat(&ps, ",") { break }
+      }
+      expect(&ps, ")")?
+      if names.len < 2 { return Err(failHere(ps, "destructuring needs at least two names: `let (a, b) = pair`")) }
+      expectWhat(&ps, "=", "after the names")?
+      let value = expr(&ps)?
+      endOfStatement(&ps, first)?
+      return Ok(SLet { name: "_", mutable, ty: None, value, span: Span { s: start.s, e: exprSpan(value).e }, names: Some(names) })
+    }
+    let name = identWhat(&ps, "a variable name")?
+    let ty = if eat(&ps, ":") { Some(typeExpr(&ps)?) } else { None }
+    let kw = if mutable { "var" } else { "let" }
+    expectWhat(&ps, "=", "(variables must be initialised: `{kw} {name.text} = ...`)")?
+    let value = expr(&ps)?
+    endOfStatement(&ps, first)?
+    return Ok(SLet { name: name.text, mutable, ty, value, span: Span { s: start.s, e: name.e }, names: None })
+  }
+  if isAt(ps, "fn") { return Err(failHere(ps, "functions are declared at the top level; use a lambda here: `let f = (x: int) => x + 1`")) }
+  var e = expr(&ps)?
+  let op = cur(ps)
+  if isAt(ps, "=") || isAt(ps, "+=") || isAt(ps, "-=") || isAt(ps, "*=") || isAt(ps, "/=") {
+    ps.p += 1
+    var value = expr(&ps)?
+    if op.text != "=" { value = EBinary { op: op.text.slice(0, 1), l: e, r: value, span: spanFrom(ps, start.s) } }
+    e = EAssign { target: e, value, span: spanFrom(ps, start.s) }
+  }
+  endOfStatement(&ps, first)?
+  Ok(SExpr { e, span: spanFrom(ps, start.s) })
+}
+
+/// `{"a": 1, "b": 2}`, the JS/Python habit: say how Tin writes a map, with a fix that does it.
+fn mapLiteral(ps: inout Parser): LexErr {
+  let start = cur(ps)
+  ps.p += 1
+  let saved = ps.noStruct
+  let savedArrow = ps.noArrow
+  ps.noStruct = false
+  ps.noArrow = false
+  let r = mapPairs(&ps)
+  ps.noStruct = saved
+  ps.noArrow = savedArrow
+  match r {
+    Err(e) => return e
+    Ok(pairs) => {
+      match expect(&ps, "}") {
+        Err(e) => return e
+        Ok(end) => {
+          let notes = ["build a Map from pairs: mapOf([(\"a\", 1), (\"b\", 2)]); a block is \{ ... }"]
+          if ps.src == "" { return lexErr("Tin has no \{ key: value } literal", start.s, end.e, notes) }
+          return errFix("Tin has no \{ key: value } literal", start.s, end.e, notes, fixAt(start.s, end.e, "mapOf([{join(pairs, ", ")}])", "use mapOf"))
+        }
+      }
+    }
+  }
+}
+
+fn mapPairs(ps: inout Parser): Result<string[], LexErr> {
+  var pairs: string[] = []
+  while !isAt(ps, "}") {
+    let k = expr(&ps)?
+    expect(&ps, ":")?
+    let v = expr(&ps)?
+    let ks = exprSpan(k)
+    let vs = exprSpan(v)
+    pairs.push("({ps.src.slice(ks.s, ks.e)}, {ps.src.slice(vs.s, vs.e)})")
+    if !eat(&ps, ",") { break }
+  }
+  Ok(pairs)
+}
+
+fn startsStatement(t: Tok): bool {
+  if t.kind == KIdent { return true }
+  if t.kind != KKw { return false }
+  let x = t.text
+  x == "let" || x == "var" || x == "if" || x == "for" || x == "while" || x == "loop" || x == "return" || x == "break" || x == "continue" || x == "match"
+}
+
+fn endsValue(t: Tok): bool {
+  let x = t.text
+  let k = t.kind
+  x == ")" || x == "]" || x == "}" || k == KIdent || k == KInt || k == KFloat || k == KStr || k == KChar || k == KDuration || k == KFrequency || k == KAngle ||
+    (k == KKw && (x == "true" || x == "false" || x == "break" || x == "continue"))
+}
+
+fn isBuiltinCall(t: Tok): bool => t.kind == KIdent && ["print", "eprint", "write", "assert", "assertEq", "panic", "sleep", "exit"].contains(t.text)
+
+/// Can a call's first argument start here? (`(` would already have made it a call.)
+fn startsArgument(t: Tok): bool {
+  if t.kind == KOp { return t.text == "!" || t.text == "[" }
+  if t.kind == KKw { return t.text == "true" || t.text == "false" || t.text == "match" || t.text == "if" || t.text == "await" }
+  t.kind != KEof
+}
+
+/// At the first argument of a builtin written without parentheses: the fix wraps the rest of the line, when it reads as
+/// the arguments. A habit inside it (`a and b`) is reported first, with its own fix.
+fn bareCall(ps: Parser): LexErr {
+  let name = prevTok(ps)
+  let from = cur(ps)
+  let msg = "`{name.text}` is a function: write {name.text}(...)"
+  var trial = ps
+  while true {
+    match expr(&trial) {
+      Err(e) => return if e.fix.isSome() { e } else { lexErr(msg, name.s, from.e, []) }
+      Ok(_) => {}
+    }
+    if !eat(&trial, ",") { break }
+  }
+  let next = cur(trial)
+  if !next.nl && !isAt(trial, ";") && !isAt(trial, "}") && next.kind != KEof { return lexErr(msg, name.s, from.e, []) }
+  let end = prevTok(trial).e
+  let args = ps.src.slice(from.s, end)
+  errFix(msg, name.s, end, [], fixAt(name.e, end, "({args})", "write {name.text}(...)"))
+}
+
+/// Is what was read since `first` a statement on its own: a let, an assignment, a break, or one that ends in a call or a
+/// block? A bare name or path is not (`print msg`), and neither is a return (nothing after it would run).
+fn wholeStatement(ps: Parser, first: int): bool {
+  let head = ps.toks[first]
+  if isTok(head, "return") { return false }
+  if isTok(head, "let") || isTok(head, "var") || isTok(head, "break") || isTok(head, "continue") { return true }
+  let last = prevTok(ps)
+  if isTok(last, ")") || isTok(last, "}") { return true }
+  for i in first..ps.p {
+    let t = ps.toks[i]
+    if isTok(t, "=") || isTok(t, "+=") || isTok(t, "-=") || isTok(t, "*=") || isTok(t, "/=") { return true }
+  }
+  false
+}
+
+/// Does what starts here do something: a keyword that begins a statement, a call, an assignment or a method call?
+fn startsEffect(ps: Parser): bool {
+  let t = cur(ps)
+  if t.kind == KKw { return startsStatement(t) || t.text == "await" || t.text == "spawn" }
+  if t.kind != KIdent { return false }
+  if t.text == "loop" || t.text == "approve" { return true }
+  var i = 1
+  while isTok(peekTok(ps, i), ".") && peekTok(ps, i + 1).kind == KIdent { i += 2 }
+  let n = peekTok(ps, i)
+  if isTok(n, "(") { return n.s == peekTok(ps, i - 1).e }
+  isTok(n, "=") || isTok(n, "+=") || isTok(n, "-=") || isTok(n, "*=") || isTok(n, "/=")
+}
+
+/// `name := value` (Go, Python). `let name =` when nothing here has the name yet, `name =` when this block declares it
+/// (Go refuses that, so it can only mean assignment); with the name from further out it could mean either: no fix.
+fn walrus(ps: Parser, first: int, s: int, e: int): LexErr {
+  let msg = "Tin assigns with =, not :="
+  let notes = ["declare with `let x = ...` or `var x = ...`; change a var with `x = ...`"]
+  let name = prevTok(ps)
+  if ps.p != first + 1 || name.kind != KIdent { return lexErr(msg, s, e, notes) }
+  var depth = 0
+  var outer = false
+  var i = first - 1
+  while i >= 0 {
+    let t = ps.toks[i]
+    if isTok(t, "}") {
+      depth += 1
+    } else if isTok(t, "\{") {
+      if depth == 0 { outer = true } else { depth -= 1 }
+    } else if depth == 0 && t.kind == KIdent && t.text == name.text && i > 0 {
+      let before = ps.toks[i - 1]
+      if isTok(before, "let") || isTok(before, "var") {
+        if outer { return lexErr(msg, s, e, notes) }
+        return errFix(msg, s, e, notes, fixAt(s, e, "=", "use ="))
+      }
+      // a parameter or a loop variable of this name
+      if isTok(before, "for") || ((isTok(before, "(") || isTok(before, ",")) && i + 1 < ps.toks.len && isTok(ps.toks[i + 1], ":")) { return lexErr(msg, s, e, notes) }
+    }
+    i -= 1
+  }
+  errFix(msg, s, e, notes, fixAt(name.s, e, "let {name.text} =", "declare it with let"))
+}
+
+/// A statement ends at a new line, a `;` or the end of its block. `first`: the token it started at.
+fn endOfStatement(ps: inout Parser, first: int): Result<bool, LexErr> {
+  let next = cur(ps)
+  // `assert x == 1`, `print msg` (Python, Ruby, shell): a call written without its parentheses
+  if !next.nl && ps.p == first + 1 && ps.src != "" && isBuiltinCall(prevTok(ps)) && startsArgument(next) {
+    return Err(bareCall(ps))
+  }
+  if !next.nl && next.kind == KIdent && (next.text == "and" || next.text == "or") {
+    let op = if next.text == "and" { "&&" } else { "||" }
+    return Err(errFix("Tin writes '{next.text}' as {op}", next.s, next.e, [], fixAt(next.s, next.e, op, "use {op}")))
+  }
+  if !next.nl && !isAt(ps, ";") && !isAt(ps, "}") && next.kind != KEof {
+    let after = peekTok(ps, 1)
+    // x := 1 (Go)
+    if next.text == ":" && after.text == "=" && next.e == after.s {
+      return Err(walrus(ps, first, next.s, after.e))
+    }
+    // new P { ... } (JavaScript, Java): Tin builds a value with the type name alone
+    let before = prevTok(ps)
+    if ps.p >= 1 && before.kind == KIdent && before.text == "new" && next.kind == KIdent && next.text.len > 0 && next.text.byteAt(0) >= 65 && next.text.byteAt(0) <= 90 {
+      return Err(errFix("Tin has no `new`: build a value with `{next.text} \{ ... }`", before.s, next.e, [], fixAt(before.s, next.s, "", "drop new")))
+    }
+    // { name: "Ada" } where a value goes (a JS object literal): that `{` opened a block
+    if next.text == ":" && ps.p >= 2 && ps.toks[ps.p - 1].kind == KIdent && isTok(ps.toks[ps.p - 2], "\{") {
+      return Err(lexErr("a record value starts with its type name: `Point \{ x: 1, y: 2 }`", next.s, next.e, ["a `\{` with no type name before it opens a block; declare the type with `type Point = \{ x: int, y: int }`"]))
+    }
+    // } elif c { (Python), } elsif c { (Ruby, Perl)
+    if next.kind == KIdent && (next.text == "elif" || next.text == "elsif") {
+      return Err(errFix("Tin writes {next.text} as `else if`", next.s, next.e, [], fixAt(next.s, next.e, "else if", "use else if")))
+    }
+    // a if c else b (Python's conditional expression)
+    if next.text == "if" {
+      var i = ps.p
+      var found = false
+      while i < ps.toks.len && i < ps.p + 30 && !found {
+        let t = ps.toks[i]
+        if t.text == "else" {
+          found = true
+        } else if t.text == "\{" || t.nl {
+          i = ps.toks.len
+        }
+        i += 1
+      }
+      if found { return Err(lexErr("a conditional value is written `if c \{ a } else \{ b }`", next.s, next.e, ["Tin has no `a if c else b`"])) }
+    }
+    // two statements on one line: `print(a) print(b)`
+    let prev = prevTok(ps)
+    let msg = "unexpected '{next.text}' — expected a new line or ';' after this statement"
+    // a `;` only between two whole statements: after a bare name it would leave a statement that does nothing
+    if wholeStatement(ps, first) && startsEffect(ps) && endsValue(prev) {
+      return Err(errFix(msg, next.s, next.e, [], fixAt(prev.e, prev.e, ";", "add ';'")))
+    }
+    let notes = if ps.p == first + 1 && prev.kind == KIdent && next.kind != KOp { ["to call `{prev.text}`, write `{prev.text}(...)`"] } else { [] }
+    return Err(lexErr(msg, next.s, next.e, notes))
+  }
+  Ok(true)
+}
+
+// ── expressions ───────────────────────────────────────────────────────────
+
+fn expr(ps: inout Parser): Result<Expr, LexErr> => binary(&ps, 1)
+
+fn binary(ps: inout Parser, minPrec: int): Result<Expr, LexErr> {
+  // where the left operand starts in the source, and whether it is still the first operand (for the habits' fixes:
+  // a parenthesised operand is one node without its parentheses)
+  let leftStart = cur(ps)
+  var grown = false
+  var left = unary(&ps)?
+  while true {
+    let op = cur(ps)
+    if op.kind == KIdent && !op.nl && (op.text == "and" || op.text == "or") {
+      let sym = if op.text == "and" { "&&" } else { "||" }
+      return Err(errFix("Tin writes '{op.text}' as {sym}", op.s, op.e, [], fixAt(op.s, op.e, sym, "use {sym}")))
+    }
+    // x as int (Rust, TypeScript, Swift, Kotlin): Tin converts by calling the type
+    let nx1 = peekTok(ps, 1)
+    if op.kind == KIdent && op.text == "as" && !op.nl && nx1.kind == KIdent && !nx1.nl { return Err(asHabit(ps, left, leftStart, grown)) }
+    if op.kind != KOp { break }
+    // x %= n, x &= m, x |= m, x ^= m (C, JS, Python): Tin's compound assignments are += -= *= /=
+    if (op.text == "%" || op.text == "&" || op.text == "|" || op.text == "^") && nx1.text == "=" && nx1.s == op.e { return Err(compoundHabit(&ps, left, leftStart, grown)) }
+    // x << n, x >> n, x >>> n (C, JS, Rust): Tin shifts with methods
+    // (as C reads it: tighter than a comparison, looser than + and *, so it is taken where `|` would be)
+    if (op.text == "<" || op.text == ">") && nx1.text == op.text && nx1.s == op.e && minPrec <= binaryPrec("|") { return Err(shiftHabit(&ps, left, leftStart, grown)) }
+    let prec = binaryPrec(op.text)
+    if prec < 0 || prec < minPrec { break }
+    // a leading '-' on a new line starts a new statement, not a subtraction
+    if op.text == "-" && op.nl { break }
+    // x++ / x-- (C, JS): the doubled operator ends the line
+    let twin = peekTok(ps, 1)
+    let third = peekTok(ps, 2)
+    if (op.text == "+" || op.text == "-") && twin.text == op.text && twin.s == op.e &&
+      (third.nl || third.text == ";" || third.text == "}" || third.text == ")" || third.text == "<end>") {
+      return Err(errFix("Tin has no {op.text}{op.text}; write x {op.text}= 1", op.s, twin.e, [], fixAt(op.s, twin.e, " {op.text}= 1", "use {op.text}= 1")))
+    }
+    ps.p += 1
+    let right = binary(&ps, prec + 1)?
+    let span = Span { s: exprSpan(left).s, e: exprSpan(right).e }
+    if op.text == "|>" {
+      // a |> f(b)  ==>  f(a, b)        a |> f  ==>  f(a)
+      left = match right {
+        ECall { callee, args } => {
+          var all = [left]
+          for a in args { all.push(a) }
+          ECall { callee, args: all, span }
+        }
+        _ => ECall { callee: right, args: [left], span }
+      }
+    } else {
+      left = EBinary { op: op.text, l: left, r: right, span }
+    }
+    grown = true
+  }
+  Ok(left)
+}
+
+/// `x as T` habits: the call that converts to T in Tin (src/parser.ts AS_CONVERT); "" for none
+fn asConvert(t: string): string {
+  if t == "int" || t == "i32" || t == "u8" || t == "u16" || t == "u32" || t == "usize" || t == "isize" { return "int" }
+  if t == "i64" || t == "u64" { return "i64" }
+  if t == "float" || t == "f64" || t == "f32" || t == "double" { return "float" }
+  if t == "string" || t == "String" || t == "str" { return "str" }
+  if t == "char" { return "char" }
+  ""
+}
+
+/// The source of the operand before the operator at the current token, from start: whole, or (bare) without the
+/// parentheses that make it the operand when it is a single parenthesised expression (src/parser.ts operandText)
+fn operandText(ps: Parser, left: Expr, start: Tok, grown: bool, bare: bool): string {
+  let end = ps.toks[ps.p - 1].e
+  let ls = exprSpan(left)
+  if start.text == "(" && !grown { return if bare { ps.src.slice(ls.s, ls.e) } else { ps.src.slice(start.s, end) } }
+  let text = ps.src.slice(start.s, end)
+  let compound = match left {
+    EBinary {} => true
+    EUnary {} => true
+    _ => false
+  }
+  if !bare && compound { "(" + text + ")" } else { text }
+}
+
+/// At `as` after left: Tin's conversions are calls (`int(x)`), with a fix that writes one (src/parser.ts asHabit)
+fn asHabit(ps: Parser, left: Expr, start: Tok, grown: bool): LexErr {
+  let op = cur(ps)
+  let ty = peekTok(ps, 1)
+  let conv = asConvert(ty.text)
+  let msg = "Tin has no `as`: convert by calling the type, `" + (if conv != "" { conv } else { "int" }) + "(x)`"
+  let notes = ["int(x) rounds a float toward zero and panics when it does not fit; float(x), i64(x), str(x) and char(n) convert the same way"]
+  if conv != "" && ps.src != "" {
+    return errFix(msg, op.s, ty.e, notes, fixAt(start.s, ty.e, conv + "(" + operandText(ps, left, start, grown, true) + ")", "use {conv}(...)"))
+  }
+  lexErr(msg, op.s, ty.e, notes)
+}
+
+/// At `%=`, `&=`, `|=` or `^=` after left: written out, `x = x % n`, by the fix (src/parser.ts compoundHabit)
+fn compoundHabit(ps: inout Parser, left: Expr, start: Tok, grown: bool): LexErr {
+  let op = cur(ps)
+  let eq = peekTok(ps, 1)
+  let msg = "Tin has no `{op.text}=`: write `x = x {op.text} n`"
+  let notes = ["the compound assignments are +=, -=, *= and /="]
+  if ps.src != "" {
+    let l = operandText(ps, left, start, grown, true)
+    ps.p += 2
+    match expr(&ps) {
+      Ok(right) => {
+        let rs = exprSpan(right)
+        let r = ps.src.slice(rs.s, rs.e)
+        let rr = match right {
+          EBinary {} => "(" + r + ")"
+          _ => r
+        }
+        return errFix(msg, op.s, eq.e, notes, fixAt(start.s, ps.toks[ps.p - 1].e, l + " = " + l + " " + op.text + " " + rr, "use = with {op.text}"))
+      }
+      Err(_) => {}
+    }
+  }
+  lexErr(msg, op.s, eq.e, notes)
+}
+
+/// At `<<`, `>>` or `>>>` after left: Tin shifts with methods, with a fix that calls one (src/parser.ts shiftHabit)
+fn shiftHabit(ps: inout Parser, left: Expr, start: Tok, grown: bool): LexErr {
+  let op = cur(ps)
+  let three = op.text == ">" && isTok(peekTok(ps, 2), ">") && peekTok(ps, 2).s == peekTok(ps, 1).e
+  let m = if op.text == "<" { "shl" } else if three { "ushr" } else { "shr" }
+  let end = if three { peekTok(ps, 2) } else { peekTok(ps, 1) }
+  let shown = if three { op.text + op.text + op.text } else { op.text + op.text }
+  let msg = "Tin has no `{shown}`: shift with a method, `x.{m}(n)`"
+  let notes = ["x.shl(n), x.shr(n) (keeps the sign) and x.ushr(n) (fills with zeros), on int and i64"]
+  // no fix where C and Tin group the operand differently (Tin's & | ^ bind tighter than a comparison, C's looser)
+  let clear = match left {
+    EBinary { op } => op == "+" || op == "-" || op == "*" || op == "/" || op == "%"
+    _ => true
+  }
+  if ps.src != "" && clear {
+    let l = operandText(ps, left, start, grown, false)
+    ps.p += if three { 3 } else { 2 }
+    // the shift amount as C reads it: + and * bind tighter than a shift (`x << n + 1` is x << (n + 1))
+    match binary(&ps, binaryPrec("+")) {
+      Ok(right) => {
+        let r = exprSpan(right)
+        return errFix(msg, op.s, end.e, notes, fixAt(start.s, ps.toks[ps.p - 1].e, l + "." + m + "(" + ps.src.slice(r.s, r.e) + ")", "use .{m}(...)"))
+      }
+      Err(_) => {}
+    }
+  }
+  lexErr(msg, op.s, end.e, notes)
+}
+
+/// `if let Some(y) = o { ... } else { ... }` (Rust, Swift): Tin takes a value apart with `match`; the fix writes it
+/// (src/parser.ts ifLetHabit)
+fn ifLetHabit(ps: inout Parser, start: Tok): LexErr {
+  let letTok = cur(ps)
+  let msg = "Tin has no `if let`: take the value apart with `match`"
+  let notes = ["`match o \{ Some(y) => ..., _ => ... }`; for a default, `o.or(fallback)`"]
+  if ps.src != "" {
+    ps.p += 1
+    match ifLetFix(&ps, start) {
+      Ok(Some(f)) => return errFix(msg, start.s, letTok.e, notes, f)
+      _ => {}
+    }
+  }
+  lexErr(msg, start.s, letTok.e, notes)
+}
+
+fn ifLetFix(ps: inout Parser, start: Tok): Result<Option<Fix>, LexErr> {
+  let pat = pattern(&ps)?
+  expect(&ps, "=")?
+  let subject = head(&ps)?
+  let then = block(&ps)?
+  var els = "\{}"
+  var fine = true
+  if eat(&ps, "else") {
+    if isAt(ps, "if") {
+      fine = false
+    } else {
+      let b = block(&ps)?
+      let bs = exprSpan(b)
+      els = ps.src.slice(bs.s, bs.e)
+    }
+  }
+  let end = ps.toks[ps.p - 1].e
+  if !fine { return Ok(None) }
+  let ss = exprSpan(subject)
+  let pp = patSpan(pat)
+  let ts = exprSpan(then)
+  Ok(Some(fixAt(start.s, end, "match " + ps.src.slice(ss.s, ss.e) + " \{ " + ps.src.slice(pp.s, pp.e) + " => " + ps.src.slice(ts.s, ts.e) + ", _ => " + els + " }", "use match")))
+}
+
+fn unary(ps: inout Parser): Result<Expr, LexErr> {
+  let start = cur(ps)
+  // the smallest int and the smallest i64 have no positive counterpart, so `-2147483648` and
+  // `-9223372036854775808` are one literal each
+  let nx = peekTok(ps, 1)
+  let after = peekTok(ps, 2).text
+  if isAt(ps, "-") && nx.kind == KInt && nx.val == "2147483648" && after != "." && after != "(" && after != "[" {
+    ps.p += 2
+    return Ok(EInt { v: "-2147483648", text: "", span: spanFrom(ps, start.s) })
+  }
+  if isAt(ps, "-") && nx.kind == KInt && nx.val == "9223372036854775808" && !nx.text.startsWith("0x") && !nx.text.startsWith("0X") && after != "." && after != "(" && after != "[" {
+    ps.p += 2
+    return Ok(EInt { v: "-9223372036854775808", text: "-9223372036854775808", span: spanFrom(ps, start.s) })
+  }
+  if isAt(ps, "&") {
+    ps.p += 1
+    let e = unary(&ps)?
+    return Ok(ERef { e, span: spanFrom(ps, start.s) })
+  }
+  if isAt(ps, "-") || isAt(ps, "!") {
+    ps.p += 1
+    let e = unary(&ps)?
+    return Ok(EUnary { op: start.text, e, span: spanFrom(ps, start.s) })
+  }
+  if eat(&ps, "await") {
+    let e = unary(&ps)?
+    return Ok(EAwait { e, span: spanFrom(ps, start.s) })
+  }
+  if eat(&ps, "spawn") {
+    let call = unary(&ps)?
+    match call {
+      ECall { span } => {}
+      _ => {
+        let cs = exprSpan(call)
+        return Err(lexErr("`spawn` takes a call: `spawn work(x)`", cs.s, cs.e, []))
+      }
+    }
+    return Ok(ESpawn { call, span: spanFrom(ps, start.s) })
+  }
+  postfix(&ps)
+}
+
+fn postfix(ps: inout Parser): Result<Expr, LexErr> {
+  var e = primary(&ps)?
+  while true {
+    let t = cur(ps)
+    let es = exprSpan(e).s
+    if isAt(ps, "(") && !t.nl {
+      ps.p += 1
+      var args = openCallArgs(&ps)?
+      // telemetry: `span("name") { ... }` is `span("name", () => { ... })` (src/parser.ts postfix)
+      let isSpan = match e { EIdent { name, span } => name == "span", _ => false }
+      if isSpan && isAt(ps, "\{") && !cur(ps).nl && !ps.noStruct {
+        let body = block(&ps)?
+        args.push(ELambda { params: [], body, span: exprSpan(body) })
+      }
+      e = ECall { callee: e, args, span: spanFrom(ps, es) }
+    } else if isAt(ps, "[") && !t.nl {
+      ps.p += 1
+      let saved = ps.noStruct
+      let savedArrow = ps.noArrow
+      ps.noStruct = false
+      ps.noArrow = false
+      let r = expr(&ps)
+      ps.noStruct = saved
+      ps.noArrow = savedArrow
+      let idx = r?
+      expect(&ps, "]")?
+      e = EIndex { obj: e, idx, span: spanFrom(ps, es) }
+    } else if isAt(ps, ".") {
+      ps.p += 1
+      // pair.0, pair.1: tuple fields
+      if cur(ps).kind == KInt {
+        let n = cur(ps)
+        ps.p += 1
+        e = EField { obj: e, name: n.val, span: spanFrom(ps, es) }
+        continue
+      }
+      if cur(ps).kind == KFloat { return Err(failHere(ps, "write (t.0).1 for a field of a field: `t.0.1` reads as the number 0.1")) }
+      let name = fieldName(&ps, "a field or method name")?
+      e = EField { obj: e, name: name.text, span: spanFrom(ps, es) }
+      // `A.with { effort: low }`: options for A's next question, the same as `A.with(agent { effort: low })`
+      if name.text == "with" && isAt(ps, "\{") && !cur(ps).nl && !ps.noStruct {
+        let brace = cur(ps)
+        let body = agentBody(&ps, false)?
+        e = ECall { callee: e, args: [EAgent { body, span: spanFrom(ps, brace.s) }], span: spanFrom(ps, es) }
+      }
+    } else if isAt(ps, "?") && !t.nl {
+      match tryHabit(&ps, exprSpan(e).e) {
+        Some(err) => return Err(err),
+        None => {}
+      }
+      ps.p += 1
+      e = ETry { e, span: spanFrom(ps, es) }
+    } else {
+      break
+    }
+  }
+  Ok(e)
+}
+
+/// `this.open(() => this.list(close))`
+/// The items of an array literal, just after its `[` at s. `[x; n]` (Rust's n copies) says Tin's `filled(n, x)`,
+/// with a fix (src/parser.ts arrayItems).
+fn arrayItems(ps: inout Parser, s: int): Result<Expr[], LexErr> {
+  if isAt(ps, "]") { return list(&ps, "]") }
+  let x = expr(&ps)?
+  if isAt(ps, ";") {
+    let semi = cur(ps)
+    ps.p += 1
+    let msg = "Tin writes n copies of a value as `filled(n, x)`, not `[x; n]`"
+    match expr(&ps) {
+      Ok(n) => if ps.src != "" && isAt(ps, "]") {
+        let ns = exprSpan(n)
+        let xs = exprSpan(x)
+        return Err(errFix(msg, semi.s, semi.e, [], fixAt(s, cur(ps).e, "filled({ps.src.slice(ns.s, ns.e)}, {ps.src.slice(xs.s, xs.e)})", "use filled(n, x)")))
+      },
+      Err(_) => {}
+    }
+    return Err(lexErr(msg, semi.s, semi.e, []))
+  }
+  if !eat(&ps, ",") {
+    expect(&ps, "]")?
+    return Ok([x])
+  }
+  var items = [x]
+  for e in list(&ps, "]")? { items.push(e) }
+  Ok(items)
+}
+
+/// A call's arguments: values, each maybe named `size: 3` (the parameter it fills); TS callArgs inside open().
+fn openCallArgs(ps: inout Parser): Result<Expr[], LexErr> {
+  let saved = ps.noStruct
+  let savedArrow = ps.noArrow
+  ps.noStruct = false
+  ps.noArrow = false
+  let r = callArgs(&ps)
+  ps.noStruct = saved
+  ps.noArrow = savedArrow
+  r
+}
+
+fn callArgs(ps: inout Parser): Result<Expr[], LexErr> {
+  var items: Expr[] = []
+  while !isAt(ps, ")") {
+    let t = cur(ps)
+    if t.kind == KIdent && isTok(peekTok(ps, 1), ":") {
+      ps.p += 2
+      let value = expr(&ps)?
+      items.push(ELabeled { name: t.text, value, span: Span { s: t.s, e: exprSpan(value).e } })
+    } else { items.push(expr(&ps)?) }
+    if !eat(&ps, ",") { break }
+  }
+  expect(&ps, ")")?
+  Ok(items)
+}
+
+fn openList(ps: inout Parser, close: string): Result<Expr[], LexErr> {
+  let saved = ps.noStruct
+  let savedArrow = ps.noArrow
+  ps.noStruct = false
+  ps.noArrow = false
+  let r = list(&ps, close)
+  ps.noStruct = saved
+  ps.noArrow = savedArrow
+  r
+}
+
+fn list(ps: inout Parser, close: string): Result<Expr[], LexErr> {
+  var items: Expr[] = []
+  while !isAt(ps, close) {
+    items.push(expr(&ps)?)
+    if !eat(&ps, ",") { break }
+  }
+  expect(&ps, close)?
+  Ok(items)
+}
+
+/// Is the `(` at the current position the start of a lambda's parameter list?
+fn lambdaAhead(ps: Parser): bool {
+  var depth = 0
+  var i = ps.p
+  while i < ps.toks.len {
+    let t = ps.toks[i]
+    if t.kind == KEof { return false }
+    if isTok(t, "(") {
+      depth += 1
+    } else if isTok(t, ")") {
+      depth -= 1
+      if depth == 0 { return i + 1 < ps.toks.len && isTok(ps.toks[i + 1], "=>") }
+    }
+    i += 1
+  }
+  false
+}
+
+fn strExpr(ps: inout Parser, t: Tok): Result<Expr, LexErr> {
+  var parts: StrPart[] = []
+  for part in t.parts {
+    match part {
+      Lit(s) => parts.push(StrLit(s))
+      Hole(toks) => {
+        parts.push(StrHole(hole(toks, ps.prelude, ps)?))
+      }
+    }
+  }
+  if t.specs.len == 0 { return Ok(EStr { parts, specs: [], hasSpecs: false, span: tspan(t) }) }
+  var specs: Option<FormatSpec>[] = []
+  var i = 0
+  while i < parts.len {
+    var got: Option<FormatSpec> = None
+    for sp in t.specs {
+      if sp.at == i { got = Some(parseSpec(sp.text, sp.s, sp.e)?) }
+    }
+    specs.push(got)
+    i += 1
+  }
+  Ok(EStr { parts, specs, hasSpecs: true, span: tspan(t) })
+}
+
+fn isValueTok(t: Tok): bool => (t.kind != KOp && t.kind != KKw && t.kind != KEof) || isTok(t, "true") || isTok(t, "false")
+
+/// At the `?` after an expression ending at `end`: `o ?? x` / `o ?: x` (Swift, JS, C#, Kotlin) and `c ? a : b`
+/// say Tin's spelling (src/parser.ts tryHabit). None otherwise.
+fn tryHabit(ps: inout Parser, end: int): Option<LexErr> {
+  let q = cur(ps)
+  let nx = peekTok(ps, 1)
+  let after = peekTok(ps, 2)
+  // `o?? + 1` and `o??[0]` are two `?` on an Option<Option<T>>: the habit is a value after `??` (or `[]`, `!x`),
+  // or `o ?? [1]` / `o ?? (a)` / `o ?? -1` with a space before the `??`
+  let spaced = q.s > ps.toks[ps.p - 1].e
+  let coalesce = isTok(nx, "?") && !after.nl && (isValueTok(after) || isTok(after, "!") || (isTok(after, "[") && isTok(peekTok(ps, 3), "]")) ||
+      (spaced && (isTok(after, "[") || isTok(after, "(") || isTok(after, "-"))))
+  if (coalesce || isTok(nx, ":")) && nx.s == q.e {
+    let msg = "Tin has no `?{nx.text}`: the fallback for an Option is `o.or(x)`"
+    let notes = ["for a Result it is `r.or(x)` too; `?` alone returns the None or Err to the caller"]
+    if ps.src != "" {
+      ps.p += 2
+      match unary(&ps) {
+        Ok(rhs) => {
+          let after = cur(ps)
+          if after.nl || isTok(after, ")") || isTok(after, ",") || isTok(after, "]") || isTok(after, "}") || isTok(after, ";") {
+            let r = exprSpan(rhs)
+            return Some(errFix(msg, q.s, nx.e, notes, fixAt(end, r.e, ".or({ps.src.slice(r.s, r.e)})", "use .or(...)")))
+          }
+        }
+        Err(_) => {}
+      }
+    }
+    return Some(lexErr(msg, q.s, nx.e, notes))
+  }
+  if isValueTok(nx) && !nx.nl { return Some(lexErr("Tin has no `c ? a : b`: an if is an expression, `if c \{ a } else \{ b }`", q.s, q.e, [])) }
+  None
+}
+
+fn primary(ps: inout Parser): Result<Expr, LexErr> {
+  let t = cur(ps)
+  let k = t.kind
+  if k == KInt {
+    // range is checked by the checker, which knows whether this is an int or an i64
+    ps.p += 1
+    return Ok(EInt { v: t.val, text: t.text, span: tspan(t) })
+  }
+  if k == KFloat {
+    ps.p += 1
+    return Ok(EFloat { v: t.num, span: tspan(t) })
+  }
+  if k == KDuration {
+    ps.p += 1
+    return Ok(EDuration { ms: t.num, span: tspan(t) })
+  }
+  if k == KFrequency {
+    ps.p += 1
+    return Ok(EFrequency { hz: t.num, span: tspan(t) })
+  }
+  if k == KAngle {
+    ps.p += 1
+    return Ok(EAngle { rad: t.num, span: tspan(t) })
+  }
+  if k == KChar {
+    ps.p += 1
+    return Ok(EChar { v: parseInt(t.val).or(0), span: tspan(t) })
+  }
+  if k == KStr {
+    ps.p += 1
+    return strExpr(&ps, t)
+  }
+  if k == KIdent { return identExpr(&ps, t) }
+  if k == KEof { return Err(failHere(ps, "unexpected end of file")) }
+  if isAt(ps, "true") || isAt(ps, "false") {
+    ps.p += 1
+    return Ok(EBool { v: t.text == "true", span: tspan(t) })
+  }
+  if isAt(ps, "(") {
+    if lambdaAhead(ps) {
+      ps.p += 1
+      var params: LambdaParam[] = []
+      while !isAt(ps, ")") {
+        let pn = identWhat(&ps, "a parameter name")?
+        let ty = if eat(&ps, ":") { Some(typeExpr(&ps)?) } else { None }
+        params.push(LambdaParam { name: pn.text, ty, span: tspan(pn) })
+        if !eat(&ps, ",") { break }
+      }
+      expect(&ps, ")")?
+      expect(&ps, "=>")?
+      let body = expr(&ps)?
+      return Ok(ELambda { params, body, span: spanFrom(ps, t.s) })
+    }
+    ps.p += 1
+    let saved = ps.noStruct
+    let savedArrow = ps.noArrow
+    ps.noStruct = false
+    ps.noArrow = false
+    let r = parenInner(&ps, t)
+    ps.noStruct = saved
+    ps.noArrow = savedArrow
+    let e = r?
+    expect(&ps, ")")?
+    return Ok(e)
+  }
+  if isAt(ps, "[") {
+    ps.p += 1
+    let saved = ps.noStruct
+    let savedArrow = ps.noArrow
+    ps.noStruct = false
+    ps.noArrow = false
+    let r = arrayItems(&ps, t.s)
+    ps.noStruct = saved
+    ps.noArrow = savedArrow
+    let items = r?
+    return Ok(EArray { items, span: spanFrom(ps, t.s) })
+  }
+  let p1 = peekTok(ps, 1)
+  if isAt(ps, "\{") && (p1.kind == KStr || p1.kind == KInt || p1.kind == KChar) && ps.p + 2 < ps.toks.len && isTok(ps.toks[ps.p + 2], ":") {
+    return Err(mapLiteral(&ps))
+  }
+  if isAt(ps, "\{") { return block(&ps) }
+  if isAt(ps, "if") { return ifExpr(&ps) }
+  if isAt(ps, "match") { return matchExpr(&ps) }
+  if eat(&ps, "while") {
+    let cond = head(&ps)?
+    assignInCond(ps, "a while")?
+    let body = block(&ps)?
+    return Ok(EWhile { cond, body, span: spanFrom(ps, t.s) })
+  }
+  if eat(&ps, "for") { return forExpr(&ps, t) }
+  if eat(&ps, "return") {
+    var value: Option<Expr> = None
+    if !cur(ps).nl && !isAt(ps, "}") && !isAt(ps, ";") && !isAt(ps, ",") { value = Some(expr(&ps)?) }
+    return Ok(EReturn { value, span: spanFrom(ps, t.s) })
+  }
+  if eat(&ps, "break") { return Ok(EBreak(tspan(t))) }
+  if eat(&ps, "continue") { return Ok(EContinue(tspan(t))) }
+  if eat(&ps, "agent") {
+    let body = agentBody(&ps, false)?
+    return Ok(EAgent { body, span: spanFrom(ps, t.s) })
+  }
+  let x = t.text
+  if k == KOp && (x == ")" || x == "]" || x == "}" || x == "," || x == "=>" || x == ";") { return Err(failHere(ps, "expected a value here, found '{x}'")) }
+  if ps.p > 0 {
+    let prev = ps.toks[ps.p - 1]
+    // a === b (JS): == already compares values
+    if x == "=" && (prev.text == "==" || prev.text == "!=") && prev.e == t.s {
+      return Err(errFix("Tin writes {prev.text}= as {prev.text}: it compares values, never identity", prev.s, t.e, [], fixAt(prev.s, t.e, prev.text, "use {prev.text}")))
+    }
+    // a ** b (Python, JS)
+    if x == "*" && prev.text == "*" && prev.e == t.s { return Err(lexErr("Tin has no ** operator: use pow(a, b) for floats", prev.s, t.e, [])) }
+  }
+  // fn(x) => ... as a value (JS function expression)
+  if x == "fn" { return Err(lexErr("a function value is a lambda: `(x: int) => x * 2`", t.s, t.e, ["`fn` declares a named function at the top level"])) }
+  Err(failHere(ps, "unexpected '{x}'"))
+}
+
+fn parenInner(ps: inout Parser, t: Tok): Result<Expr, LexErr> {
+  let first = expr(&ps)?
+  if !isAt(ps, ",") { return Ok(first) }
+  // (a, b, ...): a tuple
+  var items = [first]
+  while eat(&ps, ",") && !isAt(ps, ")") { items.push(expr(&ps)?) }
+  Ok(ETuple { items, span: Span { s: t.s, e: cur(ps).e } })
+}
+
+fn identExpr(ps: inout Parser, t: Tok): Result<Expr, LexErr> {
+  // `approve tool(args)` asks a person before calling a guarded tool
+  // (`approve(x)` with no space is an ordinary call to a function named approve)
+  let nx = peekTok(ps, 1)
+  if t.text == "approve" && !nx.nl && (nx.kind == KIdent || (isTok(nx, "(") && nx.s > t.e)) {
+    ps.p += 1
+    let call = postfix(&ps)?
+    // by name, or by a module's name for it: approve x402.pay(offer) (the checker checks it is a module)
+    let ok = match call {
+      ECall { callee } => match callee {
+        EIdent { name } => true
+        EField { obj } => match obj {
+          EIdent { name } => true
+          _ => false
+        }
+        _ => false
+      }
+      _ => false
+    }
+    if !ok {
+      let cs = exprSpan(call)
+      return Err(lexErr("`approve` takes a call to a guarded tool by name: `approve deleteFile(path)`", cs.s, cs.e, []))
+    }
+    return Ok(EApprove { call, span: spanFrom(ps, t.s) })
+  }
+  // `loop { ... }` runs until a break or return
+  if t.text == "loop" && isTok(nx, "\{") && !nx.nl {
+    ps.p += 1
+    let body = block(&ps)?
+    return Ok(EWhile { cond: EBool { v: true, span: tspan(t) }, body, span: spanFrom(ps, t.s) })
+  }
+  // x => x + 1 (not in a match guard, where the `=>` is the arm's)
+  if isTok(nx, "=>") && !nx.nl && !ps.noArrow {
+    ps.p += 2
+    let body = expr(&ps)?
+    return Ok(ELambda { params: [LambdaParam { name: t.text, ty: None, span: tspan(t) }], body, span: spanFrom(ps, t.s) })
+  }
+  ps.p += 1
+  var litName = t.text
+  // kin.Pose { ... }: a struct from a module imported with `as kin`
+  if !isUpperName(t.text) && isAt(ps, ".") && peekTok(ps, 1).kind == KIdent && isUpperName(peekTok(ps, 1).text) && ps.p + 2 < ps.toks.len &&
+    isTok(ps.toks[ps.p + 2], "\{") && !ps.toks[ps.p + 2].nl && !ps.noStruct {
+    litName = t.text + "." + ps.toks[ps.p + 1].text
+    ps.p += 2
+  }
+  let upper = isUpperName(lastSegment(litName))
+  // for p in Point { x: 1 } { ... }: in a header the brace starts the body, so say how to write it
+  if ps.noStruct && upper && isAt(ps, "\{") && !cur(ps).nl && peekTok(ps, 1).kind == KIdent && ps.p + 2 < ps.toks.len && isTok(ps.toks[ps.p + 2], ":") {
+    var depth = 0
+    var q = ps.p
+    while q < ps.toks.len {
+      if isTok(ps.toks[q], "\{") {
+        depth += 1
+      } else if isTok(ps.toks[q], "}") {
+        depth -= 1
+        if depth == 0 { break }
+      }
+      q += 1
+    }
+    let end = if q < ps.toks.len { ps.toks[q].e } else { cur(ps).e }
+    let text = ps.src.slice(t.s, end)
+    let msg = "a struct literal in an `if`, `while`, `for` or `match` header needs parentheses"
+    let notes = ["the `\{` after a header starts the body: write `(" + litName + " \{ ... })`, or bind it first with `let`"]
+    if text != "" && q < ps.toks.len { return Err(errFix(msg, t.s, end, notes, fixAt(t.s, end, "({text})", "wrap the struct literal in parentheses"))) }
+    return Err(lexErr(msg, t.s, end, notes))
+  }
+  if upper && isAt(ps, "\{") && !cur(ps).nl && !ps.noStruct {
+    ps.p += 1
+    let saved = ps.noStruct
+    let savedArrow = ps.noArrow
+    ps.noStruct = false
+    ps.noArrow = false
+    let r = structFields(&ps, litName)
+    ps.noStruct = saved
+    ps.noArrow = savedArrow
+    let fs = r?
+    expect(&ps, "}")?
+    return Ok(EStructLit { name: litName, fields: fs, span: spanFrom(ps, t.s) })
+  }
+  Ok(EIdent { name: t.text, span: tspan(t) })
+}
+
+fn structFields(ps: inout Parser, litName: string): Result<FieldInit[], LexErr> {
+  var fs: FieldInit[] = []
+  while !isAt(ps, "}") {
+    // P { ...p, x: 5 } (JS, Rust's ..p): a record has no spread
+    if isAt(ps, "..") || isAt(ps, "...") {
+      let t = cur(ps)
+      return Err(lexErr("Tin has no spread in a record: copy the value and change what differs", t.s, t.e, ["`var q = p` then `q.x = 5`; a function that returns {litName} \{ ... } with every field reads well too"]))
+    }
+    let fname = fieldName(&ps, "a field name")?
+    var value = EIdent { name: fname.text, span: tspan(fname) }
+    if eat(&ps, ":") {
+      value = expr(&ps)?
+    } else {
+      // shorthand { x, y }
+      match keywordShorthand(fname) {
+        Some(e) => return Err(e)
+        None => {}
+      }
+    }
+    fs.push(FieldInit { name: fname.text, value, span: tspan(fname) })
+    if !eat(&ps, ",") { break }
+  }
+  Ok(fs)
+}
+
+fn head(ps: inout Parser): Result<Expr, LexErr> {
+  let saved = ps.noStruct
+  ps.noStruct = true
+  let r = expr(&ps)
+  ps.noStruct = saved
+  r
+}
+
+/// At `(a, b, …) in`: a loop over tuples that names their parts (TS forPattern).
+fn forPattern(ps: Parser): bool {
+  if !isAt(ps, "(") { return false }
+  var i = 1
+  var n = 0
+  while peekTok(ps, i).kind == KIdent {
+    n += 1
+    i += 1
+    if peekTok(ps, i).text != "," { break }
+    i += 1
+  }
+  n >= 2 && peekTok(ps, i).text == ")" && peekTok(ps, i + 1).text == "in"
+}
+
+type ForPat = { names: string[], span: Span }
+
+/// The names of `(a, b, …)` (forPattern said they are there).
+fn forNames(ps: inout Parser): Result<ForPat, LexErr> {
+  let open = cur(ps)
+  ps.p += 1
+  var names: string[] = []
+  while !isAt(ps, ")") {
+    names.push(identWhat(&ps, "a name to bind")?.text)
+    if !eat(&ps, ",") { break }
+  }
+  let close = cur(ps)
+  expect(&ps, ")")?
+  Ok(ForPat { names, span: Span { s: open.s, e: close.e } })
+}
+
+fn forExpr(ps: inout Parser, t: Tok): Result<Expr, LexErr> {
+  // `for x in xs`, or `for i, x in xs` with the index too
+  var index: Option<string> = None
+  // for (a, b) in pairs: a hidden loop variable, and `let (a, b) = it` first in the body
+  var pat: Option<ForPat> = None
+  if forPattern(ps) { pat = Some(forNames(&ps)?) }
+  if isAt(ps, "(") && pat.isNone() {
+    // for (let i = 0; i < n; i++) → for i in 0..n
+    let s = cur(ps).s
+    let close = findFrom(ps.src, ")", s)
+    let hd = ps.src.slice(s, close + 1)
+    let re = regex(r"^\(\s*(?:let|var|int)?\s*([A-Za-z_]\w*)\s*=\s*([^;]+?)\s*;\s*\1\s*<\s*([^;]+?)\s*;\s*(?:\1\s*\+\+|\+\+\s*\1|\1\s*\+=\s*1)\s*\)$", "")
+    let msg = "Tin's for has no parentheses: `for i in 0..n` or `for x in xs`"
+    let notes = ["a range is from..to (to excluded); while covers other loops"]
+    let e = s + max(1, hd.len)
+    match reExec(re, hd) {
+      Some(m) => {
+        let g = m.groups
+        return Err(errFix(msg, s, e, notes, fixAt(s, s + hd.len, "{g[1]} in {g[2]}..{g[3]}", "use for {g[1]} in {g[2]}..{g[3]}")))
+      }
+      None => return Err(lexErr(msg, s, e, notes))
+    }
+  }
+  var nameText = ""
+  match pat {
+    Some(fp) => nameText = "(" + join(fp.names, ", ") + ")"
+    None => nameText = identWhat(&ps, "a loop variable")?.text
+  }
+  if pat.isNone() && eat(&ps, ",") {
+    index = Some(nameText)
+    if forPattern(ps) {
+      let fp = forNames(&ps)?
+      nameText = "(" + join(fp.names, ", ") + ")"
+      pat = Some(fp)
+    } else {
+      nameText = identWhat(&ps, "a loop variable after the index")?.text
+    }
+  }
+  expect(&ps, "in")?
+  let saved = ps.noStruct
+  ps.noStruct = true
+  let ri = binary(&ps, 2)
+  if ri.isErr() { ps.noStruct = saved }
+  let iter = ri?
+  var end: Option<Expr> = None
+  if eat(&ps, "..") {
+    let re = binary(&ps, 2)
+    if re.isErr() { ps.noStruct = saved }
+    end = Some(re?)
+  }
+  ps.noStruct = saved
+  var body = block(&ps)?
+  if index.isSome() && end.isSome() {
+    let is = exprSpan(iter)
+    return Err(lexErr("`for i, x in ...` takes an array; a range already is the index: `for i in 0..n`", is.s, is.e, []))
+  }
+  match pat {
+    Some(fp) => match body {
+      EBlock { stmts, span } => {
+        let it = EIdent { name: nameText, span: fp.span }
+        var all: Stmt[] = [SLet { name: "_", mutable: false, ty: None, value: it, span: fp.span, names: Some(fp.names) }]
+        for st in stmts { all.push(st) }
+        body = EBlock { stmts: all, span }
+      }
+      _ => {}
+    }
+    None => {}
+  }
+  Ok(EFor { name: nameText, index, iter, end, body, span: spanFrom(ps, t.s) })
+}
+
+/// `if x = 2 \{`: = assigns, == compares (Tin has no assignment inside a condition)
+fn assignInCond(ps: Parser, what: string): Result<bool, LexErr> {
+  let t = cur(ps)
+  if isAt(ps, "=") {
+    let msg = "`=` assigns; {what} condition compares with `==`"
+    let notes = ["Tin has no assignment inside a condition: assign on the line before"]
+    // against a literal it can only be a comparison; `while line = next()` may mean the assignment
+    var i = 1
+    if peekTok(ps, i).text == "-" { i += 1 }
+    let v = peekTok(ps, i)
+    let literal = v.kind == KInt || v.kind == KFloat || v.kind == KStr || v.kind == KChar || v.kind == KDuration || v.kind == KFrequency || v.kind == KAngle || v.text == "true" || v.text == "false" || v.text == "None"
+    if literal && isTok(peekTok(ps, i + 1), "\{") { return Err(errFix(msg, t.s, t.e, notes, fixAt(t.s, t.e, "==", "use =="))) }
+    return Err(lexErr(msg, t.s, t.e, notes))
+  }
+  Ok(true)
+}
+
+fn ifExpr(ps: inout Parser): Result<Expr, LexErr> {
+  let start = expect(&ps, "if")?
+  if isAt(ps, "let") { return Err(ifLetHabit(&ps, start)) }
+  let cond = head(&ps)?
+  assignInCond(ps, "an if")?
+  if !isAt(ps, "\{") { return Err(failHere(ps, "expected '\{' after the if condition")) }
+  let then = block(&ps)?
+  var els: Option<Expr> = None
+  if eat(&ps, "else") {
+    // `else elif c` / `else elsif c`
+    let t = cur(ps)
+    if t.kind == KIdent && (t.text == "elif" || t.text == "elsif") { return Err(errFix("Tin writes {t.text} as `if` after else: `else if`", t.s, t.e, [], fixAt(t.s, t.e, "if", "use if"))) }
+    els = Some(if isAt(ps, "if") { ifExpr(&ps)? } else { block(&ps)? })
+  }
+  Ok(EIf { cond, then, els, span: spanFrom(ps, start.s) })
+}
+
+fn matchExpr(ps: inout Parser): Result<Expr, LexErr> {
+  let start = expect(&ps, "match")?
+  let subject = head(&ps)?
+  expectWhat(&ps, "\{", "after the match subject")?
+  let saved = ps.noStruct
+  let savedArrow = ps.noArrow
+  ps.noStruct = false
+  ps.noArrow = false
+  let r = matchArms(&ps)
+  ps.noStruct = saved
+  ps.noArrow = savedArrow
+  let arms = r?
+  expect(&ps, "}")?
+  Ok(EMatch { subject, arms, span: spanFrom(ps, start.s) })
+}
+
+fn matchArms(ps: inout Parser): Result<Arm[], LexErr> {
+  var arms: Arm[] = []
+  while !isAt(ps, "}") {
+    var pats = [pattern(&ps)?]
+    // `Red | Amber => ...`: an or-pattern is one arm per alternative, sharing the guard and body
+    while eat(&ps, "|") { pats.push(pattern(&ps)?) }
+    if pats.len > 1 {
+      let want = bindNames(pats[0])
+      var k = 1
+      while k < pats.len {
+        let got = bindNames(pats[k])
+        if got != want {
+          let first = if want != "" { "the first binds {want}" } else { "the first binds none" }
+          let other = if got != "" { got } else { "none" }
+          let sp = patSpan(pats[k])
+          return Err(lexErr("each side of a | pattern must bind the same names: {first}, this one {other}", sp.s, sp.e, []))
+        }
+        k += 1
+      }
+    }
+    // `Some(x) if x > 3 => ...`: the arm matches only when the guard holds
+    let guard = if eat(&ps, "if") { Some(guardExpr(&ps)?) } else { None }
+    expectWhat(&ps, "=>", if guard.isSome() { "after the guard" } else { "after the pattern" })?
+    var body = expr(&ps)?
+    // `Some(n) => total = n,` / `Str(s) => acc += s`: an assignment arm, as if it were in braces
+    let op = cur(ps)
+    if !op.nl && (isAt(ps, "=") || isAt(ps, "+=") || isAt(ps, "-=") || isAt(ps, "*=") || isAt(ps, "/=")) {
+      ps.p += 1
+      var value = expr(&ps)?
+      let s = exprSpan(body).s
+      if op.text != "=" { value = EBinary { op: op.text.slice(0, 1), l: body, r: value, span: Span { s, e: exprSpan(value).e } } }
+      let span = Span { s, e: exprSpan(value).e }
+      body = EBlock { stmts: [SExpr { e: EAssign { target: body, value, span }, span }], span }
+    }
+    for pat in pats { arms.push(Arm { pat, guard, body }) }
+    if !eat(&ps, ",") && !cur(ps).nl && !isAt(ps, "}") { return Err(failHere(ps, "expected ',' or a new line between match arms")) }
+  }
+  Ok(arms)
+}
+
+fn pattern(ps: inout Parser): Result<Pattern, LexErr> {
+  let t = cur(ps)
+  // whether it fits is checked against the value matched: an int or an i64
+  if t.kind == KInt {
+    ps.p += 1
+    return Ok(PInt { v: t.val, span: tspan(t) })
+  }
+  if isAt(ps, "-") && peekTok(ps, 1).kind == KInt {
+    ps.p += 2
+    let v = ps.toks[ps.p - 1].val
+    return Ok(PInt { v: if v == "0" { "0" } else { "-" + v }, span: spanFrom(ps, t.s) })
+  }
+  if t.kind == KChar {
+    ps.p += 1
+    return Ok(PChar { v: parseInt(t.val).or(0), span: tspan(t) })
+  }
+  if t.kind == KStr {
+    ps.p += 1
+    if t.parts.len != 1 || !plainParts(t) { return Err(lexErr("string patterns cannot contain \{interpolation}", t.s, t.e, [])) }
+    return Ok(PStr { v: joinedLits(t), span: tspan(t) })
+  }
+  if isAt(ps, "true") || isAt(ps, "false") {
+    ps.p += 1
+    return Ok(PBool { v: t.text == "true", span: tspan(t) })
+  }
+  if eat(&ps, "(") {
+    // (p, q): a tuple pattern; (p) is just p
+    var items: Pattern[] = []
+    var comma = false
+    while !isAt(ps, ")") {
+      items.push(pattern(&ps)?)
+      if !eat(&ps, ",") { break }
+      comma = true
+    }
+    expect(&ps, ")")?
+    if items.len == 1 && !comma { return Ok(items[0]) }
+    if items.len < 2 { return Err(lexErr("a tuple pattern has at least two items: (a, b)", t.s, t.e, [])) }
+    return Ok(PTuple { items, span: spanFrom(ps, t.s) })
+  }
+  let name = identWhat(&ps, "a pattern")?
+  if name.text == "_" { return Ok(PWild(tspan(name))) }
+  if !isUpperName(name.text) { return Ok(PBind { name: name.text, span: tspan(name) }) }
+  var args: PatArg[] = []
+  var positional = false
+  if eat(&ps, "(") {
+    positional = true
+    while !isAt(ps, ")") {
+      let at = cur(ps)
+      args.push(PatArg { field: "", pat: pattern(&ps)?, span: tspan(at) })
+      if !eat(&ps, ",") { break }
+    }
+    expect(&ps, ")")?
+  } else if eat(&ps, "\{") {
+    while !isAt(ps, "}") {
+      let f = fieldName(&ps, "a field name")?
+      // { r } binds the field to its own name; { h: height } or { h: 0.0 } matches it with a pattern
+      if !isAt(ps, ":") {
+        match keywordShorthand(f) {
+          Some(e) => return Err(e)
+          None => {}
+        }
+      }
+      let pat = if eat(&ps, ":") { pattern(&ps)? } else { PBind { name: f.text, span: tspan(f) } }
+      args.push(PatArg { field: f.text, pat, span: tspan(f) })
+      if !eat(&ps, ",") { break }
+    }
+    expect(&ps, "}")?
+  }
+  Ok(PVariant { name: name.text, positional, args, span: spanFrom(ps, name.s) })
+}
+
+/// The names a pattern binds, in order (repeats kept).
+fn patternBinds(p: Pattern, out: inout string[]) {
+  match p {
+    PBind { name } => out.push(name)
+    PVariant { args } => {
+      for a in args { patternBinds(a.pat, &out) }
+    }
+    PTuple { items } => {
+      for i in items { patternBinds(i, &out) }
+    }
+    _ => {}
+  }
+}
+
+/// The distinct names a pattern binds, sorted and joined with ", ".
+fn bindNames(p: Pattern): string {
+  var all: string[] = []
+  patternBinds(p, &all)
+  let sorted = sort(all)
+  var uniq: string[] = []
+  for n in sorted {
+    if uniq.len == 0 || uniq[uniq.len - 1] != n { uniq.push(n) }
+  }
+  join(uniq, ", ")
+}
+
+/// Parse a whole source: tokens, then declarations.
+fn parse(src: string, prelude: bool): Result<Decl[], LexErr> {
+  let toks = tokenize(src, 0, src.len)?
+  var ps = newParser(toks, prelude, src)
+  program(&ps)
+}

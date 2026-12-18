@@ -1,0 +1,7 @@
+import js "./shapes.mjs"
+
+extern fn area(radius: float): float
+
+fn main() {
+  print(area(1.0))
+}

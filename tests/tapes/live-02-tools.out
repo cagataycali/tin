@@ -1,0 +1,19 @@
+call One add {"a":1234,"b":4321}
+ok tools.one
+call Many add {"a":12,"b":30}
+call Many times {"a":42,"b":3}
+ok tools.many
+call Par weather {"city":"Paris"}
+call Par weather {"city":"Oslo"}
+ok tools.parallel.answer
+partuns 2
+result Store stock false unknown product code 'x42': valid codes look like X-42
+result Store stock true 7
+ok tools.err-recovers
+result Primes prime false Error: index 9 is out of bounds for an array of length 6
+ok tools.panic-survives
+call Conv convert {"degrees":100,"to":"Fahrenheit"}
+ok tools.enum-arg
+ok tools.multistep
+ok tools.multistep.turns
+ok tools.maxturns

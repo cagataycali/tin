@@ -1,0 +1,32 @@
+// Binary trees: allocate and free many small trees (the benchmarks-game shape).
+
+type Tree =
+  | Empty
+  | Node { left: Tree, right: Tree }
+
+fn make(depth: int): Tree =>
+  if depth == 0 { Node { left: Empty, right: Empty } }
+  else { Node { left: make(depth - 1), right: make(depth - 1) } }
+
+fn check(t: Tree): int => match t {
+  Empty => 0
+  Node { left, right } => 1 + check(left) + check(right)
+}
+
+fn main() {
+  let maxDepth = 16
+  let stretch = maxDepth + 1
+  print("stretch tree of depth {stretch} check: {check(make(stretch))}")
+  let longLived = make(maxDepth)
+  var depth = 4
+  while depth <= maxDepth {
+    let iterations = 1.shl(maxDepth - depth + 4)
+    var total = 0
+    for i in 0..iterations {
+      total += check(make(depth))
+    }
+    print("{iterations} trees of depth {depth} check: {total}")
+    depth += 2
+  }
+  print("long lived tree of depth {maxDepth} check: {check(longLived)}")
+}

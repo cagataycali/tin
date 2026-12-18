@@ -1,0 +1,17 @@
+type Job = { name: string, state: Result<int, string> }
+fn finish(j: inout Job, ok: bool) {
+  j.state = if ok { Ok(j.name.len) } else { Err("failed {j.name}") }
+}
+fn main() {
+  var jobs: Job[] = []
+  for i in 0..10 { jobs.push(Job { name: "job{i}", state: Err("pending") }) }
+  for i in 0..10 { finish(&jobs[i], i % 3 == 0) }
+  let snap = jobs
+  finish(&jobs[1], true)
+  print(snap[1].state)
+  print(jobs[1].state)
+  let fs = jobs.map(j => () => j.state)
+  jobs = []
+  print(fs[3]())
+  print(fs.len)
+}

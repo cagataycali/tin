@@ -1,0 +1,31 @@
+/// The local time in a city (a toy clock).
+tool fn clock(city: string): string => "12:00 in {city}"
+
+/// Answers in text.
+agent Helper {
+  model: "openai:mock"
+  tools: [clock]
+}
+
+type Count = { n: int }
+type Info = { name: string, n: int, tags: string[] }
+
+server App grants [net.listen(8787), model] {
+  get "/" (req) => "hello"
+  get "/hello/:name" (req) => "hi {req.param("name")}"
+  get "/json" (req) => Info { name: "tin", n: 42, tags: ["a", "b"] }
+  post "/ask" (req) => Helper(req.body)
+  ws "/echo" {
+    open(c): Count => Count { n: 0 }
+    message(c, m, k: inout Count) {
+      k.n += 1
+      match m {
+        WsText(t) => c.send(t).or(0)
+        WsBinary(b) => c.sendBytes(b).or(0)
+      }
+    }
+  }
+  ws "/chat" = Helper
+  agents: [Helper]
+  tools: [clock]
+}

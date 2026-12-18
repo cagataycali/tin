@@ -1,0 +1,28 @@
+// writes through an index that moves a cursor: the write lands in the variable (not a copy), the index runs once
+type It = { n: int, tags: string[], name: string }
+type P = { items: It[], counts: int[], at: int, calls: int, names: string[] }
+fn P.next(p: inout P): int { p.calls += 1
+  p.at }
+fn mark(it: inout It) { it.tags.push("m{1}") }
+fn P.fill(p: inout P): int { for i in 0..40 { p.counts.push(i) }
+  p.calls += 1
+  0 }
+fn main() { var p = P { items: [It { n: 0, tags: [], name: "a{1}" }], counts: [5], at: 0, calls: 0, names: ["n{1}"] }
+  p.items[p.next()].n = 7
+  p.items[p.next()].tags.push("t{1}")
+  mark(&p.items[p.next()])
+  p.counts[p.next()] += 1
+  p.counts[0] += p.fill()
+  p.counts[p.fill()] += 2
+  p.names[p.next()] = p.names[0] + "!"
+  var j = ["j{1}", "k"]
+  print("{p.items} {p.counts[0]} {p.counts.len} {p.calls} {p.names} {j}")
+  var ys = ["e{1}"]
+  let y = ys[{ ys = ["f{1}", "g{2}"]
+    1 }]
+  var m: Map<string, string[]> = newMap()
+  m["k"] = ["v{1}"]
+  let got = m[{ m = newMap()
+    "k" }]
+  var jj = ["j{2}", "k"]
+  print("{y} {got} {jj}") }

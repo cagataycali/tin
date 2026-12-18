@@ -1,0 +1,8 @@
+agent A { model: "mock" }
+server S grants [net.listen(8080), model] {
+  get "/go" (req) {
+    var r = respond(302, "")
+    r.headers.set("location", "https://{encodeUri(A("where?"))}")
+    r
+  }
+}

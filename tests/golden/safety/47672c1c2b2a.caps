@@ -1,0 +1,8 @@
+error: in GET /r: a value from a model's reply reaches a response header without anyone approving it
+ --> 47672c1c2b2a.tin:3:3
+  |
+3 |   get "/r" (req) => respond(200, "hi").setCookie(cookie("sid", A("id")))
+  |   ^^^^^^^^
+  = note: GET /r gets text from agent.ask / agent.try and puts something computed from it in a header (through cookie): a prompt can name any Location or cookie
+  = note: a header from outside is an open redirect (Location) or a set cookie: write the header yourself, match on the reply and set the header inside each case to a value the program writes, or encodeUri it to keep it a path
+[exit 1]

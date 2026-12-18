@@ -1,0 +1,7 @@
+error: missing field 'y' in Point
+ --> missing-field.tin:4:11
+  |
+4 |   let p = Point { x: 1 }
+  |           ^^^^^^^^^^^^^^
+  = note: every field needs a value: y: int
+  = fix: add y, to be written

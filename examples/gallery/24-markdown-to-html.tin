@@ -1,0 +1,87 @@
+// Markdown to HTML: headings, paragraphs, bullet lists, code blocks, **bold**, `code` and [links](url), with every
+// piece of text HTML-escaped, so a document cannot inject a script. Enough for READMEs and changelogs.
+
+fn inline(s: string): string {
+  var out = ""
+  var i = 0
+  let t = escapeHtml(s)
+  while i < t.len {
+    let rest = t.slice(i, t.len)
+    if rest.startsWith("**") && rest.slice(2, rest.len).indexOf("**") >= 0 {
+      let end = rest.slice(2, rest.len).indexOf("**")
+      out += "<strong>{rest.slice(2, 2 + end)}</strong>"
+      i += end + 4
+    } else if rest.startsWith("`") && rest.slice(1, rest.len).indexOf("`") >= 0 {
+      let end = rest.slice(1, rest.len).indexOf("`")
+      out += "<code>{rest.slice(1, 1 + end)}</code>"
+      i += end + 2
+    } else if rest.startsWith("[") && rest.indexOf("](") > 0 && rest.indexOf(")") > rest.indexOf("](") {
+      let mid = rest.indexOf("](")
+      let end = rest.indexOf(")")
+      let href = rest.slice(mid + 2, end)
+      let safe = href.startsWith("https://") || href.startsWith("/") || href.startsWith("#")
+      out += if safe { "<a href=\"{href}\">{rest.slice(1, mid)}</a>" } else { rest.slice(1, mid) }
+      i += end + 1
+    } else {
+      out += rest.slice(0, 1)
+      i += 1
+    }
+  }
+  out
+}
+
+fn render(md: string): string {
+  var html: string[] = []
+  var para: string[] = []
+  var inList = false
+  var inCode = false
+  let flush = (p: string[]) => if p.isEmpty() { "" } else { "<p>{p.map(inline).join(" ")}</p>" }
+  for line in md.split("\n") {
+    if line.startsWith("```") {
+      if !para.isEmpty() { html.push(flush(para)); para = [] }
+      html.push(if inCode { "</code></pre>" } else { "<pre><code>" })
+      inCode = !inCode
+      continue
+    }
+    if inCode {
+      html.push(escapeHtml(line))
+      continue
+    }
+    let isItem = line.startsWith("- ")
+    if inList && !isItem { html.push("</ul>"); inList = false }
+    if line.trim().isEmpty() {
+      if !para.isEmpty() { html.push(flush(para)); para = [] }
+    } else if line.startsWith("#") {
+      if !para.isEmpty() { html.push(flush(para)); para = [] }
+      var level = 0
+      while level < line.len && line.byteAt(level) == 35 { level += 1 }
+      html.push("<h{level}>{inline(line.slice(level, line.len).trim())}</h{level}>")
+    } else if isItem {
+      if !para.isEmpty() { html.push(flush(para)); para = [] }
+      if !inList { html.push("<ul>"); inList = true }
+      html.push("  <li>{inline(line.slice(2, line.len))}</li>")
+    } else { para.push(line.trim()) }
+  }
+  if !para.isEmpty() { html.push(flush(para)) }
+  if inList { html.push("</ul>") }
+  html.join("\n")
+}
+
+fn main() {
+  let doc = [
+    "# Release 4.2",
+    "",
+    "This release makes **checkout** faster and fixes",
+    "the `empty cart` crash. Read the [migration notes](https://example.com/4.2).",
+    "",
+    "## Changes",
+    "- coupons in the cart",
+    "- a <script>alert(1)</script> in a title is shown, not run",
+    "- [a bad link](javascript:steal) loses its link",
+    "",
+    "```",
+    "tin run checkout.tin --port 8080 && echo <ok>",
+    "```",
+  ].join("\n")
+  print(render(doc))
+}

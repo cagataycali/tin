@@ -1,0 +1,109 @@
+{
+ "commit": "911a1590+bench",
+ "machine": "darwin arm64 (Apple silicon), 15 cores, 24 GiB; other builds ran on and off (load column: 1, 5, 15 min)",
+ "run": "node bench/mesh/server.mjs 1000",
+ "date": "2026-12-12",
+ "load": "2.75 7.63 10.90",
+ "n": 1000,
+ "path": "HTTP on 127.0.0.1 → a worker → the server's mesh process (unix socket) → Zenoh on 127.0.0.1 → the helper, and back",
+ "none": {
+  "n": 1000,
+  "p50_ms": 0.111,
+  "p90_ms": 0.18,
+  "p99_ms": 0.353,
+  "max_ms": 2.014
+ },
+ "put": {
+  "n": 1000,
+  "p50_ms": 0.134,
+  "p90_ms": 0.203,
+  "p99_ms": 0.413,
+  "max_ms": 0.981
+ },
+ "ask": {
+  "n": 1000,
+  "p50_ms": 0.266,
+  "p90_ms": 0.385,
+  "p99_ms": 1.432,
+  "max_ms": 1.713
+ },
+ "ask_4_at_a_time": {
+  "n": 4000,
+  "p50_ms": 0.438,
+  "p90_ms": 1.363,
+  "p99_ms": 3,
+  "max_ms": 4.708,
+  "per_s": 6540
+ },
+ "direct": {
+  "n": 1000,
+  "p50_ms": 0.134,
+  "p90_ms": 0.212,
+  "p99_ms": 1.477,
+  "max_ms": 2.714
+ },
+ "cold": {
+  "n": 10,
+  "p50_ms": 4246.055,
+  "p90_ms": 4826.391,
+  "p99_ms": 4852.144,
+  "max_ms": 4852.144
+ },
+ "estop": {
+  "n": 200,
+  "p50_ms": 0.222,
+  "p90_ms": 0.289,
+  "p99_ms": 0.78,
+  "max_ms": 3.529,
+  "lost": 0
+ },
+ "estop_with_8_waiting": {
+  "n": 200,
+  "p50_ms": 0.202,
+  "p90_ms": 0.259,
+  "p99_ms": 0.501,
+  "max_ms": 0.698,
+  "lost": 0
+ },
+ "memory_kib": {
+  "supervisor": 5424,
+  "children": [
+   6336,
+   1024,
+   960,
+   944,
+   848,
+   832,
+   832,
+   816,
+   800,
+   784,
+   704,
+   528,
+   496,
+   496,
+   480,
+   432
+  ],
+  "total": 22736,
+  "note": "the largest child is the mesh process (Zenoh); the rest are workers"
+ },
+ "slow_requests_4_at_a_time_pool": {
+  "n": 400,
+  "p50_ms": 22.63,
+  "p90_ms": 23.358,
+  "p99_ms": 27.881,
+  "max_ms": 52.668,
+  "per_s": 175
+ },
+ "slow_requests_4_at_a_time_one_process": {
+  "n": 400,
+  "p50_ms": 89.034,
+  "p90_ms": 90.396,
+  "p99_ms": 92.366,
+  "max_ms": 1089.992,
+  "per_s": 40
+ },
+ "retried": 8,
+ "reading": "One ask per HTTP request through the server's mesh process: p50 0.27 ms, against 0.11 ms for a request that does not touch the mesh and 0.13 ms for the same ask from a program's own session. A round trip to the mesh process alone (put, nothing on the network) adds about 0.02 ms at p50. A session opened for the request (cold) waits for the helper's heartbeat: 2.4-4.9 s here, up to 5 s. An e-stop from a route reaches a subscriber on the device's side in 0.2 ms at p50 with 8 requests waiting on the mesh; none lost. Requests that take 20 ms of their own, 4 at a time: the pool answers 175 a second, one process one at a time 40. Memory (ps rss, KiB): the mesh process 6-8 MiB; it varies with what macOS keeps resident (the run before this one: 41.7 MiB in all, mesh process 7.5 MiB)."
+}

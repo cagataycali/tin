@@ -1,0 +1,56 @@
+// Dependency order: a build graph of packages, put in an order where everything comes after what it needs
+// (topological sort, Kahn's algorithm), the packages that can build in parallel grouped by level, and a cycle
+// reported with the packages caught in it instead of looping forever.
+
+fn order(deps: Map<string, string[]>): Result<string[][], string> {
+  var needs: Map<string, int> = newMap()
+  var users: Map<string, string[]> = newMap()
+  for p, ds in deps {
+    needs.set(p, ds.len)
+    for d in ds {
+      if !deps.has(d) { return Err("{p} needs {d}, which is not in the graph") }
+      var u = users.get(d).or([])
+      u.push(p)
+      users.set(d, u)
+    }
+  }
+  var levels: string[][] = []
+  let start = needs
+  var ready = sort(deps.keys().filter(p => start[p] == 0))
+  var done = 0
+  while !ready.isEmpty() {
+    levels.push(ready)
+    done += ready.len
+    var next: string[] = []
+    for p in ready {
+      for u in users.get(p).or([]) {
+        needs[u] -= 1
+        if needs[u] == 0 { next.push(u) }
+      }
+    }
+    ready = sort(next)
+  }
+  let left = needs
+  if done < deps.len { return Err("cycle among {sort(deps.keys().filter(p => left[p] > 0))}") }
+  Ok(levels)
+}
+
+fn main() {
+  let app = mapOf([
+    ("app", ["http", "db", "auth"]),
+    ("auth", ["crypto", "db"]),
+    ("http", ["net"]),
+    ("db", ["net"]),
+    ("crypto", []),
+    ("net", []),
+  ])
+  match order(app) {
+    Ok(levels) => for i in 0..levels.len { print("level {i}: {levels[i].join(", ")}") },
+    Err(e) => print(e),
+  }
+  let broken = mapOf([("a", ["b"]), ("b", ["c"]), ("c", ["a"]), ("d", [])])
+  match order(broken) {
+    Ok(_) => print("?"),
+    Err(e) => print("broken graph: {e}"),
+  }
+}

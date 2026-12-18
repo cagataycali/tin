@@ -1,0 +1,18 @@
+<span class="d">/// Adds two numbers.</span>
+<span class="g">guarded</span> <span class="k">tool</span> <span class="k">fn</span> <span class="f">send</span>(to: <span class="t">string</span>, amount: <span class="t">float</span>): <span class="t">Result</span>&lt;<span class="t">string</span>, <span class="t">string</span>&gt; {
+  <span class="k">let</span> t = <span class="n">250</span><span class="u">ms</span> + <span class="n">2</span><span class="u">s</span>
+  <span class="k">let</span> f = <span class="n">135</span><span class="u">Hz</span>
+  print(<span class="s">"hi </span><span class="i">{</span>name<span class="i">}</span><span class="s"> and </span><span class="i">{</span>f(<span class="s">"x"</span>)<span class="i">}</span><span class="s"> </span><span class="x">\n</span><span class="s"> done </span><span class="i">{</span>x<span class="i">:.2}</span><span class="s">"</span>)
+  <span class="k">let</span> c = <span class="s">'\u{1F600}'</span>
+  <span class="k">let</span> r = <span class="s">r#"raw "quoted""#</span>
+  <span class="g">approve</span> send(<span class="s">"a"</span>, <span class="n">1.0</span>)
+  <span class="k">loop</span> { <span class="k">break</span> }
+}
+<span class="k">voice</span> <span class="k">agent</span> <span class="t">Helper</span> {
+  <span class="m">model</span>: <span class="s">"x"</span>
+  <span class="k">on</span> text(t) =&gt; print(t)
+}
+<span class="k">server</span> <span class="t">Api</span> <span class="k">grants</span> [net] {
+  <span class="k">get</span> <span class="s">"/hello/:name"</span> (req) =&gt; <span class="s">"hi"</span>
+}
+<span class="k">fn</span> <span class="t">P</span>.<span class="f">area</span>(p: <span class="t">P</span>): <span class="t">float</span> { <span class="n">0x1F</span> }

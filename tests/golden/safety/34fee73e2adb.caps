@@ -1,0 +1,6 @@
+error: mcpServers.x: give tools (an allowlist) or deny, not both
+ --> 34fee73e2adb.tin:3:17
+  |
+3 |   mcpServers: { x: { url: "https://x.example", tools: ["a"], deny: ["b"] } }
+  |                 ^
+[exit 1]

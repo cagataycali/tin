@@ -1,0 +1,25 @@
+// A to-do list driven by commands: add <text>, done <number>, list, quit.
+fn main() {
+  var todos: string[] = []
+  loop {
+    let line = input("> ").trim()
+    if line == "quit" || line == "" { break }
+    if line.startsWith("add ") {
+      todos.push(line.slice(4, line.len))
+    } else if line.startsWith("done ") {
+      match parseInt(line.slice(5, line.len)) {
+        Some(n) if n >= 1 && n <= todos.len => {
+          print("done: {todos[n - 1]}")
+          var rest: string[] = []
+          for i, t in todos { if i != n - 1 { rest.push(t) } }
+          todos = rest
+        }
+        _ => print("no such item")
+      }
+    } else if line == "list" {
+      for i, t in todos { print("{i + 1}. {t}") }
+    } else {
+      print("commands: add <text>, done <number>, list, quit")
+    }
+  }
+}

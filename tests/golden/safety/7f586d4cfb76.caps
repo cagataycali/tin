@@ -1,0 +1,13 @@
+agent A
+  tools:           m
+  can call freely: m
+  needs approval:  nothing
+  capabilities:    model
+
+tools
+  m  free     pure
+  w  free     pure
+
+main
+  capabilities:    model, output
+[exit 0]

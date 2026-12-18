@@ -1,0 +1,55 @@
+name: Bug report
+description: Tin compiled, ran, or printed something it shouldn't have.
+labels: ["bug", "needs-repro"]
+body:
+  - type: textarea
+    id: program
+    attributes:
+      label: Smallest program that shows it
+      description: Paste a `.tin` file. Smaller is better — a 5-line repro gets fixed first.
+      render: tin
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Full output or error, including the compiler's error code (e.g. `E0123`) if any.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      placeholder: tin run bug.tin  /  tin build bug.tin  /  playground
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `tin --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Where it ran
+      options:
+        - tin from the installer or bootstrap.sh (native)
+        - tin on Node (./bin/tin)
+        - a program built with --native or --target wasi
+        - browser playground
+        - not sure
+  - type: input
+    id: os
+    attributes:
+      label: OS / arch
+      placeholder: macOS 15 arm64, Ubuntu 24.04 x86_64, …

@@ -1,0 +1,9 @@
+error: in GET /p/:u: the request's input reaches the URL of fetch
+ --> 6ee2ff6a05a5.tin:1:45
+  |
+1 | server Api grants [net.listen, net.fetch] { get "/p/:u" (req) => match fetch("https://x.example/{escapeHtml(req.params.at("u"))}") { Ok(b) => b, Err(e) => e } }
+  |                                             ^^^^^^^^^^^
+  = note: everything in the request (path params, query, headers, body) comes from the client
+  = note: build the URL from your own text and put the client's part through encodeUri(...), or match on it and make the call inside each case with values the program writes
+  = note: this is how injection (SQL, shell, URL) is stopped at compile time
+[exit 1]

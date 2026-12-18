@@ -1,0 +1,6 @@
+error: Concierge is a voice agent: it holds a live conversation, not one question
+ --> called.tin:6:9
+  |
+6 |   print(Concierge("what's the weather?"))
+  |         ^^^^^^^^^
+  = note: open a session: `let s = Concierge.open()`, or run a whole call: `Concierge.talk(mic(), speaker())`

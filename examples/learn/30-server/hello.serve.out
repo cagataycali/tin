@@ -1,0 +1,23 @@
+GET /
+→ 200
+hello from Tin
+
+GET /hello/ada
+→ 200
+hi ada
+
+POST /echo 'four'
+→ 200
+you sent 4 bytes
+
+GET /nope
+→ 404
+{
+  "error": "nothing at GET /nope"
+}
+
+DELETE /
+→ 405
+{
+  "error": "DELETE is not allowed on /"
+}

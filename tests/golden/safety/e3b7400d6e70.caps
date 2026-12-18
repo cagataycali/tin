@@ -1,0 +1,14 @@
+agent A
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model, env, net.fetch
+  env:             CAL_TOKEN
+
+tools
+  lookup  free     pure
+
+main
+  capabilities:    env, model, net.fetch, output
+  env:             CAL_TOKEN
+[exit 0]

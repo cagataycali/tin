@@ -1,0 +1,89 @@
+{
+ "date": "2026-11-27",
+ "model": "tin:0.8b",
+ "downloadedMB": 452,
+ "machine": "Apple M5 Pro, darwin 27.2.0",
+ "browser": "Chrome 158.0.8127.37",
+ "gpu": "apple metal-3",
+ "hosts": [],
+ "problems": [],
+ "runs": [
+  {
+   "message": "Check the price of 'bread', then pay 'bakery' 4 euros.",
+   "button": "Run",
+   "asked": "Allow pay({\"shop\":\"bakery\",\"euros\":4})?",
+   "pressed": "Yes",
+   "seconds": 4.944,
+   "status": "Done in 4.8 s.",
+   "trace": [
+    "you: Check the price of 'bread', then pay 'bakery' 4 euros.",
+    "compiled: 3,192 bytes of WebAssembly in 41 ms",
+    "model: turn 1: tin:0.8b (in this tab)",
+    "tool call: price({\"item\":\"bread\"})",
+    "result: price: 4",
+    "model: turn 2: tin:0.8b (in this tab)",
+    "tool call: pay({\"shop\":\"bakery\",\"euros\":4})",
+    "you: Yes",
+    "result: pay: paid 4 euros to bakery",
+    "model: turn 3: tin:0.8b (in this tab)",
+    "printed: The price of bread is €4. You paid €4 to bakery.\n"
+   ]
+  },
+  {
+   "message": "How much is a bread?",
+   "button": "Run",
+   "asked": null,
+   "pressed": null,
+   "seconds": 3.603,
+   "status": "Done in 3.3 s.",
+   "trace": [
+    "you: How much is a bread?",
+    "compiled: 3,192 bytes of WebAssembly in 68 ms",
+    "model: turn 1: tin:0.8b (in this tab)",
+    "tool call: price({\"item\":\"bread\"})",
+    "result: price: 4",
+    "model: turn 2: tin:0.8b (in this tab)",
+    "printed: A bread is 4 euros.\n"
+   ]
+  },
+  {
+   "message": "Pay the florist 25 euros.",
+   "button": "Run",
+   "asked": "Allow pay({\"shop\":\"florist\",\"euros\":25})?",
+   "pressed": "No",
+   "seconds": 5.438,
+   "status": "Done in 5.3 s.",
+   "trace": [
+    "you: Pay the florist 25 euros.",
+    "compiled: 3,192 bytes of WebAssembly in 55 ms",
+    "model: turn 1: tin:0.8b (in this tab)",
+    "tool call: pay({\"shop\":\"florist\",\"euros\":25})",
+    "you: No",
+    "tool error: pay: Tool call not approved. Do not retry it; continue without it.",
+    "model: turn 2: tin:0.8b (in this tab)",
+    "printed: The payment was declined, so nothing was charged. If you'd like to pay it yourself, you can use the card or transfer the 25 euros directly.\n"
+   ]
+  },
+  {
+   "message": "Check the price of 'bread', then pay 'bakery' 4 euros.",
+   "button": "Run",
+   "asked": "Allow pay({\"shop\":\"bakery\",\"euros\":4})?",
+   "pressed": "No",
+   "seconds": 5.366,
+   "status": "Done in 5.1 s.",
+   "trace": [
+    "you: Check the price of 'bread', then pay 'bakery' 4 euros.",
+    "compiled: 3,192 bytes of WebAssembly in 65 ms",
+    "model: turn 1: tin:0.8b (in this tab)",
+    "tool call: price({\"item\":\"bread\"})",
+    "result: price: 4",
+    "model: turn 2: tin:0.8b (in this tab)",
+    "tool call: pay({\"shop\":\"bakery\",\"euros\":4})",
+    "you: No",
+    "tool error: pay: Tool call not approved. Do not retry it; continue without it.",
+    "model: turn 3: tin:0.8b (in this tab)",
+    "printed: The price of bread is €4, but I was denied paying at the bakery. You can pay it yourself or ask me again later.\n"
+   ]
+  }
+ ]
+}

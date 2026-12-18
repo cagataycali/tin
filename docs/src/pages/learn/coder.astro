@@ -1,0 +1,55 @@
+---
+import LearnPage from '../../components/LearnPage.astro'
+import Learn from '../../components/Learn.astro'
+import { source } from '../../lib/learn-files'
+import { highlight } from '../../lib/highlight'
+import Coder from '../../components/diagrams/Coder.astro'
+---
+<LearnPage slug="coder">
+
+<Coder />
+
+<p>It runs on <a href="../../ref/providers/#local">our model on your Mac</a>.</p>
+<p>Without the model a mock answers and approves nothing: <code>tin model pull tin:2b</code> (Apple silicon, uv).</p>
+<Learn file="38-coder/agent" />
+
+<h2 id="shell">A shell</h2>
+<p>A <code>guarded</code> tool waits for a yes.</p>
+<Learn file="38-coder/shell" after={['38-coder/agent']} />
+
+<h2 id="yes">Say yes</h2>
+<p>Read the command first: it can do anything you can.</p>
+<pre tabindex="0"><code>{`allow shell({"cmd":"echo hello"})? [y/N] y`}</code></pre>
+<Learn file="38-coder/shell-yes" after={['38-coder/shell']} />
+
+<h2 id="writes">Writes</h2>
+<p>The model picks the file name, so a free write is refused.</p>
+<Learn file="38-coder/unguarded.fails" />
+
+<h2 id="memory">Memory</h2>
+<p>One folder, and names without dots or slashes.</p>
+<Learn file="38-coder/memory" />
+
+<h2 id="remember">Remember</h2>
+<p>Saved memories go into the instructions.</p>
+<Learn file="38-coder/recall" after={['38-coder/agent', '38-coder/shell', '38-coder/memory']} />
+
+<h2 id="loop">The loop</h2>
+<p><kbd>Ctrl+D</kbd> ends.</p>
+<Learn file="38-coder/loop" after={['38-coder/agent', '38-coder/shell', '38-coder/memory', '38-coder/recall']} />
+
+<h2 id="package">A package</h2>
+<p>All but <code>main</code> moves to <code>lib/coder.tin</code>.</p>
+<Learn file="38-coder/package" />
+<details class="whole"><summary>lib/coder.tin</summary><pre class="code" tabindex="0"><code set:html={highlight(source('38-coder/lib/coder').trimEnd())} /></pre></details>
+
+<h2 id="use">Use ours</h2>
+<p>It adds file tools and refuses symbolic links. The local model needs an Apple silicon Mac and <a href="https://docs.astral.sh/uv/">uv</a>.</p>
+<pre tabindex="0"><code>{`cd ~
+tin new coder --template coder
+tin model pull
+tin model serve
+cd your-project
+tin run ~/coder/main.tin`}</code></pre>
+
+</LearnPage>

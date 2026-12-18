@@ -1,0 +1,14 @@
+// Waits 100ms, then 200ms, then 400ms ... but never more than 1s.
+fn backoff(attempt: int): Duration {
+  var wait = 100ms
+  for i in 0..attempt {
+    wait = wait * 2
+  }
+  if wait > 1s { 1s } else { wait }
+}
+
+fn main() {
+  for attempt in 0..6 {
+    print("attempt {attempt}: wait {backoff(attempt)}")
+  }
+}

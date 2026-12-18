@@ -1,0 +1,13 @@
+/// Read the weather for a city.
+tool fn weather(city: string): string => fetch("https://example.com/weather?city={encodeUri(city)}").or("unknown")
+
+/// Remember a note.
+tool fn note(text: string): string {
+  print("note: {text}")
+  "saved"
+}
+
+agent Forecaster { model: "mock", tools: [weather] }
+agent Notes { model: "mock", tools: [note] }
+
+fn main() {}

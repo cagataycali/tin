@@ -1,0 +1,20 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  let s = line.trim()
+  let cs = s.reverse().chars()
+  var out: char[] = []
+  var started = false
+  for c in cs {
+    if !started && c == '0' { continue }
+    started = true
+    out.push(c)
+  }
+  if out.len == 0 {
+    print("0")
+  } else {
+    print(fromChars(out))
+  }
+}

@@ -1,0 +1,8 @@
+server S grants [net.listen(8080)] {
+  get "/go/:to" (req) {
+    var r = respond(302, "")
+    let to = req.params.getOr("to", "")
+    r.headers.set("location", "https://example.com?next={encodeUri(to)}")
+    r
+  }
+}

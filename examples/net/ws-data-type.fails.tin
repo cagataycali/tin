@@ -1,0 +1,9 @@
+// Refused: message takes the connection's data with a different type than open returns.
+type Me = { nick: string }
+
+server Chat grants [net.listen] {
+  ws "/x" {
+    open(c): Me => Me { nick: "ada" }
+    message(c, m, me: inout string[]) {}
+  }
+}

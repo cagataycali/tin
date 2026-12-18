@@ -1,0 +1,36 @@
+fn parseLine(line: string): int[] {
+  var out: int[] = []
+  for w in line.words() {
+    match parseInt(w) {
+      Some(n) => out.push(n)
+      None => {}
+    }
+  }
+  out
+}
+
+fn main() {
+  let a = parseLine(readLine().or(""))
+  let b = parseLine(readLine().or(""))
+  var res: int[] = []
+  var i = 0
+  var j = 0
+  while i < a.len && j < b.len {
+    if a[i] <= b[j] {
+      res.push(a[i])
+      i += 1
+    } else {
+      res.push(b[j])
+      j += 1
+    }
+  }
+  while i < a.len {
+    res.push(a[i])
+    i += 1
+  }
+  while j < b.len {
+    res.push(b[j])
+    j += 1
+  }
+  print(join(res.map((x) => str(x)), " "))
+}

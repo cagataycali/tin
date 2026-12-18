@@ -1,0 +1,6 @@
+  -> tasks {}
+mock: ["write the README","add a second agent"]
+  -> tasks {}
+mood: Calm, next: start with the README
+  -> close {"task":"write the README"}
+mock: not approved, nothing was done

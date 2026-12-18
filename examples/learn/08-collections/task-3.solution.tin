@@ -1,0 +1,11 @@
+fn withoutDuplicates(xs: int[]): int[] {
+  var seen: int[] = []
+  for x in xs {
+    if !seen.contains(x) { seen.push(x) }
+  }
+  seen
+}
+
+fn main() {
+  print(withoutDuplicates([3, 1, 3, 2, 1, 3]))
+}

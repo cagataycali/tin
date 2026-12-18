@@ -1,0 +1,9 @@
+error: in main: a value from a model's reply moves a robot outside arm.ask and arm.drive
+ --> c1b2b4435ae9.tin:7:1
+  |
+7 | fn main() {
+  | ^^^^^^^
+  = note: main gets text from agent.ask / agent.try and builds a pose or policy from it for Robot.runUntil: there the gate clips a bad target to the range instead of refusing it, and no operator approved the motion
+  = note: lend the agent the robot: `arm.ask(Agent, goal)` gives it the robot's verbs, the gate refuses anything outside the ranges, safe bounds or speed limits, and the operator approves once
+  = note: or match on the reply and move inside each case to a pose the program writes
+[exit 1]

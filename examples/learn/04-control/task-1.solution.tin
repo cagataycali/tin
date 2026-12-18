@@ -1,0 +1,9 @@
+fn main() {
+  for n in 1..16 {
+    let line = if n % 15 == 0 { "FizzBuzz" }
+    else if n % 3 == 0 { "Fizz" }
+    else if n % 5 == 0 { "Buzz" }
+    else { "{n}" }
+    print(line)
+  }
+}

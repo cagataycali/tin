@@ -1,0 +1,25 @@
+fn clean(s: string): string {
+  if s.endsWith("\r") { s.slice(0, s.len - 1) } else { s }
+}
+
+fn main() {
+  let text = match readLine() {
+    Some(l) => clean(l)
+    None => ""
+  }
+  let pat = match readLine() {
+    Some(l) => clean(l)
+    None => ""
+  }
+  let n = text.len
+  let m = pat.len
+  var count = 0
+  if m > 0 && m <= n {
+    for i in 0..(n - m + 1) {
+      if text.slice(i, i + m) == pat {
+        count += 1
+      }
+    }
+  }
+  print(count)
+}

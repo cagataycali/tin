@@ -1,0 +1,7 @@
+error: serverTools.webFetch: OpenAI has no such built-in tool
+ --> e269723533a3.tin:3:18
+  |
+3 |   serverTools: { webFetch: {} }
+  |                  ^^^^^^^^
+  = note: OpenAI's: webSearch, codeExecution, fileSearch, imageGeneration
+[exit 1]

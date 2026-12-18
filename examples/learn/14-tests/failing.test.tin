@@ -1,0 +1,9 @@
+fn average(xs: int[]): int => sum(xs) / xs.len
+
+test "average of three" {
+  assertEq(average([2, 4, 6]), 4)
+}
+
+test "average rounds down" {
+  assertEq(average([1, 2]), 2)      // wrong on purpose: integer division gives 1
+}

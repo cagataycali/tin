@@ -1,0 +1,46 @@
+---
+// Chapter 8 (learn/concurrency): spawn starts tasks that run at once; await waits for each; within gives a task a time
+// limit and stops it when it is up.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import { motion } from './motion'
+const m = motion('tasks', 10)
+const lanes = [
+  { label: 'spawn fetchScore("ada", 1s)', short: 'spawn fetchScore("ada")', y: 46, end: 560 },
+  { label: 'spawn fetchScore("grace", 1s)', short: 'spawn fetchScore("grace")', y: 118, end: 560 },
+  { label: 'spawn crunch("endless", 1h) |> within(20ms)', short: '… |> within(20ms)', y: 190, end: 300 },
+]
+const runs = [m.draw(0.6, 3.2, 8.6), m.draw(0.6, 3.2, 8.6), m.draw(0.6, 1.4, 8.6)]
+const done = [m.show([3.2, 8.6]), m.show([3.2, 8.6])]
+const cut = m.show([1.4, 8.6])
+const sum = m.show([3.8, 8.6])
+---
+<Figure id="tasks" motion={m} title="Tasks that run at once"
+  desc="main spawns three tasks. The first two run at the same time and finish; await gives both results, 30 and 50, and main prints 80. The third has a time limit of 20 milliseconds: when it is up the task is stopped and within gives None."
+  wide={[600, 230]} narrow={[340, 306]}>
+  <Fragment slot="wide">
+    <Box x={1} y={90} w={110} h={56} title="main()" code on={sum} lit="ok" />
+    <text class="c ok mid" x="56" y="172">prints 80</text>
+    {lanes.map((l) => <Arrow d={`M111 118C136 118 136 ${l.y} 158 ${l.y}`} />)}
+    {lanes.map((l) => <text class="c" x="162" y={l.y - 12}>{l.label}</text>)}
+    {lanes.map((l) => <path class="ln" d={`M162 ${l.y}H560`} />)}
+    {lanes.map((l, i) => <path class:list={['lit', 'draw', i === 2 ? 'warm' : '', runs[i]]} pathLength="100" d={`M162 ${l.y}H${l.end}`} />)}
+    {done.map((d, i) => <><circle class="b" cx="574" cy={lanes[i].y} r="11" /><circle class:list={['on', 'ok', d]} cx="574" cy={lanes[i].y} r="11" /><path class="ln ok" d={`M568 ${lanes[i].y}l4 4l7 -8`} /></>)}
+    <path class="x" d="M298 184l12 12m0 -12l-12 12" />
+    <text class="warm" x="316" y="216">stopped: None</text>
+    <rect class:list={['on', 'warm', cut]} x="292" y="178" width="24" height="24" rx="12" />
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={110} y={1} w={120} h={50} title="main()" code on={sum} lit="ok" />
+    <text class="c ok" x="240" y="31">prints 80</text>
+    {lanes.map((l, i) => <text class="c" x="8" y={92 + i * 76}>{l.short}</text>)}
+    {lanes.map((l, i) => <path class="ln" d={`M8 ${108 + i * 76}H300`} />)}
+    {lanes.map((l, i) => <path class:list={['lit', 'draw', i === 2 ? 'warm' : '', runs[i]]} pathLength="100" d={`M8 ${108 + i * 76}H${i === 2 ? 140 : 300}`} />)}
+    {done.map((d, i) => <><circle class="b" cx="318" cy={108 + i * 76} r="11" /><circle class:list={['on', 'ok', d]} cx="318" cy={108 + i * 76} r="11" /><path class="ln ok" d={`M312 ${108 + i * 76}l4 4l7 -8`} /></>)}
+    <path class="x" d="M138 254l12 12m0 -12l-12 12" />
+    <rect class:list={['on', 'warm', cut]} x="132" y="248" width="24" height="24" rx="12" />
+    <text class="warm" x="162" y="290">stopped: None</text>
+  </Fragment>
+  Two tasks of a second each take a second together. A stopped task stops at its next pause, and everything it started stops too.
+</Figure>

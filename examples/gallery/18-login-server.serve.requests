@@ -1,0 +1,11 @@
+POST /login {"user":"ada","password":"correct horse"}
+POST /login {"user":"ada","password":"wrong"}
+POST /login {"user":"mallory","password":"correct horse"}
+POST /login {"user":"ada"}
+GET /me
+  authorization: Bearer ada|1795136400|5875f20004d02ea8de39df315ded80118305cd5bbcc33c107dda3df0f5efb092
+GET /me
+  authorization: Bearer ada|1795000000|3a75ee650e4bfb4885b328c2849aa7457a0974d36866407719165dc0702ca461
+GET /me
+  authorization: Bearer admin|1795136400|5875f20004d02ea8de39df315ded80118305cd5bbcc33c107dda3df0f5efb092
+GET /me

@@ -1,0 +1,2 @@
+agent A { model: "mock" }
+fn main() { let r = A("x"); match fetch("http://{parseInt(r).or(0)}/") { Ok(b) => print(b), Err(e) => print(e) } }

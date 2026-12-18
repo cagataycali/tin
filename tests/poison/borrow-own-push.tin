@@ -1,0 +1,14 @@
+// a type's own push replaces what it holds, so a match of that part works on a copy
+type S = { top: Option<string[]> }
+fn S.push(s: inout S, x: string) { s.top = Some([x]) }
+fn main() { var s = S { top: Some(["a{1}"]) }
+  match s.top { Some(v) => { s.push("b{2}")
+      var j = ["j{2}", "k"]
+      print("{v} {j}") }
+    None => {} }
+  var q: Option<string[]>[] = [Some(["x{1}"])]
+  match q[0] { Some(v) => { q.push(Some(v))
+      q[0] = None
+      var j = ["j{3}"]
+      print("{v} {q} {j}") }
+    None => {} } }

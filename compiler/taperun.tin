@@ -1,0 +1,870 @@
+// What `tin run` / `tin test` add to a native build for --record, --replay, --trace and --yes.
+// The checks (types, capabilities, taint, approval) run first on the unchanged program; only the second pass that
+// makes the executable gets these changes, so a flag never changes what compiles.
+//
+// A tape is src/tape.ts: model replies keyed by a hash of the request, and every fetch()/http() reply, input line,
+// random number, random bytes and clock reading, in order. The Node tin keeps it in its host; here the same rules
+// are Tin code compiled into the executable:
+//   replay  the standard library's host calls answer from the tape ($TIN_TAPE_REPLAY). The model is never called:
+//           the build has no call to it at all.
+//   record  each value is appended to a log ($TIN_TAPE_RECORD), one line per value, so a panic loses nothing;
+//           `tin run` makes the tape from the log when the program ends (tapeAssemble).
+// The model providers and telemetry inside the executable keep using the real host: they are not the program's calls.
+
+/// test: the executable `tin test` runs (compiler/testrun.tin); local: tin run, tin test and tin mcp, where an agent on
+/// the Tin model starts it here or answers with the offline mock (compiler/model.tin), and approve goes through __tin_guard;
+/// held: the program listens or holds a connection open, so no mock stands in for a model it names; mcp: tin mcp;
+/// serve: the server tin serve runs (compiler/serverun.tin)
+type Hooks = { replay: bool, record: bool, trace: bool, yes: bool, test: bool, local: bool, held: bool, mcp: bool, serve: bool }
+
+fn noHooks(): Hooks => Hooks { replay: false, record: false, trace: false, yes: false, test: false, local: false, held: false, mcp: false, serve: false }
+
+fn hooksTape(h: Hooks): bool => h.replay || h.record
+
+fn hooksAny(h: Hooks): bool => h.replay || h.record || h.trace || h.yes || h.test || h.mcp || h.serve
+
+/// The host calls a tape keeps, as the standard library makes them.
+fn tapeHostCalls(): string[] => ["random", "random_bytes", "wall_ms", "input", "input_ended", "fetch", "http_start", "http_head", "http_headers", "http_read", "http_error", "http_close"]
+
+/// The standard library with those calls going through the tape.
+fn hookStd(h: Hooks, text: string): string {
+  var out = text
+  if hooksTape(h) { for n in tapeHostCalls() { out = out.replace("__host_" + n + "(", "__tape_" + n + "(") } }
+  // tinc mcp (compiler/mcp.tin): stdin is the protocol, so the program's input() panics, as under tin mcp
+  if h.mcp { out = out.replace("__host_input(prompt)", "__tin_no_input(prompt)").replace("__host_input(text)", "__tin_no_input(text)").replace("__host_input(\"\")", "__tin_no_input(\"\")") + "\nfn __tin_no_input(prompt: string): string \{\n  panic(\"input() is not available here\")\n  \"\"\n}\n" }
+  if h.test {
+    // a test has no input to read (a replayed one comes from the tape) and keeps its snapshots in files
+    out = out.replace("__host_input(prompt)", "__tin_test_input(prompt)").replace("__host_input(text)", "__tin_test_input(text)").replace("__host_input(\"\")", "__tin_test_input(\"\")")
+    out = out.replace("__host_snapshot(", "__tin_snapshot(")
+    // what a test prints on stderr is part of that test's output (the Node tin's runner has one stream for both)
+    out = out.replace("__host_eprint(", "__host_print(")
+  }
+  out
+}
+
+/// One replacement that must be there: the generated agent runtime changed shape if it is not.
+fn hookAt(src: string, from: string, to: string, missing: inout string[]): string {
+  if !src.contains(from) {
+    missing.push(from.trim())
+    return src
+  }
+  src.replace(from, to)
+}
+
+/// The generated runtime (agents, decoders, telemetry) with the hooks in; Err names an anchor that is gone.
+fn hookExtra(h: Hooks, extra: string): Result<string, string> {
+  if !hooksAny(h) && !h.local { return Ok(extra) }
+  var s = extra
+  var missing: string[] = []
+  let loops = s.contains("fn __tin_agent_loop(")
+  let models = s.contains("match router.call(model, req, ")
+  if hooksTape(h) {
+    // calls the runtime itself makes stay live: providers, the telemetry exporter and its ids and clock
+    s = s.replace("match http(\"POST\", url, headers, ", "match __tin_live_http(\"POST\", url, headers, ")
+    s = s.replace("http(\"POST\", url, hs, ", "__tin_live_http(\"POST\", url, hs, ")
+    s = s.replace("http(\"GET\", \"http://127.0.0.1:8431/v1/models\"", "__tin_live_http(\"GET\", \"http://127.0.0.1:8431/v1/models\"")
+    s = s.replace("amzDate(unixMillis())", "amzDate(__host_wall_ms())")
+    if s.contains("fn __tin_otel(") {
+      s = hookCall(s, "random(", "__host_random(")
+      s = hookCall(s, "unixMillis(", "__host_wall_ms(")
+    }
+  }
+  // (not in a replay: it asks no model)
+  let local = h.local && !h.replay && loops && models
+  if local {
+    // the runtime asks tin first (TIN_SELF); the executable's own probe stays for a run without it
+    s = hookAt(s, "  if model.len == 0 && env(\"TIN_LOCAL_URL\").len == 0 && ", "  var tinFor = \"\"\n  if env(\"TIN_SELF\").len > 0 \{\n    let asked = model\n    match __tin_local(asked) \{\n      0 => \{}\n      10 => \{\n        tinFor = __tin_who(asked)\n        model = \"mock\"\n      }\n      _ => \{ return __tin_fail(\"Failed\", \"the Tin model did not start\", \"\{label}: the Tin model did not start\") }\n    }\n  }\n  if env(\"TIN_SELF\").len == 0 && model.len == 0 && env(\"TIN_LOCAL_URL\").len == 0 && ", &missing)
+    // the executable's own probe stands the mock in too
+    s = hookAt(s, "    model = \"mock\"\n    if !st.field(\"mockNoted\")", "    model = \"mock\"\n    tinFor = __tin_who(\"\")\n    __tin_stand(tinFor)\n    if !st.field(\"mockNoted\")", &missing)
+    // a recording keeps the stand-in's answers too, marked as such, so the tape replays and says what they are
+    if h.record { s = hookAt(s, "      let m = __tin_mock(system, messages, tools, cl.0, toolsLen)\n", "      let m = __tin_mock(system, messages, tools, cl.0, toolsLen)\n      if tinFor.len > 0 \{ __tin_record_mock(tinFor, label, system, messages, tools, callOpts, m.0, m.1, m.2, m.3) }\n", &missing) }
+  }
+  if h.replay && loops {
+    // a replay never asks whether a model is there, never looks one up and never calls it
+    if s.contains("env(\"TIN_LOCAL_URL\").len == 0 && __tin_live_http(") { s = s.replace("if model.len == 0 && env(\"TIN_LOCAL_URL\").len == 0 && ", "if false && model.len == 0 && env(\"TIN_LOCAL_URL\").len == 0 && ") }
+    if models {
+      s = hookAt(s, "else \{ __tin_resolve(model) }", "else \{ (\"tape\", \"replay\", \"\") }", &missing)
+      s = hookAt(s, "match router.call(model, req, ", "match __tin_replay_model(label, req, ", &missing)
+    }
+  } else if h.record && models {
+    s = hookAt(s, "match router.call(model, req, ", "match __tin_record_model(&router, label, model, req, ", &missing)
+  }
+  if h.trace && loops {
+    let now = if models { "(if model == \"mock\" \{ model } else \{ live.1 })" } else { "model" }
+    s = hookAt(s, "    __host_agent_ctl(8, h, 0, 0)\n", "    __host_agent_ctl(8, h, 0, 0)\n    __tin_trace(\"[\{label}] turn \{turn} → \" + " + now + ")\n", &missing)
+    s = hookAt(s, "      __host_agent_event(2 + 16 * h, name, input.stringify(), 0)\n", "      __tin_trace(\"[\{label}]   call \{name}(\" + input.stringify() + \")\")\n      __host_agent_event(2 + 16 * h, name, input.stringify(), 0)\n", &missing)
+    s = hookAt(s, "      __host_agent_event(3 + 16 * h, name, r.0, ", "      __tin_trace(\"[\{label}]   \" + (if r.1 \{ \"error\" } else \{ \"result\" }) + \" \{name}: \" + __tin_clip(r.0))\n      __host_agent_event(3 + 16 * h, name, r.0, ", &missing)
+    s += traceRuntimeSource()
+  }
+  // import mcp (src/wasi-mcp.ts): --trace shows a server's progress and log lines
+  if h.trace && s.contains("fn __tin_mcpc_traced(line: string) \{}") {
+    s = s.replace("fn __tin_mcpc_tracing(): bool => false", "fn __tin_mcpc_tracing(): bool => true").replace("fn __tin_mcpc_traced(line: string) \{}", "fn __tin_mcpc_traced(line: string) \{ __tin_trace(line) }")
+    if !loops { s += traceRuntimeSource() }
+  }
+  if h.local {
+    // every approval of tin run and tin test goes through one guard (then the guard itself, which asks the host)
+    s = s.replace("__host_approve_call(", "__tin_guard(")
+    s += "\nfn __tin_allows(): bool => {h.yes}\nfn __tin_in_test(): bool => {h.test}\nfn __tin_held_open(): bool => {h.held}\n"
+    s += standRuntimeSource()
+  }
+  if h.mcp {
+    // tinc mcp (compiler/mcp.tin): a guarded call asks the MCP client's person when the client can show a form, then the
+    // host as before; an agent's turns and tool calls are progress for a request that asked for it (src/mcp.ts)
+    s = hookAt(s, "  if __tin_allows() \{ return true }\n  __host_approve_call(name, call)\n", "  if __tin_allows() \{ return true }\n  __tin_mcp_approve(name, call)\n", &missing)
+    s = s.replace("__tin_mcp_host_approve(", "__host_approve_call(")
+    if loops {
+      let now = if models { "(if model == \"mock\" \{ model } else \{ live.1 })" } else { "model" }
+      s = hookAt(s, "    __host_agent_ctl(8, h, 0, 0)\n", "    __host_agent_ctl(8, h, 0, 0)\n    __tin_mcp_progress(\"[\{label}] turn \{turn} → \" + " + now + ")\n", &missing)
+      s = hookAt(s, "      __host_agent_event(2 + 16 * h, name, input.stringify(), 0)\n", "      __tin_mcp_progress(\"[\{label}]   call \{name}(\" + input.stringify() + \")\")\n      __host_agent_event(2 + 16 * h, name, input.stringify(), 0)\n", &missing)
+      s = hookAt(s, "      __host_agent_event(3 + 16 * h, name, r.0, ", "      __tin_mcp_progress(\"[\{label}]   \" + (if r.1 \{ \"error\" } else \{ \"result\" }) + \" \{name}: \" + __tin_clip(r.0))\n      __host_agent_event(3 + 16 * h, name, r.0, ", &missing)
+      if !h.trace { s += traceRuntimeSource() }
+    }
+  }
+  if hooksTape(h) {
+    // which kind of build this is, is compiled in: no environment variable turns a recording into a replay or back
+    s += "\nfn __tin_replaying(): bool => {h.replay}\nfn __tin_testing(): bool => {h.test}\n"
+    s += tapeRuntimeSource()
+    if models && loops { s += tapeModelSource() }
+  }
+  if h.serve {
+    // the checks tinc serve runs before its build (no server source yet): a guarded call is refused. The server it
+    // builds decides them itself (src/wasi-endpoints.ts APPROVE_FNS, compiler/tinc.tin buildWasiServer)
+    s = s.replace("__host_approve_call(", "__tin_deny(")
+    s += "\nfn __tin_deny(name: string, call: string): bool \{\n  print(\"denied guarded tool \{name}: no approver on a server\")\n  false\n}\n"
+  }
+  if h.test {
+    // the runtime's own note about a model stays on stderr
+    s = s.replace("eprint(\"note: ", "__host_eprint(\"note: ")
+    s += testRuntimeSource()
+  }
+  if missing.len > 0 { return Err("internal: the agent runtime has no `{missing[0]}` to hook (compiler/taperun.tin)") }
+  Ok(s)
+}
+
+/// Calls of exactly this function (not __host_random( or x.random() for "random(") renamed.
+fn hookCall(src: string, from: string, to: string): string {
+  let parts = src.split(from)
+  var out = parts[0]
+  for i in 1..parts.len {
+    let before = parts[i - 1]
+    let c = if before.len > 0 { before.byteAt(before.len - 1) } else { 0 }
+    let word = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || c == 46
+    out += (if word { from } else { to }) + parts[i]
+  }
+  out
+}
+
+/// --trace: the agent loop's steps on stderr, dim, as src/cli.ts prints them.
+fn traceRuntimeSource(): string => r#"
+fn __tin_trace(line: string) { eprint("\u{1b}[2m" + line + "\u{1b}[0m") }
+/// A tool result as the trace shows it: 200 UTF-16 units, then an ellipsis
+fn __tin_clip(s: string): string {
+  var units = 0
+  for c in s.chars() { units += if int(c) > 65535 { 2 } else { 1 } }
+  if units <= 200 { return s }
+  var out = ""
+  var n = 0
+  for c in s.chars() {
+    let w = if int(c) > 65535 { 2 } else { 1 }
+    if n + w > 200 {
+      if n < 200 { out += "\u{fffd}" }
+      break
+    }
+    out += "{c}"
+    n += w
+  }
+  out + "…"
+}
+"#
+
+fn tapeRuntimeSource(): string => r#"
+// The replayed tape lives in lists, one per kind: 0 fetch, 1 input, 2 random, 3 bytes, 4 wall, 5 model.
+type TinTape__ = { lists: Json[][], at: int[], used: bool[], hasWall: bool, inputEnded: bool, held: Map<int, TinHeld__>, nextHandle: int, pieces: Map<int, string[]>, nextCall: int }
+/// An http() reply the tape holds (replay), or one just read in full to put it there (record)
+type TinHeld__ = { url: string, headers: string, body: string, sent: bool, err: string }
+
+fn __tin_tape_kind(k: int): string => ["fetch", "input", "random", "bytes", "wall", "model"][k]
+
+fn __tin_tape_stop(why: string) {
+  // under tin test it is that test's failure (the runner reads the marker)
+  __host_eprint(if __tin_testing() { "\u{1e}tin-replay replay: {why}" } else { "\nreplay: replay: {why}" })
+  exit(1)
+}
+fn __tin_tape_short(k: int) { __tin_tape_stop("the program asked for more {__tin_tape_kind(k)} values than the tape holds — record it again with --record.") }
+fn __tin_tape_unreadable(path: string) {
+  eprint("tin: cannot read tape {path}")
+  exit(2)
+}
+
+fn __tin_tape_load(): TinTape__ {
+  var t = TinTape__ { lists: [], at: [0, 0, 0, 0, 0, 0], used: [], hasWall: false, inputEnded: false, held: newMap(), nextHandle: 1073741824, pieces: newMap(), nextCall: 0 }
+  var tape = Null
+  if __tin_replaying() {
+    let path = env("TIN_TAPE_REPLAY")
+    match readFile(path) {
+      Ok(text) => match parseJson(text) {
+        Ok(j) => { tape = j }
+        Err(_) => __tin_tape_unreadable(path)
+      }
+      Err(_) => __tin_tape_unreadable(path)
+    }
+    if tape.field("version").asNum().or(0.0) != 1.0 { __tin_tape_stop("unsupported tape version {tape.field("version").stringify()}") }
+  }
+  for k in 0..6 { t.lists.push(tape.field(__tin_tape_kind(k)).items()) }
+  t.hasWall = !tape.field("wall").isNull()
+  for _ in 0..t.lists[5].len { t.used.push(false) }
+  t
+}
+
+// One cell of static memory holds the pointer to the tape state (Tin has no mutable globals)
+fn __raw_tape_cell(): int => __ptr("\u{0}\u{0}\u{0}\u{0}tin-tape-cell") + 4
+fn __raw_tape(): int {
+  let cell = __raw_tape_cell()
+  var p = __load32(cell)
+  if p == 0 {
+    let s = [__tin_tape_load()]
+    p = __ptr(s)
+    __store32(cell, p)
+  }
+  p
+}
+
+fn __tin_tape_take_in(s: inout TinTape__[], k: int): Json {
+  let i = s[0].at[k]
+  if i >= s[0].lists[k].len { __tin_tape_short(k) }
+  s[0].at[k] = i + 1
+  s[0].lists[k][i]
+}
+fn __raw_tape_take(k: int): Json {
+  var s: TinTape__[] = __val(__raw_tape())
+  __tin_tape_take_in(&s, k)
+}
+fn __raw_tape_haswall(): bool {
+  var s: TinTape__[] = __val(__raw_tape())
+  __tin_tape_haswall_in(&s)
+}
+fn __tin_tape_haswall_in(s: inout TinTape__[]): bool => s[0].hasWall
+
+fn __tin_tape_log(kind: string, v: Json) {
+  match appendFile(env("TIN_TAPE_RECORD"), kind + " " + v.stringify() + "\n") {
+    Ok(_) => {}
+    Err(e) => {
+      eprint("tin: cannot write the tape: {e}")
+      exit(1)
+    }
+  }
+}
+
+// ── random, the clock, input ──
+
+fn __tape_random(): float {
+  if __tin_replaying() { return __raw_tape_take(2).asNum().or(0.0) }
+  let v = __host_random()
+  __tin_tape_log("random", Num(v))
+  v
+}
+
+fn __tape_random_bytes(n: int): string {
+  if __tin_replaying() {
+    let hex = __raw_tape_take(3).asStr().or("")
+    if hex.len != 2 * n { __tin_tape_stop("randomBytes({n}) got {hex.len / 2} bytes from the tape — record it again with --record.") }
+    return match hexBytes(hex) {
+      Ok(b) => b.__s
+      Err(_) => {
+        __tin_tape_stop("the tape's bytes are not hex — record it again with --record.")
+        ""
+      }
+    }
+  }
+  let raw = __host_random_bytes(n)
+  __tin_tape_log("bytes", Str(Bytes { __s: raw }.hex()))
+  raw
+}
+
+fn __tape_wall_ms(): float {
+  if __tin_replaying() {
+    // a tape from before the clock was taped has no wall list and reads the live clock
+    if !__raw_tape_haswall() { return __host_wall_ms() }
+    return __raw_tape_take(4).asNum().or(0.0)
+  }
+  let v = __host_wall_ms()
+  __tin_tape_log("wall", Num(v))
+  v
+}
+
+fn __raw_tape_ended(set: int): bool {
+  var s: TinTape__[] = __val(__raw_tape())
+  __tin_tape_ended_in(&s, set)
+}
+fn __tin_tape_ended_in(s: inout TinTape__[], set: int): bool {
+  if set >= 0 { s[0].inputEnded = set == 1 }
+  s[0].inputEnded
+}
+
+fn __tape_input(text: string): string {
+  if __tin_replaying() {
+    __host_write(text)
+    let v = __raw_tape_take(1)
+    let ended = v.isNull()
+    __raw_tape_ended(if ended { 1 } else { 0 })
+    let line = v.asStr().or("")
+    if !ended { __host_write(line + "\n") }
+    return line
+  }
+  let line = __host_input(text)
+  let ended = line.len == 0 && __host_input_ended()
+  __raw_tape_ended(if ended { 1 } else { 0 })
+  __tin_tape_log("input", if ended { Null } else { Str(line) })
+  line
+}
+fn __tape_input_ended(): bool => __raw_tape_ended(-1)
+
+// ── fetch() and http() ──
+
+fn __tape_fetch(url: string): string {
+  if __tin_replaying() { return __raw_tape_take(0).asStr().or("") }
+  let reply = __host_fetch(url)
+  __tin_tape_log("fetch", Str(reply))
+  reply
+}
+
+fn __tin_held_add(s: inout TinTape__[], held: TinHeld__): int {
+  let h = s[0].nextHandle
+  s[0].nextHandle = h + 1
+  s[0].held[h] = held
+  h
+}
+fn __raw_held_add(held: TinHeld__): int {
+  var s: TinTape__[] = __val(__raw_tape())
+  __tin_held_add(&s, held)
+}
+fn __tin_held_get(s: inout TinTape__[], h: int): Option<TinHeld__> => s[0].held.get(h)
+fn __raw_held_get(h: int): Option<TinHeld__> {
+  var s: TinTape__[] = __val(__raw_tape())
+  __tin_held_get(&s, h)
+}
+fn __tin_held_set(s: inout TinTape__[], h: int, held: TinHeld__) { s[0].held[h] = held }
+fn __raw_held_set(h: int, held: TinHeld__) {
+  var s: TinTape__[] = __val(__raw_tape())
+  __tin_held_set(&s, h, held)
+}
+
+fn __tin_held_drop(s: inout TinTape__[], h: int) { s[0].held.remove(h) }
+fn __raw_held_drop(h: int) {
+  var s: TinTape__[] = __val(__raw_tape())
+  __tin_held_drop(&s, h)
+}
+
+fn __tape_http_start(method: string, url: string, head: string, body: string): int {
+  // replaying: the answer is on the tape, nothing goes out
+  if __tin_replaying() { return __raw_held_add(TinHeld__ { url, headers: "", body: "", sent: false, err: "" }) }
+  let h = __host_http_start(method, url, head, body)
+  if h < 0 { __tin_tape_log("fetch", Str(Obj([("http", Num(1.0)), ("error", Str(__host_http_error(h)))]).stringify())) } else { __raw_held_drop(h) }
+  h
+}
+
+/// account identifiers and cookies stay off the tape
+fn __tin_private_header(name: string): bool {
+  let n = name.lower()
+  n == "set-cookie" || n.endsWith("organization-id") || n.endsWith("workspace-id") || n.endsWith("-account-id") || n == "openai-organization" || n == "openai-project"
+}
+
+fn __tape_http_head(h: int): int {
+  if __tin_replaying() {
+    let url = match __raw_held_get(h) { Some(x) => x.url, None => "" }
+    let t = parseJson(__raw_tape_take(0).asStr().or("")).or(Null)
+    if t.field("http").asNum().or(0.0) != 1.0 { panic("replay: the tape has a fetch() answer where this program made an http() call to {url}") }
+    match t.field("error") {
+      Str(why) => {
+        __raw_held_set(h, TinHeld__ { url, headers: "", body: "", sent: true, err: why })
+        return -2
+      }
+      _ => {}
+    }
+    let body = match base64Bytes(t.field("body").asStr().or("")) { Ok(b) => b.__s, Err(_) => "" }
+    __raw_held_set(h, TinHeld__ { url, headers: t.field("headers").asStr().or(""), body, sent: false, err: "" })
+    return t.field("status").asInt().or(0)
+  }
+  // recording: the whole answer (status, headers, body) is one entry. The request (and its key) is never kept.
+  let status = __host_http_head(h)
+  if status < 0 {
+    __tin_tape_log("fetch", Str(Obj([("http", Num(1.0)), ("error", Str(__host_http_error(h)))]).stringify()))
+    return status
+  }
+  // as the Node tin's tape has them: sorted by name, a repeated one joined with ", "
+  var seen: Map<string, string> = newMap()
+  var names: string[] = []
+  for line in __host_http_headers(h).split("\n") {
+    let at = line.indexOf(": ")
+    if at <= 0 { continue }
+    let k = line.slice(0, at)
+    let v = line.slice(at + 2, line.len)
+    if __tin_private_header(k) { continue }
+    if seen.has(k) { seen[k] = seen.getOr(k, "") + ", " + v } else {
+      seen[k] = v
+      names.push(k)
+    }
+  }
+  names = sort(names)
+  var headers = ""
+  for k in names { headers += k + ": " + seen.getOr(k, "") + "\n" }
+  var all = bytesOf([])
+  var parts: Bytes[] = []
+  while true {
+    let chunk = __host_http_read(h)
+    if chunk.len == 0 { break }
+    parts.push(Bytes { __s: chunk })
+  }
+  for p in parts { all = all.concat(p) }
+  let why = __host_http_error(h)
+  if why.len > 0 {
+    __tin_tape_log("fetch", Str(Obj([("http", Num(1.0)), ("error", Str(why))]).stringify()))
+    __raw_held_set(h, TinHeld__ { url: "", headers: "", body: "", sent: true, err: why })
+    return -2
+  }
+  __tin_tape_log("fetch", Str(Obj([("http", Num(1.0)), ("status", Num(float(status))), ("headers", Str(headers)), ("body", Str(all.base64()))]).stringify()))
+  __raw_held_set(h, TinHeld__ { url: "", headers, body: all.__s, sent: false, err: "" })
+  status
+}
+
+fn __tape_http_headers(h: int): string => match __raw_held_get(h) {
+  Some(x) => x.headers
+  None => __host_http_headers(h)
+}
+fn __tape_http_read(h: int): string => match __raw_held_get(h) {
+  Some(x) => if x.sent { "" } else {
+    __raw_held_set(h, TinHeld__ { url: x.url, headers: x.headers, body: x.body, sent: true, err: x.err })
+    x.body
+  }
+  None => __host_http_read(h)
+}
+fn __tape_http_error(h: int): string => match __raw_held_get(h) {
+  Some(x) => x.err
+  None => __host_http_error(h)
+}
+fn __tape_http_close(h: int) {
+  // a held handle at 2^30 and up is the tape's own; a real one is closed (and its number may be used again)
+  if h < 1073741824 {
+    __raw_held_drop(h)
+    __host_http_close(h)
+  }
+}
+
+/// http() as the runtime itself uses it (model providers, telemetry): never the tape
+fn __tin_live_http(method: string, url: string, headers: (string, string)[], body: Bytes): Result<HttpResponse, string> {
+  var head = ""
+  for kv in headers {
+    let k = kv.0
+    let v = kv.1
+    if k.contains("\n") || k.contains("\r") || k.contains(":") || v.contains("\n") || v.contains("\r") {
+      return Err("header '{k}' has a line break or a colon in the wrong place")
+    }
+    head = head + k + ": " + v + "\n"
+  }
+  let h = __host_http_start(method, url, head, body.__s)
+  if h < 0 { return Err(__host_http_error(h)) }
+  __raw_held_drop(h)
+  let status = __host_http_head(h)
+  if status < 0 {
+    let msg = __host_http_error(h)
+    __host_http_close(h)
+    return Err(msg)
+  }
+  var hs: Map<string, string> = newMap()
+  for line in __host_http_headers(h).split("\n") {
+    let at = line.indexOf(": ")
+    if at > 0 { hs[line.slice(0, at)] = line.slice(at + 2, line.len) }
+  }
+  Ok(HttpResponse { status: status, headers: hs, __h: h })
+}
+"#
+
+/// tin run and tin test: before an agent speaks to the Tin model, tin (compiler/model.tin __model-ready) says whether a
+/// server answers (it starts one when it can) or the offline mock stands in. A stand-in's answers are nobody's: from the
+/// first one no guarded call is approved, traces and spans say mock, a tape marks them and the test runner is told
+/// (src/runtime.ts says the same under the Node tin).
+fn standRuntimeSource(): string => r#"
+// one cell of static memory: [0] who the mock stood in for first ("" = nobody), then the names it answered for
+fn __raw_stand_cell(): int => __ptr("\u{0}\u{0}\u{0}\u{0}tin-stand-cell") + 4
+fn __raw_stand(): int {
+  let cell = __raw_stand_cell()
+  var p = __load32(cell)
+  if p == 0 {
+    let s = [""]
+    p = __ptr(s)
+    __store32(cell, p)
+  }
+  p
+}
+fn __tin_stood_in(s: inout string[]): string => s[0]
+fn __raw_stood(): string {
+  var s: string[] = __val(__raw_stand())
+  __tin_stood_in(&s)
+}
+fn __tin_has_in(s: inout string[], name: string): bool => s.contains(name)
+fn __raw_stand_has(name: string): bool {
+  var s: string[] = __val(__raw_stand())
+  __tin_has_in(&s, name)
+}
+fn __tin_add_in(s: inout string[], name: string) { s.push(name) }
+fn __raw_stand_add(name: string) {
+  var s: string[] = __val(__raw_stand())
+  __tin_add_in(&s, name)
+}
+fn __tin_first_in(s: inout string[], who: string): bool {
+  if s[0].len > 0 { return false }
+  s[0] = who
+  true
+}
+fn __raw_stand_first(who: string): bool {
+  var s: string[] = __val(__raw_stand())
+  __tin_first_in(&s, who)
+}
+
+fn __tin_stand(who: string) {
+  if __raw_stand_first(who) && __tin_in_test() { __host_eprint("\u{1e}tin-stand-in") }
+}
+
+/// every `approve` and every guarded tool an agent calls
+fn __tin_guard(name: string, call: string): bool {
+  let who = __raw_stood()
+  if who.len > 0 {
+    eprint("\ndenied {name}: the offline mock is standing in for {who}, so no guarded call is approved (--yes and TIN_APPROVE do not apply to it)")
+    return false
+  }
+  if __tin_allows() { return true }
+  __host_approve_call(name, call)
+}
+
+fn __tin_who(name: string): string => if name.len == 0 { "agents with no model line" } else { "model: \"{name.trim()}\"" }
+
+/// 0: go on, 10: the offline mock stands in, else the model did not start (why is on stderr)
+fn __tin_local(model: string): int {
+  if env("TIN_LOCAL_URL").len > 0 { return 0 }
+  // one of these literals goes to tin, never the model string itself: nothing a model or a server said reaches a command
+  let n = model.trim().lower()
+  var name = "-"
+  for known in ["", "tin", "tin:2b", "tin:0.8b", "tin:4b"] { if n == known { name = known } }
+  if name == "-" { return 0 }
+  let key = "=" + name
+  var status = 10
+  if !__raw_stand_has(key) {
+    var how = ["__model-ready", name]
+    if __tin_held_open() { how.push("strict") }
+    // a server that has answered once is not described again
+    if __raw_stand_has("up" + key) { how.push("quiet") }
+    status = command(env("TIN_SELF"), how).runInherit().or(1)
+    if status == 10 { __raw_stand_add(key) }
+    if status == 0 && !__raw_stand_has("up" + key) { __raw_stand_add("up" + key) }
+  }
+  if status == 10 {
+    let who = __tin_who(name)
+    __tin_stand(who)
+    __host_span_attr("gen_ai.provider.name", "tin.mock")
+    __host_span_attr("gen_ai.request.model", "mock")
+    __host_span_attr("tin.stand_in", who)
+  }
+  status
+}
+"#
+
+/// What only a test's executable has: the dispatcher's body, no input, and assertSnapshot.
+fn testRuntimeSource(): string => r#"
+fn __tin_dispatch() {
+  let a = args()
+  __run_test(if a.len > 0 { parseInt(a[0]).or(-1) } else { -1 })
+  // the runner takes a test as passed only when it came back here: one that called exit() did not
+  __host_eprint("\u{1e}tin-passed")
+}
+
+fn __tin_test_input(prompt: string): string {
+  panic("input() is not available here")
+}
+
+/// assertSnapshot (src/snapshots.ts check): "" or why it fails. Each call is logged for the runner, which writes the file.
+fn __tin_snapshot(text: string): string {
+  let test = env("TIN_SNAP_TEST")
+  let log = env("TIN_SNAP_LOG")
+  let path = env("TIN_SNAP_OLD")
+  var n = 1
+  for line in readFile(log).or("").split("\n") { if line.len > 0 { n += 1 } }
+  let key = "{test} #{n}"
+  var found = false
+  var was: string[] = []
+  var inside = false
+  for line in readFile(path).or("").split("\n") {
+    if line.startsWith("== ") {
+      inside = line.slice(3, line.len) == key
+      if inside {
+        found = true
+        was = []
+      }
+    } else if inside && line.startsWith("| ") { was.push(line.slice(2, line.len)) } else if inside && line == "|" { was.push("") }
+  }
+  let old = join(was, "\n")
+  var state = "same"
+  var kept = text
+  var why = ""
+  if !found {
+    if env("TIN_SNAP_CI") != "" {
+      state = "missing"
+      why = "assertSnapshot: no snapshot '{key}' in {path} (CI is set, so it is not written: run tin test there and commit the file)"
+    } else { state = "written" }
+  } else if old != text {
+    if env("TIN_SNAP_UPDATE") != "" { state = "updated" } else {
+      state = "kept"
+      kept = old
+      why = "assertSnapshot: '{key}' changed (tin test --update saves the new value)\n--- saved\n{old}\n+++ now\n{text}"
+      __host_test_fail("assertSnapshot", old, text)
+    }
+  }
+  match appendFile(log, Obj([("key", Str(key)), ("text", Str(kept)), ("state", Str(state))]).stringify() + "\n") {
+    Ok(_) => why
+    Err(e) => "assertSnapshot: {e}"
+  }
+}
+"#
+
+/// The model calls (only in a build that can call a model).
+fn tapeModelSource(): string => r#"
+/// src/tape.ts requestKey: FNV-1a over the UTF-16 units of the request's JSON, in two 32-bit halves
+fn __tin_tape_key(req: Json): string {
+  var messages: Json[] = []
+  for m in req.field("messages").items() { messages.push(Obj([("role", m.field("role")), ("content", m.field("content"))])) }
+  var tools: Json[] = []
+  for t in req.field("tools").items() { tools.push(Obj([("name", t.field("name")), ("description", t.field("description")), ("schema", t.field("schema"))])) }
+  var fields: (string, Json)[] = [("system", req.field("system")), ("messages", Arr(messages)), ("tools", Arr(tools))]
+  if req.has("options") { fields.push(("options", req.field("options"))) }
+  if req.has("outputSchema") { fields.push(("outputSchema", req.field("outputSchema"))) }
+  let text = Obj(fields).stringify()
+  let mask = i64(65535) * i64(65536) + i64(65535)
+  let prime = i64(16777619)
+  var a = i64(33052) * i64(65536) + i64(40389)
+  var b = i64(52210) * i64(65536) + i64(40164)
+  var i = 0
+  for ch in text.chars() {
+    let cp = int(ch)
+    var units: int[] = []
+    if cp > 65535 {
+      units.push(55296 + (cp - 65536) / 1024)
+      units.push(56320 + (cp - 65536) % 1024)
+    } else { units.push(cp) }
+    for c in units {
+      a = ((a ^ i64(c)) * prime) & mask
+      b = ((b ^ i64(c + i)) * prime) & mask
+      i += 1
+    }
+  }
+  __tin_tape_hex(a) + __tin_tape_hex(b)
+}
+fn __tin_tape_hex(x: i64): string {
+  var out = ""
+  var v = x
+  for _ in 0..8 {
+    let d = int(v % i64(16))
+    out = "0123456789abcdef".slice(d, d + 1) + out
+    v = v / i64(16)
+  }
+  out
+}
+
+fn __tin_tape_answer(s: inout TinTape__[], key: string): Json {
+  for i in 0..s[0].lists[5].len {
+    if !s[0].used[i] && s[0].lists[5][i].field("key").asStr().or("") == key {
+      s[0].used[i] = true
+      return s[0].lists[5][i]
+    }
+  }
+  Null
+}
+fn __raw_tape_answer(key: string): Json {
+  var s: TinTape__[] = __val(__raw_tape())
+  __tin_tape_answer(&s, key)
+}
+
+fn __tin_replay_model(label: string, req: Json, onText: (string) => void): Result<Json, ModelError> {
+  let m = __raw_tape_answer(__tin_tape_key(req))
+  if m.isNull() {
+    __tin_tape_stop("{label} asked the model something that is not on the tape. The program, its prompts or its tools changed since the tape was recorded — record it again with --record.")
+  }
+  if m.has("standIn") {
+    let who = m.field("standIn").asStr().or("")
+    if __raw_stood().len == 0 { eprint("note: this tape was recorded with the offline mock standing in for {who}: its answers are not a model's, and no guarded call is approved.") }
+    __tin_stand(who)
+  }
+  let res = m.field("response")
+  if m.has("error") || res.isNull() { return Err(ModelError { message: m.field("error").asStr().or("model call failed"), status: 0 }) }
+  if m.has("pieces") {
+    for t in m.field("pieces").items() { onText(t.asStr().or("")) }
+  } else {
+    for b in res.field("content").items() {
+      let t = b.field("text").asStr().or("")
+      if b.field("type").asStr().or("") == "text" && t.len > 0 { onText(t) }
+    }
+  }
+  Ok(res)
+}
+
+/// src/runtime.ts rawNeeded: the provider's own blocks are kept only when they say more than the content
+fn __tin_raw_needed(raw0: Json): bool {
+  var raw = raw0
+  match raw.field("converse") {
+    Arr(xs) => { raw = Arr(xs) }
+    _ => {}
+  }
+  match raw.field("gemini") {
+    Arr(ps) => {
+      for p in ps { for kv in p.entries() { if kv.0 != "text" && kv.0 != "functionCall" { return true } } }
+      return false
+    }
+    _ => {}
+  }
+  match raw {
+    Arr(bs) => {
+      for b in bs {
+        match b {
+          Obj(fs) => {
+            if !b.has("type") {
+              for kv in fs { if kv.0 != "text" && kv.0 != "toolUse" { return true } }
+            } else {
+              let t = b.field("type").asStr().or("")
+              if t != "text" && t != "tool_use" { return true }
+            }
+          }
+          _ => {}
+        }
+      }
+      false
+    }
+    _ => false,
+  }
+}
+
+/// A reply of the offline mock where it stood in for a model: on the tape, marked with who it stood in for
+fn __tin_record_mock(who: string, label: string, system: string, messages: Json[], tools: Json[], options: Json, content: Json[], stop: string, input: int, output: int) {
+  var fields: (string, Json)[] = [("system", Str(system)), ("messages", Arr(messages)), ("tools", Arr(tools))]
+  if !options.isNull() { fields.push(("options", options)) }
+  let key = __tin_tape_key(Obj(fields))
+  let response = Obj([("content", Arr(content)), ("stop", Str(stop)), ("inputTokens", Num(float(input))), ("outputTokens", Num(float(output)))])
+  __tin_tape_log("model", Obj([("key", Str(key)), ("agent", Str(label)), ("response", response), ("standIn", Str(who))]))
+}
+
+fn __tin_piece_new(s: inout TinTape__[]): int {
+  s[0].nextCall += 1
+  s[0].pieces[s[0].nextCall] = []
+  s[0].nextCall
+}
+fn __raw_piece_new(): int {
+  var s: TinTape__[] = __val(__raw_tape())
+  __tin_piece_new(&s)
+}
+fn __tin_piece_add(s: inout TinTape__[], id: int, t: string) {
+  var list = s[0].pieces.get(id).or([])
+  list.push(t)
+  s[0].pieces[id] = list
+}
+fn __raw_piece_add(id: int, t: string) {
+  var s: TinTape__[] = __val(__raw_tape())
+  __tin_piece_add(&s, id, t)
+}
+fn __tin_piece_take(s: inout TinTape__[], id: int): string[] {
+  let list = s[0].pieces.get(id).or([])
+  s[0].pieces[id] = []
+  list
+}
+fn __raw_piece_take(id: int): string[] {
+  var s: TinTape__[] = __val(__raw_tape())
+  __tin_piece_take(&s, id)
+}
+
+fn __tin_piece_heard(id: int, t: string, onText: (string) => void) {
+  __raw_piece_add(id, t)
+  onText(t)
+}
+
+fn __tin_record_model(router: inout ModelRouter, label: string, model: string, req: Json, onText: (string) => void): Result<Json, ModelError> {
+  let key = __tin_tape_key(req)
+  let id = __raw_piece_new()
+  let got = router.call(model, req, (t) => __tin_piece_heard(id, t, onText))
+  let pieces = __raw_piece_take(id)
+  match got {
+    Ok(res) => {
+      var kept: (string, Json)[] = []
+      for kv in res.entries() { if kv.0 != "raw" && !kv.1.isNull() { kept.push(kv) } }
+      let raw = res.field("raw")
+      if __tin_raw_needed(raw) { kept.push(("raw", raw)) }
+      var fields: (string, Json)[] = [("key", Str(key)), ("agent", Str(label)), ("response", Obj(kept))]
+      if pieces.len > 1 { fields.push(("pieces", Arr(map(pieces, (p: string) => Str(p))))) }
+      __tin_tape_log("model", Obj(fields))
+      Ok(res)
+    }
+    Err(e) => {
+      __tin_tape_log("model", Obj([("key", Str(key)), ("agent", Str(label)), ("error", Str(e.message))]))
+      Err(e)
+    }
+  }
+}
+"#
+
+// ── the tape file (the parent's side) ──
+
+/// JSON.stringify(value, null, 1)
+fn tapePretty(j: Json, pad: string, out: inout string[]) {
+  match j {
+    Arr(xs) => {
+      if xs.len == 0 {
+        out.push("[]")
+        return
+      }
+      out.push("[\n")
+      for i in 0..xs.len {
+        out.push(pad + " ")
+        tapePretty(xs[i], pad + " ", &out)
+        out.push(if i + 1 < xs.len { ",\n" } else { "\n" })
+      }
+      out.push(pad + "]")
+    }
+    Obj(fs) => {
+      if fs.len == 0 {
+        out.push("\{}")
+        return
+      }
+      out.push("\{\n")
+      for i in 0..fs.len {
+        out.push(pad + " " + Str(fs[i].0).stringify() + ": ")
+        tapePretty(fs[i].1, pad + " ", &out)
+        out.push(if i + 1 < fs.len { ",\n" } else { "\n" })
+      }
+      out.push(pad + "}")
+    }
+    _ => out.push(j.stringify()),
+  }
+}
+
+/// The tape from a recording's log ("<kind> <json>" lines): version, model, fetch, input, random, then bytes and wall
+/// in the order the program first asked for them (as the Node tin adds them).
+fn tapeAssemble(log: string): (string, int) {
+  var names = ["model", "fetch", "input", "random"]
+  var lists: Json[][] = [[], [], [], []]
+  for line in log.split("\n") {
+    let at = line.indexOf(" ")
+    if at <= 0 { continue }
+    let kind = line.slice(0, at)
+    let v = match parseJson(line.slice(at + 1, line.len)) {
+      Ok(x) => x
+      Err(_) => continue
+    }
+    var k = names.indexOf(kind)
+    if k < 0 {
+      names.push(kind)
+      lists.push([])
+      k = names.len - 1
+    }
+    lists[k].push(v)
+  }
+  var fields: (string, Json)[] = [("version", Num(1.0))]
+  for i in 0..names.len { fields.push((names[i], Arr(lists[i]))) }
+  var out: string[] = []
+  tapePretty(Obj(fields), "", &out)
+  (join(out, "") + "\n", lists[0].len)
+}

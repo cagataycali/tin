@@ -1,0 +1,13 @@
+fn average(xs: int[]): Option<int> {
+  if xs.isEmpty() { return None }
+  Some(sum(xs) / xs.len)
+}
+
+test "average of three" {
+  assertEq(average([2, 4, 6]), Some(4))
+}
+
+test "an empty list has no average" {
+  let none: int[] = []
+  assertEq(average(none), None)
+}

@@ -1,0 +1,22 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  var xs: int[] = []
+  for w in line.words() {
+    match parseInt(w) {
+      Some(n) => xs.push(n)
+      None => {}
+    }
+  }
+  if xs.len == 0 { return }
+  let s = sort(xs)
+  let n = s.len
+  if n % 2 == 1 {
+    print(s[n / 2])
+  } else {
+    let m = (float(s[n / 2 - 1]) + float(s[n / 2])) / 2.0
+    print("{m:.1}")
+  }
+}

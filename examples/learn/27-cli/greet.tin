@@ -1,0 +1,5 @@
+fn main() {
+  let set = env("GREET_NAME")              // "" when the variable isn't set
+  let name = if set == "" { "world" } else { set }
+  print("hello, {name}")
+}

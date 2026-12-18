@@ -1,0 +1,19 @@
+---
+// RobotGate.astro's checklist, laid out twice (wide and narrow): each check lights as a target passes it.
+interface Props { v: { cx: number; w: number; top: number }; checks: string[]; t: { passes: string[]; second: string[]; stopped: string } }
+const { v, checks, t } = Astro.props
+---
+{/* one <g> around the drawing: the Astro compiler closes a part's first element at the end of the part */}
+<g>
+<text class="t warm mid" x={v.cx} y={v.top - 32}>Safety gate</text>
+{checks.map((c, i) => {
+  const y = v.top + i * 26
+  return (<>
+    <rect class:list={['on', 'ok', t.passes[i]]} x={v.cx - v.w / 2} y={y - 17} width={v.w} height="24" rx="8" />
+    {i < t.second.length && <rect class:list={['on', 'ok', t.second[i]]} x={v.cx - v.w / 2} y={y - 17} width={v.w} height="24" rx="8" />}
+    {i === t.second.length && <rect class:list={['on', 'warm', t.stopped]} x={v.cx - v.w / 2} y={y - 17} width={v.w} height="24" rx="8" />}
+    <text class="m mid" x={v.cx} y={y}>{c}</text>
+    {i === t.second.length && <path class:list={['x', 'flash', t.stopped]} d={`M${v.cx - v.w / 2 + 3} ${y - 10}l10 10m0 -10l-10 10`} />}
+  </>)
+})}
+</g>

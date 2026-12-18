@@ -1,0 +1,258 @@
+// The standard library, one workload at a time: what each costs per operation. bench/std/main.mjs does the same work
+// in JavaScript (Node, Bun) with its own standard library and prints the same checks; bench/std/run.mjs compares them.
+// Each line: name, nanoseconds per operation (best of 3 runs), a check of the work done.
+import "std/regex"
+import "std/url"
+import "std/csv"
+import "std/time"
+
+fn run(name: string, n: int, f: (int) => int) {
+  var best = 0.0
+  var check = 0
+  for r in 0..3 {
+    let t = now()
+    check = f(n)
+    let ms = (now() - t) / 1ms
+    if r == 0 || ms < best { best = ms }
+  }
+  print("{name}\t{best * 1000000.0 / float(n):.1}\t{check}")
+}
+
+// a 32-bit Park–Miller generator, as bench/programs uses (the same numbers in JavaScript)
+fn lcg(x: int): int => int((i64(x) * 48271) % 2147483647)
+
+fn main() {
+  let only = env("ONLY")
+  let want = (name: string) => only.len == 0 || name.startsWith(only)
+
+  // ── strings ──
+  if want("string.append") { run("string.append", 200000, (n) => {
+    var s = ""
+    for i in 0..n { s = s + "ab" }
+    s.len
+  }) }
+  if want("string.interpolate") { run("string.interpolate", 200000, (n) => {
+    var t = 0
+    for i in 0..n { t += "item {i}: {i * 2}".len }
+    t
+  }) }
+  if want("int.toString") { run("int.toString", 1000000, (n) => {
+    var t = 0
+    for i in 0..n { t += str(i).len }
+    t
+  }) }
+  if want("parseInt") { run("parseInt", 1000000, (n) => {
+    let xs = ["12345", "-77", "9", "2147483647"]
+    var t = 0
+    for i in 0..n { t += parseInt(xs[i % 4]).or(0) % 1000 }
+    t
+  }) }
+  if want("float.toString") { run("float.toString", 200000, (n) => {
+    var t = 0
+    for i in 0..n { t += str((float(i) + 0.5) / 7.0).len }
+    t
+  }) }
+  if want("parseFloat") { run("parseFloat", 1000000, (n) => {
+    let xs = ["3.25", "-0.5", "1e3", "12.75"]
+    var t = 0
+    for i in 0..n { t += int(parseFloat(xs[i % 4]).or(0.0)) }
+    t
+  }) }
+  let words = join(range(0, 1000).map(i => "w{i}"), " ")
+  if want("split.join") { run("split.join", 2000, (n) => {
+    var t = 0
+    for i in 0..n { t += join(words.split(" "), ",").len }
+    t
+  }) }
+  let prose = "the cat sat on the mat. ".repeat(400)
+  if want("string.replace") { run("string.replace", 2000, (n) => {
+    var t = 0
+    for i in 0..n { t += prose.replace("cat", "lion").len }
+    t
+  }) }
+  let hay = "abcdefgh".repeat(8192) + "needle"
+  // two needles taken in turn (one found, one not), so no engine can lift the search out of the loop
+  let needles = ["needle", "needlx"]
+  if want("string.indexOf") { run("string.indexOf", 2000, (n) => {
+    var t = 0
+    for i in 0..n { t += hay.indexOf(needles[i % 2]) }
+    t
+  }) }
+  let mixed = "Hello World ".repeat(5000)
+  if want("string.lower") { run("string.lower", 1000, (n) => {
+    var t = 0
+    for i in 0..n { t += mixed.lower().len }
+    t
+  }) }
+  let abc = "abcdefghijklmnopqrstuvwxyz"
+  if want("string.slice") { run("string.slice", 1000000, (n) => {
+    var t = 0
+    for i in 0..n { t += abc.slice(i % 10, i % 10 + 8).len }
+    t
+  }) }
+  let utf = "añ€😀".repeat(2500)
+  if want("string.chars") { run("string.chars", 200, (n) => {
+    var t = 0
+    for i in 0..n { t += utf.chars().len }
+    t
+  }) }
+  if want("string.trim") { run("string.trim", 1000000, (n) => {
+    let xs = ["  padded  ", "none", "\tline\n", " x"]
+    var t = 0
+    for i in 0..n { t += xs[i % 4].trim().len }
+    t
+  }) }
+  let page = "<p class=\"x\">Tom & Jerry's \"show\" < 5 > 3</p>".repeat(100)
+  if want("escapeHtml") { run("escapeHtml", 2000, (n) => {
+    var t = 0
+    for i in 0..n { t += escapeHtml(page).len }
+    t
+  }) }
+  let query = "name=Ada Lovelace&city=London/UK&note=a+b=c?".repeat(20)
+  if want("encodeUri") { run("encodeUri", 2000, (n) => {
+    var t = 0
+    for i in 0..n { t += encodeUri(query).len }
+    t
+  }) }
+
+  // ── arrays ──
+  if want("array.push") { run("array.push", 1000000, (n) => {
+    var xs: int[] = []
+    for i in 0..n { xs.push(i) }
+    xs.len
+  }) }
+  if want("array.mapFilter") { run("array.mapFilter", 1000000, (n) => range(0, n).map(x => x * 3).filter(x => x % 2 == 0).len) }
+  if want("array.sum") { run("array.sum", 1000000, (n) => {
+    let xs = range(0, n)
+    var t = 0
+    for x in xs { t = (t + x) % 1000003 }
+    t
+  }) }
+  if want("sort.int") { run("sort.int", 200000, (n) => {
+    var x = 42
+    var xs: int[] = []
+    for i in 0..n {
+      x = lcg(x)
+      xs.push(x)
+    }
+    let s = sort(xs)
+    s[n / 2] % 1000
+  }) }
+  if want("sortBy") { run("sortBy", 200000, (n) => {
+    var x = 42
+    var xs: int[] = []
+    for i in 0..n {
+      x = lcg(x)
+      xs.push(x)
+    }
+    let s = sortBy(xs, (a, b) => a < b)
+    s[n / 2] % 1000
+  }) }
+
+  // ── maps and sets ──
+  let keys = range(0, 5000).map(i => "key{i}")
+  if want("map.string") { run("map.string", 200000, (n) => {
+    var m: Map<string, int> = newMap()
+    for i in 0..n {
+      let k = keys[i % 5000]
+      m.set(k, m.get(k).or(0) + 1)
+    }
+    m.len + m.get("key7").or(0)
+  }) }
+  if want("map.int") { run("map.int", 1000000, (n) => {
+    var m: Map<int, int> = newMap()
+    for i in 0..n { m.set(i % 50000, i) }
+    m.len
+  }) }
+  if want("set.string") { run("set.string", 200000, (n) => {
+    var s: Set<string> = newSet()
+    var hits = 0
+    for i in 0..n {
+      let k = keys[(i * 7) % 5000]
+      if s.has(k) { hits += 1 } else { s.add(k) }
+    }
+    hits
+  }) }
+
+  // ── JSON ──
+  let records = "[" + join(range(0, 1000).map(i => "\{\"id\":{i},\"name\":\"user{i}\",\"tags\":[\"t{i % 7}\",\"t{i % 11}\"],\"score\":{i * 7 % 1000},\"ok\":{i % 3 == 0}\}"), ",") + "]"
+  if want("json.parse") { run("json.parse", 50, (n) => {
+    var t = 0
+    for i in 0..n { t += parseJson(records).unwrap().items().len }
+    t
+  }) }
+  let doc = parseJson(records).unwrap()
+  if want("json.stringify") { run("json.stringify", 50, (n) => {
+    var t = 0
+    for i in 0..n { t += doc.stringify().len }
+    t
+  }) }
+  if want("json.field") { run("json.field", 200, (n) => {
+    var t = 0
+    for i in 0..n {
+      for r in doc.items() { t += r.field("score").asInt().or(0) % 7 }
+    }
+    t
+  }) }
+
+  // ── bytes and crypto ──
+  let blob = "0123456789abcdef".repeat(4096).bytes()
+  if want("sha256") { run("sha256", 50, (n) => {
+    var t = 0
+    for i in 0..n { t += sha256(blob).at(i % 32) }
+    t
+  }) }
+  if want("hmacSha256") { run("hmacSha256", 20000, (n) => {
+    let key = "secret key".bytes()
+    var t = 0
+    for i in 0..n { t += hmacSha256(key, "message {i}".bytes()).at(0) }
+    t
+  }) }
+  if want("base64") { run("base64", 100, (n) => {
+    var t = 0
+    for i in 0..n {
+      let e = blob.base64()
+      t += e.len + base64Bytes(e).unwrap().len
+    }
+    t
+  }) }
+
+  // ── std modules ──
+  let logText = join(range(0, 2000).map(i => "2026-11-19 user{i % 97}@host{i % 13}.example.com GET /items/{i * 31 % 10007} {[200, 404][i % 2]}"), "\n")
+  let email = regex.compile(r#"[a-z0-9]+@[a-z0-9]+\.example\.com"#).unwrap()
+  if want("regex.findAll") { run("regex.findAll", 20, (n) => {
+    var t = 0
+    for i in 0..n { t += email.findAll(logText).len }
+    t
+  }) }
+  if want("url.parse") { run("url.parse", 100000, (n) => {
+    var t = 0
+    for i in 0..n {
+      match url.parse("https://user@example.com:8080/a/b{i % 10}?x=1#f") {
+        Ok(u) => t += u.host.len + u.path.len,
+        Err(_) => {},
+      }
+    }
+    t
+  }) }
+  let table = join(range(0, 2000).map(i => "{i},name{i},{i * 3 % 101},yes"), "\n")
+  if want("csv.parse") { run("csv.parse", 50, (n) => {
+    var t = 0
+    for i in 0..n { t += csv.parse(table).unwrap().len }
+    t
+  }) }
+  if want("date.addDays") { run("date.addDays", 100000, (n) => {
+    let d = time.parseDate("2026-12-14").unwrap()
+    var t = 0
+    for i in 0..n { t += d.addDays(i % 400).format().len + d.addDays(i % 400).day }
+    t
+  }) }
+
+  // ── calls ──
+  if want("closure.call") { run("closure.call", 10000000, (n) => {
+    let f = (x: int) => (x * 31 + 7) % 1000003
+    var t = 1
+    for i in 0..n { t = f(t) }
+    t
+  }) }
+}

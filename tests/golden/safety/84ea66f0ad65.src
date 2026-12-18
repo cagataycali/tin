@@ -1,0 +1,5 @@
+
+guarded tool fn wire(to: string): string => "sent to {to}"
+agent Open { model: "mock" }
+agent Banker { model: "mock", tools: [wire] }
+server Api grants [net.listen, model] { agents: [Banker] }

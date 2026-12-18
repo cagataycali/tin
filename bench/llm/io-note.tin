@@ -1,0 +1,18 @@
+fn main() {
+  let first = readLine().or("")
+  let n = parseInt(first.trim()).or(0)
+  var lines: string[] = []
+  while true {
+    match readLine() {
+      Some(l) => lines.push(l)
+      None => break
+    }
+  }
+  let nums = [3, 1, 2].sortBy((a, b) => a < b)
+  let s = "abc".charAt(0)
+  let c = "abc".chars()[0]
+  let isA = c == 'a' && s == "a"
+  print("{n} {lines.len} {nums} {isA} {int(c)} {char(98)}")
+  let name = input("")
+  print(name)
+}

@@ -1,0 +1,19 @@
+// live-targets: anthropic
+// A Message Batch that runs to the end (a few minutes): two requests, both answered, then deleted.
+import "std/anthropic"
+
+fn main() {
+  let c = anthropic.fromEnv()
+  let b = c.createBatch([anthropic.batchText("q0", "claude-haiku-5-5", 16, "Reply with just the digit: 2 + 2"), anthropic.batchText("q1", "claude-haiku-5-5", 16, "Reply with just the word: blue")]).unwrap()
+  let done = c.waitBatch(b.id, 10s, 90).unwrap()
+  if !done.ended() {
+    print("not ok anthropic.batches.finish: still {done.status} after 15 min; canceled")
+    c.cancelBatch(b.id).unwrap()
+    return
+  }
+  let rs = c.batchResults(b.id).unwrap()
+  let ok0 = any(rs, (r) => r.customId == "q0" && r.kind == "succeeded" && r.text.contains("4"))
+  let ok1 = any(rs, (r) => r.customId == "q1" && r.kind == "succeeded" && r.text.lower().contains("blue"))
+  if ok0 && ok1 && done.succeeded == 2 { print("ok anthropic.batches.finish") } else { print("not ok anthropic.batches.finish: {done.succeeded} succeeded") }
+  c.deleteBatch(b.id).unwrap()
+}

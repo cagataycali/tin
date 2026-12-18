@@ -1,0 +1,22 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s.trim()
+    None => ""
+  }
+  var counts: int[] = []
+  for i in 0..26 {
+    counts.push(0)
+  }
+  for c in line.chars() {
+    if c >= 'a' && c <= 'z' {
+      let idx = int(c) - int('a')
+      counts[idx] = counts[idx] + 1
+    }
+  }
+  for i in 0..26 {
+    if counts[i] > 0 {
+      let letter = char(int('a') + i)
+      print("{letter} {counts[i]}")
+    }
+  }
+}

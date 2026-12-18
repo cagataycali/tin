@@ -1,0 +1,15 @@
+// a field of o? and a tuple destructured from q?
+type T = { tags: string[] }
+fn go(): Option<int> {
+  var o: Option<T> = Some(T { tags: ["a{1}"] })
+  let t = (o?).tags
+  o = None
+  var j = ["j{2}", "k"]
+  print("{t} {j}")
+  var q: Option<(string[], string)> = Some((["z{1}"], "s{2}"))
+  let (a, b) = q?
+  q = None
+  var k = ["k{2}", "k"]
+  print("{a} {b} {k}")
+  Some(1) }
+fn main() { print(go()) }

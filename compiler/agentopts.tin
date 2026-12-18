@@ -1,0 +1,1332 @@
+// Agent request options (`thinking: adaptive`, `headers: { ... }`, `serverTools: { ... }`), in Tin: a port of
+// src/agent-opts.ts and src/server-tools.ts. Checked here, then lowered to one expression of type string (the
+// options as JSON) that the checker passes to the `agent_opts` host import. Constant options fold to a string
+// literal: the same text as JavaScript's JSON.stringify, so the module is byte-identical to tin build's.
+
+import "./ast.tin"
+import "./text.tin"
+import "./models.tin"
+
+/// A JSON value known at compile time (the TS `J`). Objects keep JavaScript's key order (ojObj).
+type OJ = | OJNull | OJBool(bool) | OJNum(float) | OJStr(string) | OJArr(OJ[]) | OJObj((string, OJ)[])
+
+/// A value known at compile time, or an expression of type Json (the TS `V`).
+type OV = | OVC(OJ) | OVE(Expr)
+
+/// name: what the model calls the tool ("" for a toolset, whose members the API names)
+type ClientFn = { fn: string, tool: string, name: string, span: Span }
+/// A name the model sees for a server tool (no tool of the program's may have it), and the option that gives it.
+type ServerName = { name: string, option: string, span: Span }
+type LoweredOpts = { e: Expr, caps: string[], clientFns: ClientFn[], serverNames: ServerName[] }
+type ServerOut = { entries: (string, OV)[], caps: string[], clientFns: ClientFn[], names: ServerName[] }
+
+fn optFail(msg: string, span: Span, notes: string[]): Diag => Diag { msg, s: span.s, e: span.e, notes, fix: None, inPrelude: false, unsupported: false }
+
+// ── JSON as JavaScript writes it ─────────────────────────────────────────
+
+/// Number#toString for the numbers an option can hold.
+fn jsNum(x: float): string {
+  var s = "{x}"
+  if s.endsWith(".0") { s = s.slice(0, s.len - 2) }
+  if s == "-0" { "0" } else { s }
+}
+
+/// A key JavaScript orders first in an object: a canonical array index ("0", "17", below 2^32 - 1).
+fn isIndexKey(k: string): bool {
+  if k.len == 0 || k.len > 10 { return false }
+  if k.len > 1 && k.byteAt(0) == 48 { return false }
+  var v = 0.0
+  for i in 0..k.len {
+    let c = k.byteAt(i)
+    if c < 48 || c > 57 { return false }
+    v = v * 10.0 + float(c - 48)
+  }
+  v < 4294967295.0
+}
+
+/// Object.fromEntries: a key given twice keeps its first place and its last value; index keys go first, ascending.
+fn ojObj(entries: (string, OJ)[]): OJ {
+  var keys: string[] = []
+  var vals: OJ[] = []
+  for en in entries {
+    let (k, v) = en
+    let at = keys.indexOf(k)
+    if at >= 0 { vals[at] = v } else {
+      keys.push(k)
+      vals.push(v)
+    }
+  }
+  var idx: (float, int)[] = []
+  var rest: int[] = []
+  for i in 0..keys.len {
+    if isIndexKey(keys[i]) { idx.push((parseFloat(keys[i]).or(0.0), i)) } else { rest.push(i) }
+  }
+  let sorted = sortBy(idx, (a: (float, int), b: (float, int)) => a.0 < b.0)
+  var out: (string, OJ)[] = []
+  for p in sorted { out.push((keys[p.1], vals[p.1])) }
+  for i in rest { out.push((keys[i], vals[i])) }
+  OJObj(out)
+}
+
+fn ojStringify(j: OJ): string => match j {
+  OJNull => "null"
+  OJBool(b) => if b { "true" } else { "false" }
+  OJNum(x) => jsNum(x)
+  OJStr(s) => jsonStr(s)
+  OJArr(xs) => {
+    var parts: string[] = []
+    for x in xs { parts.push(ojStringify(x)) }
+    "[" + join(parts, ",") + "]"
+  }
+  OJObj(es) => {
+    var parts: string[] = []
+    for en in es { parts.push(jsonStr(en.0) + ":" + ojStringify(en.1)) }
+    "\{" + join(parts, ",") + "}"
+  }
+}
+
+// ── building expressions ─────────────────────────────────────────────────
+
+fn optIdent(name: string, span: Span): Expr => EIdent { name, span }
+/// A call the compiler writes: always the standard library's, whatever the program declares (check.tin libCall).
+fn optCall(name: string, args: Expr[], span: Span): Expr => ECall { callee: EIdent { name: "lib::" + name, span }, args, span }
+fn optStr(s: string, span: Span): Expr => EStr { parts: [StrLit(s)], specs: [], hasSpecs: false, span }
+
+fn ovToExpr(v: OV, span: Span): Expr => match v {
+  OVE(e) => e
+  OVC(c) => ojToExpr(c, span)
+}
+
+fn ojToExpr(c: OJ, span: Span): Expr => match c {
+  OJNull => optIdent("lib::Null", span)
+  OJBool(b) => optCall("Bool", [EBool { v: b, span }], span)
+  OJNum(x) => optCall("Num", [EFloat { v: x, span }], span)
+  OJStr(s) => optCall("Str", [optStr(s, span)], span)
+  OJArr(xs) => {
+    var items: Expr[] = []
+    for x in xs { items.push(ojToExpr(x, span)) }
+    optCall("Arr", [EArray { items, span }], span)
+  }
+  OJObj(es) => {
+    var vs: (string, OV)[] = []
+    for en in es { vs.push((en.0, OVC(en.1))) }
+    ovObj(vs, span)
+  }
+}
+
+fn ovObj(entries: (string, OV)[], span: Span): Expr {
+  var items: Expr[] = []
+  for en in entries { items.push(ETuple { items: [optStr(en.0, span), ovToExpr(en.1, span)], span }) }
+  optCall("Obj", [EArray { items, span }], span)
+}
+
+fn isC(v: OV): bool => match v {
+  OVC(_) => true
+  OVE(_) => false
+}
+
+fn cOf(v: OV): OJ => match v {
+  OVC(c) => c
+  OVE(_) => OJNull
+}
+
+fn ovCombine(entries: (string, OV)[], span: Span): OV {
+  var all = true
+  for en in entries {
+    if !isC(en.1) { all = false }
+  }
+  if all {
+    var cs: (string, OJ)[] = []
+    for en in entries { cs.push((en.0, cOf(en.1))) }
+    return OVC(ojObj(cs))
+  }
+  OVE(ovObj(entries, span))
+}
+
+fn ovArr(items: OV[], span: Span): OV {
+  var all = true
+  for v in items {
+    if !isC(v) { all = false }
+  }
+  if all {
+    var cs: OJ[] = []
+    for v in items { cs.push(cOf(v)) }
+    return OVC(OJArr(cs))
+  }
+  var es: Expr[] = []
+  for v in items { es.push(ovToExpr(v, span)) }
+  OVE(optCall("Arr", [EArray { items: es, span }], span))
+}
+
+// ── reading values ──────────────────────────────────────────────────────
+
+fn optValueSpan(v: OptValue): Span => match v {
+  OptExpr(e) => exprSpan(e)
+  OptObject(o) => o.span
+}
+
+fn intText(v: string): float => parseFloat(v).or(0.0)
+
+/// A plain literal as JSON, or None when the expression must run.
+fn optLiteral(e: Expr): Option<OJ> {
+  match e {
+    EStr { parts } => {
+      var out = ""
+      for p in parts {
+        match p {
+          StrLit(t) => out += t
+          StrHole(_) => return None
+        }
+      }
+      Some(OJStr(out))
+    }
+    EInt { v } => Some(OJNum(intText(v)))
+    EFloat { v } => Some(OJNum(v))
+    EUnary { op, e: inner } => {
+      if op != "-" { return None }
+      match inner {
+        EInt { v } => Some(OJNum(0.0 - intText(v)))
+        EFloat { v } => Some(OJNum(0.0 - v))
+        _ => None
+      }
+    }
+    EBool { v } => Some(OJBool(v))
+    EArray { items } => {
+      var xs: OJ[] = []
+      for x in items {
+        match optLiteral(x) {
+          Some(j) => xs.push(j)
+          None => return None
+        }
+      }
+      Some(OJArr(xs))
+    }
+    _ => None
+  }
+}
+
+fn isNum(j: OJ): bool => match j {
+  OJNum(_) => true
+  _ => false
+}
+fn numOf(j: OJ): float => match j {
+  OJNum(x) => x
+  _ => 0.0
+}
+fn isStrJ(j: OJ): bool => match j {
+  OJStr(_) => true
+  _ => false
+}
+fn strOfJ(j: OJ): string => match j {
+  OJStr(s) => s
+  _ => ""
+}
+fn isWhole(x: float): bool => floor(x) == x
+
+fn optWord(o: AgentOpt): Option<string> => match o.value {
+  OptExpr(e) => match e {
+    EIdent { name } => Some(name)
+    _ => None
+  }
+  OptObject(_) => None
+}
+
+fn optWords(key: string): string[] => match key {
+  "thinking" => ["adaptive", "betweenTools", "off", "budget(tokens)"]
+  "thinkingDisplay" => ["summarized", "omitted"]
+  "effort" => ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+  "toolChoice" => ["auto", "any", "none", "a tool name"]
+  "serviceTier" => ["auto", "standardOnly"]
+  "speed" => ["standard", "fast"]
+  "verbosity" => ["low", "medium", "high"]
+  "reasoningSummary" => ["auto", "concise", "detailed"]
+  "cache" => ["auto", "off", "server", "\{ ttl: 5min | 1h, server: true }"]
+  "output" => ["json", "tool"]
+  _ => []
+}
+
+fn optExpect(o: AgentOpt, words: string[]): Result<string, Diag> {
+  match optWord(o) {
+    Some(w) => if words.contains(w) { return Ok(w) }
+    None => {}
+  }
+  // "low" for low: the word is right, the quotes are not
+  let span = optValueSpan(o.value)
+  match o.value {
+    OptExpr(e) => match optLiteral(e) {
+      Some(OJStr(q)) => if words.contains(q) {
+        return Err(Diag { msg: "{o.key}: {q} is a word here, not a string", s: span.s, e: span.e, notes: ["write it without quotes: {o.key}: {q}"], fix: Some(Fix { s: span.s, e: span.e, text: q, label: "write {q} without quotes", placeholder: "" }), inPrelude: false, unsupported: false })
+      }
+      _ => {}
+    }
+    OptObject(_) => {}
+  }
+  Err(optFail("{o.key}: expected " + join(optWords(o.key), ", "), span, []))
+}
+
+fn strV(e: Expr): Result<OV, Diag> {
+  match optLiteral(e) {
+    Some(l) => {
+      if !isStrJ(l) { return Err(optFail("expected a string", exprSpan(e), [])) }
+      Ok(OVC(l))
+    }
+    None => Ok(OVE(optCall("Str", [e], exprSpan(e))))
+  }
+}
+
+fn numV(o: AgentOpt, isInt: bool): Result<OV, Diag> {
+  let e = match o.value {
+    OptExpr(x) => x
+    OptObject(ob) => return Err(optFail("{o.key}: expected a number", ob.span, []))
+  }
+  match optLiteral(e) {
+    Some(l) => {
+      if !isNum(l) || (isInt && !isWhole(numOf(l))) { return Err(optFail("{o.key}: expected " + (if isInt { "an int" } else { "a number" }), exprSpan(e), [])) }
+      Ok(OVC(l))
+    }
+    None => Ok(OVE(optCall("Num", [if isInt { optCall("float", [e], exprSpan(e)) } else { e }], exprSpan(e))))
+  }
+}
+
+fn boolV(o: AgentOpt): Result<OV, Diag> {
+  let e = match o.value {
+    OptExpr(x) => x
+    OptObject(ob) => return Err(optFail("{o.key}: expected true or false", ob.span, []))
+  }
+  match optLiteral(e) {
+    Some(l) => match l {
+      OJBool(_) => Ok(OVC(l))
+      _ => Err(optFail("{o.key}: expected true or false", exprSpan(e), []))
+    }
+    None => Ok(OVE(optCall("Bool", [e], exprSpan(e))))
+  }
+}
+
+/// string[]: a literal array, or any expression of type string[]
+fn strsV(o: AgentOpt): Result<OV, Diag> {
+  let e = match o.value {
+    OptExpr(x) => x
+    OptObject(ob) => return Err(optFail("{o.key}: expected a list of strings, e.g. [\"a\", \"b\"]", ob.span, []))
+  }
+  let sp = exprSpan(e)
+  match e {
+    EArray { items } => {
+      var vs: OV[] = []
+      for x in items { vs.push(strV(x)?) }
+      var all = true
+      for v in vs {
+        if !isC(v) { all = false }
+      }
+      if all {
+        var cs: OJ[] = []
+        for v in vs { cs.push(cOf(v)) }
+        return Ok(OVC(OJArr(cs)))
+      }
+      var es: Expr[] = []
+      for i in 0..vs.len { es.push(ovToExpr(vs[i], exprSpan(items[i]))) }
+      return Ok(OVE(optCall("Arr", [EArray { items: es, span: sp }], sp)))
+    }
+    _ => {}
+  }
+  if optLiteral(e).isSome() { return Err(optFail("{o.key}: expected a list of strings, e.g. [\"a\", \"b\"]", sp, [])) }
+  let p = LambdaParam { name: "__s", ty: Some(TName { name: "string", args: [], span: sp }), span: sp }
+  Ok(OVE(optCall("Arr", [optCall("map", [e, ELambda { params: [p], body: optCall("Str", [optIdent("__s", sp)], sp), span: sp }], sp)], sp)))
+}
+
+fn isHeaderName(k: string): bool {
+  if k.len == 0 { return false }
+  let extra = "!#$%&'*+.^_`|~-"
+  for i in 0..k.len {
+    let c = k.byteAt(i)
+    let ok = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || extra.contains(k.slice(i, i + 1))
+    if !ok { return false }
+  }
+  true
+}
+
+/// `{ key: value }` for headers/metadata: string values (headers: checked names)
+fn strMap(o: AgentOpt, headers: bool): Result<OV, Diag> {
+  let ob = match o.value {
+    OptObject(x) => x
+    OptExpr(e) => return Err(optFail("{o.key}: expected \{ \"name\": value, ... }", exprSpan(e), ["e.g. {o.key}: \{ \"x-trace\": env(\"TRACE\") }"]))
+  }
+  var seen: string[] = []
+  var entries: (string, OV)[] = []
+  for en in ob.entries {
+    if headers {
+      if !isHeaderName(en.key) { return Err(optFail("headers: '{en.key}' is not a valid header name", en.span, ["letters, digits and - _ . ! # $ % & ' * + ^ ` | ~"])) }
+      let low = en.key.lower()
+      if low == "content-type" || low == "content-length" || low == "host" { return Err(optFail("headers: '{en.key}' is set by the HTTP client", en.span, [])) }
+    }
+    let k = if o.key == "headers" { en.key.lower() } else { en.key }
+    if seen.contains(k) { return Err(optFail("{o.key}: '{en.key}' is given twice", en.span, [])) }
+    seen.push(k)
+    match en.value {
+      OptExpr(e) => entries.push((en.key, strV(e)?))
+      OptObject(x) => return Err(optFail("{o.key}.{en.key}: expected a string", x.span, []))
+    }
+  }
+  Ok(ovCombine(entries, ob.span))
+}
+
+/// `body: { ... }`: literals, nested objects and lists of literals, or Json expressions
+fn jsonV(v: OptValue): OV {
+  match v {
+    OptObject(ob) => {
+      var entries: (string, OV)[] = []
+      for en in ob.entries { entries.push((en.key, jsonV(en.value))) }
+      ovCombine(entries, ob.span)
+    }
+    OptExpr(e) => {
+      match optLiteral(e) {
+        Some(l) => return OVC(l)
+        None => {}
+      }
+      match e {
+        EArray { items, span } => {
+          var es: Expr[] = []
+          for x in items { es.push(ovToExpr(jsonV(OptExpr(x)), exprSpan(x))) }
+          OVE(optCall("Arr", [EArray { items: es, span }], span))
+        }
+        _ => OVE(e)
+      }
+    }
+  }
+}
+
+/// `telemetry: { attributes: { k: v }, sample: 0.25, content: true }` (agents and servers)
+fn telemetryV(o: AgentOpt): Result<OV, Diag> {
+  let vs = optValueSpan(o.value)
+  let ob = match o.value {
+    OptObject(x) => x
+    OptExpr(_) => return Err(optFail("telemetry: expected \{ attributes: \{ ... }, sample: 0.5, content: true }", vs, []))
+  }
+  var entries: (string, OV)[] = []
+  for en in ob.entries {
+    if en.key == "attributes" {
+      entries.push(("attributes", strMap(AgentOpt { key: "telemetry.attributes", span: en.span, value: en.value }, false)?))
+    } else if en.key == "sample" {
+      let v = numV(en, false)?
+      match v {
+        OVC(c) => if !isNum(c) || numOf(c) < 0.0 || numOf(c) > 1.0 { return Err(optFail("telemetry.sample: expected a number from 0 to 1 (the share of traces kept)", optValueSpan(en.value), [])) }
+        OVE(_) => {}
+      }
+      entries.push(("sample", v))
+    } else if en.key == "content" {
+      entries.push(("content", boolV(en)?))
+    } else {
+      return Err(optFail("telemetry: unknown field '{en.key}'", en.span, ["telemetry takes attributes, sample and content"]))
+    }
+  }
+  Ok(ovCombine(entries, ob.span))
+}
+
+// ── what a literal Claude model takes (compiler/models.tin, from src/anthropic-models.ts) ──
+
+fn stripDate(id: string): string {
+  if id.len < 9 || id.byteAt(id.len - 9) != 45 { return id }
+  for i in id.len - 8..id.len {
+    let c = id.byteAt(i)
+    if c < 48 || c > 57 { return id }
+  }
+  id.slice(0, id.len - 9)
+}
+
+fn modelLimits(model: string): Option<ModelLim> {
+  if model == "" { return None }
+  let m = if model.startsWith("anthropic:") { model.slice(10, model.len) } else if model.contains(":") { "" } else { model }
+  if !m.startsWith("claude-") { return None }
+  for lim in anthropicModels() {
+    if lim.id == m || stripDate(lim.id) == m { return Some(lim) }
+  }
+  None
+}
+
+fn thinkShown(w: string): string => match w {
+  "budget" => "budget(n)"
+  _ => w
+}
+
+fn checkModelLimits(seen: AgentOpt[], model: string): Result<bool, Diag> {
+  let lim = match modelLimits(model) {
+    Some(l) => l
+    None => return Ok(true)
+  }
+  for th in seen {
+    if th.key != "thinking" { continue }
+    var isBudget = false
+    match th.value {
+      OptExpr(e) => match e {
+        ECall { callee } => match callee {
+          EIdent { name } => { isBudget = name == "budget" }
+          _ => {}
+        }
+        _ => {}
+      }
+      OptObject(_) => {}
+    }
+    let w = if isBudget { "budget" } else { optWord(th).or("") }
+    if w != "" && !lim.thinking.contains(w) {
+      var takes: string[] = []
+      for t in lim.thinking { takes.push(thinkShown(t)) }
+      var other: string[] = []
+      for l in anthropicModels() {
+        if l.thinking.contains(w) { other.push(stripDate(l.id)) }
+      }
+      let first = if takes.len > 0 { "{lim.name} takes thinking: " + join(takes, " | ") + (if takes.contains("adaptive") && w == "budget" { " — use thinking: adaptive, and effort: to spend more or less" } else { "" }) } else { "{lim.name} does not think: remove thinking:" }
+      var notes = [first]
+      if other.len > 0 { notes.push("models with {thinkShown(w)}: " + join(other.slice(0, min(4, other.len)), ", ")) }
+      return Err(optFail("thinking: {thinkShown(w)} is not available on {model} (the API answers 400)", optValueSpan(th.value), notes))
+    }
+  }
+  for ef in seen {
+    if ef.key != "effort" { continue }
+    let ew = optWord(ef).or("")
+    if ew != "" && !lim.effort.contains(ew) {
+      if lim.effort.len == 0 {
+        let part = lim.id.split("-")[1]
+        var other: string[] = []
+        for l in anthropicModels() {
+          if l.effort.len > 0 && l.id.contains(part) { other.push(stripDate(l.id)) }
+        }
+        var notes = ["remove effort:" + (if lim.thinking.contains("budget") { ", and steer with thinking: budget(n)" } else { "" })]
+        if other.len > 0 { notes.push("models with effort: " + join(other.slice(0, min(3, other.len)), ", ")) }
+        return Err(optFail("effort: {model} has no effort setting (the API answers 400)", optValueSpan(ef.value), notes))
+      }
+      return Err(optFail("effort: {ew} is not available on {model} (the API answers 400)", optValueSpan(ef.value), ["{lim.name} takes effort: " + join(lim.effort, " | ")]))
+    }
+  }
+  Ok(true)
+}
+
+// ── the options of one agent (or one A.with { ... }) ─────────────────────
+
+/// TS rawToolCaps: `body:` is merged over the request, so a field that carries tools (or a body computed at run time) may
+/// add any hosted tool, and so may a `toolFields` entry that changes a tool's `type`: both count as code and net.fetch.
+fn rawToolCaps(o: AgentOpt): string[] {
+  let both = ["code", "net.fetch"]
+  let hosted = ["tools", "mcp_servers", "container", "additionalModelRequestFields", "web_search_options", "search_parameters", "plugins"]
+  if o.key == "body" {
+    match o.value {
+      OptExpr(_) => return both
+      OptObject(ob) => for en in ob.entries { if hosted.contains(en.key) { return both } }
+    }
+    return []
+  }
+  if o.key != "toolFields" { return [] }
+  match o.value {
+    OptExpr(_) => {}
+    OptObject(ob) => for entry in ob.entries {
+      match entry.value {
+        OptExpr(_) => return both
+        OptObject(fields) => for f in fields.entries {
+          if f.key == "type" {
+            let custom = match f.value {
+              OptExpr(e) => match e {
+                EStr { parts } => parts.len == 1 && match parts[0] {
+                  StrLit(t) => t == "custom"
+                  _ => false
+                }
+                _ => false
+              }
+              OptObject(_) => false
+            }
+            if !custom { return both }
+          }
+        }
+      }
+    }
+  }
+  []
+}
+
+fn isServerOpt(k: string): bool => k == "serverTools" || k == "mcpServers" || k == "container" || k == "clientTools"
+
+fn findOpt(out: (string, OV)[], key: string): Option<OV> {
+  for en in out {
+    if en.0 == key { return Some(en.1) }
+  }
+  None
+}
+
+fn objType(v: OV): string => match v {
+  OVC(c) => match c {
+    OJObj(es) => {
+      for en in es {
+        if en.0 == "type" { return strOfJ(en.1) }
+      }
+      ""
+    }
+    _ => ""
+  }
+  OVE(_) => "-"
+}
+
+fn lowerAgentOpts(opts: AgentOpt[], tools: string[], model: string, noJs: bool): Result<LoweredOpts, Diag> {
+  var seen: AgentOpt[] = []
+  var seenKeys: string[] = []
+  var out: (string, OV)[] = []
+  let provider = if model.contains(":") { model.slice(0, model.indexOf(":")) } else if model.startsWith("claude-") { "anthropic" } else { "" }
+  var server: AgentOpt[] = []
+  var raw: string[] = []
+  for o in opts {
+    if seenKeys.contains(o.key) { return Err(optFail("'{o.key}' is given twice", o.span, [])) }
+    seenKeys.push(o.key)
+    seen.push(o)
+    let vs = optValueSpan(o.value)
+    for c in rawToolCaps(o) { raw.push(c) }
+    if isServerOpt(o.key) {
+      server.push(o)
+      continue
+    }
+    let k = o.key
+    if k == "thinking" {
+      var budgetArgs: Option<Expr[]> = None
+      match o.value {
+        OptExpr(e) => match e {
+          ECall { callee, args } => match callee {
+            EIdent { name } => if name == "budget" { budgetArgs = Some(args) }
+            _ => {}
+          }
+          _ => {}
+        }
+        OptObject(_) => {}
+      }
+      match budgetArgs {
+        Some(args) => {
+          if args.len != 1 { return Err(optFail("budget takes the token budget: thinking: budget(8000)", vs, [])) }
+          let l = optLiteral(args[0])
+          match l {
+            Some(j) => if !isNum(j) || !isWhole(numOf(j)) || numOf(j) < 1024.0 { return Err(optFail("thinking: the budget is an int of at least 1024 tokens", exprSpan(args[0]), [])) }
+            None => {}
+          }
+          let a0 = args[0]
+          let budget = match l {
+            Some(j) => OVC(j)
+            None => OVE(optCall("Num", [optCall("float", [a0], exprSpan(a0))], exprSpan(a0)))
+          }
+          out.push(("thinking", ovCombine([("type", OVC(OJStr("enabled"))), ("budget", budget)], vs)))
+        }
+        None => {
+          let w = optExpect(o, ["adaptive", "betweenTools", "off"])?
+          out.push(("thinking", OVC(ojObj([("type", OJStr(if w == "off" { "disabled" } else if w == "betweenTools" { "between_tools" } else { "adaptive" }))]))))
+        }
+      }
+    } else if k == "thinkingDisplay" || k == "effort" || k == "speed" || k == "verbosity" || k == "reasoningSummary" {
+      out.push((k, OVC(OJStr(optExpect(o, optWords(k))?))))
+    } else if k == "serviceTier" {
+      let w = optExpect(o, optWords(k))?
+      out.push(("serviceTier", OVC(OJStr(if w == "auto" { "auto" } else { "standard_only" }))))
+    } else if k == "interleaved" || k == "parallelTools" {
+      out.push((k, boolV(o)?))
+    } else if k == "temperature" || k == "topP" || k == "topK" {
+      if provider == "anthropic" {
+        return Err(optFail("{k}: the Anthropic Messages API removed temperature, top_p and top_k (a request with them is a 400 error)", o.span, ["steer with effort: low | medium | high | xhigh | max, or thinking:"]))
+      }
+      out.push((k, numV(o, k == "topK")?))
+    } else if k == "stop" || k == "betas" {
+      out.push((k, strsV(o)?))
+    } else if k == "inferenceGeo" {
+      match o.value {
+        OptExpr(e) => out.push(("inferenceGeo", strV(e)?))
+        OptObject(_) => return Err(optFail("inferenceGeo: expected a string, e.g. \"us\"", vs, []))
+      }
+    } else if k == "toolChoice" {
+      let w = match optWord(o) {
+        Some(x) => x
+        None => return Err(optFail("toolChoice: expected " + join(optWords(k), ", "), vs, []))
+      }
+      if w == "auto" || w == "any" || w == "none" {
+        out.push(("toolChoice", OVC(ojObj([("type", OJStr(w))]))))
+      } else if tools.contains(w) {
+        out.push(("toolChoice", OVC(ojObj([("type", OJStr("tool")), ("name", OJStr(w))]))))
+      } else {
+        return Err(optFail("toolChoice: '{w}' is not auto, any, none or one of this agent's tools", vs, [if tools.len > 0 { "its tools: " + join(tools, ", ") } else { "add the tool to tools: [...] first" }]))
+      }
+    } else if k == "cache" {
+      match o.value {
+        OptObject(ob) => {
+          var entries: (string, OV)[] = []
+          for en in ob.entries {
+            if en.key == "server" {
+              entries.push(("server", boolV(en)?))
+              continue
+            }
+            if en.key != "ttl" { return Err(optFail("cache: unknown setting '{en.key}' (expected ttl or server)", en.span, [])) }
+            var ms = -1.0
+            match en.value {
+              OptExpr(e) => match e {
+                EDuration { ms: m } => { ms = m }
+                _ => {}
+              }
+              OptObject(_) => {}
+            }
+            if ms != 300000.0 && ms != 3600000.0 { return Err(optFail("cache: ttl is 5min or 1h", optValueSpan(en.value), [])) }
+            entries.push(("ttl", OVC(OJStr(if ms == 300000.0 { "5m" } else { "1h" }))))
+          }
+          out.push(("cache", ovCombine(entries, ob.span)))
+        }
+        OptExpr(_) => {
+          let w = optExpect(o, ["auto", "off", "server"])?
+          out.push(("cache", OVC(if w == "off" { OJBool(false) } else if w == "server" { ojObj([("ttl", OJStr("5m")), ("server", OJBool(true))]) } else { ojObj([("ttl", OJStr("5m"))]) })))
+        }
+      }
+    } else if k == "output" {
+      if noJs && optWord(o).or("") == "json" { return Err(optFail("output: json runs under tin run and in the browser; --target wasi and --native send typed replies with the answer tool (output: tool, the default)", vs, [])) }
+      out.push(("output", OVC(OJStr(optExpect(o, ["json", "tool"])?))))
+    } else if k == "strictTools" {
+      out.push(("strictTools", boolV(o)?))
+    } else if k == "toolFields" {
+      let ob = match o.value {
+        OptObject(x) => x
+        OptExpr(_) => return Err(optFail("toolFields: expected \{ toolName: \{ strict: true, ... } }", vs, []))
+      }
+      let fields = ["strict", "cache_control", "defer_loading", "eager_input_streaming", "input_examples", "allowed_callers", "type"]
+      var entries: (string, OV)[] = []
+      for en in ob.entries {
+        if !tools.contains(en.key) { return Err(optFail("toolFields: '{en.key}' is not one of this agent's tools", en.span, if tools.len > 0 { ["its tools: " + join(tools, ", ")] } else { [] })) }
+        match en.value {
+          OptObject(inner) => {
+            for f in inner.entries {
+              if !fields.contains(f.key) { return Err(optFail("toolFields.{en.key}: unknown field '{f.key}'", f.span, ["the fields: " + join(fields, ", ")])) }
+            }
+          }
+          OptExpr(e) => return Err(optFail("toolFields.{en.key}: expected \{ field: value, ... }", exprSpan(e), []))
+        }
+        entries.push((en.key, jsonV(en.value)))
+      }
+      out.push(("toolFields", ovCombine(entries, vs)))
+    } else if k == "compaction" || k == "contextManagement" || k == "fallbacks" || k == "thread" || k == "diagnostics" || k == "taskBudget" || k == "body" {
+      match o.value {
+        OptExpr(e) => if optLiteral(e).isSome() { return Err(optFail("{k}: expected \{ field: value, ... } or a Json value", vs, [])) }
+        OptObject(_) => {}
+      }
+      out.push((k, jsonV(o.value)))
+    } else if k == "fallbackCreditToken" {
+      match o.value {
+        OptExpr(e) => out.push(("fallbackCreditToken", strV(e)?))
+        OptObject(_) => return Err(optFail("fallbackCreditToken: expected a string", vs, []))
+      }
+    } else if k == "headers" {
+      out.push(("headers", strMap(o, true)?))
+    } else if k == "metadata" {
+      let ob = match o.value {
+        OptObject(x) => x
+        OptExpr(_) => return Err(optFail("metadata: expected \{ userId: ... }", vs, []))
+      }
+      for en in ob.entries {
+        if en.key != "userId" { return Err(optFail("metadata: unknown field '{en.key}' (the API has userId)", en.span, [])) }
+      }
+      let m = strMap(o, false)?
+      match m {
+        OVC(c) => {
+          var uid = OJNull
+          var has = false
+          match c {
+            OJObj(es) => for en in es {
+              if en.0 == "userId" {
+                uid = en.1
+                has = true
+              }
+            }
+            _ => {}
+          }
+          // JSON.stringify drops a key whose value is undefined (metadata: {})
+          out.push(("metadata", OVC(if has { ojObj([("user_id", uid)]) } else { ojObj([]) })))
+        }
+        OVE(_) => {
+          let first = match ob.entries[0].value {
+            OptExpr(e) => e
+            OptObject(x) => EBlock { stmts: [], span: x.span }
+          }
+          out.push(("metadata", ovCombine([("user_id", strV(first)?)], vs)))
+        }
+      }
+    } else if k == "telemetry" {
+      out.push(("telemetry", telemetryV(o)?))
+    } else {
+      return Err(optFail("unknown agent option '{k}'", o.span, []))
+    }
+  }
+  for o in seen {
+    if o.key == "thinkingDisplay" && !seenKeys.contains("thinking") { return Err(optFail("thinkingDisplay needs thinking: adaptive or budget(...)", o.span, [])) }
+  }
+  for o in seen {
+    if o.key == "interleaved" && !seenKeys.contains("thinking") { return Err(optFail("interleaved needs thinking: budget(...)", o.span, [])) }
+  }
+  let claude = provider == "anthropic" || (provider == "bedrock" && (model.contains("anthropic") || model.contains("claude")))
+  match findOpt(out, "toolChoice") {
+    Some(forced) => match findOpt(out, "thinking") {
+      Some(th) => {
+        let ft = objType(forced)
+        let tt = objType(th)
+        if claude && (ft == "any" || ft == "tool") && tt != "-" && tt != "disabled" {
+          for o in seen {
+            if o.key == "toolChoice" { return Err(optFail("toolChoice: a forced tool (any or a tool name) cannot be combined with thinking — the API refuses the request", o.span, ["use toolChoice: auto with thinking, or thinking: off"])) }
+          }
+        }
+      }
+      None => {}
+    }
+    None => {}
+  }
+  checkModelLimits(seen, model)?
+  for o in seen {
+    if o.key == "parallelTools" && tools.len == 0 { return Err(optFail("parallelTools: this agent has no tools", o.span, [])) }
+  }
+  var caps: string[] = []
+  var clientFns: ClientFn[] = []
+  var serverNames: ServerName[] = []
+  if server.len > 0 {
+    let st = lowerServerOpts(server, provider, tools)?
+    for en in st.entries { out.push(en) }
+    for c in st.caps { raw.push(c) }
+    clientFns = st.clientFns
+    serverNames = st.names
+  }
+  for c in raw.sort() {
+    if !caps.contains(c) { caps.push(c) }
+  }
+  let span = opts[0].span
+  let all = ovCombine(out, span)
+  let e = match all {
+    OVC(c) => optStr(ojStringify(c), span)
+    OVE(x) => optCall("Json.stringify", [x], span)
+  }
+  Ok(LoweredOpts { e, caps, clientFns, serverNames })
+}
+
+// ── serverTools / mcpServers / container / clientTools (src/server-tools.ts) ──
+
+type FieldDef = { name: string, api: string, kind: string, since: string }
+type ServerToolDef = { key: string, name: string, ty: string, versions: string[], caps: string[], fields: FieldDef[], required: string[], beta: string }
+
+fn fd(name: string, api: string, kind: string, since: string): FieldDef => FieldDef { name, api, kind, since }
+
+fn domainFields(): FieldDef[] => [fd("allowedDomains", "allowed_domains", "strs", ""), fd("blockedDomains", "blocked_domains", "strs", "")]
+
+fn serverToolDefs(): ServerToolDef[] {
+  var ws = [fd("maxUses", "max_uses", "int", "")]
+  for f in domainFields() { ws.push(f) }
+  ws.push(fd("userLocation", "user_location", "location", ""))
+  ws.push(fd("responseInclusion", "response_inclusion", "inclusion", "20260318"))
+  var wf = [fd("maxUses", "max_uses", "int", "")]
+  for f in domainFields() { wf.push(f) }
+  wf.push(fd("citations", "citations", "bool", ""))
+  wf.push(fd("maxContentTokens", "max_content_tokens", "int", ""))
+  wf.push(fd("useCache", "use_cache", "bool", "20260318"))
+  wf.push(fd("responseInclusion", "response_inclusion", "inclusion", "20260318"))
+  [
+    ServerToolDef { key: "webSearch", name: "web_search", ty: "web_search", versions: ["20250305", "20260209", "20260318"], caps: ["net.fetch"], fields: ws, required: [], beta: "" },
+    ServerToolDef { key: "webFetch", name: "web_fetch", ty: "web_fetch", versions: ["20250910", "20260209", "20260309", "20260318"], caps: ["net.fetch"], fields: wf, required: [], beta: "" },
+    ServerToolDef { key: "codeExecution", name: "code_execution", ty: "code_execution", versions: ["20250825", "20250522", "20260120", "20260521"], caps: ["code"], fields: [], required: [], beta: "" },
+    ServerToolDef { key: "advisor", name: "advisor", ty: "advisor", versions: ["20260301"], caps: ["model"], fields: [fd("model", "model", "str", ""), fd("maxUses", "max_uses", "int", ""), fd("maxTokens", "max_tokens", "int", "")], required: ["model"], beta: "advisor-tool-2026-03-01" },
+    ServerToolDef { key: "fileSearch", name: "file_search", ty: "file_search", versions: ["openai"], caps: ["net.fetch"], fields: [fd("vectorStores", "vector_store_ids", "strs", ""), fd("maxResults", "max_num_results", "int", "")], required: ["vectorStores"], beta: "" },
+    ServerToolDef { key: "imageGeneration", name: "image_generation", ty: "image_generation", versions: ["openai"], caps: ["model"], fields: [fd("model", "model", "str", ""), fd("quality", "quality", "str", ""), fd("size", "size", "str", ""), fd("background", "background", "str", ""), fd("format", "output_format", "str", "")], required: [], beta: "" },
+  ]
+}
+
+type ClientToolDef = { key: string, ty: string, versions: string[], betaVersions: string[], betas: string[], fields: FieldDef[], toolset: string }
+
+fn clientToolDefs(): ClientToolDef[] => [
+  ClientToolDef { key: "memory", ty: "memory", versions: ["20250818"], betaVersions: [], betas: [], fields: [], toolset: "" },
+  ClientToolDef { key: "textEditor", ty: "text_editor", versions: ["20250728", "20250429", "20250124", "20241022"], betaVersions: ["20241022"], betas: ["computer-use-2024-10-22"], fields: [fd("maxCharacters", "max_characters", "int", "20250728")], toolset: "" },
+  ClientToolDef { key: "bash", ty: "bash", versions: ["20250124", "20241022"], betaVersions: ["20241022"], betas: ["computer-use-2024-10-22"], fields: [], toolset: "" },
+  ClientToolDef { key: "computer", ty: "computer", versions: ["20250124", "20251124", "20241022"], betaVersions: ["20250124", "20251124", "20241022"], betas: ["computer-use-2025-01-24", "computer-use-2025-11-24", "computer-use-2024-10-22"], fields: [fd("width", "display_width_px", "int", ""), fd("height", "display_height_px", "int", ""), fd("display", "display_number", "int", "")], toolset: "" },
+  ClientToolDef { key: "computerToolset", ty: "computer_toolset", versions: ["20260801"], betaVersions: [], betas: [], fields: [fd("configs", "configs", "json", "")], toolset: "computer" },
+  ClientToolDef { key: "browserToolset", ty: "browser_toolset", versions: ["20260801"], betaVersions: [], betas: [], fields: [fd("configs", "configs", "json", "")], toolset: "browser" },
+]
+
+fn clientToolName(key: string, v: string): string => match key {
+  "memory" => "memory"
+  "textEditor" => if v.compare("20250429") >= 0 { "str_replace_based_edit_tool" } else { "str_replace_editor" }
+  "bash" => "bash"
+  "computer" => "computer"
+  _ => ""
+}
+
+fn quoted(xs: string[]): string {
+  var out: string[] = []
+  for x in xs { out.push("\"" + x + "\"") }
+  join(out, ", ")
+}
+
+fn fieldNames(fs: FieldDef[]): string[] {
+  var out: string[] = []
+  for f in fs { out.push(f.name) }
+  out
+}
+
+fn settingsOf(o: AgentOpt, what: string): Result<AgentOpt[], Diag> {
+  match o.value {
+    OptObject(ob) => return Ok(ob.entries)
+    OptExpr(e) => match optLiteral(e) {
+      Some(l) => match l {
+        OJBool(b) => if b { return Ok([]) }
+        _ => {}
+      }
+      None => {}
+    }
+  }
+  Err(optFail("{what}: expected \{ setting: value, ... } (or \{} for the defaults)", optValueSpan(o.value), []))
+}
+
+type ServerToolOut = { tool: OV, caps: string[], beta: string, defer: string[] }
+
+/// What the model calls the tool search tool of this kind (checked by serverTool).
+fn toolSearchName(o: AgentOpt): string {
+  var kind = "regex"
+  match o.value {
+    OptObject(ob) => for en in ob.entries {
+      if en.key == "kind" { kind = optWord(en).or("regex") }
+    }
+    OptExpr(_) => {}
+  }
+  "tool_search_tool_{kind}"
+}
+
+fn serverTool(o: AgentOpt, agentTools: string[]): Result<ServerToolOut, Diag> {
+  if o.key == "toolSearch" {
+    var kind = "regex"
+    var defer: string[] = []
+    for en in settingsOf(o, "toolSearch")? {
+      if en.key == "defer" {
+        var items: Expr[] = []
+        match en.value {
+          OptExpr(e) => match e {
+            EArray { items: xs } => { items = xs }
+            _ => {}
+          }
+          OptObject(_) => {}
+        }
+        if items.len == 0 { return Err(optFail("toolSearch: defer is a list of this agent's tool fns, e.g. defer: [weather, stocks]", optValueSpan(en.value), [])) }
+        for it in items {
+          let n = match it {
+            EIdent { name } => name
+            _ => return Err(optFail("toolSearch: defer lists tool fns by name, e.g. defer: [weather]", exprSpan(it), []))
+          }
+          if !agentTools.contains(n) {
+            var all = agentTools
+            all.push(n)
+            return Err(optFail("toolSearch: '{n}' is not in this agent's tools", exprSpan(it), ["add it: tools: [" + join(all, ", ") + "]"]))
+          }
+          if !defer.contains(n) { defer.push(n) }
+        }
+        continue
+      }
+      if en.key != "kind" { return Err(optFail("toolSearch: unknown setting '{en.key}' (expected kind, defer)", en.span, [])) }
+      let w = optWord(en).or("")
+      if w != "regex" && w != "bm25" { return Err(optFail("toolSearch: kind is regex or bm25", optValueSpan(en.value), [])) }
+      kind = w
+    }
+    return Ok(ServerToolOut { tool: OVC(ojObj([("type", OJStr("tool_search_tool_{kind}_20251119")), ("name", OJStr("tool_search_tool_{kind}"))])), caps: [], beta: "", defer })
+  }
+  var def: Option<ServerToolDef> = None
+  for d in serverToolDefs() {
+    if d.key == o.key { def = Some(d) }
+  }
+  let d = match def {
+    Some(x) => x
+    None => {
+      var names: string[] = []
+      for x in serverToolDefs() { names.push(x.key) }
+      names.push("toolSearch")
+      return Err(optFail("serverTools: unknown server tool '{o.key}'", o.span, ["server tools: " + join(names, ", "), "a tool you run yourself is a `tool fn` in tools: [...]; Anthropic-defined client tools (memory, text editor, bash, computer) are std/anthropic handlers"]))
+    }
+  }
+  let all = settingsOf(o, "serverTools.{o.key}")?
+  var version = d.versions[0]
+  for ver in all {
+    if ver.key != "version" { continue }
+    let l = match ver.value {
+      OptExpr(e) => optLiteral(e)
+      OptObject(_) => None
+    }
+    let ok = match l {
+      Some(j) => isStrJ(j) && d.versions.contains(strOfJ(j))
+      None => false
+    }
+    if !ok { return Err(optFail("serverTools.{o.key}: version is one of " + quoted(d.versions), optValueSpan(ver.value), [])) }
+    version = strOfJ(l.unwrap())
+    break
+  }
+  var out: (string, OV)[] = [("type", OVC(OJStr("{d.ty}_{version}"))), ("name", OVC(OJStr(d.name)))]
+  var given: string[] = []
+  for en in all {
+    if en.key == "version" { continue }
+    var f: Option<FieldDef> = None
+    for x in d.fields {
+      if x.name == en.key { f = Some(x) }
+    }
+    let fdef = match f {
+      Some(x) => x
+      None => return Err(optFail("serverTools.{o.key}: unknown setting '{en.key}'", en.span, [if d.fields.len > 0 { "settings: " + join(fieldNames(d.fields), ", ") + ", version" } else { "it has no settings but version" }]))
+    }
+    if given.contains(en.key) { return Err(optFail("serverTools.{o.key}: '{en.key}' is given twice", en.span, [])) }
+    given.push(en.key)
+    if fdef.since != "" && version.compare(fdef.since) < 0 {
+      var last = ""
+      for v in d.versions {
+        if v.compare(fdef.since) >= 0 { last = v }
+      }
+      return Err(optFail("serverTools.{o.key}: {en.key} needs version \"{fdef.since}\" or later", en.span, ["add version: \"{last}\""]))
+    }
+    let api = fdef.api
+    if fdef.kind == "int" {
+      let l = match en.value {
+        OptExpr(e) => optLiteral(e)
+        OptObject(_) => None
+      }
+      match l {
+        Some(j) => if o.key == "advisor" && en.key == "maxTokens" && isNum(j) && numOf(j) < 1024.0 { return Err(optFail("serverTools.advisor: maxTokens is at least 1024", optValueSpan(en.value), [])) }
+        None => {}
+      }
+      out.push((api, numV(en, true)?))
+    } else if fdef.kind == "str" {
+      match en.value {
+        OptExpr(e) => out.push((api, strV(e)?))
+        OptObject(_) => return Err(optFail("serverTools.{o.key}.{en.key}: expected a string", optValueSpan(en.value), []))
+      }
+    } else if fdef.kind == "bool" {
+      if api == "citations" { out.push((api, ovCombine([("enabled", boolV(en)?)], en.span))) } else { out.push((api, boolV(en)?)) }
+    } else if fdef.kind == "strs" {
+      out.push((api, strsV(en)?))
+    } else if fdef.kind == "inclusion" {
+      let w = optWord(en).or("")
+      if w != "full" && w != "excluded" { return Err(optFail("serverTools.{o.key}: responseInclusion is full or excluded", optValueSpan(en.value), [])) }
+      out.push((api, OVC(OJStr(w))))
+    } else {
+      let ob = match en.value {
+        OptObject(x) => x
+        OptExpr(_) => return Err(optFail("serverTools.{o.key}: userLocation is \{ city, region, country, timezone }", optValueSpan(en.value), []))
+      }
+      let location = ["city", "region", "country", "timezone"]
+      var loc: (string, OV)[] = [("type", OVC(OJStr("approximate")))]
+      for l in ob.entries {
+        if !location.contains(l.key) { return Err(optFail("serverTools.{o.key}: userLocation has " + join(location, ", ") + ", not '{l.key}'", l.span, [])) }
+        match l.value {
+          OptExpr(e) => loc.push((l.key, strV(e)?))
+          OptObject(_) => return Err(optFail("userLocation.{l.key}: expected a string", optValueSpan(l.value), []))
+        }
+      }
+      out.push((api, ovCombine(loc, en.span)))
+    }
+  }
+  for r in d.required {
+    if !given.contains(r) { return Err(optFail("serverTools.{o.key}: give its {r}, e.g. {r}: " + (if r == "model" { "\"claude-opus-5-5\"" } else { "[\"vs_…\"]" }), o.span, [])) }
+  }
+  if given.contains("allowedDomains") && given.contains("blockedDomains") { return Err(optFail("serverTools.{o.key}: give allowedDomains or blockedDomains, not both (the API answers 400)", o.span, [])) }
+  Ok(ServerToolOut { tool: ovCombine(out, o.span), caps: d.caps, beta: d.beta, defer: [] })
+}
+
+fn isMcpName(k: string): bool {
+  if k.len == 0 || k.len > 64 { return false }
+  for i in 0..k.len {
+    let c = k.byteAt(i)
+    if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 || c == 45) { return false }
+  }
+  true
+}
+
+type McpOut = { servers: OV[], toolsets: OV[] }
+
+fn mcpServers(o: AgentOpt): Result<McpOut, Diag> {
+  let ob = match o.value {
+    OptObject(x) => x
+    OptExpr(_) => OptObj { entries: [], span: optValueSpan(o.value) }
+  }
+  if ob.entries.len == 0 { return Err(optFail("mcpServers: expected \{ name: \{ url: \"https://…\", token: env(\"…\") }, ... }", optValueSpan(o.value), [])) }
+  var servers: OV[] = []
+  var toolsets: OV[] = []
+  for s in ob.entries {
+    if !isMcpName(s.key) { return Err(optFail("mcpServers: '{s.key}' is not a server name (letters, digits, _ and -)", s.span, [])) }
+    let so = match s.value {
+      OptObject(x) => x
+      OptExpr(_) => return Err(optFail("mcpServers.{s.key}: expected \{ url: \"https://…\", ... }", optValueSpan(s.value), []))
+    }
+    var server: (string, OV)[] = [("type", OVC(OJStr("url")))]
+    var url: Option<OV> = None
+    var token: Option<OV> = None
+    var allow: Option<AgentOpt> = None
+    var deny: Option<AgentOpt> = None
+    var defer: Option<OV> = None
+    for en in so.entries {
+      let e = match en.value {
+        OptExpr(x) => x
+        OptObject(_) => return Err(optFail("mcpServers.{s.key}.{en.key}: expected a value, not an object", optValueSpan(en.value), []))
+      }
+      if en.key == "url" {
+        match optLiteral(e) {
+          Some(l) => if !isStrJ(l) || !strOfJ(l).startsWith("https://") { return Err(optFail("mcpServers.{s.key}: the url must start with https:// (the API refuses others)", exprSpan(e), [])) }
+          None => {}
+        }
+        url = Some(strV(e)?)
+      } else if en.key == "token" {
+        token = Some(strV(e)?)
+      } else if en.key == "tools" {
+        allow = Some(en)
+      } else if en.key == "deny" {
+        deny = Some(en)
+      } else if en.key == "deferLoading" {
+        defer = Some(boolV(en)?)
+      } else {
+        return Err(optFail("mcpServers.{s.key}: unknown setting '{en.key}'", en.span, ["settings: url, token, tools (only these), deny (all but these), deferLoading"]))
+      }
+    }
+    let u = match url {
+      Some(x) => x
+      None => return Err(optFail("mcpServers.{s.key}: give its url: \"https://…\"", s.span, []))
+    }
+    if allow.isSome() && deny.isSome() { return Err(optFail("mcpServers.{s.key}: give tools (an allowlist) or deny, not both", s.span, [])) }
+    server.push(("url", u))
+    server.push(("name", OVC(OJStr(s.key))))
+    match token {
+      Some(t) => server.push(("authorization_token", t))
+      None => {}
+    }
+    servers.push(ovCombine(server, s.span))
+    var set: (string, OV)[] = [("type", OVC(OJStr("mcp_toolset"))), ("mcp_server_name", OVC(OJStr(s.key)))]
+    var dflt: (string, OV)[] = []
+    if allow.isSome() { dflt.push(("enabled", OVC(OJBool(false)))) }
+    match defer {
+      Some(dv) => dflt.push(("defer_loading", dv))
+      None => {}
+    }
+    if dflt.len > 0 { set.push(("default_config", ovCombine(dflt, s.span))) }
+    let isAllow = allow.isSome()
+    let list = if isAllow { allow } else { deny }
+    match list {
+      Some(lo) => {
+        let le = match lo.value {
+          OptExpr(x) => x
+          OptObject(x) => EBlock { stmts: [], span: x.span }
+        }
+        let items = match le {
+          EArray { items: xs } => xs
+          _ => []
+        }
+        if items.len == 0 { return Err(optFail("mcpServers.{s.key}.{lo.key}: expected a list of tool names, e.g. [\"search\"]", exprSpan(le), [])) }
+        var cfg: (string, OJ)[] = []
+        for x in items {
+          let l = optLiteral(x)
+          let ok = match l {
+            Some(j) => isStrJ(j)
+            None => false
+          }
+          if !ok { return Err(optFail("mcpServers.{s.key}.{lo.key}: tool names are string literals", exprSpan(x), [])) }
+          cfg.push((strOfJ(l.unwrap()), ojObj([("enabled", OJBool(isAllow))])))
+        }
+        set.push(("configs", OVC(ojObj(cfg))))
+      }
+      None => {}
+    }
+    toolsets.push(ovCombine(set, s.span))
+  }
+  Ok(McpOut { servers, toolsets })
+}
+
+fn clientTools(o: AgentOpt, tools: string[], betas: inout string[], fns: inout ClientFn[]): Result<OV, Diag> {
+  let ob = match o.value {
+    OptObject(x) => x
+    OptExpr(_) => OptObj { entries: [], span: optValueSpan(o.value) }
+  }
+  if ob.entries.len == 0 { return Err(optFail("clientTools: expected \{ memory: aToolFn, textEditor: …, bash: …, computer: \{ tool: …, width: 1280, height: 800 } }", optValueSpan(o.value), [])) }
+  var list: OV[] = []
+  for en in ob.entries {
+    var def: Option<ClientToolDef> = None
+    for d in clientToolDefs() {
+      if d.key == en.key { def = Some(d) }
+    }
+    let d = match def {
+      Some(x) => x
+      None => {
+        var names: string[] = []
+        for x in clientToolDefs() { names.push(x.key) }
+        return Err(optFail("clientTools: unknown Anthropic-defined tool '{en.key}'", en.span, ["client tools: " + join(names, ", "), "tools the API runs itself go in serverTools: \{ ... }"]))
+      }
+    }
+    var fname = ""
+    var fnSpan = en.span
+    var settings: AgentOpt[] = []
+    match en.value {
+      OptExpr(e) => match e {
+        EIdent { name, span } => {
+          fname = name
+          fnSpan = span
+        }
+        _ => {}
+      }
+      OptObject(inner) => {
+        for x in inner.entries {
+          if x.key != "tool" { settings.push(x) }
+        }
+        var found = false
+        for x in inner.entries {
+          if x.key == "tool" && !found {
+            found = true
+            match x.value {
+              OptExpr(e) => match e {
+                EIdent { name, span } => {
+                  fname = name
+                  fnSpan = span
+                }
+                _ => {}
+              }
+              OptObject(_) => {}
+            }
+          }
+        }
+      }
+    }
+    if fname == "" { return Err(optFail("clientTools.{en.key}: name the tool fn that runs it, e.g. {en.key}: " + (if en.key == "computer" { "\{ tool: act, width: 1280, height: 800 }" } else { "myTool" }), optValueSpan(en.value), [])) }
+    if !tools.contains(fname) {
+      var all = tools
+      all.push(fname)
+      return Err(optFail("clientTools.{en.key}: '{fname}' is not in this agent's tools", fnSpan, ["add it: tools: [" + join(all, ", ") + "]"]))
+    }
+    var version = d.versions[0]
+    var fields: (string, OV)[] = []
+    for st in settings {
+      if st.key == "version" {
+        let l = match st.value {
+          OptExpr(e) => optLiteral(e)
+          OptObject(_) => None
+        }
+        let ok = match l {
+          Some(j) => isStrJ(j) && d.versions.contains(strOfJ(j))
+          None => false
+        }
+        if !ok { return Err(optFail("clientTools.{en.key}: version is one of " + quoted(d.versions), optValueSpan(st.value), [])) }
+        version = strOfJ(l.unwrap())
+        continue
+      }
+      var f: Option<FieldDef> = None
+      for x in d.fields {
+        if x.name == st.key { f = Some(x) }
+      }
+      let fdef = match f {
+        Some(x) => x
+        None => {
+          var names = ["tool"]
+          for x in d.fields { names.push(x.name) }
+          names.push("version")
+          return Err(optFail("clientTools.{en.key}: unknown setting '{st.key}'", st.span, ["settings: " + join(names, ", ")]))
+        }
+      }
+      fields.push((fdef.api, if fdef.kind == "json" { jsonV(st.value) } else { numV(st, true)? }))
+    }
+    for st in settings {
+      for x in d.fields {
+        if x.name == st.key && x.since != "" && version.compare(x.since) < 0 { return Err(optFail("clientTools.{en.key}: {st.key} needs version \"{x.since}\" or later", st.span, [])) }
+      }
+    }
+    var hasW = false
+    var hasH = false
+    for x in settings {
+      if x.key == "width" { hasW = true }
+      if x.key == "height" { hasH = true }
+    }
+    if en.key == "computer" && (!hasW || !hasH) { return Err(optFail("clientTools.computer: give the screen size: \{ tool: …, width: 1280, height: 800 }", en.span, [])) }
+    let bi = d.betaVersions.indexOf(version)
+    if bi >= 0 && !betas.contains(d.betas[bi]) { betas.push(d.betas[bi]) }
+    fns.push(ClientFn { fn: fname, tool: en.key, name: if d.toolset != "" { "" } else { clientToolName(d.key, version) }, span: fnSpan })
+    var defE: (string, OV)[] = [("type", OVC(OJStr("{d.ty}_{version}")))]
+    if d.toolset == "" { defE.push(("name", OVC(OJStr(clientToolName(d.key, version))))) }
+    for x in fields { defE.push(x) }
+    var item: (string, OV)[] = [("fn", OVC(OJStr(fname)))]
+    if d.toolset != "" { item.push(("toolset", OVC(OJStr(d.toolset)))) }
+    item.push(("def", ovCombine(defE, en.span)))
+    list.push(ovCombine(item, en.span))
+  }
+  Ok(ovArr(list, o.span))
+}
+
+fn lowerServerOpts(opts: AgentOpt[], provider: string, agentTools: string[]): Result<ServerOut, Diag> {
+  var entries: (string, OV)[] = []
+  var caps: string[] = []
+  var fns: ClientFn[] = []
+  var names: ServerName[] = []
+  var tools: OV[] = []
+  var betas: string[] = []
+  for o in opts {
+    let openai = provider == "openai" || provider == "openai-responses"
+    let claude = provider == "anthropic" || provider == "bedrock-anthropic"
+    let oaTools = ["webSearch", "codeExecution", "fileSearch", "imageGeneration"]
+    match o.value {
+      OptObject(ob) => if o.key == "serverTools" && (openai || claude) {
+        for t in ob.entries {
+          // OpenAI's built-in tools (the Responses API): these four, mapped by std/models/responses.tin
+          if openai && !oaTools.contains(t.key) { return Err(optFail("serverTools.{t.key}: OpenAI has no such built-in tool", t.span, ["OpenAI's: " + join(oaTools, ", ")])) }
+          if claude && (t.key == "fileSearch" || t.key == "imageGeneration") { return Err(optFail("serverTools.{t.key} is OpenAI's (the Responses API), not the Anthropic API's", t.span, ["use an openai: model for it"])) }
+        }
+      },
+      _ => {}
+    }
+    // Gemini has three built-in tools, by the same names: Google Search, code execution and URL context
+    let google = provider == "gemini" || provider == "vertex"
+    let googleTools = google && o.key == "serverTools" && match o.value { OptObject(_) => true, _ => false }
+    if googleTools {
+      match o.value {
+        OptObject(x) => for t in x.entries {
+          if !["webSearch", "codeExecution", "webFetch"].contains(t.key) { return Err(optFail("serverTools: {provider} has webSearch (Google Search), codeExecution and webFetch (URL context), not {t.key}", t.span, [])) }
+          let empty = match t.value { OptObject(y) => y.entries.len == 0, _ => false }
+          if !empty { return Err(optFail("serverTools.{t.key}: {provider} takes no settings here: write {t.key}: \{}", optValueSpan(t.value), [])) }
+        },
+        _ => {},
+      }
+    } else if provider != "" && !claude && !(openai && o.key == "serverTools") {
+      return Err(optFail("{o.key}: server tools, Anthropic-defined tools, MCP servers and containers are Anthropic Messages API features, not {provider}'s", o.span, ["use an anthropic: model, or give the agent tool fns"]))
+    }
+    if o.key == "serverTools" {
+      let ob = match o.value {
+        OptObject(x) => x
+        OptExpr(_) => OptObj { entries: [], span: optValueSpan(o.value) }
+      }
+      if ob.entries.len == 0 { return Err(optFail("serverTools: expected \{ webSearch: \{ maxUses: 3 }, codeExecution: \{}, ... }", optValueSpan(o.value), [])) }
+      var seen: string[] = []
+      for t in ob.entries {
+        if seen.contains(t.key) { return Err(optFail("serverTools: '{t.key}' is given twice", t.span, [])) }
+        seen.push(t.key)
+        let r = serverTool(t, agentTools)?
+        var api = ""
+        for d in serverToolDefs() {
+          if d.key == t.key { api = d.name }
+        }
+        names.push(ServerName { name: if t.key == "toolSearch" { toolSearchName(t) } else { api }, option: "serverTools", span: t.span })
+        if r.defer.len > 0 {
+          var ds: OJ[] = []
+          for x in r.defer { ds.push(OJStr(x)) }
+          entries.push(("deferTools", OVC(OJArr(ds))))
+        }
+        tools.push(r.tool)
+        for c in r.caps { caps.push(c) }
+        if r.beta != "" && !betas.contains(r.beta) { betas.push(r.beta) }
+      }
+    } else if o.key == "mcpServers" {
+      let m = mcpServers(o)?
+      entries.push(("mcpServers", ovArr(m.servers, o.span)))
+      for t in m.toolsets { tools.push(t) }
+      betas.push("mcp-client-2025-11-20")
+      caps.push("net.fetch")
+    } else if o.key == "clientTools" {
+      entries.push(("clientTools", clientTools(o, agentTools, &betas, &fns)?))
+    } else if o.key == "container" {
+      match o.value {
+        OptExpr(e) => entries.push(("container", strV(e)?))
+        OptObject(_) => return Err(optFail("container: expected the id of a code execution container, e.g. \"cntr_…\"", optValueSpan(o.value), []))
+      }
+      caps.push("code")
+    }
+  }
+  if tools.len > 0 { entries.push(("serverTools", ovArr(tools, opts[0].span))) }
+  if betas.len > 0 {
+    var bs: OJ[] = []
+    for b in betas { bs.push(OJStr(b)) }
+    entries.push(("serverBetas", OVC(OJArr(bs))))
+  }
+  var uniq: string[] = []
+  for c in caps {
+    if !uniq.contains(c) { uniq.push(c) }
+  }
+  Ok(ServerOut { entries, caps: uniq.sort(), clientFns: fns, names })
+}

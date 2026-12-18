@@ -1,0 +1,7 @@
+agent Helper { model: "mock", system: "You help with a to-do list." }
+
+fn main() {
+  for question in ["Suggest a job for today.", "And one for tomorrow."] {
+    print(Helper(question))
+  }
+}

@@ -1,0 +1,48 @@
+// A notes database with SQLite.
+//
+//   tin run examples/sqlite/notes.tin -- notes.db "buy milk"
+//   tin build --native examples/sqlite/notes.tin -o notes && ./notes notes.db "call ada"
+//   tin build --target wasi examples/sqlite/notes.tin -o notes.wasm && wasmtime run --dir . notes.wasm notes.db "x"
+//
+// The SQL is written in the program: db.query and db.run take only text the
+// compiler can see, so the note (from the command line here, from a request or
+// a model's reply elsewhere) can only ever be a ? value, never part of the SQL.
+
+import "std/sqlite"
+
+// SQLite has no boolean type: done is stored as 0 or 1, so it is read as an int
+type Note = { id: int, body: string, done: int, tag: Option<string> }
+
+let SCHEMA = "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, tag TEXT)"
+
+fn main() {
+  let a = args()
+  let path = if a.len > 0 { a[0] } else { ":memory:" }
+  let db = match sqlite.open(path) {
+    Ok(d) => d,
+    Err(e) => {
+      print(e)
+      exit(1)
+      return
+    },
+  }
+  match db.exec(SCHEMA) {
+    Ok(_) => {},
+    Err(e) => print(e),
+  }
+  let body = if a.len > 1 { a[1] } else { "write the docs'); DROP TABLE notes; --" }
+  match db.run("INSERT INTO notes (body, tag) VALUES (?, ?)", [SqlStr(body), SqlNull]) {
+    Ok(c) => print("added note {c.lastId}"),
+    Err(e) => print(e),
+  }
+  match db.run("UPDATE notes SET done = 1, tag = ? WHERE id = ?", [SqlStr("first"), SqlInt(1)]) {
+    Ok(c) => print("marked {c.changes} done"),
+    Err(e) => print(e),
+  }
+  let notes: Result<Note[], string> = db.query("SELECT id, body, done, tag FROM notes ORDER BY id", [])
+  match notes {
+    Ok(ns) => for n in ns { print("{n.id}. [{if n.done == 1 { "x" } else { " " }}] {n.body} {n.tag}") },
+    Err(e) => print(e),
+  }
+  db.close()
+}

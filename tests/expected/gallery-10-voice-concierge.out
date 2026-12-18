@@ -1,0 +1,12 @@
+guest: what is the weather in 'Lisbon'?
+  (weather {"city":"Lisbon"})
+  (weather gave: 21C and sunny in Lisbon)
+concierge: mock: 21C and sunny in Lisbon
+guest: book a table for 2 people at 20
+  (book {"people":2,"hour":20})
+  (book gave: table for 2 at 20:00, confirmation R-220)
+concierge: mock: table for 2 at 20:00, confirmation R-220
+guest: book a table for 4 people at 23
+  (book {"people":4,"hour":23})
+  (book refused: the restaurant seats from 18 to 22)
+concierge: mock: error: the restaurant seats from 18 to 22

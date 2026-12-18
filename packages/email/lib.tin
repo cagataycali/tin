@@ -1,0 +1,149 @@
+// Email: build a MIME message (RFC 5322 + 2045–2047: UTF-8 subjects as encoded words, text and HTML parts in base64),
+// check addresses, and send it, over SMTP to a relay you run (plain TCP: localhost, a private network, Mailpit, a
+// tunnel; AUTH PLAIN when given a password) or through the Resend HTTP API. Reaches net.fetch, net.connect, random, clock.
+import "std/time"
+
+/// A message. `html` "" sends text only.
+type Mail = { from: string, to: string[], cc: string[], replyTo: string, subject: string, text: string, html: string }
+
+/// A text message.
+fn mail(from: string, to: string[], subject: string, text: string): Mail => Mail { from: from, to: to, cc: [], replyTo: "", subject: subject, text: text, html: "" }
+
+/// The same message with an HTML part (the text stays as the fallback).
+fn Mail.withHtml(m: Mail, html: string): Mail => Mail { from: m.from, to: m.to, cc: m.cc, replyTo: m.replyTo, subject: m.subject, text: m.text, html: html }
+
+/// The address inside "Name <a@b.c>", or the text itself.
+fn addressOf(s: string): string {
+  let a = s.lastIndexOf("<")
+  let b = s.lastIndexOf(">")
+  if a >= 0 && b > a { s.slice(a + 1, b).trim() } else { s.trim() }
+}
+
+/// A plausible address: one @, a non-empty local part, a dotted domain, no spaces or line breaks. (Only sending
+/// proves an address exists.)
+fn valid(s: string): bool {
+  let a = addressOf(s)
+  let at = a.indexOf("@")
+  if at <= 0 || at != a.lastIndexOf("@") || a.contains(" ") || a.contains("\n") || a.contains("\r") || a.len > 254 { return false }
+  let domain = a.slice(at + 1, a.len)
+  domain.contains(".") && !domain.startsWith(".") && !domain.endsWith(".") && !domain.contains("..")
+}
+
+fn ascii(s: string): bool {
+  for i in 0..s.len { if s.byteAt(i) > 126 || s.byteAt(i) < 32 { return false } }
+  true
+}
+
+/// A header value: as it is when plain ASCII, else an RFC 2047 encoded word.
+fn header(s: string): string => if ascii(s) { s } else { "=?UTF-8?B?{s.bytes().base64()}?=" }
+
+fn wrap76(s: string): string {
+  var out: string[] = []
+  var at = 0
+  while at < s.len {
+    let end = if at + 76 < s.len { at + 76 } else { s.len }
+    out.push(s.slice(at, end))
+    at = end
+  }
+  join(out, "\r\n")
+}
+
+fn part(kind: string, body: string): string => "Content-Type: {kind}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{wrap76(body.bytes().base64())}\r\n"
+
+/// The full message text (CRLF line ends), with Date and Message-ID from the caller.
+fn Mail.render(m: Mail, date: string, messageId: string): Result<string, string> {
+  for a in [m.from].concat(m.to).concat(m.cc) { if !valid(a) { return Err("not an email address: {a}") } }
+  if m.subject.contains("\n") || m.subject.contains("\r") { return Err("the subject has a line break") }
+  var hs = ["From: {header(m.from)}", "To: {join(m.to.map(header), ", ")}"]
+  if m.cc.len > 0 { hs.push("Cc: {join(m.cc.map(header), ", ")}") }
+  if m.replyTo != "" { hs.push("Reply-To: {header(m.replyTo)}") }
+  hs = hs.concat(["Subject: {header(m.subject)}", "Date: {date}", "Message-ID: {messageId}", "MIME-Version: 1.0"])
+  if m.html == "" {
+    Ok(join(hs, "\r\n") + "\r\n" + part("text/plain", m.text))
+  } else {
+    let b = "tin-" + randomBytes(12).hex()
+    hs.push("Content-Type: multipart/alternative; boundary=\"{b}\"")
+    Ok(join(hs, "\r\n") + "\r\n\r\n--{b}\r\n" + part("text/plain", m.text) + "--{b}\r\n" + part("text/html", m.html) + "--{b}--\r\n")
+  }
+}
+
+fn reply(t: TcpConn): Result<(int, string), string> {
+  var last = ""
+  while true {
+    let l = match t.readLine()? { Some(l) => l.trim(), None => return Err("smtp: connection closed") }
+    last = l
+    if l.len < 4 || l.slice(3, 4) != "-" { break }
+  }
+  Ok((parseInt(last.slice(0, 3)).or(0), last))
+}
+
+fn step(t: TcpConn, line: string, want: int): Result<string, string> {
+  if line != "" { t.write(line + "\r\n")? }
+  let (code, text) = reply(t)?
+  if code / 100 != want / 100 { Err("smtp: {if line.startsWith("AUTH") { "AUTH" } else { line }} → {text}") } else { Ok(text) }
+}
+
+/// Send over SMTP to host:port (a relay you run: plain TCP, no STARTTLS). user "" skips AUTH.
+fn smtp(host: string, port: int, user: string, password: string, m: Mail): Result<bool, string> {
+  let msg = m.render(rfc2822(time.current()), "<{randomBytes(16).hex()}@tin>")?
+  let t = tcpConnect(host, port)?
+  t.timeout(30s)
+  step(t, "", 220)?
+  step(t, "EHLO tin.local", 250)?
+  if user != "" { step(t, "AUTH PLAIN " + "\u{0}{user}\u{0}{password}".bytes().base64(), 235)? }
+  step(t, "MAIL FROM:<{addressOf(m.from)}>", 250)?
+  for r in m.to.concat(m.cc) { step(t, "RCPT TO:<{addressOf(r)}>", 250)? }
+  step(t, "DATA", 354)?
+  // dot-stuffing: a line starting with "." gets another
+  let body = msg.replace("\r\n.", "\r\n..")
+  step(t, body + "\r\n.", 250)?
+  step(t, "QUIT", 221).or("")
+  t.close()
+  Ok(true)
+}
+
+/// "Fri, 20 Nov 2026 05:00:00 +0000" for an instant (the Date header format).
+fn rfc2822(t: time.Instant): string {
+  let d = t.date()
+  let wd = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d.weekday() - 1]
+  let mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.month - 1]
+  "{wd}, {d.day:02} {mon} {d.year} {t.format().slice(11, 19)} +0000"
+}
+
+/// Send through the Resend API (https://resend.com) with an API key; Ok(the email id).
+fn resend(apiKey: string, m: Mail): Result<string, string> {
+  for a in [m.from].concat(m.to) { if !valid(a) { return Err("not an email address: {a}") } }
+  var body = Obj([("from", Str(m.from)), ("to", Arr(m.to.map((x) => Str(x)))), ("subject", Str(m.subject)), ("text", Str(m.text))])
+  if m.html != "" { body = body.with("html", Str(m.html)) }
+  if m.cc.len > 0 { body = body.with("cc", Arr(m.cc.map((x) => Str(x)))) }
+  if m.replyTo != "" { body = body.with("reply_to", Str(m.replyTo)) }
+  let r = http("POST", "https://api.resend.com/emails", [("authorization", "Bearer {apiKey}"), ("content-type", "application/json")], body.stringify().bytes())?
+  let j = parseJson(r.text()?)?
+  if r.status >= 200 && r.status < 300 { Ok(j.field("id").asStr().or("")) } else { Err("resend {r.status}: {j.field("message").asStr().or(j.stringify())}") }
+}
+
+test "date header" {
+  assertEq(rfc2822(time.parseInstant("2026-11-20T05:04:03Z").unwrap()), "Fri, 20 Nov 2026 05:04:03 +0000")
+}
+
+test "addresses" {
+  assert(valid("Ada <ada@example.com>"))
+  assert(valid("a.b+c@sub.example.org"))
+  assert(!valid("nope"))
+  assert(!valid("a@b"))
+  assert(!valid("a@@b.com"))
+  assert(!valid("a@b.com\r\nBcc: x@y.z"))
+  assertEq(addressOf("Ada <ada@example.com>"), "ada@example.com")
+}
+
+test "render" {
+  let m = mail("Tin <bot@tin.ad>", ["ada@example.com"], "Héllo ✓", "line one\n.dot")
+  let s = m.render("Fri, 20 Nov 2026 05:00:00 +0000", "<1@tin>").unwrap()
+  assert(s.contains("Subject: =?UTF-8?B?{"Héllo ✓".bytes().base64()}?=\r\n"))
+  assert(s.contains("Content-Transfer-Encoding: base64\r\n\r\n{"line one\n.dot".bytes().base64()}"))
+  let h = m.withHtml("<p>hi</p>").render("d", "<2@tin>").unwrap()
+  assert(h.contains("multipart/alternative"))
+  assert(h.contains("Content-Type: text/html; charset=utf-8"))
+  assert(mail("x@y.z", ["bad"], "s", "t").render("d", "i").isErr())
+  assert(mail("x@y.z", ["a@b.co"], "s\r\nBcc: evil@x.y", "t").render("d", "i").isErr())
+}

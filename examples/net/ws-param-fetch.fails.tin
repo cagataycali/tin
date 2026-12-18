@@ -1,0 +1,7 @@
+// Refused: a :param of the ws path is the client's, so it cannot choose a URL to fetch.
+server Proxy grants [net.listen, net.fetch] {
+  ws "/go/:url" {
+    open(c) { fetch(c.param("url")); {} }
+    message(c, m) {}
+  }
+}

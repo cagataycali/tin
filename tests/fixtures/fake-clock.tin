@@ -1,0 +1,44 @@
+fn worker(name: string, wait: Duration): string {
+  sleep(wait)
+  print("{name} woke at {unixMillis() - 1000000.0}")
+  name
+}
+
+test "a fake clock: deadlines in order, within, advanceClock, exact sums" {
+  fakeClock(1000000.0)
+  let t0 = now()
+  let a = spawn worker("slow", 300ms)
+  let b = spawn worker("fast", 100ms)
+  sleep(1h)
+  print("main after {(now() - t0) / 1ms} ms")
+  print(await a + await b)
+  let c = spawn worker("never", 10s)
+  print(within(c, 2s))
+  print("now {unixMillis() - 1000000.0}")
+  advanceClock(5s)
+  print("after advance {unixMillis() - 1000000.0}")
+  assertEq(unixMillis() - 1000000.0, 3607000.0)
+  assertEq((now() - t0) / 1ms, 3607000.0)
+}
+
+fn retry(): int {
+  var n = 0
+  while n < 60 {
+    sleep(60s)
+    n = n + 1
+  }
+  n
+}
+
+test "an hour of retries is exactly an hour (critic 1f-B1)" {
+  fakeClock(0.0)
+  let t0 = unixMillis()
+  let n0 = now()
+  assertEq(retry(), 60)
+  assertEq(unixMillis() - t0, 3600000.0)
+  assertEq((now() - n0) / 1ms, 3600000.0)
+}
+
+test "the next test has the real clock again" {
+  assert(unixMillis() > 1700000000000.0, "a real wall clock")
+}

@@ -1,0 +1,3 @@
+// expression-bodied self recursion 2000 deep (past the backtrace cap), panic at the bottom
+fn down(n: int): int => if n == 0 { [1][n + 1] } else { down(n - 1) + 1 }
+fn main() { print("{down(2000)}") }

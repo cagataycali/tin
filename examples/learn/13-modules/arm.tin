@@ -1,0 +1,12 @@
+import "./lib/joints.tin"
+import "./lib/report.tin"
+
+fn main() {
+  let arm = [
+    Joint { name: "shoulder", angle: 1.2, limit: 1.6 },
+    Joint { name: "elbow", angle: -2.4, limit: 2.1 },
+    Joint { name: "wrist", angle: 3.0, limit: 2.8 },
+  ]
+  print(report(arm))
+  print(report([arm[0]]))
+}

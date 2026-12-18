@@ -1,0 +1,56 @@
+---
+// Reading progress for "Learn Tin today" (critic B9), kept only in this browser (localStorage "tin-learn").
+// mode="chapter": mark this chapter read, mark a task tried when its solution is opened or a snippet in it runs.
+// mode="index": checkmarks, a progress bar, "continue" and reset on /learn/.
+interface Props { mode: 'chapter' | 'index'; slug?: string; tasks?: number }
+const { mode, slug } = Astro.props
+---
+<script is:inline define:vars={{ mode, slug }}>
+  const KEY = 'tin-learn'
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') } catch { return {} } }
+  const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch {} }
+  const st = load(); st.read ??= {}; st.tasks ??= {}
+  if (mode === 'chapter' && slug) {
+    st.read[slug] = st.read[slug] || Date.now(); st.last = slug; save(st)
+    const mark = (n) => { const s = load(); s.tasks ??= {}; (s.tasks[slug] ??= []).includes(n) || s.tasks[slug].push(n); save(s); paint() }
+    const paint = () => {
+      const done = new Set((load().tasks ?? {})[slug] ?? [])
+      for (const t of document.querySelectorAll('section.task')) {
+        const n = Number(t.id.replace('task-', ''))
+        t.classList.toggle('tried', done.has(n))
+        let b = t.querySelector('.tried-badge')
+        if (done.has(n) && !b) { b = Object.assign(document.createElement('span'), { className: 'tried-badge', textContent: 'tried' }); t.querySelector('h3')?.append(b) }
+        if (b && ((load().solved ?? {})[slug] ?? []).includes(n)) { b.textContent = 'solved'; b.classList.add('solved') }
+      }
+    }
+    for (const t of document.querySelectorAll('section.task')) {
+      const n = Number(t.id.replace('task-', ''))
+      t.querySelector('details')?.addEventListener('toggle', (e) => { if (e.target.open) mark(n) })
+      t.addEventListener('click', (e) => { if (e.target.closest?.('.learn-run')) mark(n) })
+      t.addEventListener('tin-solved', () => { mark(n); const s = load(); s.solved ??= {}; (s.solved[slug] ??= []).includes(n) || s.solved[slug].push(n); save(s); paint() })
+    }
+    paint()
+  }
+  if (mode === 'index') {
+    const links = [...document.querySelectorAll('ol.chapters a[href]')]
+    const slugs = links.map((a) => a.getAttribute('href').replace(/\/$/, ''))
+    const readCount = slugs.filter((s) => st.read[s]).length
+    for (const a of links) {
+      const s = a.getAttribute('href').replace(/\/$/, '')
+      if (st.read[s]) { a.classList.add('read'); a.querySelector('.t')?.after(Object.assign(document.createElement('span'), { className: 'm', textContent: ' · read' })) }
+      const t = (st.tasks[s] ?? []).length
+      if (t) { const b = Object.assign(document.createElement('span'), { className: 'tried-count m', textContent: ` · ${t} task${t > 1 ? 's' : ''} tried` }); a.querySelector('.t')?.after(b) }
+    }
+    const box = document.querySelector('.progress')
+    if (box && readCount) {
+      const next = slugs.find((s) => !st.read[s]) ?? st.last
+      const nextLink = links[slugs.indexOf(next)]
+      box.hidden = false
+      box.querySelector('.p-count').textContent = `${readCount} of ${slugs.length} chapters read`
+      box.querySelector('.p-bar i')?.style.setProperty('width', `${(readCount / slugs.length) * 100}%`)
+      const c = box.querySelector('.p-next')
+      if (nextLink) { c.href = nextLink.href; c.textContent = `${readCount === slugs.length ? 'Read again' : 'Continue'}: ${nextLink.querySelector('.t, strong').textContent}` }
+      box.querySelector('.p-reset').addEventListener('click', () => { if (confirm('Forget which chapters you have read and which tasks you tried?')) { localStorage.removeItem(KEY); location.reload() } })
+    }
+  }
+</script>

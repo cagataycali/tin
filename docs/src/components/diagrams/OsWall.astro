@@ -1,0 +1,62 @@
+---
+// Grants on fn main(), held by macOS too (src/native/abi.c tin_ceiling, src/fs-node.ts ceilingProfile): main may start
+// cat (proc("cat"), Tin's own check); cat itself reads notes/ (granted) and is stopped by the OS at secret/ with
+// "Operation not permitted", which Tin's check, knowing only which program runs, could not see. The caption links the
+// rules on ref/agents (#grants).
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion } from './motion'
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const m = motion('os-wall', 12)
+const exec = { on: m.show([0.4, 2.6]), dim: m.dim([0.4, 2.6]), box: m.show([1.6, 2.8]) }
+const pass = { on: m.show([3.0, 5.6]), dim: m.dim([3.0, 5.6]), box: m.show([4.4, 5.8]) }
+const stop = { on: m.show([6.4, 10.4]), dim: m.dim([6.4, 10.4]), wall: m.show([7.4, 10.4]), note: m.show([7.6, 10.6]) }
+const wide = { exec: m.travel([[76, 100], [76, 146]], 0.6, 1.6, 2.2), pass: m.travel([[200, 66], [312, 66]], 3.2, 4.4, 5.0), stop: m.travel([[196, 172], [250, 172]], 6.6, 7.4, 8.4) }
+const narrow = { exec: m.travel([[170, 62], [170, 104]], 0.6, 1.6, 2.2), pass: m.travel([[90, 190], [90, 296]], 3.2, 4.4, 5.0), stop: m.travel([[250, 190], [250, 238]], 6.6, 7.4, 8.4) }
+---
+<Figure id="os-wall" motion={m} title="Main's grants, held by macOS"
+  desc="fn main() is granted fs.read of notes/ and proc of cat. Tin lets main start cat. cat, a program Tin does not run, reads notes/todo.txt: macOS lets the read pass. cat's read of secret/key.txt stops at macOS's wall: Operation not permitted."
+  wide={[600, 290]} narrow={[340, 450]}>
+  <Fragment slot="wide">
+    <text class="c" x="1" y="16">grants [fs.read("notes/"), proc("cat")]</text>
+    <Box x={1} y={40} w={150} h={60} title="main()" sub="your program" code />
+    <Arrow d="M76 100V148" head={[76, 148, 'd']} tone="ok" on={exec.on} dim={exec.dim} />
+    <Box x={1} y={150} w={150} h={60} title="cat" sub="a program it starts" code on={exec.box} lit="ok" />
+    <text class="c" x="324" y="256">held by macOS</text>
+    <Arrow d="M151 166C230 166 230 66 300 66H378" head={[378, 66, 'r']} tone="ok" on={pass.on} dim={pass.dim} />
+    <Arrow d="M151 194C230 194 230 172 294 172" tone="warm" on={stop.on} dim={stop.dim} />
+    <rect class="b" x="300" y="32" width="12" height="228" rx="6" />
+    <rect class:list={['on', 'warm', stop.wall]} x="300" y="32" width="12" height="228" rx="6" />
+    <path class="x" d="M280 158l10 10m0 -10l-10 10" />
+    <Box x={380} y={44} w={219} h={44} title="notes/todo.txt" code tone="ok" on={pass.box} lit="ok" />
+    <Box x={380} y={150} w={219} h={44} title="secret/key.txt" code tone="off" />
+    <text class:list={['warm', stop.note]} x="380" y="216">Operation not permitted</text>
+    <text class="c" x="1" y="244">Tin checks which program runs;</text>
+    <text class="c" x="1" y="266">the OS holds what it does.</text>
+    <Token text="exec cat" tone="ok" move={wide.exec} />
+    <Token text="notes/todo.txt" tone="ok" move={wide.pass} />
+    <Token text="secret/key.txt" tone="warm" move={wide.stop} />
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={95} y={1} w={150} h={60} title="main()" sub="grants […]" code />
+    <Arrow d="M170 61V104" head={[170, 104, 'd']} tone="ok" on={exec.on} dim={exec.dim} />
+    <Box x={95} y={106} w={150} h={58} title="cat" sub="a program it starts" code on={exec.box} lit="ok" />
+    <Arrow d="M130 164C130 200 90 200 90 240V296" head={[90, 296, 'd']} tone="ok" on={pass.on} dim={pass.dim} />
+    <Arrow d="M210 164C210 200 250 200 250 234" tone="warm" on={stop.on} dim={stop.dim} />
+    <rect class="b" x="12" y="240" width="327" height="12" rx="6" />
+    <rect class:list={['on', 'warm', stop.wall]} x="12" y="240" width="327" height="12" rx="6" />
+    <text class="c last" x="338" y="274">macOS</text>
+    <path class="x" d="M268 220l10 10m0 -10l-10 10" />
+    <Box x={8} y={298} w={164} h={40} title="notes/todo.txt" code tone="ok" on={pass.box} lit="ok" />
+    <Box x={180} y={298} w={159} h={40} title="secret/key.txt" code tone="off" />
+    <text class:list={['warm', 'last', stop.note]} x="338" y="364">Operation not permitted</text>
+    <text class="c" x="8" y="410">Tin checks which program runs;</text>
+    <text class="c" x="8" y="432">the OS holds what it does.</text>
+    <Token text="exec cat" tone="ok" move={narrow.exec} />
+    <Token text="notes/todo.txt" tone="ok" move={narrow.pass} />
+    <Token text="secret/key.txt" tone="warm" move={narrow.stop} />
+  </Fragment>
+  On macOS, grants on <code>fn main()</code> reach the programs it starts: a native build locks its whole process to them, and <code>tin run</code> starts each program under them. <a href={`${base}/ref/agents/#grants`}>Grants</a>.
+</Figure>

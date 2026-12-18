@@ -1,0 +1,6 @@
+error: `approve` takes a call to a guarded tool by name: `approve deleteFile(path)`
+ --> 4012b75de012.tin:5:27
+  |
+5 | fn main() { print(approve deleteFile) }
+  |                           ^^^^^^^^^^
+[exit 1]

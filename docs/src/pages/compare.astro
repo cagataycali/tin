@@ -1,0 +1,24 @@
+---
+// Tin next to Python, TypeScript, Rust and Go, feature by feature (data/compare.ts). A table on a wide screen; on a
+// phone each feature is a block with one line per language.
+import Base from '../layouts/Base.astro'
+import Style from '../components/Style.astro'
+import { features, languages } from '../data/compare'
+const notes = features.filter((f) => f.note)
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+---
+<Base title="Compare" description="Tin next to Python, TypeScript, Rust and Go: what is in the language and what comes from a library.">
+  <Style slot="head" file="compare.css" />
+  <h1>Compare</h1>
+  <p class="lede">What comes with the language, and what comes from a library.</p>
+  <table class="compare" role="table">
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Feature</th>{languages.map((l) => <th scope="col" role="columnheader">{l}</th>)}</tr></thead>
+    <tbody role="rowgroup">{features.map((f) => (
+      <tr role="row" id={f.id}><th scope="row" role="rowheader">{f.name}{f.note && <sup><a href="#notes" aria-label={`note ${notes.indexOf(f) + 1}`}>{notes.indexOf(f) + 1}</a></sup>}</th>
+        <td role="cell" data-l={languages[0]}><span>{f.tin}{f.limit && <span class="limit"> · {f.limit}</span>}</span></td>{' '}
+        {f.others.map((c, i) => <><td role="cell" data-l={languages[i + 1]}><span>{c}</span></td>{' '}</>)}
+      </tr>))}</tbody>
+  </table>
+  <ol class="notes" id="notes">{notes.map((f) => <li>{f.note}{f.see && <>{' '}<a href={`${base}/${f.see[1]}`}>{f.see[0]}</a>.</>}</li>)}</ol>
+  <p class="notes">One library is named where there are several. —: none we know of. Speed is on <a href={`${base}/bench/`}>Benchmarks</a>.</p>
+</Base>

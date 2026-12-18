@@ -1,0 +1,11 @@
+/// List the open jobs.
+tool fn jobs(): string[] => ["write", "test"]
+
+agent Helper {
+  model: "mock"
+  tools: [jobs]
+}
+
+test "the helper reads the list" {
+  assert(Helper("what is in jobs?").contains("write"))
+}

@@ -1,0 +1,4 @@
+  [http] POST https://discord.com/api/webhooks/123/test-token {"username":"ci-bot","embeds":[{"title":"3 CI runs failed","description":"mock: shop@main e2e (14 min)\nshop@main lint (1 min)\nbilling@release-4.2 unit (6 min)","color":15548997}]} -> 429
+rate limited, retrying in 0.05s (attempt 1)
+  [http] POST https://discord.com/api/webhooks/123/test-token {"username":"ci-bot","embeds":[{"title":"3 CI runs failed","description":"mock: shop@main e2e (14 min)\nshop@main lint (1 min)\nbilling@release-4.2 unit (6 min)","color":15548997}]} -> 204
+posted

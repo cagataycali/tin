@@ -1,0 +1,8 @@
+error: expected int, found float
+ --> wrong-type.fails.tin:2:20
+  |
+2 |   let count: int = 2.5
+  |                    ^^^
+  = note: convert with int(x), which drops the fraction
+  = note: 'count' is declared as int
+[exit 1]

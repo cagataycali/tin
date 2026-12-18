@@ -1,0 +1,17 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  let s = line.trim()
+  var v: i64 = i64(0)
+  let two = i64(2)
+  let one = i64(1)
+  for c in s.chars() {
+    v = v * two
+    if c == '1' {
+      v = v + one
+    }
+  }
+  print(v)
+}

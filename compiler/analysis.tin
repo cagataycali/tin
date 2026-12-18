@@ -1,0 +1,1707 @@
+// What editors ask about a Tin program: problems, types under the cursor, where a name is defined and used, what can
+// be typed next, and an outline: a port of src/analysis.ts, for `tinc lsp` (compiler/lsp.tin) and for any host that
+// runs the compiler (`tinc analyze request.json`, analyzeRequest below).
+//
+// Types come from the real checker, which records the type of every expression when asked (Ck.record). Names are
+// resolved by a scope-aware walk of the syntax tree. The checker stops at the first error, so a broken statement is
+// set aside and the rest checked again.
+// Offsets are bytes inside; a request's and an answer's are UTF-16 units, as JavaScript and editors count them.
+
+import "./ast.tin"
+import "./sig.tin"
+import "./regex.tin"
+import "./stdnotes.tin"
+
+/// A definition. s < 0: no place in the program (the standard library). full/scope: fs, cs < 0 when absent.
+type ADef = { name: string, kind: string, s: int, e: int, fs: int, fe: int, cs: int, ce: int, sig: string, doc: string, std: bool, owner: string, children: int[], typeText: string }
+
+type ARef = { s: int, e: int, def: int }
+
+/// What the editor needs to know of one type: its text, the name its methods are declared under ("" none), and for the
+/// standard library's records their fields.
+/// owner: the name a library record's fields belong to (a tuple's is its own)
+type AInfo = { text: string, recv: string, isVoid: bool, kind: string, userStruct: string, owner: string, fields: (string, string, string)[] }
+
+type AType = { s: int, e: int, info: int }
+
+/// obj.name: resolved once the checker has typed obj
+type APend = { os: int, oe: int, name: string, s: int, e: int }
+
+type EdAnalysis = {
+  src: string,
+  diagnostics: Json[],
+  parsed: bool,
+  recovered: bool,
+  pool: ADef[],
+  defs: int[],
+  refs: ARef[],
+  types: AType[],
+  infos: AInfo[],
+  fieldsOf: Map<string, int[]>,
+  top: Map<string, int>,
+  userTypes: Map<string, int>,
+  stdFns: Map<string, int>,
+  stdTypes: Map<string, int>,
+  pend: APend[],
+}
+
+fn anKeywords(): string[] => ["fn", "let", "var", "type", "if", "else", "while", "for", "in", "match", "return", "break", "continue", "spawn", "await", "tool", "agent", "voice", "guarded", "approve", "on", "inout", "import", "test", "trait", "true", "false"]
+
+fn anDef(name: string, kind: string, s: int, e: int, sig: string): ADef => ADef { name, kind, s, e, fs: -1, fe: -1, cs: -1, ce: -1, sig, doc: "", std: false, owner: "", children: [], typeText: "" }
+
+fn anAdd(a: inout EdAnalysis, d: ADef): int {
+  a.pool.push(d)
+  a.pool.len - 1
+}
+
+fn anOr(o: Option<string>): string => match o {
+  Some(s) => s
+  None => ""
+}
+
+fn anLastName(n: string): string {
+  let parts = n.split(".")
+  parts[parts.len - 1]
+}
+
+// ── the standard library ──
+
+fn anStd(a: inout EdAnalysis) {
+  var notes: Map<string, string> = newMap()
+  for n in stdNotes() { notes.set(n.0, n.1) }
+  let decls = match parse(stdSource(), true) {
+    Ok(ds) => ds
+    Err(_) => return
+  }
+  for d in decls {
+    match d {
+      DFn(f) => if !f.name.startsWith("__") && !anLastName(f.name).startsWith("__") {
+        var def = anDef(f.name, if f.name.contains(".") { "method" } else { "fn" }, -1, -1, sigFn(f))
+        def.doc = notes.getOr(f.name, anOr(f.doc))
+        def.std = true
+        a.stdFns.set(f.name, anAdd(&a, def))
+      }
+      DType(t) => if !t.name.startsWith("__") {
+        var def = anDef(t.name, "type", -1, -1, sigTypeDecl(t))
+        def.doc = notes.getOr(t.name, anOr(t.doc))
+        def.std = true
+        a.stdTypes.set(t.name, anAdd(&a, def))
+        match t.def {
+          DefEnum(vs) => for v in vs {
+            var vd = anDef(v.name, "variant", -1, -1, "{v.name} ({t.name})")
+            vd.std = true
+            vd.owner = t.name
+            a.stdTypes.set(v.name, anAdd(&a, vd))
+          }
+          _ => {}
+        }
+      }
+      DTrait { name, methods, doc } => {
+        var def = anDef(name, "trait", -1, -1, sigTrait(name, methods))
+        def.doc = anOr(doc)
+        def.std = true
+        a.stdTypes.set(name, anAdd(&a, def))
+      }
+      _ => {}
+    }
+  }
+  // functions the checker builds in rather than declaring in the standard library
+  for b in [("print", "fn print(value)", "Prints any value and a line break."), ("write", "fn write(value)", "Prints any value without a line break."), ("str", "fn str(value): string", "Any value as text, the way print shows it."), ("int", "fn int(x): int", "A float truncated toward zero, or an i64 that must fit."), ("float", "fn float(x: int): float", "An int as a float."), ("panic", "fn panic(message: string)", "Stops the program with a message.")] {
+    var def = anDef(b.0, "fn", -1, -1, b.1)
+    def.doc = b.2
+    def.std = true
+    a.stdFns.set(b.0, anAdd(&a, def))
+  }
+}
+
+// ── setting broken text aside ──
+
+/// Spaces for everything but line breaks: the text is gone, every offset stays where it was.
+fn anBlank(text: string, s: int, e: int): string {
+  let from = max(0, min(s, text.len))
+  let to = max(from, min(e, text.len))
+  let parts = text.slice(from, to).split("\n")
+  text.slice(0, from) + join(map(parts, (p) => " ".repeat(p.len)), "\n") + text.slice(to, text.len)
+}
+
+fn anLineStart(text: string, pos: int): int {
+  var i = min(pos, text.len) - 1
+  while i >= 0 && text.byteAt(i) != 10 { i -= 1 }
+  i + 1
+}
+
+fn anNextNewline(text: string, pos: int): int {
+  var i = max(pos, 0)
+  while i < text.len && text.byteAt(i) != 10 { i += 1 }
+  i
+}
+
+fn anBlankLine(text: string, at: int): string {
+  let pos = min(at, text.len)
+  anBlank(text, anLineStart(text, pos), anNextNewline(text, pos))
+}
+
+fn anSpaceByte(c: int): bool => c == 32 || c == 9 || c == 13 || c == 10 || c == 11 || c == 12
+
+fn anDeclStart(line: string): bool {
+  if line.startsWith("///") { return true }
+  for w in ["fn", "tool", "guarded", "extern", "type", "trait", "agent", "let", "test", "import"] {
+    if line.startsWith(w) && line.len > w.len && anSpaceByte(line.byteAt(w.len)) { return true }
+  }
+  false
+}
+
+/// Blank the top-level declaration around `at`: it starts on an unindented declaration line.
+fn anBlankDecl(text: string, at: int): string {
+  var starts: int[] = []
+  var off = 0
+  for l in text.split("\n") {
+    if anDeclStart(l) { starts.push(off) }
+    off += l.len + 1
+  }
+  let pos = min(at, text.len)
+  var s = 0
+  var e = text.len
+  for st in starts {
+    if st <= pos { s = st } else {
+      e = st
+      break
+    }
+  }
+  anBlank(text, s, e)
+}
+
+fn anParses(text: string): bool => parse(text, false).isOk()
+
+/// Every expression directly inside e.
+fn anChildren(e: Expr): Expr[] {
+  var out: Expr[] = []
+  match e {
+    EStr { parts } => for p in parts {
+      match p {
+        StrHole(h) => out.push(h)
+        _ => {}
+      }
+    }
+    EUnary { e: x } => out.push(x)
+    ERef { e: x } => out.push(x)
+    ELabeled { value } => out.push(value)
+    EBinary { l, r } => {
+      out.push(l)
+      out.push(r)
+    }
+    ECall { callee, args } => {
+      out.push(callee)
+      for x in args { out.push(x) }
+    }
+    EField { obj } => out.push(obj)
+    EIndex { obj, idx } => {
+      out.push(obj)
+      out.push(idx)
+    }
+    EStructLit { fields } => for f in fields { out.push(f.value) }
+    EArray { items } => for x in items { out.push(x) }
+    ETuple { items } => for x in items { out.push(x) }
+    EIf { cond, then, els } => {
+      out.push(cond)
+      out.push(then)
+      match els {
+        Some(x) => out.push(x)
+        None => {}
+      }
+    }
+    EMatch { subject, arms } => {
+      out.push(subject)
+      for m in arms {
+        match m.guard {
+          Some(g) => out.push(g)
+          None => {}
+        }
+        out.push(m.body)
+      }
+    }
+    EBlock { stmts } => for s in stmts {
+      match s {
+        SExpr { e: x } => out.push(x)
+        SLet { value } => out.push(value)
+      }
+    }
+    ELambda { body } => out.push(body)
+    EReturn { value } => match value {
+      Some(x) => out.push(x)
+      None => {}
+    }
+    ESpawn { call } => out.push(call)
+    EAwait { e: x } => out.push(x)
+    ETry { e: x } => out.push(x)
+    EApprove { call } => out.push(call)
+    EAssign { target, value } => {
+      out.push(target)
+      out.push(value)
+    }
+    EWhile { cond, body } => {
+      out.push(cond)
+      out.push(body)
+    }
+    EFor { iter, end, body } => {
+      out.push(iter)
+      match end {
+        Some(x) => out.push(x)
+        None => {}
+      }
+      out.push(body)
+    }
+    EAgent { body } => for x in anAgentExprs(body) { out.push(x) }
+    _ => {}
+  }
+  out
+}
+
+fn anAgentExprs(b: AgentBody): Expr[] {
+  var out: Expr[] = []
+  for o in [b.model, b.system, b.maxTurns, b.tokenBudget, b.code] {
+    match o {
+      Some(x) => out.push(x)
+      None => {}
+    }
+  }
+  for h in b.handlers { out.push(h.body) }
+  out
+}
+
+/// The innermost statement holding the span: (start, end, annotation start, annotation end), in `best`.
+fn anFindStmt(e: Expr, s: int, best: inout int[]) {
+  match e {
+    EBlock { stmts } => for st in stmts {
+      var from = 0
+      var to = 0
+      var annot: int[] = [-1, -1]
+      match st {
+        SLet { span, value, ty } => {
+          from = span.s
+          to = exprSpan(value).e
+          match ty {
+            Some(t) => if s >= exprSpan(value).s { annot = [span.e, anTypeSpan(t).e] }
+            None => {}
+          }
+        }
+        SExpr { e: x } => {
+          from = exprSpan(x).s
+          to = exprSpan(x).e
+        }
+      }
+      if s >= from && s <= to && (best.len == 0 || to - from <= best[1] - best[0]) { best = [from, to, annot[0], annot[1]] }
+    }
+    _ => {}
+  }
+  for c in anChildren(e) { anFindStmt(c, s, &best) }
+}
+
+fn anTypeSpan(t: TypeExpr): Span => match t {
+  TName { span } => span
+  TArray { span } => span
+  TFn { span } => span
+}
+
+fn anSetAside(text: string, decls: Decl[], s: int): string {
+  var best: int[] = []
+  for d in decls {
+    if declSpan(d).s > s { continue }
+    match d {
+      DFn(f) => anFindStmt(f.body, s, &best)
+      DTest { body } => anFindStmt(body, s, &best)
+      DConst { value } => anFindStmt(value, s, &best)
+      DAgent { body } => for x in anAgentExprs(body) { anFindStmt(x, s, &best) }
+      DServer(sd) => for r in sd.routes { anFindStmt(r.fnDecl.body, s, &best) }
+      _ => {}
+    }
+  }
+  if best.len > 0 { return if best[2] >= 0 { anBlank(text, best[2], best[3]) } else { anBlank(text, best[0], best[1]) } }
+  // outside any statement (a signature, a type): set the whole declaration aside
+  anBlankDecl(text, s)
+}
+
+// ── name resolution ──
+
+type AWalk = { src: string, ns: string, scopes: Map<string, int>[], typeParams: string[], variants: Map<string, int>, modules: string[], seen: Set<string>, orSide: bool }
+
+fn anRef(a: inout EdAnalysis, w: inout AWalk, s: int, e: int, def: int) {
+  if def < 0 || e <= s { return }
+  // `x += 1` reads and writes the same expression: one reference
+  let key = "{s}:{e}"
+  if w.seen.has(key) { return }
+  w.seen.add(key)
+  a.refs.push(ARef { s, e, def })
+}
+
+fn anLookupTop(a: EdAnalysis, name: string, ns: string): int {
+  if ns != "" {
+    let q = ns + "." + name
+    let own = a.top.getOr(q, a.userTypes.getOr(q, -1))
+    if own >= 0 { return own }
+  }
+  a.top.getOr(name, a.stdFns.getOr(name, -1))
+}
+
+fn anLookupType(a: EdAnalysis, name: string, ns: string): int {
+  if ns != "" {
+    let own = a.userTypes.getOr(ns + "." + name, -1)
+    if own >= 0 { return own }
+  }
+  a.userTypes.getOr(name, a.stdTypes.getOr(name, -1))
+}
+
+fn anLookupVariant(a: EdAnalysis, w: AWalk, name: string): int {
+  let own = w.variants.getOr(name, -1)
+  if own >= 0 { return own }
+  let s = a.stdTypes.getOr(name, -1)
+  if s >= 0 && a.pool[s].kind == "variant" { s } else { -1 }
+}
+
+fn anFind(w: AWalk, name: string): int {
+  var i = w.scopes.len - 1
+  while i >= 0 {
+    let d = w.scopes[i].getOr(name, -1)
+    if d >= 0 { return d }
+    i -= 1
+  }
+  -1
+}
+
+fn anBind1(w: inout AWalk, name: string, def: int) {
+  var top = w.scopes[w.scopes.len - 1]
+  top.set(name, def)
+  w.scopes[w.scopes.len - 1] = top
+}
+
+fn anLocal(a: inout EdAnalysis, w: inout AWalk, name: string, kind: string, s: int, e: int, scopeEnd: int, typeText: string) {
+  if name == "_" { return }
+  let head = if kind == "var" { "var" } else if kind == "param" { "" } else { "let" }
+  var def = anDef(name, kind, s, e, "{head} {name}".trim())
+  def.cs = e
+  def.ce = scopeEnd
+  def.typeText = typeText
+  let id = anAdd(&a, def)
+  anBind1(&w, name, id)
+  a.defs.push(id)
+  anRef(&a, &w, s, e, id)
+}
+
+fn anPush(w: inout AWalk) { w.scopes.push(newMap()) }
+
+fn anPop(w: inout AWalk) { w.scopes = w.scopes.slice(0, w.scopes.len - 1) }
+
+fn anTypeExpr(a: inout EdAnalysis, w: inout AWalk, t: TypeExpr) {
+  match t {
+    TArray { elem } => anTypeExpr(&a, &w, elem)
+    TFn { params, ret } => {
+      for p in params { anTypeExpr(&a, &w, p) }
+      anTypeExpr(&a, &w, ret)
+    }
+    TName { name, args, span } => {
+      for x in args { anTypeExpr(&a, &w, x) }
+      if name != "()" && !w.typeParams.contains(name) { anRef(&a, &w, span.s, span.s + name.len, anLookupType(a, name, w.ns)) }
+    }
+  }
+}
+
+fn anMaybeType(a: inout EdAnalysis, w: inout AWalk, t: Option<TypeExpr>) {
+  match t {
+    Some(x) => anTypeExpr(&a, &w, x)
+    None => {}
+  }
+}
+
+fn anBindName(a: inout EdAnalysis, w: inout AWalk, name: string, s: int, e: int, end: int, typeText: string) {
+  if w.orSide && name != "_" { anRef(&a, &w, s, e, anFind(w, name)) } else { anLocal(&a, &w, name, "let", s, e, end, typeText) }
+}
+
+fn anField(a: EdAnalysis, owner: string, name: string): int {
+  for f in a.fieldsOf.getOr(owner, []) { if a.pool[f].name == name { return f } }
+  -1
+}
+
+fn anPattern(a: inout EdAnalysis, w: inout AWalk, p: Pattern, end: int) {
+  match p {
+    PBind { name, span } => anBindName(&a, &w, name, span.s, span.s + name.len, end, "")
+    PTuple { items } => for it in items { anPattern(&a, &w, it, end) }
+    PVariant { name, args, span } => {
+      anRef(&a, &w, span.s, span.s + name.len, anLookupVariant(a, w, name))
+      for x in args {
+        if x.field != "" {
+          let fd = anField(a, name, x.field)
+          // `{ r }` names the field and binds it: the binding is the field's own name
+          var short = false
+          match x.pat {
+            PBind { name: bn, span: bs } => if bs.s == x.span.s {
+              anBindName(&a, &w, bn, bs.s, bs.s + bn.len, end, if fd >= 0 { a.pool[fd].typeText } else { "" })
+              short = true
+            }
+            _ => {}
+          }
+          if short { continue }
+          anRef(&a, &w, x.span.s, x.span.s + x.field.len, fd)
+        }
+        anPattern(&a, &w, x.pat, end)
+      }
+    }
+    _ => {}
+  }
+}
+
+fn anAgentBody(a: inout EdAnalysis, w: inout AWalk, b: AgentBody) {
+  for o in [b.model, b.system, b.maxTurns, b.tokenBudget, b.code] {
+    match o {
+      Some(x) => anExpr(&a, &w, x)
+      None => {}
+    }
+  }
+  for t in b.tools { anRef(&a, &w, t.span.s, t.span.s + t.name.len, anLookupTop(a, t.name, w.ns)) }
+  for h in b.handlers {
+    anPush(&w)
+    for p in h.params { anLocal(&a, &w, p.name, "param", p.span.s, p.span.s + p.name.len, exprSpan(h.body).e, "") }
+    anExpr(&a, &w, h.body)
+    anPop(&w)
+  }
+}
+
+fn anWordByte(c: int): bool => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+
+/// Where `name` stands as a word in text at or after `from`, else -1.
+fn anWordIn(text: string, name: string, from: int): int {
+  var at = from
+  while at + name.len <= text.len {
+    let k = text.slice(at, text.len).indexOf(name)
+    if k < 0 { return -1 }
+    let p = at + k
+    if (p == 0 || !anWordByte(text.byteAt(p - 1))) && (p + name.len == text.len || !anWordByte(text.byteAt(p + name.len))) { return p }
+    at = p + 1
+  }
+  -1
+}
+
+fn anStmts(a: inout EdAnalysis, w: inout AWalk, list: Stmt[], end: int) {
+  for s in list {
+    match s {
+      SExpr { e } => anExpr(&a, &w, e)
+      SLet { name, mutable, ty, value, span, names } => {
+        anMaybeType(&a, &w, ty)
+        anExpr(&a, &w, value)
+        let kind = if mutable { "var" } else { "let" }
+        match names {
+          Some(ns) => {
+            // let (a, b) = pair: find each name in the source between `(` and `)`
+            let text = w.src.slice(span.s, exprSpan(value).s)
+            var at = text.indexOf("(") + 1
+            for n in ns {
+              let m = anWordIn(text, n, at)
+              if m < 0 { continue }
+              let p = span.s + m
+              anLocal(&a, &w, n, kind, p, p + n.len, end, "")
+              at = m + n.len
+            }
+          }
+          None => anLocal(&a, &w, name, kind, span.e - name.len, span.e, end, match ty {
+            Some(t) => sigType(t)
+            None => ""
+          })
+        }
+      }
+    }
+  }
+}
+
+fn anExpr(a: inout EdAnalysis, w: inout AWalk, e: Expr) {
+  match e {
+    EIdent { name, span } => {
+      var d = anFind(w, name)
+      if d < 0 { d = anLookupTop(a, name, w.ns) }
+      if d < 0 { d = anLookupVariant(a, w, name) }
+      if d < 0 && name.len > 0 && name.byteAt(0) >= 65 && name.byteAt(0) <= 90 { d = anLookupType(a, name, w.ns) }
+      anRef(&a, &w, span.s, span.e, d)
+    }
+    EField { obj, name, span } => {
+      // `util.add`: a module alias is not a value
+      match obj {
+        EIdent { name: m } => if w.modules.contains(m) && anFind(w, m) < 0 {
+          let q = m + "." + name
+          anRef(&a, &w, span.e - name.len, span.e, a.top.getOr(q, a.userTypes.getOr(q, -1)))
+          return
+        }
+        _ => {}
+      }
+      anExpr(&a, &w, obj)
+      let os = exprSpan(obj)
+      a.pend.push(APend { os: os.s, oe: os.e, name, s: span.e - name.len, e: span.e })
+    }
+    EStructLit { name, fields, span } => {
+      let short = anLastName(name)
+      let tn = if name.contains(".") { name } else if w.ns != "" { w.ns + "." + name } else { name }
+      var td = a.userTypes.getOr(tn, a.userTypes.getOr(name, -1))
+      if td < 0 { td = anLookupVariant(a, w, name) }
+      if td < 0 { td = a.stdTypes.getOr(name, -1) }
+      anRef(&a, &w, span.s + name.len - short.len, span.s + name.len, td)
+      let owner = if td >= 0 { a.pool[td].name } else { "" }
+      for f in fields {
+        let fd = anField(a, owner, f.name)
+        match f.value {
+          // shorthand `{ x }`: the name is the field and the variable at once
+          EIdent { span: vs } => if vs.s == f.span.s {
+            var d = anFind(w, f.name)
+            if d < 0 { d = anLookupTop(a, f.name, w.ns) }
+            anRef(&a, &w, f.span.s, f.span.e, d)
+            continue
+          }
+          _ => {}
+        }
+        anRef(&a, &w, f.span.s, f.span.s + f.name.len, fd)
+        anExpr(&a, &w, f.value)
+      }
+    }
+    EMatch { subject, arms } => {
+      anExpr(&a, &w, subject)
+      var i = 0
+      while i < arms.len {
+        // `A | B => body` is one arm per side sharing one body: walk the body once
+        let body = exprSpan(arms[i].body)
+        var j = i
+        while j + 1 < arms.len && exprSpan(arms[j + 1].body).s == body.s && exprSpan(arms[j + 1].body).e == body.e { j += 1 }
+        anPush(&w)
+        for k in i..j + 1 {
+          w.orSide = k > i
+          anPattern(&a, &w, arms[k].pat, body.e)
+        }
+        w.orSide = false
+        match arms[i].guard {
+          Some(g) => anExpr(&a, &w, g)
+          None => {}
+        }
+        anExpr(&a, &w, arms[i].body)
+        anPop(&w)
+        i = j + 1
+      }
+    }
+    EBlock { stmts, span } => {
+      anPush(&w)
+      anStmts(&a, &w, stmts, span.e)
+      anPop(&w)
+    }
+    ELambda { params, body, span } => {
+      anPush(&w)
+      for p in params {
+        anMaybeType(&a, &w, p.ty)
+        anLocal(&a, &w, p.name, "param", p.span.s, p.span.s + p.name.len, span.e, match p.ty {
+          Some(t) => sigType(t)
+          None => ""
+        })
+      }
+      anExpr(&a, &w, body)
+      anPop(&w)
+    }
+    EFor { name, index, iter, end, body, span } => {
+      anExpr(&a, &w, iter)
+      match end {
+        Some(x) => anExpr(&a, &w, x)
+        None => {}
+      }
+      anPush(&w)
+      // `for x in xs`, or `for i, x in xs` with the index first
+      let src = w.src
+      var p = span.s + 3
+      if src.slice(span.s, min(src.len, span.s + 3)) == "for" && p < src.len && anSpaceByte(src.byteAt(p)) {
+        while p < src.len && anSpaceByte(src.byteAt(p)) { p += 1 }
+        let one = p
+        while p < src.len && anWordByte(src.byteAt(p)) { p += 1 }
+        let oneEnd = p
+        var q = p
+        while q < src.len && anSpaceByte(src.byteAt(q)) { q += 1 }
+        var two = -1
+        var twoEnd = -1
+        if q < src.len && src.byteAt(q) == 44 {
+          q += 1
+          while q < src.len && anSpaceByte(src.byteAt(q)) { q += 1 }
+          two = q
+          while q < src.len && anWordByte(src.byteAt(q)) { q += 1 }
+          if q > two { twoEnd = q } else { two = -1 }
+        }
+        if oneEnd > one {
+          let bodyEnd = exprSpan(body).e
+          match index {
+            Some(ix) => if two >= 0 {
+              anLocal(&a, &w, ix, "let", one, oneEnd, bodyEnd, "int")
+              anLocal(&a, &w, name, "let", two, twoEnd, bodyEnd, "")
+            } else {
+              anLocal(&a, &w, name, "let", one, oneEnd, bodyEnd, if end.isSome() { "int" } else { "" })
+            }
+            None => anLocal(&a, &w, name, "let", one, oneEnd, bodyEnd, if end.isSome() { "int" } else { "" })
+          }
+        }
+      }
+      anExpr(&a, &w, body)
+      anPop(&w)
+    }
+    EAgent { body } => anAgentBody(&a, &w, body)
+    _ => for c in anChildren(e) { anExpr(&a, &w, c) }
+  }
+}
+
+fn anDeclNs(j: Joined, d: Decl): string {
+  match d {
+    DImport { name } => return ""
+    _ => {}
+  }
+  let sp = declSpan(d)
+  for g in j.segs {
+    if g.ns != "" && sp.s >= g.start && sp.s <= g.end { return g.ns }
+  }
+  ""
+}
+
+fn anQualified(j: Joined, decls: Decl[], d: Decl): string {
+  let name = declName(d)
+  let ns = anDeclNs(j, d)
+  if ns == "" { return name }
+  match d {
+    DFn(f) => if name.contains(".") {
+      let recv = name.slice(0, name.indexOf("."))
+      for o in decls {
+        match o {
+          DType(t) => if t.name == recv && anDeclNs(j, o) == ns { return ns + "." + name }
+          _ => {}
+        }
+      }
+      return name
+    }
+    _ => {}
+  }
+  ns + "." + name
+}
+
+fn anParamDef(p: Param): ADef {
+  var d = anDef(p.name, "param", p.span.s, p.span.s + p.name.len, "{p.name}: {sigType(p.ty)}")
+  d.typeText = sigType(p.ty)
+  d.doc = anOr(p.doc)
+  d
+}
+
+fn anFieldDef(f: FieldDecl, owner: string): ADef {
+  var d = anDef(f.name, "field", f.span.s, f.span.s + f.name.len, "{f.name}: {sigType(f.ty)}")
+  d.typeText = sigType(f.ty)
+  d.doc = anOr(f.doc)
+  d.owner = owner
+  d
+}
+
+fn anIndex(a: inout EdAnalysis, j: Joined, src: string, decls: Decl[]) {
+  var modules: string[] = []
+  for d in decls {
+    let ns = anDeclNs(j, d)
+    if ns != "" && !modules.contains(ns) { modules.push(ns) }
+  }
+  var w = AWalk { src, ns: "", scopes: [], typeParams: [], variants: newMap(), modules, seen: newSet(), orSide: false }
+  // each declaration's own definition: two `extern fn`s may share a name
+  var defOf: int[] = []
+  // 1. top-level declarations
+  for d in decls {
+    var id = -1
+    let isImport = match d {
+      DImport { name } => true
+      _ => false
+    }
+    if isImport {
+      defOf.push(-1)
+      continue
+    }
+    match d {
+      DTest { name, span } => {
+        var t = anDef("test \"{name}\"", "test", span.s, span.e, "test \"{name}\"")
+        t.fs = span.s
+        t.fe = span.e
+        a.defs.push(anAdd(&a, t))
+        defOf.push(-1)
+        continue
+      }
+      _ => {}
+    }
+    let name = anQualified(j, decls, d)
+    match d {
+      DFn(f) => {
+        // `fn Point.len`: the method's own name is the last part
+        var g = f
+        g.name = name
+        var def = anDef(name, if f.tool { "tool" } else if f.name.contains(".") { "method" } else { "fn" }, f.span.e - anLastName(f.name).len, f.span.e, sigFn(g))
+        def.fs = f.span.s
+        def.fe = exprSpan(f.body).e
+        def.doc = anOr(f.doc)
+        for p in f.params { def.children.push(anAdd(&a, anParamDef(p))) }
+        id = anAdd(&a, def)
+        a.top.set(name, id)
+        a.defs.push(id)
+      }
+      DType(t) => {
+        var u = t
+        u.name = name
+        var def = anDef(name, "type", t.span.e - t.name.len, t.span.e, sigTypeDecl(u))
+        def.fs = t.span.s
+        def.fe = t.span.e
+        def.doc = anOr(t.doc)
+        match t.def {
+          DefStruct(fields) => {
+            for f in fields { if !f.name.startsWith("__") { def.children.push(anAdd(&a, anFieldDef(f, name))) } }
+            a.fieldsOf.set(name, def.children)
+          }
+          DefEnum(vs) => for v in vs {
+            let fields = join(map(v.fields, (f) => f.name + ": " + sigType(f.ty)), ", ")
+            let shape = if v.fields.len == 0 { "" } else if v.positional { "(" + join(map(v.fields, (f) => sigType(f.ty)), ", ") + ")" } else { " \{ " + fields + " }" }
+            var vd = anDef(v.name, "variant", v.span.s, v.span.s + v.name.len, "{v.name}{shape}  ({name})")
+            vd.owner = name
+            if !v.positional { for f in v.fields { vd.children.push(anAdd(&a, anFieldDef(f, v.name))) } }
+            let kids = vd.children
+            let vid = anAdd(&a, vd)
+            def.children.push(vid)
+            w.variants.set(v.name, vid)
+            a.fieldsOf.set(v.name, kids)
+          }
+        }
+        id = anAdd(&a, def)
+        a.userTypes.set(name, id)
+        a.defs.push(id)
+      }
+      DConst { name: cn, value, span } => {
+        // `let NAME`: the name after let
+        var p = span.s
+        while p < src.len && anSpaceByte(src.byteAt(p)) { p += 1 }
+        var at = span.s
+        if src.slice(p, min(src.len, p + 3)) == "let" && p + 3 < src.len && anSpaceByte(src.byteAt(p + 3)) {
+          p += 3
+          while p < src.len && anSpaceByte(src.byteAt(p)) { p += 1 }
+          at = p
+        }
+        let v = exprSpan(value)
+        var def = anDef(name, "const", at, at + cn.len, "let {name} = " + src.slice(v.s, v.e))
+        def.fs = span.s
+        def.fe = span.e
+        id = anAdd(&a, def)
+        a.top.set(name, id)
+        a.defs.push(id)
+      }
+      DTrait { name: tn, methods, doc, span } => {
+        var def = anDef(name, "trait", span.e - tn.len, span.e, sigTrait(tn, methods))
+        def.doc = anOr(doc)
+        for m in methods {
+          var p = m.span.s
+          if src.slice(p, min(src.len, p + 2)) == "fn" && p + 2 < src.len && anSpaceByte(src.byteAt(p + 2)) {
+            p += 2
+            while p < src.len && anSpaceByte(src.byteAt(p)) { p += 1 }
+          }
+          var md = anDef(m.name, "method", p, p + m.name.len, sigTraitMethod(m))
+          md.fs = m.span.s
+          md.fe = m.span.e
+          md.doc = anOr(m.doc)
+          md.owner = name
+          def.children.push(anAdd(&a, md))
+        }
+        def.fs = span.s
+        def.fe = if methods.len > 0 { methods[methods.len - 1].span.e + 1 } else { span.e }
+        id = anAdd(&a, def)
+        a.userTypes.set(name, id)
+        a.defs.push(id)
+      }
+      DRobot(r) => {
+        // `robot Arm = so101`: both a type (Robot<Arm>) and a callable name (Arm() opens one)
+        var def = anDef(name, "type", r.span.e - r.name.len, r.span.e, "robot {name} = {r.of}  ({name}() gives a Robot<{name}>)")
+        def.fs = r.span.s
+        def.fe = r.span.e
+        def.doc = anOr(r.doc)
+        id = anAdd(&a, def)
+        a.top.set(name, id)
+        a.userTypes.set(name, id)
+        a.defs.push(id)
+      }
+      DAgent { name: an, body, doc, span } => {
+        var def = anDef(name, "agent", span.e - an.len, span.e, "agent {name}")
+        def.fs = span.s
+        def.fe = body.span.e
+        def.doc = anOr(doc)
+        id = anAdd(&a, def)
+        a.top.set(name, id)
+        a.defs.push(id)
+      }
+      _ => {}
+    }
+    defOf.push(id)
+  }
+  // 2. bodies, with scopes
+  for i in 0..decls.len {
+    let d = decls[i]
+    let id = defOf[i]
+    w.ns = anDeclNs(j, d)
+    w.scopes = [newMap()]
+    w.typeParams = []
+    match d {
+      DFn(f) => {
+        let def = a.pool[id]
+        anRef(&a, &w, def.s, def.e, id)
+        w.typeParams = f.typeParams
+        match f.bounds {
+          Some(bs) => for b in bs { for n in b.bounds { anRef(&a, &w, n.span.s, n.span.e, anLookupType(a, n.name, w.ns)) } }
+          None => {}
+        }
+        for k in 0..f.params.len {
+          anTypeExpr(&a, &w, f.params[k].ty)
+          let pid = def.children[k]
+          var pd = a.pool[pid]
+          pd.cs = pd.e
+          pd.ce = exprSpan(f.body).e
+          a.pool[pid] = pd
+          anBind1(&w, f.params[k].name, pid)
+          anRef(&a, &w, pd.s, pd.e, pid)
+        }
+        anMaybeType(&a, &w, f.ret)
+        if f.name.contains(".") {
+          let recv = f.name.slice(0, f.name.indexOf("."))
+          let from = f.span.e - f.name.len
+          anRef(&a, &w, from, from + recv.len, anLookupType(a, recv, w.ns))
+        }
+        if !f.extern { anExpr(&a, &w, f.body) }
+      }
+      DType(t) => {
+        let tid = a.userTypes.getOr(anQualified(j, decls, d), -1)
+        if tid < 0 { continue }
+        let def = a.pool[tid]
+        anRef(&a, &w, def.s, def.e, tid)
+        w.typeParams = t.typeParams
+        match t.def {
+          DefStruct(fields) => for f in fields { anTypeExpr(&a, &w, f.ty) }
+          DefEnum(vs) => for v in vs { for f in v.fields { anTypeExpr(&a, &w, f.ty) } }
+        }
+        for c in def.children {
+          anRef(&a, &w, a.pool[c].s, a.pool[c].e, c)
+          for g in a.pool[c].children { anRef(&a, &w, a.pool[g].s, a.pool[g].e, g) }
+        }
+      }
+      DConst { value } => {
+        anRef(&a, &w, a.pool[id].s, a.pool[id].e, id)
+        anExpr(&a, &w, value)
+      }
+      DAgent { body } => {
+        anRef(&a, &w, a.pool[id].s, a.pool[id].e, id)
+        anAgentBody(&a, &w, body)
+      }
+      DTrait { methods } => {
+        let tid = a.userTypes.getOr(anQualified(j, decls, d), -1)
+        if tid < 0 { continue }
+        let def = a.pool[tid]
+        anRef(&a, &w, def.s, def.e, tid)
+        w.typeParams = ["Self"]
+        for k in 0..methods.len {
+          let c = def.children[k]
+          anRef(&a, &w, a.pool[c].s, a.pool[c].e, c)
+          for p in methods[k].params { anTypeExpr(&a, &w, p.ty) }
+          anMaybeType(&a, &w, methods[k].ret)
+        }
+      }
+      DTest { body } => anExpr(&a, &w, body)
+      _ => {}
+    }
+  }
+}
+
+// ── checking ──
+
+/// What the editor needs of type t (src/analysis.ts receiverName, members).
+fn anInfo(ck: Ck, t: int): AInfo {
+  let text = typeStr(ck.ir, t)
+  var info = AInfo { text, recv: "", isVoid: text == "void", kind: "", userStruct: "", owner: "", fields: [] }
+  if t < 0 { return info }
+  match ck.ir.types[t] {
+    TyPrim(p) => {
+      if p == "agent" {
+        info.recv = "Agent"
+        info.kind = "agent"
+      } else if p == "duration" { info.recv = "Duration" } else if p == "frequency" { info.recv = "Frequency" } else if p == "angle" { info.recv = "Angle" } else if p == "string" || p == "int" || p == "float" || p == "bool" || p == "i64" { info.recv = p }
+      if p == "string" { info.kind = "string" }
+    }
+    TyArray(_) => {
+      info.recv = "Array"
+      info.kind = "array"
+    }
+    TyTask(_) => { info.recv = "Task" }
+    TyStruct { name, decl, fields } => {
+      let dn = if decl >= 0 && decl < ck.typeDecls.len { ck.typeDecls[decl].name } else { name }
+      let prelude = decl >= 0 && decl < ck.typeDecls.len && ck.typeDecls[decl].prelude
+      if !dn.startsWith("()") { info.recv = dn }
+      info.owner = name
+      if prelude && (dn == "Map" || dn == "Set") { info.kind = "entries" }
+      if !prelude { info.userStruct = dn } else {
+        for f in fields { if !f.name.startsWith("__") { info.fields.push((f.name, typeStr(ck.ir, f.ty), anOr(f.doc))) } }
+      }
+    }
+    TyEnum { name, decl } => {
+      let dn = if decl >= 0 && decl < ck.typeDecls.len { ck.typeDecls[decl].name } else { name }
+      if !dn.startsWith("()") { info.recv = dn }
+    }
+    _ => {}
+  }
+  info
+}
+
+type ARound = { diags: Json[], failS: int, failE: int, failPrelude: bool, failed: bool }
+
+/// One run of the checker over `text` (src/compiler.ts check, recording): its errors and every expression's type.
+fn anRound(a: inout EdAnalysis, j0: Joined, file: string, text: string, testsOnly: bool, infoOf: inout Map<int, int>, seenKeys: inout Set<string>): ARound {
+  var out = ARound { diags: [], failS: 0, failE: 0, failPrelude: false, failed: false }
+  var j = j0
+  j.src = text
+  j.testing = testsOnly
+  // columns are counted in the program as it was written
+  var shown = j0
+  let std = match parse(stdSource(), true) {
+    Ok(ds) => ds
+    Err(_) => return out
+  }
+  let parsed = match parse(text, false) {
+    Ok(ds) => ds
+    Err(_) => return out
+  }
+  let q = qualify(j, parsed)
+  let decls = q.decls
+  var rb = false
+  for d in decls {
+    match d {
+      DRobot(_) => { rb = true }
+      _ => {}
+    }
+  }
+  let serve = hasServerDecl(decls)
+  let libs = Libs { serve: libDecls(serveSource(), serve).or([]), robot: libDecls(robotPreludeSource(), rb).or([]), worldOther: libDecls(robotWorldPreludeSource(), rb).or([]), kinOnly: libDecls(robotKinOnlyPreludeSource(), rb).or([]), policyHost: libDecls(policyHostPreludeSource(), rb).or([]), policyNone: libDecls(policyNonePreludeSource(), rb).or([]), mount: libDecls(robotMountPreludeSource(), rb).or([]), mountNone: libDecls(robotMountNonePreludeSource(), rb).or([]), meshWorld: libDecls(robotMeshWorldPreludeSource(), rb).or([]), meshWorldNone: libDecls(robotMeshWorldNonePreludeSource(), rb).or([]) }
+  var all = withLibs(std, libs, decls, j.src)
+  match addWsHandlers(&all, false) {
+    Ok(_) => {}
+    Err(d) => return out
+  }
+  var ck = match newChecker(all, j.src, testsOnly) {
+    Ok(c) => c
+    Err(d) => {
+      out.diags = [anDiagJson(diagJson(shown, file, decls, d))]
+      out.failed = true
+      out.failS = d.s
+      out.failE = d.e
+      out.failPrelude = d.inPrelude
+      return out
+    }
+  }
+  ck.record = true
+  ck.mainFile = file
+  for g in j.segs {
+    ck.segFiles.push(g.file)
+    ck.segStarts.push(g.start)
+    ck.segEnds.push(g.end)
+  }
+  ck.collecting = true
+  ck.modules = q.modules
+  ck.declNs = q.declNs
+  ck.libDecls = setOf(q.libDecls)
+  match runAll(&ck) {
+    Ok(_) => {}
+    Err(d) => {
+      let found = if d.unsupported { [d] } else { allErrors(ck, d) }
+      for x in found { out.diags.push(anDiagJson(diagJson(shown, file, decls, x))) }
+      out.failed = true
+      out.failS = d.s
+      out.failE = d.e
+      out.failPrelude = d.inPrelude
+    }
+  }
+  // a generic body is checked once per use: keep each span's first type
+  for s in ck.seen {
+    let key = "{s.s}:{s.e}"
+    if seenKeys.has(key) { continue }
+    seenKeys.add(key)
+    var at = infoOf.getOr(s.t, -1)
+    if at < 0 {
+      at = a.infos.len
+      a.infos.push(anInfo(ck, s.t))
+      infoOf.set(s.t, at)
+    }
+    a.types.push(AType { s: s.s, e: s.e, info: at })
+  }
+  out
+}
+
+fn anDiagJson(j: OJ): Json => parseJson(ojStringify(j)).or(Null)
+
+/// The names between quotes in a message.
+fn anQuoted(msg: string): string[] {
+  var out: string[] = []
+  let re = regex("'([A-Za-z_][\\w.]*)'", "g")
+  var at = 0
+  while at <= msg.len {
+    match reExecFrom(re, msg, at) {
+      Some(m) => {
+        out.push(anLastName(m.groups[1]))
+        at = m.e
+      }
+      None => break
+    }
+  }
+  out
+}
+
+fn anForget(gone: inout Set<string>, before: string, after: string) {
+  let re = regex("\\b(?:let|var|fn|type|trait|agent)\\s+([A-Za-z_][\\w.]*)", "g")
+  var at = 0
+  while at <= before.len {
+    match reExecFrom(re, before, at) {
+      Some(m) => {
+        let p = m.e - 1
+        if p < after.len && after.byteAt(p) == 32 && before.byteAt(p) != 32 { gone.add(anLastName(m.groups[1])) }
+        at = m.e
+      }
+      None => break
+    }
+  }
+}
+
+/// After a syntax error was set aside, is this type error likely caused by the gap?
+fn anAfterBreak(src: string, text: string, d: Json, file: string): bool {
+  if d.field("file").asStr().or("") != file { return false }
+  if d.field("message").asStr().or("").contains("no `fn main()` found") { return true }
+  let lines = src.split("\n")
+  let now = text.split("\n")
+  let at = d.field("line").asInt().or(1) - 1
+  var start = at
+  // declaration boundaries as the parser saw them: a lost `fn main() {` line joins two declarations
+  while start > 0 && !(start < now.len && anDeclStart(now[start])) { start -= 1 }
+  var end = at + 1
+  while end < lines.len && !(end < now.len && anDeclStart(now[end])) { end += 1 }
+  var first = -1
+  for i in start..min(end, lines.len) {
+    if i >= now.len || lines[i] != now[i] {
+      first = i
+      break
+    }
+  }
+  if first < 0 { return false }
+  at >= first || at == start
+}
+
+fn anHasTestNoMain(text: string): bool {
+  var test = false
+  var main = false
+  for l in text.split("\n") {
+    if l.startsWith("test") && l.len > 4 && anSpaceByte(l.byteAt(4)) && l.slice(4, l.len).trim().startsWith("\"") { test = true }
+    if l.startsWith("fn") && l.len > 2 && anSpaceByte(l.byteAt(2)) {
+      let rest = l.slice(2, l.len).trim()
+      if rest.startsWith("main") && rest.slice(4, rest.len).trim().startsWith("(") { main = true }
+    }
+  }
+  test && !main
+}
+
+/// Analyze one program: `j` is the program with its imports joined in (bundle), `file` the main file.
+fn analyze(j: Joined, file: string): EdAnalysis {
+  var a = EdAnalysis { src: j.src, diagnostics: [], parsed: false, recovered: false, pool: [], defs: [], refs: [], types: [], infos: [], fieldsOf: newMap(), top: newMap(), userTypes: newMap(), stdFns: newMap(), stdTypes: newMap(), pend: [] }
+  anStd(&a)
+  // 1. parse; on a syntax error, set the broken line aside (offsets stay put) and parse the rest;
+  // only if no line fixes it, the whole declaration
+  let src = j.src
+  var text = src
+  var decls: Option<Decl[]> = None
+  var gone: Set<string> = newSet()
+  var round = 0
+  while round < 16 && decls.isNone() {
+    match parse(text, false) {
+      Ok(ds) => { decls = Some(ds) }
+      Err(e) => {
+        if round == 0 { a.diagnostics.push(anDiagJson(diagJson(j, file, [], lexDiag(e)))) }
+        // `j.` at the end of a block fails on the `}` after it: try that line, the one before, both
+        let here = anBlankLine(text, e.s)
+        let prevEnd = anLineStart(text, min(e.s, text.len)) - 1
+        let before = if prevEnd >= 0 { anBlankLine(text, prevEnd) } else { text }
+        var next = anBlankDecl(text, e.s)
+        for c in [here, before, if prevEnd >= 0 { anBlankLine(here, prevEnd) } else { here }] {
+          if c != text && anParses(c) {
+            next = c
+            break
+          }
+        }
+        if next == text { break }
+        anForget(&gone, text, next)
+        text = next
+      }
+    }
+    round += 1
+  }
+  let tree = match decls {
+    Some(ds) => ds
+    None => return a
+  }
+  a.parsed = true
+  a.recovered = text != src
+  anIndex(&a, j, text, tree)
+  // 2. type-check; on a type error, set the failing statement aside and check again
+  var reported: Set<string> = newSet()
+  var infoOf: Map<int, int> = newMap()
+  var seenKeys: Set<string> = newSet()
+  var checked = text
+  for r in 0..12 {
+    let testsOnly = r > 0 || a.recovered || anHasTestNoMain(checked)
+    // type ids are the checker's own: each round has its own
+    infoOf = newMap()
+    let res = anRound(&a, j, file, checked, testsOnly, &infoOf, &seenKeys)
+    if !res.failed { break }
+    if r == 0 {
+      for d in res.diags {
+        var echo = false
+        for n in anQuoted(d.field("message").asStr().or("")) { if gone.has(n) { echo = true } }
+        if !echo && a.recovered { echo = anAfterBreak(src, text, d, file) }
+        let key = "{d.field("file").asStr().or("")}:{d.field("line").asInt().or(0)}:{d.field("col").asInt().or(0)}:{d.field("message").asStr().or("")}"
+        if echo || reported.has(key) { continue }
+        reported.add(key)
+        a.diagnostics.push(d)
+      }
+    }
+    if res.failPrelude || res.failE == 0 { break }
+    let ds = match parse(checked, false) {
+      Ok(x) => x
+      Err(_) => break
+    }
+    let next = anSetAside(checked, ds, res.failS)
+    if next == checked { break }
+    anForget(&gone, checked, next)
+    checked = next
+  }
+  // fields and methods need the receiver's type, which only the checker knows
+  for p in a.pend {
+    let t = anTypeOfSpan(a, p.os, p.oe)
+    if t < 0 { continue }
+    var found = -1
+    for m in anMembers(a, a.infos[t]) {
+      if m.name == p.name {
+        found = m.def
+        break
+      }
+    }
+    if found < -1 { found = anAdd(&a, anBuiltinMember(a.infos[t], p.name)) }
+    if found < 0 { continue }
+    var real = -1
+    if a.infos[t].recv != "" { real = a.top.getOr(a.infos[t].recv + "." + p.name, -1) }
+    if real >= 0 {
+      found = real
+    } else if a.pool[found].name != p.name {
+      // a library method: a definition of its own for this use, under the name written after the dot
+      var copy = a.pool[found]
+      copy.name = p.name
+      found = anAdd(&a, copy)
+    }
+    a.refs.push(ARef { s: p.s, e: p.e, def: found })
+  }
+  a
+}
+
+fn anTypeOfSpan(a: EdAnalysis, s: int, e: int): int {
+  for t in a.types { if t.s == s && t.e == e { return t.info } }
+  -1
+}
+
+/// A member of a value: its name as written after the dot, and its definition (def -2: one made here, anBuiltinMember).
+type AMember = { name: string, def: int }
+
+/// The members that are not declarations: a library record's fields, len, an agent's own methods.
+fn anBuiltins(info: AInfo): ADef[] {
+  var out: ADef[] = []
+  let std = (name: string, kind: string, sig: string, doc: string) => {
+    var d = anDef(name, kind, -1, -1, sig)
+    d.doc = doc
+    d.std = true
+    d
+  }
+  for f in info.fields {
+    var d = std(f.0, "field", "{f.0}: {f.1}", f.2)
+    d.owner = info.owner
+    out.push(d)
+  }
+  if info.kind == "array" { out.push(std("len", "field", "len: int", "How many items the array holds.")) }
+  if info.kind == "string" { out.push(std("len", "field", "len: int", "How many bytes the string holds.")) }
+  if info.kind == "entries" { out.push(std("len", "field", "len: int", "How many entries it holds.")) }
+  if info.kind == "agent" {
+    for m in [("reset", "fn reset()", "Forget the conversation."), ("turns", "fn turns(): int", "Model turns so far."), ("tokens", "fn tokens(): int", "Tokens used so far."), ("try", "fn try(prompt): Result<T, AgentError>", "Ask, and get an Err instead of a panic when there is no answer.")] { out.push(std(m.0, "method", m.1, m.2)) }
+  }
+  out
+}
+
+fn anBuiltinMember(info: AInfo, name: string): ADef {
+  for d in anBuiltins(info) { if d.name == name { return d } }
+  anDef(name, "field", -1, -1, name)
+}
+
+/// Fields and methods available on a value of this type.
+fn anMembers(a: EdAnalysis, info: AInfo): AMember[] {
+  var out: AMember[] = []
+  if info.userStruct != "" {
+    for f in a.fieldsOf.getOr(info.userStruct, []) { out.push(AMember { name: a.pool[f].name, def: f }) }
+  } else {
+    for f in info.fields { out.push(AMember { name: f.0, def: -2 }) }
+  }
+  if info.recv != "" {
+    let pre = info.recv + "."
+    for kv in a.top.entries() { if kv.0.startsWith(pre) { out.push(AMember { name: kv.0.slice(pre.len, kv.0.len), def: kv.1 }) } }
+    for kv in a.stdFns.entries() { if kv.0.startsWith(pre) { out.push(AMember { name: kv.0.slice(pre.len, kv.0.len), def: kv.1 }) } }
+  }
+  var own: string[] = []
+  for f in info.fields { own.push(f.0) }
+  for d in anBuiltins(info) { if !own.contains(d.name) { out.push(AMember { name: d.name, def: -2 }) } }
+  out
+}
+
+// ── queries ──
+
+/// The reference under the cursor: the smallest span holding `at`; -1 none.
+fn anRefAt(a: EdAnalysis, at: int): int {
+  var best = -1
+  for i in 0..a.refs.len {
+    let r = a.refs[i]
+    if at >= r.s && at <= r.e && (best < 0 || r.e - r.s < a.refs[best].e - a.refs[best].s) { best = i }
+  }
+  best
+}
+
+/// The type of a definition: from the checker at any of its uses, else from the source.
+fn anTypeOfDef(a: EdAnalysis, def: int): string {
+  for r in a.refs {
+    if r.def != def { continue }
+    let t = anTypeOfSpan(a, r.s, r.e)
+    if t >= 0 { return a.infos[t].text }
+  }
+  a.pool[def].typeText
+}
+
+type AHover = { s: int, e: int, markdown: string }
+
+fn anHover(a: EdAnalysis, at: int): Option<AHover> {
+  let i = anRefAt(a, at)
+  if i >= 0 {
+    let r = a.refs[i]
+    let d = a.pool[r.def]
+    var head = d.sig
+    if d.kind == "let" || d.kind == "var" || d.kind == "param" {
+      let t = anTypeOfDef(a, r.def)
+      head = (if d.kind == "param" { "" } else { d.kind + " " }) + d.name + (if t != "" { ": " + t } else { "" })
+    } else if d.kind == "field" {
+      let t = anTypeOfSpan(a, r.s, r.e)
+      if t >= 0 && !d.std { head = (if d.owner != "" { d.owner + "." } else { "" }) + "{d.name}: {a.infos[t].text}" } else if d.owner != "" { head = "{d.owner}.{d.sig}" }
+    }
+    return Some(AHover { s: r.s, e: r.e, markdown: "```tin\n" + head + "\n```" + (if d.doc != "" { "\n\n" + d.doc } else { "" }) })
+  }
+  // no name here: the smallest typed expression under the cursor
+  var best = -1
+  for k in 0..a.types.len {
+    let t = a.types[k]
+    if at >= t.s && at <= t.e && (best < 0 || t.e - t.s < a.types[best].e - a.types[best].s) { best = k }
+  }
+  if best >= 0 && !a.infos[a.types[best].info].isVoid { return Some(AHover { s: a.types[best].s, e: a.types[best].e, markdown: "```tin\n" + a.infos[a.types[best].info].text + "\n```" }) }
+  None
+}
+
+/// The definition of the name at `at`, when it has a place in the program; -1 none.
+fn anDefinition(a: EdAnalysis, at: int): int {
+  let i = anRefAt(a, at)
+  if i < 0 || a.pool[a.refs[i].def].s < 0 { -1 } else { a.refs[i].def }
+}
+
+fn anReferences(a: EdAnalysis, at: int): ARef[] {
+  let i = anRefAt(a, at)
+  var out: ARef[] = []
+  if i < 0 { return out }
+  let def = a.refs[i].def
+  for r in a.refs { if r.def == def { out.push(r) } }
+  out
+}
+
+fn anIsName(s: string): bool {
+  if s.len == 0 || (s.byteAt(0) >= 48 && s.byteAt(0) <= 57) { return false }
+  for i in 0..s.len { if !anWordByte(s.byteAt(i)) { return false } }
+  true
+}
+
+/// The spans that rename the name at `at` to `to`, sorted; Err: what to tell the person.
+fn anRename(a: EdAnalysis, at: int, to: string): Result<(int, int)[], string> {
+  let i = anRefAt(a, at)
+  if i < 0 { return Err("no name here to rename") }
+  let def = a.refs[i].def
+  let d = a.pool[def]
+  if d.std || d.s < 0 { return Err("'{d.name}' is part of the standard library") }
+  if d.kind == "test" { return Err("rename a test by editing its title") }
+  if !anIsName(to) { return Err("'{to}' is not a name: use letters, digits and _") }
+  if anKeywords().contains(to) { return Err("'{to}' is a keyword") }
+  // a method or module-qualified name is renamed in its last part only
+  let last = anLastName(d.name)
+  var family: int[] = [def]
+  if d.kind == "method" {
+    // a method a trait asks for moves together with every type's method of that name
+    var traits: int[] = []
+    for t in a.defs {
+      if a.pool[t].kind != "trait" { continue }
+      for c in a.pool[t].children {
+        if a.pool[c].name == last {
+          traits.push(t)
+          break
+        }
+      }
+    }
+    if traits.len == 0 {
+      for kv in a.stdTypes.entries() {
+        let t = a.pool[kv.1]
+        if t.kind == "trait" && t.sig.contains("fn {last}(") { return Err("'{last}' is the method the standard trait {t.name} asks for; renaming it would stop {d.name.split(".")[0]} satisfying {t.name}") }
+      }
+    } else {
+      family = []
+      for t in traits { for c in a.pool[t].children { if a.pool[c].name == last { family.push(c) } } }
+      for m in a.defs { if a.pool[m].kind == "method" && a.pool[m].cs < 0 && anLastName(a.pool[m].name) == last { family.push(m) } }
+      if !family.contains(def) { family.push(def) }
+    }
+  }
+  var spans: (int, int)[] = []
+  for r in a.refs { if family.contains(r.def) { spans.push((r.s, r.e)) } }
+  for f in family {
+    if a.pool[f].s < 0 { continue }
+    var used = false
+    for r in a.refs { if r.def == f { used = true } }
+    if !used { spans.push((a.pool[f].s, a.pool[f].e)) }
+  }
+  var uniq: Set<string> = newSet()
+  var out: (int, int)[] = []
+  for s in spans {
+    let text = a.src.slice(s.0, s.1)
+    let span = if text == last { s } else if text.endsWith(last) { (s.1 - last.len, s.1) } else { s }
+    let key = "{span.0}:{span.1}"
+    if uniq.has(key) { continue }
+    uniq.add(key)
+    var k = out.len
+    while k > 0 && out[k - 1].0 > span.0 { k -= 1 }
+    var next = out.slice(0, k)
+    next.push(span)
+    for x in out.slice(k, out.len) { next.push(x) }
+    out = next
+  }
+  Ok(out)
+}
+
+type ACompletion = { label: string, kind: string, detail: string, doc: string }
+
+fn anAddItem(out: inout ACompletion[], seen: inout Set<string>, label: string, kind: string, detail: string, doc: string) {
+  if seen.has(label) || label.startsWith("__") { return }
+  seen.add(label)
+  out.push(ACompletion { label, kind, detail, doc })
+}
+
+/// What can be typed at byte `at` of src. After `x.` it lists x's fields and methods.
+fn anComplete(a: EdAnalysis, at: int, src: string): ACompletion[] {
+  // only the end of the text before the cursor matters to the pattern
+  var from = max(0, at - 600)
+  while from > 0 && from < src.len && src.byteAt(from) >= 128 && src.byteAt(from) < 192 { from -= 1 }
+  let before = src.slice(from, at)
+  var seen: Set<string> = newSet()
+  var out: ACompletion[] = []
+  match reExec(regex("([A-Za-z_][\\w]*|\\)|\\]|\"|\\})\\s*\\.\\s*([A-Za-z_]\\w*)?$", ""), before) {
+    Some(m) => {
+      let recvText = m.groups[1]
+      let dot = from + m.s + before.slice(m.s + recvText.len, before.len).indexOf(".") + recvText.len
+      // the receiver: the largest typed expression that ends right before the dot
+      var recv = -1
+      for k in 0..a.types.len {
+        let t = a.types[k]
+        if t.e == dot && (recv < 0 || t.e - t.s > a.types[recv].e - a.types[recv].s) { recv = k }
+      }
+      if recv < 0 && recvText.len > 0 && anIsName(recvText) {
+        // a module alias: `util.`
+        let pre = recvText + "."
+        var names: Set<string> = newSet()
+        for map in [a.top, a.userTypes] {
+          for kv in map.entries() {
+            if !kv.0.startsWith(pre) || names.has(kv.0) { continue }
+            let d = a.pool[kv.1]
+            anAddItem(&out, &seen, kv.0.slice(pre.len, kv.0.len), d.kind, d.sig, d.doc)
+          }
+        }
+        return out
+      }
+      if recv >= 0 {
+        let info = a.infos[a.types[recv].info]
+        for x in anMembers(a, info) {
+          let d = if x.def >= 0 { a.pool[x.def] } else { anBuiltinMember(info, x.name) }
+          anAddItem(&out, &seen, x.name, d.kind, d.sig, d.doc)
+        }
+      }
+      return out
+    }
+    None => {}
+  }
+  for i in a.defs {
+    let d = a.pool[i]
+    if d.cs < 0 || !(at >= d.cs && at <= d.ce) { continue }
+    let t = anTypeOfDef(a, i)
+    let head = if d.kind == "var" { "var" } else if d.kind == "param" { "param" } else { "let" }
+    anAddItem(&out, &seen, d.name, d.kind, "{head} {d.name}" + (if t != "" { ": " + t } else { "" }), "")
+  }
+  for i in a.defs {
+    let d = a.pool[i]
+    if d.cs >= 0 || d.kind == "test" || d.kind == "method" { continue }
+    anAddItem(&out, &seen, d.name, d.kind, d.sig, d.doc)
+    if d.kind == "type" { for v in d.children { if a.pool[v].kind == "variant" { anAddItem(&out, &seen, a.pool[v].name, "variant", a.pool[v].sig, "") } } }
+  }
+  for kv in a.stdFns.entries() {
+    if !kv.0.contains(".") { anAddItem(&out, &seen, kv.0, "fn", a.pool[kv.1].sig, a.pool[kv.1].doc) }
+  }
+  for kv in a.stdTypes.entries() { anAddItem(&out, &seen, kv.0, a.pool[kv.1].kind, a.pool[kv.1].sig, a.pool[kv.1].doc) }
+  for k in anKeywords() { anAddItem(&out, &seen, k, "keyword", "keyword", "") }
+  for t in ["int", "float", "bool", "char", "string", "i64", "Duration", "Frequency", "Angle", "Agent", "Task", "Map"] { anAddItem(&out, &seen, t, "type", "built-in type", "") }
+  out
+}
+
+/// While someone types `p.na`, the file does not parse: the half-typed `.na` blanked out (offsets stay put).
+fn anCompletionSource(src: string, at: int): string {
+  var p = at
+  while p > 0 && anWordByte(src.byteAt(p - 1)) { p -= 1 }
+  while p > 0 && anSpaceByte(src.byteAt(p - 1)) { p -= 1 }
+  if p == 0 || src.byteAt(p - 1) != 46 { return src }
+  let dot = p - 1
+  var end = at
+  while end < src.len && anWordByte(src.byteAt(end)) { end += 1 }
+  let patched = src.slice(0, dot) + " ".repeat(end - dot) + src.slice(end, src.len)
+  if anParses(patched) { return patched }
+  // the line around it is unfinished too: keep only the receiver on that line, at its own offsets
+  var from = max(0, dot - 400)
+  while from > 0 && src.byteAt(from) >= 128 && src.byteAt(from) < 192 { from -= 1 }
+  let head = src.slice(from, dot)
+  let m = match reExec(regex("[A-Za-z_]\\w*(?:\\([^()\\n]*\\)|\\.[A-Za-z_]\\w*|\\[[^\\[\\]\\n]*\\])*$", ""), head) {
+    Some(x) => x
+    None => return patched
+  }
+  let recv = from + m.s
+  let ls = anLineStart(src, dot)
+  let le = anNextNewline(src, at)
+  if recv < ls { return patched }
+  let keep = src.slice(recv, dot)
+  // a `}` later on the line closes a block that is still needed
+  var tail = src.slice(dot, le).bytes().toArray()
+  for i in 0..tail.len { if tail[i] != 125 { tail[i] = 32 } }
+  let line = " ".repeat(recv - ls) + keep + bytesOf(tail).textLossy()
+  let alone = src.slice(0, ls) + line + src.slice(le, src.len)
+  if anParses(alone) { alone } else { patched }
+}
+
+// ── semantic tokens ──
+
+fn anTokenType(kind: string): int => match kind {
+  "fn" => 0
+  "method" => 1
+  "type" => 2
+  "trait" => 3
+  "variant" => 4
+  "field" => 5
+  "const" => 6
+  "let" => 6
+  "var" => 6
+  "param" => 7
+  "tool" => 8
+  "agent" => 9
+  _ => -1
+}
+
+type AToken = { s: int, e: int, ty: int, mods: int }
+
+fn anToken(a: EdAnalysis, out: inout Map<int, AToken>, s: int, e: int, def: int, decl: bool) {
+  let d = a.pool[def]
+  let ty = anTokenType(d.kind)
+  if s < 0 || ty < 0 || e <= s || out.has(s) { return }
+  var mods = 0
+  if decl { mods += 1 }
+  if d.kind == "const" || d.kind == "let" || d.kind == "param" { mods += 2 }
+  if d.std { mods += 4 }
+  if d.kind == "tool" && d.sig.startsWith("guarded ") { mods += 8 }
+  out.set(s, AToken { s, e, ty, mods })
+}
+
+fn anWalkTokens(a: EdAnalysis, out: inout Map<int, AToken>, ids: int[]) {
+  for i in ids {
+    anToken(a, &out, a.pool[i].s, a.pool[i].e, i, true)
+    anWalkTokens(a, &out, a.pool[i].children)
+  }
+}
+
+/// Every name the checker resolved, coloured by what it names. Sorted, no overlaps.
+fn anTokens(a: EdAnalysis): AToken[] {
+  var found: Map<int, AToken> = newMap()
+  anWalkTokens(a, &found, a.defs)
+  for r in a.refs { anToken(a, &found, r.s, r.e, r.def, a.pool[r.def].s == r.s) }
+  var starts: int[] = []
+  for kv in found.entries() { starts.push(kv.0) }
+  var out: AToken[] = []
+  var end = -1
+  for s in starts.sort() {
+    let t = found.get(s).unwrap()
+    if t.s >= end {
+      out.push(t)
+      end = t.e
+    }
+  }
+  out
+}
+
+// ── request / response ──
+
+/// UTF-16 units before each byte of s (one entry past the end).
+fn anUnits(s: string): int[] {
+  var out: int[] = []
+  var n = 0
+  for i in 0..s.len {
+    out.push(n)
+    let c = s.byteAt(i)
+    if c < 128 || c >= 192 { n += if c >= 240 { 2 } else { 1 } }
+  }
+  out.push(n)
+  out
+}
+
+fn anAt(units: int[], byte: int): int => units[max(0, min(byte, units.len - 1))]
+
+/// The byte offset of UTF-16 offset u.
+fn anByte(units: int[], u: int): int {
+  var lo = 0
+  var hi = units.len - 1
+  while lo < hi {
+    let mid = (lo + hi) / 2
+    if units[mid] < u { lo = mid + 1 } else { hi = mid }
+  }
+  lo
+}
+
+fn anSpanJson(units: int[], s: int, e: int): Json => Obj([("s", Num(float(anAt(units, s)))), ("e", Num(float(anAt(units, e))))])
+
+fn anDefJson(a: EdAnalysis, units: int[], i: int, deep: bool): Json {
+  let d = a.pool[i]
+  var es = [("name", Str(d.name)), ("kind", Str(d.kind))]
+  if d.s >= 0 { es.push(("span", anSpanJson(units, d.s, d.e))) }
+  if d.fs >= 0 { es.push(("full", anSpanJson(units, d.fs, d.fe))) }
+  es.push(("sig", Str(d.sig)))
+  if d.doc != "" { es.push(("doc", Str(d.doc))) }
+  if d.std { es.push(("std", Bool(true))) }
+  if d.owner != "" { es.push(("owner", Str(d.owner))) }
+  if deep && d.children.len > 0 {
+    var kids: Json[] = []
+    for c in d.children { kids.push(anDefJson(a, units, c, true)) }
+    es.push(("children", Arr(kids)))
+  }
+  Obj(es)
+}
+
+/// One request about one program: {"source", "file"?, "query": diagnostics | hover | definition | references | rename
+/// | completion | symbols | tokens, "offset"? (UTF-16), "to"? (rename)}. The answer has the shape of the function of
+/// that name in src/analysis.ts, offsets in UTF-16 units of the program (with its imports joined after it).
+/// {"source", "file"?, "queries": [{"query", "offset"?, "to"?}, ...]} analyzes once and answers each, in an array.
+/// An import is read from the files the host gives.
+fn analyzeRequest(req: Json): Json {
+  let source = req.field("source").asStr().or("")
+  let file = req.field("file").asStr().or("main.tin")
+  var j = Joined { src: source, segs: [], wide: false, hooks: noHooks(), testing: false, modes: noModes() }
+  var imports = false
+  for l in source.split("\n") { if l.startsWith("import") && l.len > 6 && anSpaceByte(l.byteAt(6)) && l.slice(6, l.len).trim().startsWith("\"") { imports = true } }
+  if imports {
+    match bundle(file, source) {
+      Ok(b) => { j = b }
+      Err(_) => {}
+    }
+  }
+  let units = anUnits(j.src)
+  let a = analyze(j, file)
+  if req.has("queries") {
+    var answers: Json[] = []
+    for q in req.field("queries").items() { answers.push(anAnswer(a, j, file, units, q)) }
+    return Arr(answers)
+  }
+  anAnswer(a, j, file, units, req)
+}
+
+/// One query about an analyzed program.
+fn anAnswer(a: EdAnalysis, j: Joined, file: string, units: int[], req: Json): Json {
+  let query = req.field("query").asStr().or("diagnostics")
+  let at = anByte(units, req.field("offset").asInt().or(0))
+  if query == "diagnostics" { return Arr(a.diagnostics) }
+  if query == "hover" {
+    return match anHover(a, at) {
+      Some(h) => Obj([("span", anSpanJson(units, h.s, h.e)), ("markdown", Str(h.markdown))])
+      None => Null
+    }
+  }
+  if query == "definition" {
+    let d = anDefinition(a, at)
+    return if d < 0 { Null } else { anDefJson(a, units, d, false) }
+  }
+  if query == "references" {
+    var out: Json[] = []
+    for r in anReferences(a, at) { out.push(anSpanJson(units, r.s, r.e)) }
+    return Arr(out)
+  }
+  if query == "rename" {
+    return match anRename(a, at, req.field("to").asStr().or("x")) {
+      Ok(spans) => Obj([("edits", Arr(map(spans, (s) => anSpanJson(units, s.0, s.1))))])
+      Err(why) => Obj([("error", Str(why))])
+    }
+  }
+  if query == "completion" {
+    let patched = anCompletionSource(j.src, at)
+    var base = a
+    if patched != j.src {
+      var jp = j
+      jp.src = patched
+      let b = analyze(jp, file)
+      if b.parsed { base = b }
+    }
+    var out: Json[] = []
+    for c in anComplete(base, at, j.src) {
+      var es = [("label", Str(c.label)), ("kind", Str(c.kind)), ("detail", Str(c.detail))]
+      if c.doc != "" { es.push(("doc", Str(c.doc))) }
+      out.push(Obj(es))
+    }
+    return Arr(out)
+  }
+  if query == "symbols" {
+    var out: Json[] = []
+    for i in a.defs { if a.pool[i].cs < 0 { out.push(anDefJson(a, units, i, true)) } }
+    return Arr(out)
+  }
+  if query == "tokens" {
+    var out: Json[] = []
+    for t in anTokens(a) { out.push(Obj([("span", anSpanJson(units, t.s, t.e)), ("type", Num(float(t.ty))), ("mods", Num(float(t.mods)))])) }
+    return Arr(out)
+  }
+  Obj([("error", Str("unknown query '{query}'"))])
+}
+
+/// `tinc analyze <request.json>`: the answer on stdout. The file holds one request, or an array of them.
+fn cmdAnalyze(args: string[]): int {
+  if args.len != 1 {
+    eprint("{me()} analyze: usage: {me()} analyze <request.json>")
+    return 2
+  }
+  let text = match readFile(args[0]) {
+    Ok(t) => t
+    Err(_) => {
+      eprint("{me()}: cannot read {args[0]}")
+      return 2
+    }
+  }
+  match parseJson(text) {
+    Ok(req) => match req {
+      Arr(many) => print(Arr(map(many, (r) => analyzeRequest(r))).stringify())
+      _ => print(analyzeRequest(req).stringify())
+    }
+    Err(e) => {
+      eprint("{me()} analyze: {args[0]} is not JSON: {e}")
+      return 2
+    }
+  }
+  0
+}

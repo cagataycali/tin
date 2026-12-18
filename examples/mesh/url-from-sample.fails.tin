@@ -1,0 +1,9 @@
+// Refused at compile time: anyone on the network can publish a sample, so it may not pick the URL a program fetches.
+import "std/mesh"
+
+fn main() {
+  match mesh.subscribe("lab/config").next(5s) {
+    Ok(Some(j)) => print(fetch(j.stringify()).isOk())
+    _ => print("no config")
+  }
+}

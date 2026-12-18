@@ -1,0 +1,11 @@
+// o? and a match as arguments beside the inout holder
+type H = { o: Option<string[]> }
+fn g(a: string[], h: inout H) { h.o = None
+  var j = ["j{2}", "k"]
+  print("{a} {j}") }
+fn go(): Option<int> { var h = H { o: Some(["a{1}"]) }
+  g(h.o?, &h)
+  var h2 = H { o: Some(["b{1}"]) }
+  g(match h2.o { Some(v) => v, None => h2.o? }, &h2)
+  Some(1) }
+fn main() { print(go()) }

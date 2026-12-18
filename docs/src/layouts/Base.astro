@@ -1,0 +1,73 @@
+---
+import { header, footer } from '../../../site/chrome.mjs'
+import { themeHead } from '../../../site/theme.mjs'
+import { chapters } from '../lib/chapters'
+import { refPages } from '../lib/ref'
+import Style from '../components/Style.astro'
+import Canny from '../components/Canny.astro'
+import { version, sha, builtAt } from '../lib/build'
+import { existsSync } from 'node:fs'
+interface Props { title: string; current?: string; wide?: boolean; description?: string }
+const { title, current, wide } = Astro.props
+const description = Astro.props.description ?? (title === 'Tin' ? 'Tin is a programming language for agents and the robots they move.' : `${title}: Tin is a programming language for agents and the robots they move.`)
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+// this page's source file, shown as text (the repository is private) and its Markdown twin (scripts/markdown.mjs)
+const rel = Astro.url.pathname.replace(base, '').replace(/^\/|\/$/g, '')
+const pagesDir = `${process.cwd()}/src/pages/`   // the build runs in docs/ (import.meta.url points into the bundle)
+const candidates = rel ? [`${rel}.astro`, `${rel}/index.astro`, `${rel.split('/')[0]}/[slug].astro`, `${rel.split('/')[0]}/[name].astro`] : ['index.astro']
+const sourceFile = candidates.find((c) => existsSync(pagesDir + c))
+const isDoc = !!sourceFile && rel !== '' && !rel.startsWith('play') && !rel.startsWith('404')
+// links to tin.ad pages outside the docs (/pkg, the home, the share image) are absolute: check-links holds every root path to the docs base
+const siteOrigin = new URL(Astro.site!).origin
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {/* dark by default, light by choice: the dark ground for the browser's chrome, then the theme script (site/theme.mjs,
+        written out as /docs/theme.js by pages/theme.js.ts), before first paint */}
+    <Fragment set:html={themeHead(`${base}/theme.js`)} />
+    <title>{`${title} · Tin`}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site).href} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Tin" />
+    <meta property="og:title" content={`${title} · Tin`} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={new URL(Astro.url.pathname, Astro.site).href} />
+    {/* the home page's share image (site/og.mjs), served from the same host */}
+    <meta property="og:image" content={`${siteOrigin}/og/index.png`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Tin. A programming language for agents and the robots they move." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
+    <link rel="alternate" type="text/plain" title="Tin for language models" href={`${base}/llms.txt`} />
+    {isDoc && <link rel="alternate" type="text/markdown" title="This page as Markdown" href={`${base}/${rel}/index.md`} />}
+    <link rel="sitemap" type="application/xml" href={`${base}/sitemap.xml`} />
+    <link rel="preload" href={`${base}/fonts/recursive.woff2`} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={`${base}/fonts/recursive-mono.woff2`} as="font" type="font/woff2" crossorigin />
+    <Style file="m.css" />
+    <Style file="docs.css" />
+    <slot name="head" />
+  </head>
+  <body class={wide ? 'wide' : undefined}>
+    <a class="skip" href="#main">Skip to content</a>
+    <Fragment set:html={header({ current, docsBase: base, origin: siteOrigin, docsOrigin: '', search: true })} />
+    <main id="main" class="col"><slot /></main>
+    {/* search.js shows this empty can when nothing matches */}
+    <template id="canny-empty"><Canny pose="empty" size={64} /></template>
+    <Fragment set:html={footer({ docsBase: base, origin: siteOrigin, docsOrigin: '', note: `Tin ${version}, built from <code>${sha}</code> on ${builtAt}`, extra: isDoc ? [['This page as Markdown', `${base}/${rel}/index.md`]] : [] })} />
+    <script is:inline define:vars={{ sbase: base }}>
+      // search: the button appears with JS; search.js (dialog + index) loads on first use: click, / or ⌘K
+      const sb = document.querySelector('.site-nav .find'); sb.hidden = false
+      let ld; const go = () => (ld ??= import(`${sbase}/search.js`)).then(() => tinSearch.open(sbase))
+      sb.onclick = go
+      addEventListener('keydown', (e) => {
+        const t = e.target, typing = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)
+        if ((e.key === 'k' || e.key === 'K') && (e.metaKey || e.ctrlKey) || (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); go() }
+      })
+    </script>
+  </body>
+</html>

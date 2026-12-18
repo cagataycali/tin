@@ -1,0 +1,26 @@
+type St = { o: Option<string> }
+fn reset(s: inout St, keep: Option<string>): bool { s.o = keep
+  true }
+fn run(st: inout St, keep: Option<string>, other: string, n: int): int {
+  var t = 0
+  for i in 0..n {
+    let r = match st.o { Some(v) if reset(&st, keep) => v
+      _ => other }
+    if r.len > 0 { t += 0 }
+  }
+  t
+}
+fn use(): Option<string> {
+  var st = St { o: Some("precious{1}") }
+  let keep = st.o
+  // 2^32 + 4 matches in all
+  for a in 0..65536 { run(&st, keep, "other{2}", 65536) }
+  for b in 0..4 {
+    run(&st, keep, "other{2}", 1)
+    var junk = Some("JUNK{b}JUNK")
+    var junk2 = "JJJJ{b}JJJJ"
+    print("{keep} {st.o} {junk} {junk2}")
+  }
+  keep
+}
+fn main() { print(use()) }

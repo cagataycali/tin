@@ -1,0 +1,39 @@
+fn main() {
+  let first = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let second = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  var xs: int[] = []
+  for w in first.words() {
+    match parseInt(w.trim()) {
+      Some(n) => xs.push(n)
+      None => {}
+    }
+  }
+  let target = match parseInt(second.trim()) {
+    Some(n) => n
+    None => {
+      print(-1)
+      return
+    }
+  }
+  var lo = 0
+  var hi = xs.len - 1
+  var ans = -1
+  while lo <= hi {
+    let mid = lo + (hi - lo) / 2
+    if xs[mid] == target {
+      ans = mid
+      break
+    } else if xs[mid] < target {
+      lo = mid + 1
+    } else {
+      hi = mid - 1
+    }
+  }
+  print(ans)
+}

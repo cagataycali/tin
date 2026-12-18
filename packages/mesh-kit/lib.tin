@@ -1,0 +1,26 @@
+// Helpers on top of std/mesh: find peers, ask the first that answers. Needs `mesh`.
+import "std/mesh"
+
+/// The ids of the peers whose id contains `part`.
+fn find(part: string): Result<string[], string> {
+  let ps = mesh.peers()?
+  Ok(ps.filter((p) => p.id.contains(part)).map((p) => p.id))
+}
+
+/// The ids of the peers that offer a tool named `name`.
+fn withTool(name: string): Result<string[], string> {
+  let ps = mesh.peers()?
+  Ok(ps.filter((p) => p.tools.contains(name)).map((p) => p.id))
+}
+
+/// Ask each peer in turn until one answers within `limit`.
+fn askFirst(ids: string[], text: string, limit: Duration): Result<string, string> {
+  var last = "no peers to ask"
+  for id in ids {
+    match mesh.askWithin(id, text, limit) {
+      Ok(answer) => return Ok(answer)
+      Err(why) => last = "{id}: {why}"
+    }
+  }
+  Err(last)
+}

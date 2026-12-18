@@ -1,0 +1,28 @@
+fn main() {
+  let text = match readFile("/dev/stdin") {
+    Ok(t) => t
+    Err(e) => ""
+  }
+  var nums: int[] = []
+  for w in text.words() {
+    match parseInt(w) {
+      Some(n) => nums.push(n)
+      None => {}
+    }
+  }
+  if nums.len == 0 {
+    print(0)
+    return
+  }
+  var best = 1
+  var cur = 1
+  for i in 1..nums.len {
+    if nums[i] > nums[i - 1] {
+      cur += 1
+    } else {
+      cur = 1
+    }
+    if cur > best { best = cur }
+  }
+  print(best)
+}

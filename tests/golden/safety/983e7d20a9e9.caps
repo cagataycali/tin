@@ -1,0 +1,6 @@
+error: an `extern fn` needs somewhere to come from: add `import js "./module.mjs"` (its exports provide it), `import mcp "command"` (its tools do) or `import py "module" { extern fn ... }`
+ --> 983e7d20a9e9.tin:1:1
+  |
+1 | extern fn secret(): string
+  | ^^^^^^^^^^^^^^^^
+[exit 1]

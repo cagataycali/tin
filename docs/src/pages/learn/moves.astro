@@ -1,0 +1,39 @@
+---
+import LearnPage from '../../components/LearnPage.astro'
+import Learn from '../../components/Learn.astro'
+import RobotGate from '../../components/diagrams/RobotGate.astro'
+import Policy from '../../components/diagrams/Policy.astro'
+---
+<LearnPage slug="moves">
+
+<Policy />
+
+<p>These examples run in simulation.</p>
+<Learn file="32-robots/arm" />
+
+<h2 id="names">Joint names</h2>
+<p>A wrong one does not compile.</p>
+<Learn file="32-robots/typo.fails" />
+
+<h2 id="gate">The safety gate</h2>
+<RobotGate />
+<p>It stops a move your check refuses, and clips your targets to the bounds.</p>
+<Learn file="34-robot-safety/gate" />
+
+<h2 id="agent">An agent drives</h2>
+<p>Without a yes nothing moves.</p>
+<Learn file="34-robot-safety/drive" />
+
+<h2 id="yes">With a yes</h2>
+<p>A recorded local model asks for 1.5, is refused, then asks for 0.5.</p>
+<p>Without the model a mock answers and the arm does not move: <code>tin model pull tin:2b</code> (Apple silicon, uv).</p>
+<Learn file="34-robot-safety/drive-yes" />
+
+<h2 id="reply">A reply is not a pose</h2>
+<Learn file="34-robot-safety/reply.fails" />
+
+<h2 id="where">Where it runs</h2>
+<p>This page and <code>tin run</code>.</p>
+<p>More: <a href="../../ref/robot/">robots</a>.</p>
+
+</LearnPage>

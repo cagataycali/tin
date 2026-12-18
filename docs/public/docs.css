@@ -1,0 +1,48 @@
+/* The docs' own components in Wind-up (docs/DESIGN-LANGUAGE.md, "Components: docs"). Every docs page inlines it after
+   m.css (layouts/Base.astro); a page's own stylesheet adds what only that kind of page needs. m.css tokens only. */
+
+/* a second button: an outlined pill with a small hard shadow (the sun .go stays the one primary of a screen) */
+:is(a, button).pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: var(--edge); border-radius: 999px; background: var(--panel); color: var(--fg); font-weight: 800; font-variation-settings: "CASL" 1; line-height: 1.2; text-decoration: none; white-space: nowrap; box-shadow: var(--lift-s); cursor: pointer; }
+:is(a, button).pill:hover { color: var(--fg); box-shadow: 3px 3px 0 var(--ink-line); }
+@media (prefers-reduced-motion: no-preference) {
+  :is(a, button).pill { transition: transform .2s var(--spring), box-shadow .2s var(--spring); }
+  :is(a, button).pill:hover { transform: translate(-1px, -1px); }
+  :is(a, button).pill:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink-line); }
+}
+
+/* the next and previous page: two pills under a track */
+.pager { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; margin-top: 64px; padding-top: 32px; }
+.pager::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 8px; background: var(--ink-line); mask: var(--track); }
+.pager .pill { max-width: 100%; white-space: normal; text-align: center; }
+.pager [rel=next], .pager .pill:last-child:not(:first-child) { margin-left: auto; }
+
+/* Canny (site/canny.mjs) as a picture on a page; the halftone of printed tin behind it, never behind text */
+.canny { display: block; flex: none; max-width: 100%; height: auto; }
+.dots { background: radial-gradient(circle, color-mix(in srgb, var(--fg) 8%, transparent) 1.5px, transparent 2px) 0 0 / 8px 8px; }
+
+/* a plate's two rivets: small tin dots ringed in ink, in its top corners (decoration only; one pseudo-element, so the
+   plate's ::after stays free) */
+.riv { position: relative; }
+.riv::before { content: ""; position: absolute; top: 8px; left: 8px; right: 8px; height: 10px; pointer-events: none;
+  background: radial-gradient(circle at 5px 5px, var(--tin) 2.5px, var(--ink-line) 3px 4.5px, transparent 5px) left / 10px 10px no-repeat,
+    radial-gradient(circle at 5px 5px, var(--tin) 2.5px, var(--ink-line) 3px 4.5px, transparent 5px) right / 10px 10px no-repeat; }
+
+/* an empty state: a small empty can and one line */
+.empty { display: flex; align-items: center; gap: 16px; color: var(--mute); }
+.empty p { margin: 0; }
+
+/* toy tones for a sticker or a dot (--tone, and --tone-ink printed on it): only a section's own colour; on --tin the
+   ink stays --fg in both themes, on tomato it is --on-heat */
+.t-sky { --tone: var(--sky); } .t-sun { --tone: var(--sun); } .t-mint { --tone: var(--mint); } .t-bubble { --tone: var(--bubble); }
+.t-heat { --tone: var(--heat); --tone-ink: var(--on-heat); } .t-sky, .t-sun, .t-mint, .t-bubble { --tone-ink: var(--on-fill); }
+.t-tin { --tone: var(--tin); --tone-ink: var(--fg); }
+.sticker.t-tin { color: var(--fg); }
+
+/* a fold (a long table, a solution, the whole file): its summary is a small sticker with a turning tab */
+:is(details.fold, details.whole, section.task details, details.race-src) > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border: var(--edge); border-radius: var(--r-s); background: var(--wash); color: var(--fg); font-size: var(--s1); font-weight: 700; cursor: pointer; list-style: none; }
+:is(details.fold, details.whole, section.task details, details.race-src) > summary::-webkit-details-marker { display: none; }
+:is(details.fold, details.whole, section.task details, details.race-src) > summary::before { content: ""; width: 0; height: 0; border-left: 7px solid currentColor; border-block: 5px solid transparent; }
+:is(details.fold, details.whole, section.task details, details.race-src)[open] > summary::before { transform: rotate(90deg); }
+:is(details.fold, details.whole, section.task details, details.race-src) > summary:hover { box-shadow: var(--lift-s); }
+:is(details.fold, details.whole, section.task details, details.race-src)[open] > summary { margin-bottom: 12px; }
+@media (prefers-reduced-motion: no-preference) { :is(details.fold, details.whole, section.task details, details.race-src) > summary::before { transition: transform .2s var(--spring); } }

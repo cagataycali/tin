@@ -1,0 +1,10 @@
+robot Arm = so101
+type Bend = { rad: float }
+agent Pilot { model: "mock" }
+
+fn main() {
+  var arm = Arm()
+  let b: Bend = Pilot("how far to bend?")
+  let p = Pose { elbow_flex: b.rad * 1rad }
+  arm.reach(p, 100ms)
+}

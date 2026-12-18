@@ -1,0 +1,4 @@
+import js "node:child_process" { extern fn execSync(cmd: string): string }
+agent A { model: "mock" }
+fn work(s: string): string => execSync(s)
+fn main() { let t = spawn work("ls"); let u = spawn A("x"); print(await t); print(await u) }

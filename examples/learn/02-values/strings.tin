@@ -1,0 +1,10 @@
+fn main() {
+  let word = "tin"
+  print(word.upper())
+  print(word + " can")                // + joins two strings
+  print("{word} has {word.len} letters")
+  print("  spaced  ".trim())
+  print("a,b,c".split(","))
+  print("ha".repeat(3))
+  print(word.contains("in"))
+}

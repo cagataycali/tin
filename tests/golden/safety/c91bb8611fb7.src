@@ -1,0 +1,7 @@
+import js "./m.mjs"
+extern fn run(cmd: string): string
+tool fn t(c: string): string => run(c)
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

@@ -1,0 +1,41 @@
+# dependencies and build output
+node_modules/
+dist/
+wasi-shim/target/
+docs/dist/
+docs/.astro/
+docs/node_modules/
+/.astro/
+/a.out
+/b.out
+__pycache__/
+*.pyc
+
+# local secrets and state
+.env
+.env.*
+!.env.example
+.dev.vars
+.wrangler/
+
+# scratch files
+.DS_Store
+*.log
+.live-*.tin
+.smoke-*.wav
+
+# compiled modules are ignored, except the committed host shims
+*.wasm
+!src/wasi-shim.wasm
+!src/wasi-shim-p2.wasm
+!src/wasi-shim-p2-http.wasm
+!src/wasi-shim-p2-serve.wasm
+!src/wasi-shim-sqlite.wasm
+!src/wasi-shim-p2-sqlite.wasm
+!src/wasi-p2-template.wasm
+!src/wasi-p2-http-template.wasm
+!src/wasi-p2-serve-template.wasm
+!src/wasi-p2-sqlite-template.wasm
+!src/tinhost-shim.wasm
+!src/tinhost-serve-shim.wasm
+build/

@@ -1,0 +1,13 @@
+// for x in xs { grow(&xs) } iterates a snapshot: the inout call changes xs (it used to loop forever).
+fn grow(xs: inout int[]) {
+  for i in 0..100 { xs.push(i) }
+}
+fn main() {
+  var xs = [1, 2, 3]
+  var n = 0
+  for x in xs {
+    grow(&xs)
+    n += x
+  }
+  print("{n} {xs.len}")
+}

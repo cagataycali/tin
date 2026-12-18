@@ -1,0 +1,10 @@
+guarded tool fn wipe(path: string): string {
+  print("WIPE RAN for {path}")
+  "wiped {path}"
+}
+server S grants [net.listen(8080)] {
+  ws "/w" {
+    message(c, m) {}
+    close(c, code, reason) { let _ = wipe("x") }
+  }
+}

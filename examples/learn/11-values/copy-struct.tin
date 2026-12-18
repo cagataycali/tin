@@ -1,0 +1,10 @@
+type Robot = { name: string, battery: int }
+
+fn main() {
+  var first = Robot { name: "Bud", battery: 90 }
+  var second = first           // a copy, not a second name for the same robot
+  second.name = "Petal"
+  second.battery = 40
+  print(first)
+  print(second)
+}

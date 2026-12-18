@@ -1,0 +1,51 @@
+// Voice concierge: a hotel concierge you talk to. A voice agent hears the guest, calls tools to book a table and
+// check the weather, and speaks the answer; the session's events show each step. Runs offline on the mock voice
+// model with text in place of speech; set model: "gemini-live:gemini-3.8-live" and use talk(mic(), speaker())
+// for a real call.
+
+/// The weather today in a city.
+tool fn weather(city: string): string => if city == "Lisbon" { "21C and sunny in Lisbon" } else { "no forecast for {city}" }
+
+/// Book a table at the hotel restaurant.
+tool fn book(
+  /// guests at the table
+  people: int,
+  /// 24-hour time, e.g. 19
+  hour: int,
+): Result<string, string> {
+  if hour < 18 || hour > 22 { return Err("the restaurant seats from 18 to 22") }
+  Ok("table for {people} at {hour}:00, confirmation R-{people * 100 + hour}")
+}
+
+voice agent Concierge {
+  model: "mock"
+  system: "You are the concierge of a hotel in Lisbon. Answer in one short spoken sentence."
+  tools: [weather, book]
+}
+
+fn ask(s: Session, line: string) {
+  print("guest: {line}")
+  s.say(line)
+  var answered = false
+  loop {
+    match s.next() {
+      CallingTool { name, input } => print("  ({name} {input})"),
+      ToolReturned { name, output, ok } => print("  ({name} {if ok { "gave" } else { "refused" }}: {output})"),
+      Said(text) => {
+        print("concierge: {text}")
+        answered = true
+      },
+      TurnDone => if answered { return },
+      HungUp(reason) => return,
+      _ => {},
+    }
+  }
+}
+
+fn main() {
+  let s = Concierge.open()
+  ask(s, "what is the weather in 'Lisbon'?")
+  ask(s, "book a table for 2 people at 20")
+  ask(s, "book a table for 4 people at 23")
+  s.stop()
+}

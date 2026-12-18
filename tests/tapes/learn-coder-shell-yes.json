@@ -1,0 +1,44 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "c86c144a9a2195a6",
+   "agent": "Coder",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "fddc6e09-11d7-44cf-ba16-c260e94e10ef",
+      "name": "shell",
+      "input": {
+       "cmd": "echo hello"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 306,
+    "outputTokens": 27,
+    "streamed": true
+   }
+  },
+  {
+   "key": "565c5911c4b588b3",
+   "agent": "Coder",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "hello"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 355,
+    "outputTokens": 2,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

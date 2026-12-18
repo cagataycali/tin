@@ -1,0 +1,28 @@
+# Tin for Helix. Copy (or merge) into ~/.config/helix/languages.toml, copy runtime/queries/tin into
+# ~/.config/helix/runtime/queries/tin, then: hx --grammar build
+# Set `path` below to this repo's editors/tree-sitter-tin.
+
+[[language]]
+name = "tin"
+scope = "source.tin"
+file-types = ["tin"]
+roots = ["tin.toml"]
+comment-tokens = ["//", "///"]
+block-comment-tokens = { start = "/*", end = "*/" }
+indent = { tab-width = 2, unit = "  " }
+language-servers = ["tin"]
+auto-format = false  # formatting comes from tin lsp (textDocument/formatting)
+
+[language.auto-pairs]
+'(' = ')'
+'{' = '}'
+'[' = ']'
+'"' = '"'
+
+[language-server.tin]
+command = "tin"
+args = ["lsp"]
+
+[[grammar]]
+name = "tin"
+source = { path = "/path/to/tin/editors/tree-sitter-tin" }

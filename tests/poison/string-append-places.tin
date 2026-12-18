@@ -1,0 +1,111 @@
+// Appending in place (`x = x + a` on a variable, a field or an item): only a string nothing else holds is written. Every
+// other holder of it must keep what it had: a copy, a struct or array copy, a map value, a closure, a task, an argument.
+type S = { text: string, sep: string, items: string[] }
+type W = { inner: S, n: int }
+fn push(a: inout S, piece: string) { a.text = a.text + piece }
+fn show(s: inout S, held: string) {
+  s.text = s.text + "-grown-past-the-block-size-0123456789012345678901234567890123456789"
+  print(held)
+}
+fn id(s: string): string => s
+fn main() {
+  // 1. a second holder of the string
+  var s = S { text: "ab" + "c", sep: ",", items: [] }
+  let held = s.text
+  s.text = s.text + "def"
+  s.text += "ghi"
+  print("{held} {s.text}")
+  // 2. the whole struct copied
+  var t = s
+  t.text += "-t"
+  s.text += "-s"
+  print("{s.text} {t.text} {held}")
+  // 3. array elements, copied array, element held
+  var xs = ["x" + "1", "y"]
+  var ys = xs
+  let first = xs[0]
+  xs[0] += "-more"
+  xs[0] = xs[0] + "-again" + "!"
+  ys[0] += "-ys"
+  print("{xs} {ys} {first}")
+  // 4. map values
+  var m: Map<string, string> = newMap()
+  m["a"] = xs[0]
+  xs[0] += "-after-map"
+  s.text = m.getOr("a", "") + "|"
+  s.text += "z"
+  print("{m} {xs[0]} {s.text}")
+  var mv = ["p" + "q"]
+  m["b"] = mv[0]
+  mv[0] += "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+  print("{m.getOr("b", "?")} {mv[0]}")
+  // 5. closures capture by value
+  let cap = s.text
+  let f = () => cap + "?"
+  s.text += "-closure-0123456789012345678901234567890123456789"
+  print(f())
+  // 6. spawn takes a copy
+  var q = S { text: "sp" + "awn", sep: "", items: [] }
+  let task = spawn id(q.text)
+  q.text += "-changed-0123456789012345678901234567890123456789"
+  print("{await task} {q.text}")
+  // 7. inout struct, and a borrowed argument that is the field itself
+  var u = S { text: "in" + "out", sep: "", items: [] }
+  push(&u, "-1")
+  push(&u, u.text)
+  show(&u, u.text)
+  print(u.text)
+  // 8. loop over an array whose element grows in the body
+  var zs = ["a" + "a", "b" + "b"]
+  for z in zs {
+    zs[0] += z + "........................................................"
+    print(z)
+  }
+  print(zs[0].len)
+  // 9. match on the field while appending
+  match u.text.len > 0 {
+    true => {
+      let before = u.sep + u.text
+      u.text += "!"
+      print(before.len + u.text.len)
+    }
+    false => {}
+  }
+  var opt = [Some("m" + "m")]
+  var holder = ["h" + "h"]
+  match holder[0] {
+    h => {
+      holder[0] += "-grown-0123456789012345678901234567890123456789"
+      print(h)
+    }
+  }
+  // 10. one expression reads what the next part appends to
+  var e = ["e" + "e"]
+  print(e[0] + { e[0] += "-x0123456789012345678901234567890123456789"; "|" } + e[0])
+  // 11. an array holding the same string twice
+  let same = "du" + "p"
+  var d = [same, same]
+  d[0] += "-0"
+  d[1] += "-1"
+  print("{d} {same}")
+  // 12. static literals are never written
+  for i in 0..3 {
+    var st = S { text: "lit", sep: "lit", items: ["lit"] }
+    st.text += "!{i}"
+    st.items[0] += "?{i}"
+    print("{st.text} {st.sep} {st.items}")
+  }
+  // 13. computed and nested places
+  var w = [W { inner: S { text: "w" + "0", sep: "", items: ["i" + "0"] }, n: 0 }]
+  let i = 0
+  w[i].inner.text += "-a"
+  w[i].inner.items[i] += "-b"
+  w[w[i].n].inner.items[w[i].n] = w[w[i].n].inner.items[w[i].n] + "-c" + str(w.len)
+  print("{w[0].inner.text} {w[0].inner.items}")
+  // 14. the pieces read other things in the same struct's array, and the string itself
+  var r = S { text: "r" + "r", sep: ";", items: [] }
+  r.text = r.text + r.sep + r.text
+  r.text = r.text + r.sep
+  r.text = r.text + r.text
+  print(r.text)
+}

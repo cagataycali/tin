@@ -1,0 +1,25 @@
+GET /
+→ 200
+hello from Tin
+
+GET /hello/ada
+→ 200
+hello, ada
+
+GET /health
+→ 200
+{
+  "ok": true,
+  "service": "hello",
+  "routes": [
+    "/",
+    "/hello/:name",
+    "/health"
+  ]
+}
+
+GET /nope
+→ 404
+{
+  "error": "nothing at GET /nope"
+}

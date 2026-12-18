@@ -1,0 +1,28 @@
+---
+// The docs home's card "Tests next to the code": tin test runs each test block and ticks it; a model's answers are
+// replayed from a tape, so the run is offline.
+import Figure from '../diagrams/Figure.astro'
+import Box from '../diagrams/Box.astro'
+import { motion } from '../diagrams/motion'
+const m = motion('build-tests', 8)
+const rows = ['even numbers', 'odd numbers round down']
+const ticks = rows.map((_, i) => ({ fill: m.show([0.8 + i * 1.2, 6.8]), mark: m.draw(1.0 + i * 1.2, 1.4 + i * 1.2, 6.8), row: m.show([0.6 + i * 1.2, 1.6 + i * 1.2]) }))
+---
+<Figure id="build-tests" motion={m} bare title="Tests that tick as they pass"
+  desc="tin test runs each test block in turn: even numbers, then odd numbers round down. Each one ticks green as it passes, and the run ends with two passed and none failed."
+  wide={[320, 132]}>
+  <Fragment slot="wide">
+    {rows.map((r, i) => {
+      const y = 10 + i * 42
+      return (<>
+        <Box x={2} y={y} w={316} h={34} r={10} on={ticks[i].row} />
+        <circle class="b" cx="24" cy={y + 17} r="9" />
+        <circle class:list={['on', 'ok', ticks[i].fill]} cx="24" cy={y + 17} r="9" />
+        <path class:list={['ln', 'ok', 'draw', ticks[i].mark]} pathLength="100" d={`M19 ${y + 17}l4 4l7 -8`} />
+        <text class="c" x="44" y={y + 22}>{`test "${r}"`}</text>
+      </>)
+    })}
+    <text class="t ok mid" x="160" y="118">2 passed, 0 failed</text>
+    <rect class:list={['on', 'ok', m.show([3.4, 7.4])]} x="80" y="100" width="160" height="26" rx="13" />
+  </Fragment>
+</Figure>

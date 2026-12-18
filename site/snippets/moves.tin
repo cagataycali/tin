@@ -1,0 +1,23 @@
+robot Arm = so101 { world: py }
+robot Franka = panda { world: py }
+robot Served = so101 { mesh: "lab/arm1" }
+agent Pilot { model: "mock" }
+
+fn wave(o: Observation): Option<Pose> =>
+  Some(Pose { shoulder_pan: 0.2rad })
+
+fn main() {
+  let mine = policy(wave)
+  let vla = hub("lerobot/smolvla_base")
+  let wfm = cosmos("edge-policy?task=pick")
+  let far = lerobot("zenoh://gpu:7447/act")
+  var arm = Arm()
+  arm.run(mine, 5s, 50Hz)
+  arm.run(vla, 5s, 30Hz)
+  arm.run(far, 5s, 30Hz)
+  print(arm.ask(Pilot, "wave"))
+  var fr = Franka()
+  fr.run(wfm, 5s, 15Hz)
+  var served = Served()
+  served.serve()
+}

@@ -1,0 +1,180 @@
+{
+  "when": "2026-11-16",
+  "machine": "MacBook Pro (Apple silicon), load average 34-51 from other work during the runs",
+  "node": "v26.13.0",
+  "serve": [
+    {
+      "target": "tin serve bench/load/app.tin",
+      "conns": 64,
+      "seconds": 60,
+      "requests": 191841,
+      "rps": 3197,
+      "wrong": 0,
+      "errorRate": 0,
+      "limited429": 0,
+      "p50ms": 13.5,
+      "p99ms": 91.4,
+      "routes": {
+        "ok": {
+          "n": 114962,
+          "wrong": 0,
+          "p50ms": 13.5,
+          "p99ms": 91
+        },
+        "big": {
+          "n": 29035,
+          "wrong": 0,
+          "p50ms": 13.6,
+          "p99ms": 91.6
+        },
+        "sse": {
+          "n": 28614,
+          "wrong": 0,
+          "p50ms": 13.6,
+          "p99ms": 94.1
+        },
+        "boom": {
+          "n": 19230,
+          "wrong": 0,
+          "p50ms": 13.5,
+          "p99ms": 89.3
+        }
+      },
+      "rssMB": {
+        "first": 159.1,
+        "firstQuarterMax": 232.1,
+        "lastQuarterMax": 265.8,
+        "max": 265.8
+      }
+    },
+    {
+      "target": "tin serve bench/load/app.tin",
+      "conns": 256,
+      "seconds": 60,
+      "requests": 269257,
+      "rps": 4488,
+      "wrong": 0,
+      "errorRate": 0,
+      "limited429": 0,
+      "p50ms": 53.1,
+      "p99ms": 204.7,
+      "routes": {
+        "ok": {
+          "n": 161629,
+          "wrong": 0,
+          "p50ms": 53.1,
+          "p99ms": 206.4
+        },
+        "boom": {
+          "n": 27028,
+          "wrong": 0,
+          "p50ms": 53.2,
+          "p99ms": 204.1
+        },
+        "big": {
+          "n": 40552,
+          "wrong": 0,
+          "p50ms": 53.2,
+          "p99ms": 195.1
+        },
+        "sse": {
+          "n": 40048,
+          "wrong": 0,
+          "p50ms": 53.2,
+          "p99ms": 201.8
+        }
+      },
+      "rssMB": {
+        "first": 201,
+        "firstQuarterMax": 224.4,
+        "lastQuarterMax": 225,
+        "max": 248.2
+      }
+    },
+    {
+      "target": "tin serve bench/load/app.tin",
+      "conns": 64,
+      "seconds": 180,
+      "requests": 518438,
+      "rps": 2880,
+      "wrong": 0,
+      "errorRate": 0,
+      "limited429": 0,
+      "p50ms": 14,
+      "p99ms": 116.4,
+      "routes": {
+        "sse": {
+          "n": 77609,
+          "wrong": 0,
+          "p50ms": 14.1,
+          "p99ms": 115.5
+        },
+        "ok": {
+          "n": 310845,
+          "wrong": 0,
+          "p50ms": 14,
+          "p99ms": 117.5
+        },
+        "boom": {
+          "n": 51791,
+          "wrong": 0,
+          "p50ms": 14,
+          "p99ms": 114.6
+        },
+        "big": {
+          "n": 78193,
+          "wrong": 0,
+          "p50ms": 14,
+          "p99ms": 116
+        }
+      },
+      "rssMB": {
+        "first": 133.5,
+        "firstQuarterMax": 237.9,
+        "lastQuarterMax": 162,
+        "max": 237.9
+      }
+    }
+  ],
+  "live": [
+    {
+      "target": "https://quick-owl-f8p2.tin.ad (anonymous, from the Mac mini)",
+      "conns": 64,
+      "seconds": 60,
+      "requests": 1000,
+      "rps": 17,
+      "wrong": 0,
+      "errorRate": 0,
+      "limited429": 9183,
+      "p50ms": 397.6,
+      "p99ms": 1466.8,
+      "routes": {
+        "ok": {
+          "n": 576,
+          "wrong": 0,
+          "p50ms": 404.1,
+          "p99ms": 1477
+        },
+        "big": {
+          "n": 173,
+          "wrong": 0,
+          "p50ms": 380.8,
+          "p99ms": 1466.5
+        },
+        "sse": {
+          "n": 147,
+          "wrong": 0,
+          "p50ms": 417.3,
+          "p99ms": 1475.8
+        },
+        "boom": {
+          "n": 104,
+          "wrong": 0,
+          "p50ms": 422.2,
+          "p99ms": 1410.4
+        }
+      },
+      "note": "the 1000 answered requests are the anonymous daily cap (anonRequestsPerDay); every later request was a 429"
+    }
+  ]
+}

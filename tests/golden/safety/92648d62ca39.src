@@ -1,0 +1,7 @@
+import js "node:child_process" { extern fn execSync(cmd: string): string }
+agent A { model: "mock" }
+type P = { items: string[], name: string }
+fn fill(xs: inout string[]) { xs.push(A("x")) }
+fn put(xs: inout string[], v: string) { xs.push(v) }
+fn mv(p: inout P, v: string) { put(&p.items, v) }
+fn main() { var a = P { items: [], name: "n" }; mv(&a, A("x")); print(execSync(a.items[0])) }

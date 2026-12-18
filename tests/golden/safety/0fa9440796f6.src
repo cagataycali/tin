@@ -1,0 +1,4 @@
+tool fn look(host: string): string => fetch("https://{encodeUri(host)}/").or("")
+agent B { model: "mock"
+ tools: [look] }
+fn main() { print(B("x")) }

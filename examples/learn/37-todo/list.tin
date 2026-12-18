@@ -1,0 +1,9 @@
+fn main() {
+  let owner = "Ada"             // let: never changes
+  var jobs = ["write", "test"]  // var: can change
+  jobs.push("ship")
+  print("{owner} has {jobs.len} jobs")
+  for i, job in jobs {
+    print("{i + 1}. {job}")
+  }
+}

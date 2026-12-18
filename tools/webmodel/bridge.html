@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf-8><title>tin webllm bridge</title><pre id=log>loading…</pre>
+<script type=module>
+// Eval bridge: exposes window.complete(prompt, max_tokens) → greedy raw completion (no conv template), so the
+// prompt is byte-identical to the one MLX/transformers get from the HF chat template.
+const q = new URLSearchParams(location.search), local = q.has('local');
+const webllm = await import('https://esm.run/@mlc-ai/web-llm@0.2.89');
+const base = new URL('m/', location.href).href, size = q.get('size') || '0.8b';
+const quant = q.get('q') || 'q4f16_1', SZ = { '0.8b': '0.8B', '2b': '2B', '4b': '4B' }[size];
+const LIB = `Qwen3.5-${SZ}-${quant.replace(/(mse|awq)$/, "")}_cs1k-webgpu.wasm`; // *mse = same format, better scales
+const id = `tin-${size}-${quant}`;
+const appConfig = { model_list: [{ model_id: id,
+  model: local ? base + `tin-${size}-${quant}-MLC` : `https://huggingface.co/cagataydev/tin-${size}-${quant}-MLC`,
+  model_lib: (local ? base : 'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/') + LIB,
+  overrides: { context_window_size: 8192 } }] };
+const t0 = performance.now();
+const engine = await webllm.CreateMLCEngine(id, { appConfig });
+window.LOAD_MS = performance.now() - t0;
+window.complete = async (prompt, max_tokens) => {
+  const r = await engine.completions.create({ prompt, max_tokens, temperature: 0, top_p: 1 });
+  return { text: r.choices[0].text, usage: r.usage };
+};
+document.getElementById('log').textContent = 'ready ' + Math.round(window.LOAD_MS) + ' ms';
+</script>

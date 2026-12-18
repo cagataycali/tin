@@ -1,0 +1,9 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  arm.reach(Pose { shoulder_lift: 20deg, elbow_flex: 45deg }, 2s)
+  arm.wait(500ms)
+  let o = arm.observe()
+  print("{o.t}: lift {o.at("shoulder_lift").deg().fixed(1)}deg, elbow {o.at("elbow_flex").deg().fixed(1)}deg")
+}

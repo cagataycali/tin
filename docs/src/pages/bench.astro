@@ -1,0 +1,32 @@
+---
+// Benchmarks: the language programs in one table and the agent loop in its own under it. Every number is read from bench/results/latest.json at build time (lib/bench.ts).
+import Base from '../layouts/Base.astro'
+import Style from '../components/Style.astro'
+import { columns, table, notesFor, agentRows, m, when } from '../lib/bench'
+const rows = table()
+const agent = agentRows()
+const notes = notesFor()
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+---
+<Base title="Benchmarks" description="The same programs in Tin, C, Rust, Zig, Go, Node, Bun, Deno and Python, timed side by side.">
+  <Style slot="head" file="bench.css" />
+  <h1>Benchmarks</h1>
+  <p class="label">Milliseconds, lower is better. {m.cpu}, <span class="date">{when}</span>.</p>
+  <table class="bench" role="table">
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Program</th>{columns.map((c) => <th scope="col" role="columnheader">{c.name}</th>)}</tr></thead>
+    <tbody role="rowgroup">{rows.map((r) => (
+      <tr role="row"><th scope="row" role="rowheader">{r.name}{r.note > 0 && <sup><a href="#notes" aria-label={`note ${r.note}`}>{r.note}</a></sup>}</th>
+        {r.cells.map((c) => <><td role="cell" data-l={c.name} class={c.best ? 'best' : undefined}>{c.text}</td>{' '}</>)}
+      </tr>))}</tbody>
+  </table>
+  <ol class="notes" id="notes">{notes.map((n) => <li><code>{n.name}</code>: {n.text}</li>)}</ol>
+
+  <h2 id="agent">Agent loop</h2>
+  <p>Rust, Python and JavaScript have no agent construct, so their loops are written by hand, each around its own offline stand-in model (Node, Bun and Deno run the JavaScript one).</p>
+  <p>Native Tin is slower than all of them but Python. Its runtime does work they leave out: it checks tool input against the tool's types, sends the model an error for bad input or a panic in a tool, and counts tokens, stopping at a budget if one is set.</p>
+  <table class="agent-bench">
+    <thead><tr><th scope="col">Run on</th><th scope="col">Milliseconds</th></tr></thead>
+    <tbody>{agent.map((c) => <tr><th scope="row">{c.name}</th><td class={c.best ? 'best' : undefined}>{c.text}</td></tr>)}</tbody>
+  </table>
+  <p class="notes">Tin in the first table, and native Tin below it, is the executable <code>tin build --native</code> makes, startup included. <a href={`${base}/bench/method.txt`}>Method</a> · <a href={`${base}/bench/results.json`}>Raw results</a> · <a href={`${base}/bench/race/`}>Race it in your browser</a></p>
+</Base>

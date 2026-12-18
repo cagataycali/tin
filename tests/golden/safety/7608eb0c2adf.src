@@ -1,0 +1,11 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  arm.validate((p, o) => match p.get("gripper") {
+    Some(g) => if g > 0.5rad { Some("gripper wider than 0.5rad") } else { None },
+    None => None,
+  })
+  let r = arm.run(policy(o => Some(Pose { gripper: o.t / 1s * 1rad })), 2s, 10Hz)
+  print("{r.steps} {r.stoppedBy}")
+}

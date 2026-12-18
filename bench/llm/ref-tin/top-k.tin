@@ -1,0 +1,39 @@
+type E = { v: int, c: int }
+
+fn E.compare(a: E, b: E): int {
+  if a.c != b.c {
+    if a.c > b.c { -1 } else { 1 }
+  } else if a.v != b.v {
+    if a.v < b.v { -1 } else { 1 }
+  } else { 0 }
+}
+
+fn line(): string {
+  match readLine() {
+    Some(s) => s
+    None => ""
+  }
+}
+
+fn main() {
+  let k = parseInt(line().trim()).or(0)
+  let nums = line().words()
+  var counts: Map<int, int> = newMap()
+  for w in nums {
+    match parseInt(w.trim()) {
+      Some(n) => counts.set(n, counts.getOr(n, 0) + 1)
+      None => {}
+    }
+  }
+  var es: E[] = []
+  for v, c in counts {
+    es.push(E { v: v, c: c })
+  }
+  es = sort(es)
+  let n = min(k, es.len)
+  var out: string[] = []
+  for i in 0..n {
+    out.push(str(es[i].v))
+  }
+  print(join(out, " "))
+}

@@ -1,0 +1,22 @@
+fn main() {
+  var nums: int[] = []
+  loop {
+    match readLine() {
+      Some(line) => {
+        for w in line.words() {
+          match parseInt(w) {
+            Some(n) => nums.push(n)
+            None => {}
+          }
+        }
+      }
+      None => break
+    }
+    if nums.len >= 2 { break }
+  }
+  let a = i64(nums[0])
+  let b = i64(nums[1])
+  let n = b - a + i64(1)
+  let s = (a + b) * n / i64(2)
+  print(s)
+}

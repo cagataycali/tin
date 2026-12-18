@@ -1,0 +1,6 @@
+error: cannot infer the type parameter T of Tree here
+ --> infer.tin:4:16
+  |
+4 |   let t = Node(Leaf, "a", Leaf)
+  |                ^^^^
+  = note: nothing here says what T is; write the full type: `let x: Tree<...> = ...`

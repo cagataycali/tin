@@ -1,0 +1,12 @@
+fn main() {
+  let line = readLine().or("")
+  var seen: Set<char> = newSet()
+  var out: char[] = []
+  for c in line.chars() {
+    if !seen.has(c) {
+      seen.add(c)
+      out.push(c)
+    }
+  }
+  print(fromChars(out))
+}

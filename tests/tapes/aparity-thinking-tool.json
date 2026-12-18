@@ -1,0 +1,72 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "af1de235d4f75151",
+   "agent": "A",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_01C2ukR9ndEDPQwSBPftSD41",
+      "name": "mul",
+      "input": {
+       "a": 17,
+       "b": 23
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 764,
+    "outputTokens": 124,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "thinking",
+      "thinking": "The user is asking me to multiply 17 times 23 using the available tool. I have the `mul` function available that takes two integers as parameters. I should call it with a=17 and b=23.",
+      "signature": "Ep8DCoQBCBMQARgCKkBHlaqzNlsc94zm+B0i7jRK2Bwll+QfW8kLsRz7eBFfS2Fal34d+Wyj6sE1r6RXN8+4yOo0ak5KmLEtdihUY36mMhljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxOABCCHRoaW5raW5nWgw5NDc5NTE1NTk1NDmoAffI7NcGEgx9zCdxCvwxum1ubEEaDAVmJGDy5NW/lUXtyiIwDJ18h+xCYVoNt3T6Lhc5MrWc4O/87fhsOqb5nOVuorw8vZL1SKIEgHDZ7ul04wpkKscBeKvQJQCwL/SZ+GM8urVlDgdwf+8X0HrBbcugUbTeJFYdD3ulV4ksEIGW+2kM/gR/2SaX7Z5+bHS4xC52QzAVMdByFPOxxBHkTLmFWHotTYXSSYVYMWxACBZk/JQCodqhGvcDSxKUQOBy3p7tGDjGTU3uZ+tkRIExU0weTsvd+WDv7NYTMjyWNMrIhEBxUAs6aUCJF97fYQ5LpGkYk8OffLobzQET8QPeXOng45uNVRpzuuPVzJoOZk/8wBzMgOlPUoBJ9EqJJhgB"
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_01C2ukR9ndEDPQwSBPftSD41",
+      "name": "mul",
+      "input": {
+       "a": 17,
+       "b": 23
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "33507ebe35239330",
+   "agent": "A",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "17 times 23 is **391**."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 908,
+    "outputTokens": 40,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "thinking",
+      "thinking": "The function returned 391, which is the correct result of 17 × 23.",
+      "signature": "EqoCCoQBCBMQARgCKkBWLkoBAoXLqQFh2NaBRK+2NQ5amv8JfHSRgOCV7o0BPuZ5WJ+XCk28Qv/QQyAjB3WfVif1L+M6AUI6iFf4BqpuMhljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxOABCCHRoaW5raW5nWgw5NDc5NTE1NTk1NDmoAfjI7NcGEgyC9O673jdTkncCjqwaDAmoGt5ZgVyE440KHyIwGOwWnMQ7y+9KVmRhojBLO7aj2aItM+Ng56vV1rUIDs6o2DbL3YXz+nxMk8QwU3eqKlMjOJ0R5qR+7tsfoTqLwYi8OhhzGj5SbrGLB3Sf4wzE1uVexGF7C/mlAabxlDV78v9GrCv9TtZN9d21Kx0pO2zQNBzIyKMzZmYmJjR8Snr9TXKBwxgB"
+     },
+     {
+      "type": "text",
+      "text": "17 times 23 is **391**."
+     }
+    ]
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

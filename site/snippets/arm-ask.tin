@@ -1,0 +1,8 @@
+robot Arm = so101
+agent Pilot { model: "mock" }
+
+fn main() {
+  var arm = Arm()
+  print(arm.ask(Pilot,
+    "robot_reach 'elbow_flex' 1.0 in 0.1s"))
+}

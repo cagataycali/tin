@@ -1,0 +1,3 @@
+agent A { model: "mock" }
+fn go(u: string) { match fetch(u) { Ok(b) => print(b), Err(e) => print(e) } }
+fn main() { go(A("url?")) }

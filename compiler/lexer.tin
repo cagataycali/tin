@@ -1,0 +1,616 @@
+// The Tin lexer, written in Tin: source text -> tokens.
+//
+// A port of src/lexer.ts. tests/selfhost-lexer.test.ts runs both on the whole corpus and
+// requires the same tokens, values, docs and errors (notes and fixes included).
+// The only difference is that positions here count UTF-8 bytes, where the TS lexer counts
+// UTF-16 code units; the test converts before comparing.
+//
+// Like the TS lexer: newlines are not tokens (each token knows if one came before it),
+// strings are split into literal parts and {expr} holes holding their own tokens,
+// `///` doc comments attach to the next token, and 250ms / 135Hz are unit literals.
+
+import "./unicode.tin"
+import "./text.tin"
+
+/// A format spec after a hole's top-level ':' ("{x:.2}"), for the hole at parts index `at`.
+type Spec = { at: int, text: string, s: int, e: int }
+
+type Part =
+  | Lit(string)
+  | Hole(Tok[])
+
+type Kind =
+  | KInt
+  | KFloat
+  | KDuration
+  | KFrequency
+  | KAngle
+  | KStr
+  | KChar
+  | KIdent
+  | KKw
+  | KOp
+  | KEof
+
+/// The kind as src/lexer.ts names it.
+fn kindName(k: Kind): string => match k {
+  KInt => "int"
+  KFloat => "float"
+  KDuration => "duration"
+  KFrequency => "frequency"
+  KAngle => "angle"
+  KStr => "str"
+  KChar => "char"
+  KIdent => "ident"
+  KKw => "kw"
+  KOp => "op"
+  KEof => "eof"
+}
+
+/// val is the value as text: the exact integer for int, the code point for char,
+/// the float for float/duration (milliseconds)/frequency (hertz), "" otherwise.
+type Tok = {
+  kind: Kind,
+  text: string,
+  s: int,
+  e: int,
+  nl: bool,
+  val: string,
+  /// the value of a float, duration (ms) or frequency (Hz)
+  num: float,
+  parts: Part[],
+  specs: Spec[],
+  hasDoc: bool,
+  doc: string,
+}
+
+/// A source edit that would resolve an error: replace s..e with text.
+type Fix = { s: int, e: int, text: string, label: string, placeholder: string }
+
+type LexErr = { msg: string, s: int, e: int, notes: string[], fix: Option<Fix> }
+
+fn isKeyword(s: string): bool => match s {
+  "fn" | "let" | "var" | "type" | "if" | "else" | "while" | "for" | "in" | "match" => true
+  "return" | "break" | "continue" | "true" | "false" | "spawn" | "await" | "tool" | "agent" => true
+  _ => false
+}
+
+/// The operator at byte i, "" if none: the first in the TS lexer's list that matches.
+fn opAt(src: string, i: int): string {
+  let ops = [
+    "|>", "=>", "==", "!=", "<=", ">=", "&&", "||", "..", "+=", "-=", "*=", "/=",
+    "+", "-", "*", "/", "%", "<", ">", "=", "!", "&", "^", "(", ")", "\{", "}", "[", "]",
+    ",", ":", ";", ".", "|", "?",
+  ]
+  for op in ops {
+    if startsAt(src, op, i) { return op }
+  }
+  ""
+}
+
+// (A top-level `let` holds only literal constants, so these tables are functions.)
+fn durationUnits(): string[] => ["us", "ms", "min", "s", "h"]
+fn durationMs(k: int): float => [0.001, 1.0, 60000.0, 1000.0, 3600000.0][k]
+fn frequencyUnits(): string[] => ["Hz", "kHz", "MHz"]
+fn frequencyHz(k: int): float => [1.0, 1000.0, 1000000.0][k]
+fn angleUnits(): string[] => ["rad", "deg"]
+fn angleRad(k: int): float => [1.0, 0.017453292519943295][k]
+
+// ── bytes ────────────────────────────────────────────────────────────────
+
+/// The byte at i, or -1 outside the string (where the TS lexer reads `undefined`).
+fn bat(src: string, i: int): int => if i < 0 || i >= src.len { -1 } else { src.byteAt(i) }
+
+fn isDigitB(c: int): bool => c >= int('0') && c <= int('9')
+fn isIdentStartB(c: int): bool => (c >= int('a') && c <= int('z')) || (c >= int('A') && c <= int('Z')) || c == int('_')
+fn isIdentB(c: int): bool => isIdentStartB(c) || isDigitB(c)
+fn isHexB(c: int): bool => isDigitB(c) || (c >= int('a') && c <= int('f')) || (c >= int('A') && c <= int('F'))
+fn hexVal(c: int): int => if isDigitB(c) { c - 48 } else if c >= int('a') { c - 87 } else { c - 55 }
+
+/// Bytes in the UTF-8 character that starts with byte b.
+fn utf8Len(b: int): int => if b < 128 { 1 } else if b < 224 { 2 } else if b < 240 { 3 } else { 4 }
+
+/// The code point of the character starting at byte i (-1 past the end).
+fn cpAt(src: string, i: int): int {
+  let b = bat(src, i)
+  if b < 0 { return -1 }
+  if b < 128 { return b }
+  let n = utf8Len(b)
+  var cp = if n == 2 { b & 31 } else if n == 3 { b & 15 } else { b & 7 }
+  var k = 1
+  while k < n {
+    cp = cp.shl(6) | (bat(src, i + k) & 63)
+    k += 1
+  }
+  cp
+}
+
+/// The character starting at byte i, as a string.
+fn charStr(src: string, i: int): string => src.slice(i, i + utf8Len(bat(src, i)))
+
+fn startsAt(src: string, sub: string, at: int): bool {
+  if at < 0 || at + sub.len > src.len { return false }
+  var k = 0
+  while k < sub.len {
+    if src.byteAt(at + k) != sub.byteAt(k) { return false }
+    k += 1
+  }
+  true
+}
+
+/// The first byte position >= from where sub starts, or -1.
+fn findFrom(src: string, sub: string, from: int): int {
+  var i = max(0, from)
+  while i + sub.len <= src.len {
+    if startsAt(src, sub, i) { return i }
+    i += 1
+  }
+  -1
+}
+
+fn without(s: string, b: int): string {
+  var out = ""
+  var run = 0
+  var i = 0
+  while i < s.len {
+    if s.byteAt(i) == b {
+      out += s.slice(run, i)
+      run = i + 1
+    }
+    i += 1
+  }
+  out + s.slice(run, s.len)
+}
+
+/// JavaScript's String.prototype.trim: WhiteSpace and LineTerminator code points.
+fn isJsSpace(cp: int): bool {
+  cp == 9 || cp == 10 || cp == 11 || cp == 12 || cp == 13 || cp == 32 || cp == 160 || cp == 5760 ||
+    (cp >= 8192 && cp <= 8202) || cp == 8232 || cp == 8233 || cp == 8239 || cp == 8287 || cp == 12288 || cp == 65279
+}
+
+fn jsTrim(s: string): string {
+  var a = 0
+  while a < s.len && isJsSpace(cpAt(s, a)) { a += utf8Len(s.byteAt(a)) }
+  var b = s.len
+  while b > a {
+    var p = b - 1
+    while p > a && s.byteAt(p) >= 128 && s.byteAt(p) < 192 { p -= 1 }
+    if !isJsSpace(cpAt(s, p)) { break }
+    b = p
+  }
+  s.slice(a, b)
+}
+
+/// Decimal digits without leading zeros ("0" for zero).
+fn stripZeros(d: string): string {
+  var k = 0
+  while k < d.len - 1 && d.byteAt(k) == int('0') { k += 1 }
+  d.slice(k, d.len)
+}
+
+/// a > b for decimal digit strings without leading zeros.
+fn digitsGreater(a: string, b: string): bool => if a.len != b.len { a.len > b.len } else { a > b }
+
+// ── errors and tokens ─────────────────────────────────────────────────────
+
+fn lexErr(msg: string, s: int, e: int, notes: string[]): LexErr => LexErr { msg, s, e, notes, fix: None }
+
+fn tok(kind: Kind, text: string, s: int, e: int, val: string): Tok =>
+  Tok { kind, text, s, e, nl: false, val, num: 0.0, parts: [], specs: [], hasDoc: false, doc: "" }
+
+/// The lexer's running state: tokens so far, a newline seen since the last token, pending docs.
+type LexState = { toks: Tok[], nl: bool, doc: string[] }
+
+fn pushTok(st: inout LexState, t: Tok) {
+  var u = t
+  u.nl = st.nl
+  if st.doc.len > 0 {
+    u.hasDoc = true
+    u.doc = join(st.doc, "\n")
+    st.doc = []
+  }
+  st.toks.push(u)
+  st.nl = false
+}
+
+/// The unit that starts at byte j and is not followed by a letter, digit or _ (-1 if none).
+fn unitAt(src: string, j: int, units: string[]): int {
+  var k = 0
+  while k < units.len {
+    let u = units[k]
+    if startsAt(src, u, j) && !isIdentB(bat(src, j + u.len)) { return k }
+    k += 1
+  }
+  -1
+}
+
+/// `\u{hex}` at src[j] == '\\': the code point and the length of `u{...}`, or (-1, 0) when malformed.
+/// The TS lexer runs a regex on the 9 characters after the backslash; so does this.
+fn unicodeEscape(src: string, j: int): (int, int) {
+  let lim = min(j + 10, src.len)
+  if bat(src, j + 1) != int('u') || j + 2 >= lim || bat(src, j + 2) != int('{') { return (-1, 0) }
+  var k = j + 3
+  var cp = 0
+  while k < lim && k - (j + 3) < 6 && isHexB(src.byteAt(k)) {
+    cp = cp * 16 + hexVal(src.byteAt(k))
+    k += 1
+  }
+  let n = k - (j + 3)
+  if n == 0 || k >= lim || src.byteAt(k) != int('}') { return (-1, 0) }
+  (cp, n + 3)
+}
+
+fn badCp(cp: int): bool => cp > 1114111 || (cp >= 55296 && cp <= 57343)
+
+/// What the TS lexer prints for `src[j]`: the character, or "undefined" past the end.
+fn shown(src: string, j: int): string => if bat(src, j) < 0 { "undefined" } else { charStr(src, j) }
+
+fn tokenize(src: string, from: int, to: int): Result<Tok[], LexErr> {
+  var st = LexState { toks: [], nl: false, doc: [] }
+  var i = from
+
+  while i < to {
+    let c = src.byteAt(i)
+    if c == int('\n') {
+      st.nl = true
+      i += 1
+      continue
+    }
+    if c == int(' ') || c == int('\t') || c == int('\r') {
+      i += 1
+      continue
+    }
+    if c == int('/') && bat(src, i + 1) == int('/') {
+      var j = i
+      while j < to && src.byteAt(j) != int('\n') { j += 1 }
+      if bat(src, i + 2) == int('/') { st.doc.push(jsTrim(src.slice(i + 3, j))) }
+      i = j
+      continue
+    }
+    if c == int('/') && bat(src, i + 1) == int('*') {
+      let j = findFrom(src, "*/", i + 2)
+      if j < 0 || j >= to { return Err(lexErr("unterminated block comment", i, i + 2, ["a /* comment ends with */: add it where the comment stops, or use // for one line"])) }
+      if findFrom(src.slice(i, j), "\n", 0) >= 0 { st.nl = true }
+      i = j + 2
+      continue
+    }
+    if isDigitB(c) {
+      var j = i
+      var isFloat = false
+      if c == int('0') && (bat(src, i + 1) == int('x') || bat(src, i + 1) == int('X')) {
+        j = i + 2
+        while j < to && (isHexB(src.byteAt(j)) || src.byteAt(j) == int('_')) { j += 1 }
+        let digits = without(src.slice(i + 2, j), 95)
+        if digits == "" { return Err(lexErr("expected hex digits after 0x", i, j, ["a hex literal is 0x and the digits 0-9 a-f: 0xff, 0x1F"])) }
+        if isIdentB(bat(src, j)) { return Err(lexErr("'{shown(src, j)}' is not a hex digit", j, j + 1, [])) }
+        var k = 0
+        while k < digits.len - 1 && digits.byteAt(k) == int('0') { k += 1 }
+        let sig = digits.slice(k, digits.len)
+        if sig.len > 16 || (sig.len == 16 && hexVal(sig.byteAt(0)) > 7) {
+          return Err(lexErr("hex literal does not fit in i64", i, j, ["the largest i64 is 0x7fff_ffff_ffff_ffff; there is no unsigned integer yet"]))
+        }
+        var v: i64 = i64(0)
+        var q = 0
+        while q < sig.len {
+          v = v * i64(16) + i64(hexVal(sig.byteAt(q)))
+          q += 1
+        }
+        pushTok(&st, tok(KInt, src.slice(i, j), i, j, "{v}"))
+        i = j
+        continue
+      }
+      while j < to && (isDigitB(src.byteAt(j)) || src.byteAt(j) == int('_')) { j += 1 }
+      if bat(src, j) == int('.') && isDigitB(bat(src, j + 1)) {
+        isFloat = true
+        j += 1
+        while j < to && (isDigitB(src.byteAt(j)) || src.byteAt(j) == int('_')) { j += 1 }
+      }
+      let ex = bat(src, j)
+      if (ex == int('e') || ex == int('E')) && (isDigitB(bat(src, j + 1)) || ((bat(src, j + 1) == int('-') || bat(src, j + 1) == int('+')) && isDigitB(bat(src, j + 2)))) {
+        isFloat = true
+        j += 2
+        while j < to && isDigitB(src.byteAt(j)) { j += 1 }
+      }
+      let num = without(src.slice(i, j), 95)
+      let fv = parseFloat(num).or(0.0)
+      let unit = unitAt(src, j, durationUnits())
+      let freq = unitAt(src, j, frequencyUnits())
+      let ang = unitAt(src, j, angleUnits())
+      if ang >= 0 {
+        let e = j + angleUnits()[ang].len
+        var t = tok(KAngle, src.slice(i, e), i, e, "{fv * angleRad(ang)}")
+        t.num = fv * angleRad(ang)
+        pushTok(&st, t)
+        i = e
+        continue
+      }
+      if freq >= 0 {
+        let e = j + frequencyUnits()[freq].len
+        var t = tok(KFrequency, src.slice(i, e), i, e, "{fv * frequencyHz(freq)}")
+        t.num = fv * frequencyHz(freq)
+        pushTok(&st, t)
+        i = e
+        continue
+      }
+      if unit >= 0 {
+        let e = j + durationUnits()[unit].len
+        var t = tok(KDuration, src.slice(i, e), i, e, "{fv * durationMs(unit)}")
+        t.num = fv * durationMs(unit)
+        pushTok(&st, t)
+        i = e
+        continue
+      }
+      if isIdentStartB(bat(src, j)) {
+        return Err(lexErr("unexpected '{shown(src, j)}' after number", j, j + 1, ["duration units are us, ms, s, min and h; frequency units are Hz, kHz and MHz; angle units are rad and deg"]))
+      }
+      // 9223372036854775808 is let through so that the smallest i64 can be written; the parser
+      // rejects it anywhere else
+      if !isFloat && digitsGreater(stripZeros(num), "9223372036854775808") {
+        return Err(lexErr("integer literal does not fit in i64", i, j, []))
+      }
+      if isFloat {
+        var t = tok(KFloat, src.slice(i, j), i, j, "{fv}")
+        t.num = fv
+        pushTok(&st, t)
+      } else {
+        pushTok(&st, tok(KInt, src.slice(i, j), i, j, stripZeros(num)))
+      }
+      i = j
+      continue
+    }
+    if c == int('r') && (bat(src, i + 1) == int('"') || (bat(src, i + 1) == int('#') && bat(src, i + 2) == int('"'))) {
+      // r"C:\dir\{x}" is raw: no escapes, no {interpolation}, may span lines; r#"..."# may hold "
+      let hash = bat(src, i + 1) == int('#')
+      let open = if hash { 3 } else { 2 }
+      let close = if hash { "\"#" } else { "\"" }
+      let j = findFrom(src, close, i + open)
+      if j < 0 || j + close.len > to {
+        let note = if hash { "a r#\"...\"# string ends at the next \"#" } else { "a r\"...\" string ends at the next \"; write r#\"...\"# for text that holds a \"" }
+        return Err(lexErr("unterminated raw string", i, i + open, [note]))
+      }
+      var t = tok(KStr, src.slice(i, j + close.len), i, j + close.len, "")
+      t.parts = [Lit(src.slice(i + open, j))]
+      pushTok(&st, t)
+      i = j + close.len
+      continue
+    }
+    if isIdentStartB(c) {
+      var j = i
+      while j < to && isIdentB(src.byteAt(j)) { j += 1 }
+      let text = src.slice(i, j)
+      pushTok(&st, tok(if isKeyword(text) { KKw } else { KIdent }, text, i, j, ""))
+      i = j
+      continue
+    }
+    if c == int('"') {
+      var parts: Part[] = []
+      var specs: Spec[] = []
+      var cur = ""
+      var j = i + 1
+      while true {
+        if j >= to { return Err(lexErr("unterminated string", i, i + 1, ["add the closing \" where the text ends"])) }
+        let ch = src.byteAt(j)
+        if ch == int('"') { break }
+        if ch == int('\n') { return Err(lexErr("unterminated string (strings cannot span lines; use \\n)", i, j, ["add the closing \" where the text ends; a string over several lines joins parts with +, or puts \\n in one"])) }
+        if ch == int('\\') {
+          let n = bat(src, j + 1)
+          if n == int('u') {
+            // \u{e9}: a Unicode code point in hex
+            let (cp, mlen) = unicodeEscape(src, j)
+            if mlen == 0 || badCp(cp) {
+              return Err(lexErr("a \\u escape is \\u\{hex}, a Unicode code point such as \\u\{e9} or \\u\{1F600}", j, j + 2 + (if mlen > 0 { mlen - 1 } else { 0 }), []))
+            }
+            cur += "{char(cp)}"
+            j += 1 + mlen
+            continue
+          }
+          let esc = if n == int('n') { "\n" } else if n == int('t') { "\t" } else if n == int('r') { "\r" } else if n == int('0') { "\0" }
+          else if n == int('\\') { "\\" } else if n == int('"') { "\"" } else if n == int('{') { "\{" } else if n == int('}') { "\}" } else { "" }
+          if esc == "" {
+            let e = if n < 0 { j + 2 } else { j + 1 + utf8Len(n) }
+            return Err(lexErr("unknown escape \\{shown(src, j + 1)}", j, e, ["the escapes are \\n \\t \\r \\0 \\\\ \\\" \\\{ \\\} and \\u\{hex}"]))
+          }
+          cur += esc
+          j += 2
+          continue
+        }
+        if ch == int('{') {
+          // find the matching brace, skipping nested strings
+          var depth = 1
+          var k = j + 1
+          while k < to && depth > 0 {
+            let b = src.byteAt(k)
+            if b == int('"') {
+              k += 1
+              while k < to && src.byteAt(k) != int('"') { k += if src.byteAt(k) == int('\\') { 2 } else { 1 } }
+            } else if b == int('{') { depth += 1 } else if b == int('}') { depth -= 1 }
+            if depth > 0 { k += 1 }
+          }
+          if depth != 0 { return Err(lexErr("unterminated \{interpolation} in string", j, j + 1, [])) }
+          if cur != "" { parts.push(Lit(cur)) }
+          cur = ""
+          // {x:.2}: a ':' outside any brackets or strings starts a format spec
+          var colon = -1
+          var d = 0
+          var q = j + 1
+          while q < k {
+            let b = src.byteAt(q)
+            if b == int('"') || b == int('\'') {
+              q += 1
+              while q < k && src.byteAt(q) != b { q += if src.byteAt(q) == int('\\') { 2 } else { 1 } }
+            } else if b == int('(') || b == int('[') || b == int('{') { d += 1 }
+            else if b == int(')') || b == int(']') || b == int('}') { d -= 1 }
+            else if b == int(':') && d == 0 { colon = q }
+            q += 1
+          }
+          let inner = match tokenize(src, j + 1, if colon >= 0 { colon } else { k }) {
+            Ok(ts) => ts
+            Err(e) => {
+              var notes = e.notes
+              notes.push("this is inside \{...} in a string, which is an interpolation; for a literal brace write \\\{")
+              var fix = e.fix
+              // text that starts with \" cannot be code (JSON in a string): the brace is literal
+              if fix.isNone() && src.slice(j + 1, k).trimStart().startsWith("\\") { fix = Some(Fix { s: j, e: j + 1, text: "\\\{", label: "escape the brace", placeholder: "" }) }
+              return Err(LexErr { msg: e.msg, s: e.s, e: e.e, notes, fix })
+            }
+          }
+          if inner.len <= 1 {
+            // a "{}" in a string that arguments or .format() follow is another language's slot, not text
+            var after = k + 1
+            while after < to && src.byteAt(after) != int('"') { after += if src.byteAt(after) == int('\\') { 2 } else { 1 } }
+            after += 1
+            while after < to && src.byteAt(after) == int(' ') { after += 1 }
+            let slot = bat(src, after) == int(',') || startsAt(src, ".format", after)
+            let fix: Option<Fix> = if slot { None } else { Some(Fix { s: j, e: k + 1, text: "\\\{\\}", label: "escape the braces", placeholder: "" }) }
+            return Err(LexErr { msg: "empty \{} in string; write \\\{ for a literal brace", s: j, e: k + 1, notes: ["\{x} puts the value of x in the string; a \{} with nothing in it is a mistake"], fix })
+          }
+          // "{" + base + "}" (JavaScript): the { starts an interpolation, so this is one string whose hole is the text " + base + "
+          if inner.len == 2 && inner[0].kind == KStr && inner[0].text.startsWith("\"") && inner[0].text.len >= 2 {
+            let body = inner[0].text.slice(1, inner[0].text.len - 1)
+            if body.trimStart().startsWith("+") || body.trimEnd().endsWith("+") {
+              return Err(LexErr { msg: "this \{ starts an \{interpolation}, so the + inside it is text, not code", s: j, e: k + 1, notes: ["for a literal brace write \\\{ (and \\} to close)"], fix: Some(Fix { s: j, e: j + 1, text: "\\\{", label: "escape the brace", placeholder: "" }) })
+            }
+          }
+          if colon >= 0 { specs.push(Spec { at: parts.len, text: src.slice(colon + 1, k), s: colon + 1, e: k }) }
+          parts.push(Hole(inner))
+          j = k + 1
+          continue
+        }
+        let w = utf8Len(ch)
+        cur += src.slice(j, j + w)
+        j += w
+      }
+      if cur != "" || parts.len == 0 { parts.push(Lit(cur)) }
+      var t = tok(KStr, src.slice(i, j + 1), i, j + 1, "")
+      t.parts = parts
+      t.specs = specs
+      pushTok(&st, t)
+      i = j + 1
+      continue
+    }
+    if c == int('\'') {
+      // 'a', '\n', '\u{1F600}': one Unicode character, a char
+      var j = i + 1
+      var cp = 0
+      if bat(src, j) == int('\\') {
+        let n = bat(src, j + 1)
+        if n == int('u') {
+          let (v, mlen) = unicodeEscape(src, j)
+          if mlen == 0 || badCp(v) { return Err(lexErr("a \\u escape is \\u\{hex}, a Unicode code point such as '\\u\{e9}'", j, j + 2, [])) }
+          cp = v
+          j += 1 + mlen
+        } else {
+          cp = if n == int('n') { 10 } else if n == int('t') { 9 } else if n == int('r') { 13 } else if n == int('0') { 0 }
+          else if n == int('\\') { 92 } else if n == int('\'') { 39 } else if n == int('"') { 34 } else { -1 }
+          if cp < 0 {
+            let e = if n < 0 { j + 2 } else { j + 1 + utf8Len(n) }
+            return Err(lexErr("unknown escape \\{shown(src, j + 1)}", j, e, ["the escapes in a char are \\n \\t \\r \\0 \\\\ \\' and \\u\{hex}"]))
+          }
+          j += 2
+        }
+      } else {
+        let ch = cpAt(src, j)
+        if ch < 0 || ch == int('\'') || ch == int('\n') {
+          return Err(lexErr("a char is one character in single quotes: 'a'", i, i + 1, ["text goes in double quotes: \"hello\""]))
+        }
+        cp = ch
+        j += utf8Len(src.byteAt(j))
+      }
+      if bat(src, j) != int('\'') {
+        var k = j
+        while k < to && src.byteAt(k) != int('\'') && src.byteAt(k) != int('\n') { k += 1 }
+        let closed = bat(src, k) == int('\'')
+        let inside = src.slice(i + 1, k)
+        // the same text in double quotes: braces escaped, as single-quoted text never interpolates; a backslash would be
+        // read twice, so there is no fix then
+        let fix = if closed && !inside.contains("\\") { Some(Fix { s: i, e: k + 1, text: jsonStr(inside).replace("\{", "\\\{").replace("}", "\\}"), label: "make it a string", placeholder: "" }) } else { None }
+        return Err(LexErr { msg: "a char holds one character; text goes in double quotes", s: i, e: if closed { k + 1 } else { j }, notes: ["\"{inside}\" is a string"], fix })
+      }
+      pushTok(&st, tok(KChar, src.slice(i, j + 1), i, j + 1, "{cp}"))
+      i = j + 1
+      continue
+    }
+    let op = opAt(src, i)
+    if op == "" {
+      let cp = cpAt(src, i)
+      let ch = charStr(src, i)
+      let e = i + ch.len
+      // text pasted from a document or a chat: curly quotes around a string
+      if cp == int('\u{201c}') || cp == int('\u{201d}') {
+        var k = i + 3
+        while k < src.len && !startsAt(src, "\u{201c}", k) && !startsAt(src, "\u{201d}", k) && src.byteAt(k) != int('\n') { k += 1 }
+        let found = k < src.len
+        let body = if found { src.slice(i + 3, k) } else { "" }
+        let fix = if found && src.byteAt(k) != int('\n') && !body.contains("\"") && !body.contains("\\") { Some(Fix { s: i, e: k + 3, text: "\"" + body + "\"", label: "use straight quotes", placeholder: "" }) } else { None }
+        return Err(LexErr { msg: "unexpected character '{ch}': strings use straight double quotes \"...\"", s: i, e, notes: [], fix })
+      }
+      if cp == int('\u{2018}') || cp == int('\u{2019}') { return Err(lexErr("unexpected character '{ch}': a char uses straight single quotes 'x', a string \"...\"", i, e, [])) }
+      if isUnicodeLetter(cp) {
+        return Err(lexErr("unexpected character '{ch}'", i, e, ["names are ASCII letters, digits and _; text in any language goes in a string: \"" + ch + "\""]))
+      }
+      return Err(lexErr("unexpected character '{ch}'", i, e, [strayNote(ch)]))
+    }
+    pushTok(&st, tok(KOp, op, i, i + op.len, ""))
+    i += op.len
+  }
+  var eof = tok(KEof, "<end>", to, to, "")
+  eof.nl = true
+  st.toks.push(eof)
+  Ok(st.toks)
+}
+
+// ── the token dump both lexers print (tests/selfhost-lexer.test.ts has the TS side) ──
+
+fn dumpToks(toks: Tok[], ind: string, out: inout string[]) {
+  for t in toks {
+    var line = "{ind}T {kindName(t.kind)} {t.s} {t.e} {if t.nl { 1 } else { 0 }} {jsonStr(t.text)}"
+    if t.val != "" { line += " v={t.val}" }
+    if t.hasDoc { line += " doc={jsonStr(t.doc)}" }
+    out.push(line)
+    var p = 0
+    while p < t.parts.len {
+      match t.parts[p] {
+        Lit(s) => out.push("{ind}  P {jsonStr(s)}")
+        Hole(inner) => {
+          var h = "{ind}  H"
+          for sp in t.specs {
+            if sp.at == p { h += " spec {sp.s} {sp.e} {jsonStr(sp.text)}" }
+          }
+          out.push(h)
+          dumpToks(inner, ind + "    ", &out)
+          out.push("{ind}  /H")
+        }
+      }
+      p += 1
+    }
+  }
+}
+
+fn dumpErr(e: LexErr, out: inout string[]) {
+  out.push("E {e.s} {e.e} {jsonStr(e.msg)}")
+  for n in e.notes { out.push("N {jsonStr(n)}") }
+  match e.fix {
+    Some(f) => out.push("F {f.s} {f.e} {jsonStr(f.text)} {jsonStr(f.label)}")
+    None => {}
+  }
+}
+
+/// Lex one source and return its dump.
+fn lexDump(src: string): string {
+  var out: string[] = []
+  match tokenize(src, 0, src.len) {
+    Ok(toks) => dumpToks(toks, "", &out)
+    Err(e) => dumpErr(e, &out)
+  }
+  join(out, "\n")
+}
+
+/// Why a character that is not Tin syntax might be there, and what Tin writes instead.
+fn strayNote(ch: string): string {
+  if ch == "$" { return "Tin has no $: a string puts a value in with \{x}, and names are letters, digits and _" }
+  if ch == "#" { return "a comment starts with //" }
+  if ch == "`" { return "a string uses double quotes \"...\"; every string interpolates \{x}" }
+  if ch == "@" { return "Tin has no @ annotations: a tool is `tool fn`, an approval `guarded tool fn`" }
+  if ch == "\\" { return "a backslash goes only inside a string or a char, as an escape like \\n" }
+  "this character is not part of Tin's syntax; text goes in a string \"...\""
+}

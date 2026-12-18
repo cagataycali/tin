@@ -1,0 +1,39 @@
+import "std/url"
+fn mainUrl() {
+  let u = url.parse("HTTPS://User@API.Example.com:8443?x=1#frag").unwrap()
+  print(u)
+  print(u.host)
+  print(u.port)
+  print(u.origin())
+  let v = url.parse("https://api.example.com/search").unwrap().withQuery("q", "tin & rust/€").withQuery("page", "2")
+  print(v.text())
+  print(v.param("q"))
+  print(v.params())
+  print(url.parse(v.text()).unwrap() == v)
+  print(url.parse("https://x.y").unwrap().withPath(["a b", "../etc"]).text())
+  print(url.parse("mailto:ada@example.com").unwrap().path)
+  print(url.parse("http://[::1]:80/a").unwrap().host)
+  print(url.parse("example.com/x").mapErr(e => "E " + e))
+  print(url.parse("https://a b").mapErr(e => "E " + e))
+  print(url.parse("https://a:99999/").mapErr(e => "E " + e))
+  print(url.parse("https:/x").mapErr(e => "E " + e))
+  print(url.decode("%E2%82%AC+%"))
+  print(url.encode("a b+c/é"))
+}
+type Ev = { kind: string, n: int }
+fn mainJsonl() {
+  let text = "\{\"kind\": \"a\", \"n\": 1}\n\n\{\"kind\": \"b\", \"n\": 2}\r\n"
+  let evs: Result<Ev[], string> = fromJsonl(text)
+  print(evs)
+  let bad: Result<Ev[], string> = fromJsonl("\{\"kind\": \"a\", \"n\": 1}\n\{\"kind\": \"b\", \"n\": \"2\"}\n")
+  print(bad)
+  let broken: Result<Ev[], string> = fromJsonl("\{\"kind\": \"a\"\n")
+  print(broken)
+  let js = parseJsonl(text).unwrap()
+  print(js.len)
+  print(toJsonl(js))
+}
+fn main() {
+  mainUrl()
+  mainJsonl()
+}

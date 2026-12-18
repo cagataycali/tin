@@ -1,0 +1,74 @@
+// Structured logging: a level, a message and key/value fields per line, as text or as JSON lines, on stderr.
+// Reaches output (eprint) and clock (the timestamp).
+import "std/time"
+
+type Level = | Debug | Info | Warn | Error
+
+fn Level.rank(l: Level): int => match l { Debug => 0, Info => 1, Warn => 2, Error => 3 }
+fn Level.name(l: Level): string => match l { Debug => "debug", Info => "info", Warn => "warn", Error => "error" }
+
+/// A logger: lines below `min` are dropped; `json` picks JSON lines over text; `fields` go on every line.
+type Logger = { min: Level, json: bool, fields: (string, string)[] }
+
+/// Text lines at Info and above.
+fn text(): Logger => Logger { min: Info, json: false, fields: [] }
+
+/// JSON lines at Info and above (one object per line, for log collectors).
+fn json(): Logger => Logger { min: Info, json: true, fields: [] }
+
+/// The level for a name like "debug" or "WARN" (from LOG_LEVEL, say); Info for anything else.
+fn levelOf(name: string): Level {
+  let n = name.lower()
+  if n == "debug" { Debug } else if n == "warn" || n == "warning" { Warn } else if n == "error" { Error } else { Info }
+}
+
+/// The same logger with a lower or higher threshold.
+fn Logger.at(l: Logger, min: Level): Logger => Logger { min: min, json: l.json, fields: l.fields }
+
+/// The same logger with more fields on every line (a request id, a user).
+fn Logger.with(l: Logger, fields: (string, string)[]): Logger => Logger { min: l.min, json: l.json, fields: l.fields.concat(fields) }
+
+fn quoteIfNeeded(v: string): string => if v == "" || v.contains(" ") || v.contains("=") || v.contains("\"") { jsonQuote(v) } else { v }
+
+/// One line, as it would be written (no trailing newline). `ts` is the timestamp text.
+fn Logger.format(l: Logger, ts: string, level: Level, msg: string, fields: (string, string)[]): string {
+  let all = l.fields.concat(fields)
+  if l.json {
+    var parts = ["\"ts\":{jsonQuote(ts)}", "\"level\":\"{level.name()}\"", "\"msg\":{jsonQuote(msg)}"]
+    for kv in all { parts.push("{jsonQuote(kv.0)}:{jsonQuote(kv.1)}") }
+    "\{" + join(parts, ",") + "\}"
+  } else {
+    var s = "{ts} {level.name().upper().padRight(5, " ")} {msg}"
+    for kv in all { s = s + " {kv.0}={quoteIfNeeded(kv.1)}" }
+    s
+  }
+}
+
+/// Write one line to stderr, if `level` is at or above the threshold.
+fn Logger.log(l: Logger, level: Level, msg: string, fields: (string, string)[]) {
+  if level.rank() >= l.min.rank() { eprint(l.format(time.current().format(), level, msg, fields)) }
+}
+
+fn Logger.debug(l: Logger, msg: string, fields: (string, string)[]) => l.log(Debug, msg, fields)
+fn Logger.info(l: Logger, msg: string, fields: (string, string)[]) => l.log(Info, msg, fields)
+fn Logger.warn(l: Logger, msg: string, fields: (string, string)[]) => l.log(Warn, msg, fields)
+fn Logger.error(l: Logger, msg: string, fields: (string, string)[]) => l.log(Error, msg, fields)
+
+test "text lines" {
+  let l = text().with([("req", "r1")])
+  assertEq(l.format("T", Warn, "slow", [("ms", "812"), ("path", "/a b")]), "T WARN  slow req=r1 ms=812 path=\"/a b\"")
+}
+
+test "json lines parse back" {
+  let line = json().format("T", Error, "said \"no\"", [("user", "ada")])
+  let j = parseJson(line).unwrap()
+  assertEq(j.field("level").asStr(), Some("error"))
+  assertEq(j.field("msg").asStr(), Some("said \"no\""))
+  assertEq(j.field("user").asStr(), Some("ada"))
+}
+
+test "levels" {
+  assertEq(levelOf("WARNING"), Warn)
+  assertEq(levelOf("??"), Info)
+  text().at(Error).info("dropped", [])
+}

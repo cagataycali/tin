@@ -1,0 +1,125 @@
+// Helpers on std/sqlite: numbered migrations, transactions, a small key/value table, counts. SQL stays SqlText
+// (written in the program), so values from requests or models can still only be ? values. Reaches db, fs.write.
+import "std/sqlite"
+
+type Version = { v: Option<int> }
+type Val = { value: string }
+type Key = { key: string }
+
+/// Apply the migrations not yet applied, in order. Migration i (from 1) runs once per database, in a transaction
+/// together with its row in tin_migrations, so a failing step leaves the database as it was. Ok(the version now).
+fn migrate(db: sqlite.Db, steps: SqlText[]): Result<int, string> {
+  db.exec("CREATE TABLE IF NOT EXISTS tin_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")?
+  let rows: Version[] = db.query("SELECT MAX(version) AS v FROM tin_migrations", [])?
+  var at = if rows.len > 0 { rows[0].v.or(0) } else { 0 }
+  while at < steps.len {
+    db.exec("BEGIN")?
+    let step = db.exec(steps[at])
+    if step.isErr() {
+      db.exec("ROLLBACK")?
+      return Err("migration {at + 1}: {match step { Err(e) => e, Ok(_) => "" }}")
+    }
+    at = at + 1
+    db.run("INSERT INTO tin_migrations (version) VALUES (?)", [SqlInt(at)])?
+    db.exec("COMMIT")?
+  }
+  Ok(at)
+}
+
+/// Run `body` in a transaction: COMMIT when it returns Ok, ROLLBACK on Err (the Err is passed on).
+fn tx(db: sqlite.Db, body: () => Result<bool, string>): Result<bool, string> {
+  db.exec("BEGIN")?
+  match body() {
+    Ok(v) => {
+      db.exec("COMMIT")?
+      Ok(v)
+    }
+    Err(e) => {
+      db.exec("ROLLBACK")?
+      Err(e)
+    }
+  }
+}
+
+/// A key/value table (created if missing), for settings and small state.
+fn kvOpen(db: sqlite.Db): Result<bool, string> => db.exec("CREATE TABLE IF NOT EXISTS tin_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+
+/// Set a key (insert or replace).
+fn kvSet(db: sqlite.Db, key: string, value: string): Result<bool, string> {
+  db.run("INSERT INTO tin_kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [SqlStr(key), SqlStr(value)])?
+  Ok(true)
+}
+
+/// A key's value.
+fn kvGet(db: sqlite.Db, key: string): Result<Option<string>, string> {
+  let rows: Val[] = db.query("SELECT value FROM tin_kv WHERE key = ?", [SqlStr(key)])?
+  Ok(if rows.len == 0 { None } else { Some(rows[0].value) })
+}
+
+/// Delete a key: true when it existed.
+fn kvDelete(db: sqlite.Db, key: string): Result<bool, string> => Ok(db.run("DELETE FROM tin_kv WHERE key = ?", [SqlStr(key)])?.changes > 0)
+
+/// The keys starting with a prefix, sorted.
+fn kvKeys(db: sqlite.Db, prefix: string): Result<string[], string> {
+  let rows: Key[] = db.query("SELECT key FROM tin_kv WHERE substr(key, 1, length(?)) = ? ORDER BY key", [SqlStr(prefix), SqlStr(prefix)])?
+  Ok(rows.map((r) => r.key))
+}
+
+/// The SQLite version, e.g. "3.47.0".
+fn version(db: sqlite.Db): Result<string, string> {
+  let rows: Val[] = db.query("SELECT sqlite_version() AS value", [])?
+  Ok(rows[0].value)
+}
+
+fn steps(): SqlText[] => ["CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)", "ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"]
+
+type Note = { id: int, body: string, pinned: int }
+
+test "migrations run once, in order" {
+  let db = sqlite.open(":memory:").unwrap()
+  assertEq(migrate(db, steps()), Ok(2))
+  assertEq(migrate(db, steps()), Ok(2))
+  db.run("INSERT INTO notes (body) VALUES (?)", [SqlStr("hi")]).unwrap()
+  let nsQ: Result<Note[], string> = db.query("SELECT id, body, pinned FROM notes", [])
+  let ns = nsQ.unwrap()
+  assertEq(ns.len, 1)
+  assertEq(ns[0].pinned, 0)
+}
+
+test "a failing migration rolls back" {
+  let db = sqlite.open(":memory:").unwrap()
+  let bad: SqlText[] = ["CREATE TABLE a (x INTEGER)", "CREATE TABLE b (y INTEGER); INSERT INTO nope VALUES (1)"]
+  assertEq(migrate(db, bad).isErr(), true)
+  let vsQ: Result<Version[], string> = db.query("SELECT MAX(version) AS v FROM tin_migrations", [])
+  let vs = vsQ.unwrap()
+  assertEq(vs[0].v, Some(1))
+  let again: SqlText[] = ["CREATE TABLE a (x INTEGER)", "CREATE TABLE b (y INTEGER)"]
+  assertEq(migrate(db, again), Ok(2))
+}
+
+test "transactions" {
+  let db = sqlite.open(":memory:").unwrap()
+  migrate(db, steps()).unwrap()
+  let r = tx(db, () => {
+    db.run("INSERT INTO notes (body) VALUES (?)", [SqlStr("lost")])?
+    Err("changed my mind")
+  })
+  assertEq(r, Err("changed my mind"))
+  let nsQ: Result<Note[], string> = db.query("SELECT id, body, pinned FROM notes", [])
+  let ns = nsQ.unwrap()
+  assertEq(ns.len, 0)
+}
+
+test "key/value" {
+  let db = sqlite.open(":memory:").unwrap()
+  kvOpen(db).unwrap()
+  kvSet(db, "user:1", "ada").unwrap()
+  kvSet(db, "user:1", "lin").unwrap()
+  kvSet(db, "user:2", "bo").unwrap()
+  kvSet(db, "other", "x").unwrap()
+  assertEq(kvGet(db, "user:1"), Ok(Some("lin")))
+  assertEq(kvKeys(db, "user:"), Ok(["user:1", "user:2"]))
+  assertEq(kvDelete(db, "other"), Ok(true))
+  assertEq(kvGet(db, "other"), Ok(None))
+  assert(version(db).unwrap().startsWith("3."))
+}

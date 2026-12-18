@@ -1,0 +1,25 @@
+// parts of an inout argument kept by lets, matches, blocks, literals and returns, then cleared
+type S = { x: Option<string[]> }
+fn S.take(s: inout S): Option<string[]> { let r = s.x
+  s.x = None
+  r }
+fn S.peek(s: S): Option<string[]> => s.x
+fn idm(r: Result<string[], string>): Result<string[], string> => r
+fn go(s: inout S): Option<int> {
+  let a = s.x?
+  let b = match s.x { Some(v) => v, None => [] }
+  let c = if true { s.x? } else { [] }
+  let d = { s.x? }
+  let e = [s.x?]
+  let f = (s.x?, 1)
+  s.x = None
+  var j = ["j{1}", "k"]
+  print("{a} {b} {c} {d} {e} {f} {j}")
+  Some(1) }
+fn main() { var s = S { x: Some(["m{1}"]) }
+  print(go(&s))
+  var t = S { x: Some(["n{1}"]) }
+  let p = t.peek()
+  let q = t.take()
+  var j = ["j{2}", "k"]
+  print("{p} {q} {t.x} {j}") }

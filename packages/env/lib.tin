@@ -1,0 +1,86 @@
+// Typed environment variables, and .env files. Reaches env (reading a .env file is `parse` on text you read).
+
+/// The variable, or `fallback` when it is unset or empty.
+fn get(name: string, fallback: string): string {
+  let v = env(name)
+  if v == "" { fallback } else { v }
+}
+
+/// The variable; an error naming it when it is unset or empty.
+fn required(name: string): Result<string, string> {
+  let v = env(name)
+  if v == "" { Err("{name} is not set") } else { Ok(v) }
+}
+
+/// The variable as an int (fallback when unset); an error when it is set but not a whole number.
+fn integer(name: string, fallback: int): Result<int, string> {
+  let v = env(name).trim()
+  if v == "" { return Ok(fallback) }
+  match parseInt(v) { Some(n) => Ok(n), None => Err("{name}={v} is not a whole number") }
+}
+
+/// A boolean text: 1/true/yes/on or 0/false/no/off, any case.
+fn parseBool(v: string): Option<bool> {
+  let t = v.trim().lower()
+  if t == "1" || t == "true" || t == "yes" || t == "on" { Some(true) }
+  else if t == "0" || t == "false" || t == "no" || t == "off" { Some(false) }
+  else { None }
+}
+
+/// The variable as a bool (fallback when unset); an error for any other text.
+fn flag(name: string, fallback: bool): Result<bool, string> {
+  let v = env(name)
+  if v.trim() == "" { return Ok(fallback) }
+  match parseBool(v) { Some(b) => Ok(b), None => Err("{name}={v} is not true/false") }
+}
+
+/// A comma-separated variable as a list (trimmed, empty pieces dropped).
+fn list(name: string): string[] => splitList(env(name))
+
+fn splitList(v: string): string[] => v.split(",").map((s) => s.trim()).filter((s) => s != "")
+
+fn unquote(v: string): string {
+  if v.len >= 2 && ((v.startsWith("\"") && v.endsWith("\"")) || (v.startsWith("'") && v.endsWith("'"))) {
+    let inner = v.slice(1, v.len - 1)
+    if v.startsWith("\"") { inner.replace("\\n", "\n").replace("\\\"", "\"") } else { inner }
+  } else {
+    let hash = v.indexOf(" #")
+    if hash >= 0 { v.slice(0, hash).trim() } else { v }
+  }
+}
+
+/// The KEY=value pairs of a .env text, in order. Blank lines and # comments are skipped, `export ` is allowed,
+/// values may be "double" (with \n and \") or 'single' quoted; an unquoted value ends at " #".
+fn parse(text: string): Result<(string, string)[], string> {
+  var out: (string, string)[] = []
+  var n = 0
+  for raw in text.lines() {
+    n = n + 1
+    var line = raw.trim()
+    if line == "" || line.startsWith("#") { continue }
+    if line.startsWith("export ") { line = line.slice(7, line.len).trim() }
+    let eq = line.indexOf("=")
+    if eq <= 0 { return Err("line {n}: expected KEY=value") }
+    out.push((line.slice(0, eq).trim(), unquote(line.slice(eq + 1, line.len).trim())))
+  }
+  Ok(out)
+}
+
+test "parse a .env text" {
+  let got = parse("# db\nexport HOST=localhost\nPORT = 5432 # default\nMSG=\"hi\\nthere\"\nRAW='a # b'\n")
+  assertEq(got, Ok([("HOST", "localhost"), ("PORT", "5432"), ("MSG", "hi\nthere"), ("RAW", "a # b")]))
+  assert(parse("nope").isErr())
+}
+
+test "bools and lists" {
+  assertEq(parseBool("Yes"), Some(true))
+  assertEq(parseBool("off"), Some(false))
+  assertEq(parseBool("maybe"), None)
+  assertEq(splitList(" a, b ,,c"), ["a", "b", "c"])
+}
+
+test "unset variables fall back" {
+  assertEq(get("TIN_PKG_ENV_SURELY_UNSET", "x"), "x")
+  assertEq(integer("TIN_PKG_ENV_SURELY_UNSET", 7), Ok(7))
+  assert(required("TIN_PKG_ENV_SURELY_UNSET").isErr())
+}

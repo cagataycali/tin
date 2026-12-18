@@ -1,0 +1,85 @@
+---
+import Ref from '../../layouts/Ref.astro'
+import { STD_SOURCES } from '../../../../src/std-sources.ts'
+import { highlight } from '../../lib/highlight'
+import Tin from '../../components/Tin.astro'
+import LearnMesh from '../../components/LearnMesh.astro'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import Mesh from '../../components/diagrams/Mesh.astro'
+
+// The API table comes from std/mesh.tin itself (its /// docs and signatures), so it cannot drift from the library.
+const src = STD_SOURCES['std/mesh.tin']
+const api: { sig: string; doc: string }[] = []
+const lines = src.split('\n')
+for (let i = 0; i < lines.length; i++) {
+  const m = /^(fn|type) (.*?)( =>.*| \{|$)/.exec(lines[i])
+  if (!m) continue
+  const doc: string[] = []
+  for (let k = i - 1; k >= 0 && lines[k].startsWith('///'); k--) doc.unshift(lines[k].slice(3).trim())
+  if (!doc.length) continue
+  api.push({ sig: `${m[1]} ${m[2]}`.replace(/ =$/, ''), doc: doc.join(' ') })
+}
+// The first sentence of a call's doc comment, as plain text: it ends at a full stop followed by a space and a capital,
+// outside parentheses ("e.g." and "(letters, digits, _ . : -)" do not end it).
+const first = (d: string) => {
+  let open = 0
+  for (let i = 0; i < d.length; i++) {
+    if (d[i] === '(') open++
+    else if (d[i] === ')') open--
+    else if (d[i] === '.' && !open && /^\s+[A-Z]/.test(d.slice(i + 1))) return d.slice(0, i + 1).replace(/`/g, '')
+  }
+  return d.replace(/`/g, '')
+}
+const sections: [string, string][] = [
+  ['install', 'Install'], ['example', 'Serve and ask'], ['server', 'In a server'], ['api', 'All calls'], ['refused', 'Refused'], ['trust', 'Who is asking'],
+]
+const read = (f: string) => readFileSync(resolve(process.cwd(), '..', 'examples/learn', f + '.tin'), 'utf8')
+---
+<Ref slug="mesh" sections={sections}>
+
+<h2 id="install">Install</h2>
+<p>For <code>tin run</code> on macOS, Linux x64 or Windows:</p>
+<pre tabindex="0"><code>npm i --prefix ~/.tin/mesh @diskette/dialtone@0.9.0</code></pre>
+<p>For <code>--native</code>, a program or a <code>server</code> (tested on macOS arm64), with a C compiler:</p>
+<pre tabindex="0"><code>{`curl -fsSL https://tin.ad/cli/install-native.sh | sh
+curl -fsSL https://tin.ad/cli/install-native.sh | sh -s zenoh`}</code></pre>
+
+<h2 id="example">Serve and ask</h2>
+<p>Start this in one terminal.</p>
+<LearnMesh part="helper" />
+<p>Run this in a second terminal.</p>
+<LearnMesh part="asker" />
+
+<h2 id="server">In a server</h2>
+<p>A server is one peer: every request shares its session, its id and the name it serves, under <code>tin serve</code> and natively. A request that serves holds that name until the server stops.</p>
+<Tin program check code={`
+import "std/mesh"
+
+agent Helper { model: "mock" }
+
+server Api grants [net.listen(8080), mesh, model] {
+  get "/ask/:peer" (req) => mesh.askWithin(req.params.getOr("peer", ""), "status?", 5s).or("no answer")
+  post "/serve" (req) => match Helper.serve("helper") {
+    Ok(_) => "stopped"
+    Err(e) => e
+  }
+}
+`} />
+
+<h2 id="api">All calls</h2>
+<table>
+  <thead><tr><th>Call</th><th>Does</th></tr></thead>
+  <tbody>{api.map((a) => <tr><td><code set:html={highlight(a.sig)} /></td><td>{first(a.doc)}</td></tr>)}</tbody>
+</table>
+
+<h2 id="refused">Refused</h2>
+<p>What another machine says cannot move your robot.</p>
+<Tin fails program code={read('36-mesh/pose.fails')} />
+
+<h2 id="trust">Who is asking</h2>
+<Mesh />
+<pre tabindex="0"><code>{`tin mesh ca
+tin mesh cert NAME`}</code></pre>
+
+</Ref>

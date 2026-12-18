@@ -1,0 +1,31 @@
+// Feature flags service: flags with a percentage rollout and an allow list, decided per user by a stable hash
+// (SHA-256 of flag and user), so a user keeps the same answer on every request and every server. Clients ask
+// GET /flags/:user and get every flag's state.
+
+type Flag = { name: string, percent: int, allow: string[] }
+type Decision = { flag: string, on: bool, why: string }
+
+fn flags(): Flag[] => [
+  Flag { name: "new-checkout", percent: 25, allow: ["ada"] },
+  Flag { name: "dark-mode", percent: 100, allow: [] },
+  Flag { name: "beta-search", percent: 0, allow: ["grace"] },
+]
+
+// 0 to 99, the same for the same flag and user everywhere
+fn bucket(flag: string, user: string): int {
+  let h = sha256("{flag}:{user}".bytes())
+  (h.at(0) * 256 + h.at(1)) % 100
+}
+
+fn decide(f: Flag, user: string): Decision {
+  if f.allow.contains(user) { return Decision { flag: f.name, on: true, why: "allow list" } }
+  let b = bucket(f.name, user)
+  Decision { flag: f.name, on: b < f.percent, why: "bucket {b} of 100, rollout {f.percent}%" }
+}
+
+server Flags grants [net.listen(8080)] {
+  get "/flags/:user" (req) => flags().map(f => decide(f, req.params.getOr("user", "")))
+
+  // how many of 1000 sample users get each flag: checks that the rollout is what it says
+  get "/rollout" (req) => flags().map(f => "{f.name}: {range(0, 1000).filter(i => decide(f, "user{i}").on).len} of 1000")
+}

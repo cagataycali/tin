@@ -1,0 +1,11 @@
+/// Permanently delete a file.
+guarded tool fn deleteFile(path: string): string => "deleted {path}"
+/// Power off.
+guarded tool fn halt() { print("halting") }
+fn pick(): string {
+  print("picking")
+  "a.txt"
+}
+fn main() {
+  print(approve deleteFile(pick()))
+}

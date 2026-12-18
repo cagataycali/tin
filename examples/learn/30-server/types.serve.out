@@ -1,0 +1,15 @@
+GET /orders/7
+→ 200
+{
+  "id": 7,
+  "item": "teapot"
+}
+
+GET /orders/seven
+→ 400
+{
+  "error": "an order id is a number"
+}
+
+GET /old
+→ 301 location: /orders/1

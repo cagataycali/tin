@@ -1,0 +1,8 @@
+server Api grants [net.listen] { get "/r" (req) {
+ let to = req.query.getOr("to", "/")
+ var r = respond(302, req.body)
+ r.headers["Location"] = "/a"
+ r.headers.set("X-A", "1")
+ r.headers["X-B"] = "/u/" + encodeUri(to)
+ r
+ } }

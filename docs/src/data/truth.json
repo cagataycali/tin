@@ -1,0 +1,1354 @@
+[
+ {
+  "id": "agents-tools-and-guarded-tools",
+  "status": "works",
+  "name": "Agents, tools and guarded tools",
+  "short": "Agents and tools are part of the language. Skipping a person on a guarded tool does not compile.",
+  "what": "agent, tool fn and guarded are keywords; the tool JSON comes from your types; a path to a guarded tool that skips a person does not compile.",
+  "date": "2026-11-15",
+  "evidence": "the home page example and its compile error are produced by the real compiler on every docs build",
+  "refs": [
+   "site/build.mjs",
+   "tests/approve.test.ts",
+   "tests/approve-policy.test.ts"
+  ],
+  "links": [
+   [
+    "Home",
+    "/"
+   ],
+   [
+    "Learn: It thinks",
+    "/learn/thinks/"
+   ]
+  ]
+ },
+ {
+  "id": "real-models-verified-live",
+  "status": "works",
+  "name": "Real models, verified live",
+  "short": "Real models have answered Tin programs. The list of providers is below.",
+  "what": "A real model answered Tin programs through Bedrock (Claude Haiku 4.5, Nova Lite), an OpenAI-compatible endpoint (gpt-oss-20b), OpenAI (gpt-5.4-nano and 13 model families, 2026-11-19), the Gemini API and Vertex AI (2026-11-19). Every live case is also recorded to a tape and replayed offline. The provider table below lists each one with its run.",
+  "date": "2026-11-19",
+  "evidence": "npm run test:live (tests/live cases 1–6 and 9) green on Haiku 4.5 and gpt-oss-20b (2026-11-16); TIN_LIVE_OPENAI=1 tests/openai-live.test.ts 18/18 (2026-11-19); tests/live/30-gemini-params.tin 27/29 Gemini API, 28/29 Vertex AI (2026-11-19)",
+  "refs": [
+   "scripts/live.mjs",
+   "tests/live/01-basic.tin",
+   "tests/openai-live.test.ts",
+   "tests/live/30-gemini-params.tin"
+  ],
+  "links": [
+   [
+    "Providers",
+    "/ref/providers/"
+   ],
+   [
+    "Learn: a real model",
+    "/learn/thinks/#real"
+   ]
+  ]
+ },
+ {
+  "id": "openai-verified-live",
+  "status": "works",
+  "name": "OpenAI, verified live",
+  "short": "OpenAI text, tools, images and voice answered live.",
+  "what": "openai: speaks the Responses API: effort (none…xhigh), reasoning summaries, verbosity, structured outputs, tools (parallel, forced, none), built-in web search, code interpreter, file search and image generation, image and PDF input, save/restore with encrypted reasoning. gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra, gpt-6-luna, gpt-5.6-sol, gpt-5.5(-pro), gpt-5.4(-mini/-nano), gpt-5.3-codex, o3(-pro) and chat-latest answered a tool call. Voice: gpt-realtime-2.1 and -mini (text, mic audio, tools, interruption; a Tin voice agent with --mic answers by calling its tool). std/images (gpt-image-2.6-flare/-sunburst, gemini-3.1-flash-image, gemini-3-pro-image), std/openai (gpt-4o-mini-tts, gpt-transcribe + diarize, text-embedding-3-large, omni-moderation-latest). gpt-live-1 is refused by the API.",
+  "date": "2026-11-19",
+  "evidence": "TIN_LIVE_OPENAI=1: tests/openai-live.test.ts 18/18, tests/std-openai.test.ts 6/6, tests/std-images.test.ts 2/2, tests/openai-realtime-live.test.ts 7/7 (reply audio transcribed and checked); offline tests for every request shape",
+  "refs": [
+   "tests/openai-live.test.ts",
+   "tests/std-openai.test.ts",
+   "tests/std-images.test.ts",
+   "tests/openai-realtime-live.test.ts"
+  ],
+  "links": [
+   [
+    "The latest models",
+    "/ref/providers/"
+   ],
+   [
+    "OpenAI",
+    "/ref/providers/#openai"
+   ]
+  ],
+  "limit": "gpt-live-1 is refused by the API"
+ },
+ {
+  "id": "openai-astra-media",
+  "status": "works",
+  "name": "gpt-6.3-astra hears and watches",
+  "short": "Audio and video questions to gpt-6.3-astra; pictures in a realtime voice session.",
+  "what": "openai:gpt-6.3-astra on the Responses API: audio(bytes, type) inline (a WAV and raw PCM as audio/pcm;rate=16000 answered live), video(bytes, type) uploaded once through the Files API (purpose user_data, expires after a day) and read by the API's own video_read tool, videoFile(id), effort low to max, a tool call after a spoken question, a follow-up about a clip. An upload that no longer opens is uploaded again before any text shows (checked live with a deleted file). Voice: s.see(image(...)) on gpt-realtime-2.1 and -mini answered what the picture showed, with effort: as session.reasoning.effort. tinc runs the same upload path (a local server, record and replay).",
+  "limit": "A video question takes no function tools (the API answers 400), so a typed reply about a video needs output: json. No video URLs. gemini-live pictures are fixture-tested only.",
+  "date": "2026-12-11",
+  "evidence": "examples/agents/openai-media.tin recorded live (about $0.02) and replayed by tests/examples.test.ts; tests/openai-media.test.ts (every request shape, offline); tests/openai-realtime.test.ts and tests/voice.test.ts (pictures and effort, offline); live tin runs of a PCM question, a stale upload and a voice agent shown a picture on both realtime models",
+  "refs": [
+   "examples/agents/openai-media.tin",
+   "tests/tapes/agents-openai-media.json",
+   "tests/openai-media.test.ts",
+   "tests/openai-realtime.test.ts",
+   "tests/voice.test.ts"
+  ],
+  "links": [
+   [
+    "Sound and video",
+    "/ref/providers/#openai-media"
+   ],
+   [
+    "Pictures in a voice session",
+    "/ref/agents/#voice-see"
+   ]
+  ]
+ },
+ {
+  "id": "voice-on-gemini-live-live",
+  "status": "works",
+  "name": "Voice on Gemini Live, live",
+  "short": "A spoken question, a tool call and a spoken answer, with interruption.",
+  "what": "A voice agent on gemini-live:gemini-3.8-live (and gemini-2.5-flash-native-audio-latest): a spoken question (a WAV from macOS say, 16 kHz) is transcribed by the server, the agent calls a tool mid-call, the spoken reply comes back as 24 kHz audio with its transcript, and speaking over a long answer interrupts it (barge-in) and gets the new question answered.",
+  "date": "2026-11-19",
+  "evidence": "npm run smoke:bidi: both Gemini cases pass through a Tin voice agent (call with a tool, barge-in); scripts/gemini-voice-live.mjs: 8 of 8 checks on both models, the reply audio transcribed independently by gemini-3.8-flash",
+  "refs": [
+   "scripts/gemini-voice-live.mjs"
+  ],
+  "links": [
+   [
+    "Voice agents",
+    "/ref/agents/#voice"
+   ]
+  ]
+ },
+ {
+  "id": "gemini-every-option-live",
+  "status": "works",
+  "name": "Gemini, every option, live",
+  "short": "Gemini and Vertex AI answered with streaming, tools, thinking, images and typed replies.",
+  "what": "gemini: (AI Studio key) and vertex: (Vertex AI express key, or a project with an OAuth token): streaming, system, sampling, stop, thinking budget and effort (thinking level), thought signatures across tool turns, single and parallel tool calls, toolChoice auto/any/none/one tool, typed replies through responseJsonSchema, images, PDFs and audio, Google Search and code execution, usage, save and restore, error hints. Same answers under tin run, WASI and native. What the API did not do: seed is best effort, thinking cannot be turned off on gemini-3.8-flash and gemini-4-neon, and gemini-3.5-flash once called a tool under toolChoice none.",
+  "date": "2026-11-19",
+  "evidence": "tests/live/30-gemini-params.tin live on gemini-3.8-flash + gemini-4-neon (Gemini API) and gemini-3.5-flash + gemini-3.1-pro-preview (Vertex AI); both tapes replayed in npm test (tests/gemini-matrix-replay.test.ts); examples/models/gemini-hosts.tin printed the same lines on all three hosts",
+  "refs": [
+   "tests/live/30-gemini-params.tin",
+   "tests/gemini-matrix-replay.test.ts",
+   "examples/models/gemini-hosts.tin"
+  ],
+  "links": [
+   [
+    "Gemini",
+    "/ref/providers/#gemini"
+   ]
+  ],
+  "limit": "2 of 29 not met: seed, thinking off (API limits)"
+ },
+ {
+  "id": "other-model-providers",
+  "status": "partial",
+  "name": "Other model providers",
+  "short": "Anthropic direct, Mistral, Ollama, llama.cpp and more. Tested against recordings.",
+  "what": "Anthropic (direct API), Mistral, Ollama, llama.cpp, Llama API, LiteLLM, Writer, Vercel AI Gateway, plus \"a | b\" fallback and routing. Implemented and tested against recordings, not yet against each live service. (OpenAI and Gemini are live: see Real models.)",
+  "date": "2026-11-15",
+  "evidence": "one provider test file each (tests/*-provider.test.ts), scripted HTTP",
+  "refs": [
+   "tests/*-provider.test.ts"
+  ],
+  "links": [
+   [
+    "Providers",
+    "/ref/providers/"
+   ]
+  ],
+  "limit": "recordings only, not live"
+ },
+ {
+  "id": "anthropic-api-parity-in-the-agent",
+  "status": "works",
+  "name": "Anthropic API parity in the agent",
+  "short": "Each Anthropic API item a model call uses is supported, or marked not needed with a reason.",
+  "what": "Every item of @anthropic-ai/sdk 1.11.0 that a model call uses is supported or marked not applicable with its reason: thinking (adaptive, budget, between tools, interleaved, display), effort, stop sequences, tool choice, caching with a 1-hour TTL, headers and betas (headers and body on every provider), structured outputs, images, PDFs, documents with citations, search results, every stop reason, usage, errors. Claude on Bedrock speaks the Messages API with bedrock-anthropic:.",
+  "date": "2026-11-16",
+  "evidence": "docs/parity/anthropic.json, generated from the SDK types; npm test fails on a missing or unlisted item; tests/agent-opts.test.ts; 61 items checked live on Claude Haiku 4.5 through Bedrock, recorded to tests/tapes/aparity-*.json and replayed",
+  "refs": [
+   "docs/parity/anthropic.json",
+   "tests/agent-opts.test.ts",
+   "tests/tapes/aparity-*.json"
+  ],
+  "links": [
+   [
+    "Parity matrix",
+    "/ref/providers/"
+   ],
+   [
+    "Agent options",
+    "/ref/agents/#agents"
+   ]
+  ]
+ },
+ {
+  "id": "the-tin-model-on-your-machine",
+  "status": "works",
+  "name": "The Tin model on your machine",
+  "short": "A small model of our own runs agents on your machine. It makes mistakes a cloud model would not.",
+  "what": "An agent with no model: uses \"tin\" (tin:2b; also tin:0.8b and tin:4b): our own model, post-trained from Qwen3.5 to know Tin, served by MLX on Apple silicon and started by tin (tin model ls | pull | serve | stop). Until it is downloaded (tin model pull), an agent with no model: answers with the offline mock and one note. Tool calls round-trip in the template it was trained on. examples/harness/main.tin is a 10-line agent CLI on it with a guarded shell tool. Scores of tin:2b (cagataydev/tin-2b-v3-4bit) on the Tin golden set: identity 93.8, knowledge 63.1, writes a program that compiles and prints the right output 54.1%, fixes a broken program 92.5% (90.2% with stacked bugs), finishes an agent task with tin_check/tin_run 55%. It is a 2B model: it gets things wrong a cloud model would not. The builds are public on the Hugging Face Hub (cagataydev/tin-0.8b, tin-2b-v3, tin-4b and their -4bit builds). Not yet: starting it on Linux and Windows: there an agent with no model: answers with the offline mock and one note (any OpenAI-compatible server at TIN_LOCAL_URL works), and WASI builds: their request to the local server has no Content-Length, which mlx_lm.server refuses (411).",
+  "date": "2026-11-18",
+  "evidence": "tests/harness.test.ts (a recorded tin-2b session replayed: history, approve y/n, Ctrl-C, Ctrl-D); a live 3-turn run on tin-2b",
+  "refs": [
+   "tests/harness.test.ts"
+  ],
+  "links": [
+   [
+    "The tin command",
+    "/ref/cli/"
+   ],
+   [
+    "tin model",
+    "/ref/cli/#model"
+   ]
+  ],
+  "limit": "Apple silicon only; not from WASI builds"
+ },
+ {
+  "id": "the-tin-model-in-a-browser-tab",
+  "status": "works",
+  "name": "The Tin model in a browser tab",
+  "short": "Run on a docs page and the playground can answer with the Tin model on your graphics card.",
+  "what": "Run on a Learn chapter, a reference snippet or in the playground uses tin:0.8b (452 MB) or tin:2b (1.1 GB) on the visitor’s GPU with WebGPU (WebLLM), with tools, after one question about the download; the browser caches it for every docs page. A switch picks tin:0.8b, tin:2b or the mock; without WebGPU the mock answers and the page says so. The outputs printed on the pages are the mock’s and are labelled. The 4-bit weights are scale-searched against real activations; the stock 4-bit conversion lost about half the write score. On the Tin golden set (same items as MLX 4-bit on a Mac): tin:0.8b identity 46/48 (MLX 45/48), writes a program that compiles and prints the right output 13/40 (MLX 13/40), finishes an agent task with tin_check/tin_run 7/20 (MLX 8/20); tin:2b writes 23/40 (MLX 22/40). The tin.ad home page runs tin:0.8b after a click: 20 of 20 runs of its one payment program were right, in headless Chrome with WebGPU on one Mac (2026-11-27); not tried on a phone, Safari or Firefox. Not yet: browsers without WebGPU (they get the mock), tin:4b.",
+  "date": "2026-11-27",
+  "evidence": "tests/webllm-local.test.ts (prompt byte-identical to the model’s own chat template on 6 cases, tool-call parsing, streaming through the openai provider); tools/webmodel/play-check.mjs in headless Chrome with WebGPU (agent calls add(17, 25) and answers 42); tools/webmodel/webeval.py runs the model evals through the browser",
+  "refs": [
+   "tests/webllm-local.test.ts",
+   "tools/webmodel/play-check.mjs",
+   "tools/webmodel/webeval.py"
+  ],
+  "links": [
+   [
+    "Playground",
+    "/play/"
+   ],
+   [
+    "Learn: a real model",
+    "/learn/thinks/#real"
+   ]
+  ],
+  "limit": "needs WebGPU; not tin:4b"
+ },
+ {
+  "id": "tin-in-the-browser",
+  "status": "works",
+  "name": "Tin in the browser",
+  "short": "The compiler and your program run in the tab. Agents need Chrome or Edge 137 or newer.",
+  "what": "The compiler and your program run in the tab as WebAssembly. Agents in a page need Chrome or Edge 137 or newer (JSPI).",
+  "date": "2026-11-15",
+  "evidence": "every Learn snippet runs in a headless browser on each docs build (learn-play check)",
+  "refs": [
+   "docs/scripts/check-learn-play.mjs"
+  ],
+  "links": [
+   [
+    "Playground",
+    "/play/"
+   ]
+  ]
+ },
+ {
+  "id": "record-and-replay",
+  "status": "works",
+  "name": "Record and replay",
+  "short": "Save a run to a tape. Play it back with no model and no network.",
+  "what": "tin run --record writes model replies, fetches, input and random numbers to a tape; --replay runs from it with no model and no network.",
+  "date": "2026-11-15",
+  "evidence": "npm run test:live records every live case to a tape and replays it offline",
+  "refs": [
+   "tests/live-tape.test.ts",
+   "tests/tape-failures.test.ts"
+  ],
+  "links": [
+   [
+    "Learn: replay",
+    "/ref/cli/#run"
+   ]
+  ]
+ },
+ {
+  "id": "capability-report-and-taint",
+  "status": "works",
+  "name": "Capability report and taint",
+  "short": "tin caps shows what each agent can reach. A model reply cannot choose what outside code runs.",
+  "what": "tin caps lists what each agent can reach before it runs. A model’s reply may not reach an extern fn, a program to run, the path of a file write, a socket address, a response header, a robot pose or the URL of fetch, http() and wsConnect without approve (in a URL, encodeUri after the program’s own host also cleans). Replies are followed through spawn/await, closures, function values and map. Not covered: data written to a file and read back, and a value encoded in one function and joined directly after https:// in another (it can still pick the host).",
+  "date": "2026-11-27",
+  "evidence": "tests/taint.test.ts, tests/taint-tasks.test.ts, tests/taint-url.test.ts; the tin caps report on Learn: It uses tools",
+  "refs": [
+   "tests/taint.test.ts",
+   "tests/taint-tasks.test.ts"
+  ],
+  "links": [
+   [
+    "Learn: It uses tools",
+    "/learn/tools/#caps"
+   ]
+  ],
+  "limit": "not tracked: files read back; a URL host built across two functions"
+ },
+ {
+  "id": "editor-and-packages",
+  "status": "works",
+  "name": "Editor and packages",
+  "short": "Editor support, a VS Code extension, packages and API docs.",
+  "what": "tin lsp (errors, hovers, rename, completion, format), a VS Code extension in the source, tin add with tin.toml and tin.lock, tin doc.",
+  "date": "2026-11-15",
+  "evidence": "LSP and package tests in npm test",
+  "refs": [
+   "tests/lsp.test.ts",
+   "tests/pkg.test.ts"
+  ],
+  "links": [
+   [
+    "The tin command",
+    "/ref/cli/"
+   ]
+  ]
+ },
+ {
+  "id": "benchmarks",
+  "status": "works",
+  "name": "Benchmarks",
+  "short": "The same programs in Tin, C, Rust, Zig, Go, JavaScript, Bun, Deno and Python, with the method.",
+  "what": "The same programs in Tin, C, Rust, Zig, Go, JavaScript, Bun, Deno and Python, timed side by side in one table, with a link to the method; programs Tin loses stay on the page.",
+  "date": "2026-11-27",
+  "evidence": "bench/results/latest.json, which the page is built from; rerun with npm run bench",
+  "refs": [
+   "bench/run.mjs",
+   "tests/bench-page.test.ts"
+  ],
+  "links": [
+   [
+    "Benchmarks",
+    "/bench/"
+   ]
+  ]
+ },
+ {
+  "id": "model-providers-written-in-tin",
+  "status": "works",
+  "name": "Model providers written in Tin",
+  "short": "The text model providers are Tin code.",
+  "what": "All 12 text providers and routing are Tin code (std/models), including SigV4 signing and the Bedrock event stream, which is how native agents reach real models. Live through the Tin code: Bedrock (Haiku 4.5, Nova Lite), gpt-oss-20b via an OpenAI-compatible endpoint, OpenAI on api.openai.com through the Responses API (tests/openai-live.test.ts 18/18, 2026-11-19), and the Responses API on Bedrock's OpenAI-compatible endpoint (gpt-oss-20b); Gemini live on the Gemini API and Vertex AI (2026-11-19); Ollama and Llama API are checked byte-for-byte against recordings only. Voice providers stay in the host.",
+  "date": "2026-11-16",
+  "evidence": "provider tests unchanged; npm run smoke:bedrock 6/6; request bodies byte-identical to the TypeScript providers",
+  "refs": [
+   "scripts/smoke-bedrock.mjs",
+   "tests/openai-live.test.ts"
+  ],
+  "limit": "Ollama and Llama API: recordings only"
+ },
+ {
+  "id": "a-tin-compiler-written-in-tin-tinc",
+  "status": "works",
+  "name": "A Tin compiler written in Tin: tinc",
+  "short": "tinc builds the same bytes as tin, and can compile itself.",
+  "what": "compiler/*.tin ({{tincLines}}) is a second Tin compiler and a command: tinc build app.tin -o app.wasm and tinc check, with imports read from disk. It writes the same bytes as tin build and the same errors as tin check on every program in the test corpus and every file in examples/, and compiles itself to a fixpoint. As a native binary it needs no Node and no wasm runtime. It also builds for WASI and natively (see tin itself in Tin).",
+  "date": "2026-11-17",
+  "evidence": "npm run parity:tinc: 680 of 680 builds and checks identical (273 byte-identical builds); tests/tinc.test.ts (fixpoint through the CLI on files, native tinc); tests/selfhost-*.test.ts (checker and code generator 100% of the corpus, 0 mismatches)",
+  "refs": [
+   "tests/tinc.test.ts",
+   "tests/selfhost-*.test.ts"
+  ],
+  "links": [
+   [
+    "tinc",
+    "/ref/cli/#tinc"
+   ]
+  ]
+ },
+ {
+  "id": "tin-itself-in-tin",
+  "status": "works",
+  "name": "tin itself in Tin",
+  "short": "tin runs, tests, serves, deploys and adds packages without Node.",
+  "what": "tinc builds (for the JavaScript host, --target wasi with servers, agents, tasks and telemetry, and --native through wasm2c and cc, which it runs itself), checks, formats, reports capabilities and runs programs (tinc run: a native build kept by its hash, with --yes, --trace, --record and --replay on the same tapes as tin run) and their tests (tinc test, as tin test) serves them on 127.0.0.1 (tinc serve, rebuilt on change) and runs the Tin model on an Apple-silicon Mac (tinc model) with no Node, and reads packages from git as tin.lock locks them. It also deploys to tin.ad and has the tin.ad and package commands, fix, doc, repl (entries that stay inside the program), lsp, mcp and mesh. A code: true program, robot camera images and a voice agent on gemini-live: or bedrock-sonic: go to the Node tin when that is installed beside it (import mcp, js and py are built in; js needs node on the PATH; voice agents on mock and openai-realtime: run natively, tinc run --mic / --speaker included). Without Node the install script installs tinc and its native toolchain. Running programs needs std exec, the new proc capability. Robots in a MuJoCo world build and run natively too (their model files checked by sha256, as tin build does). --cross linux-arm64 and linux-x64 executables built by tinc were run on Linux: 478 of 478 executables (268 programs) run identical to tin run (stdout, stderr, status; arm64 in an Ubuntu 26.10 VM, x64 under qemu-user); the 54 other builds are refused with tin --cross's own reasons. tinc is published for macOS arm64 and Linux arm64 and x64, and the no-Node install (curl tin.ad/install.sh | sh) was run on Ubuntu 26.10 arm64 (x64 checked under qemu-user only).",
+  "date": "2026-11-18",
+  "evidence": "npm run parity:tinc: builds, checks and --target wasi byte-identical to tin on every examples/ file, fmt identical; --native: executables behave like tin build --native ones; --run: 280 programs print what tin run prints, the rest refused with the reason; install checked with no node on PATH; tests/tinc-*.test.ts compare the commands with the Node tin on a PATH without node (tin.ad and the registry as cloud/platform.ts on 127.0.0.1); tests/cloud-install.test.ts: the installed launcher",
+  "refs": [
+   "scripts/tinc-parity.mjs",
+   "tests/tinc.test.ts",
+   "tests/tinc-cloud.test.ts",
+   "tests/tinc-pkg.test.ts",
+   "tests/cloud-install.test.ts"
+  ],
+  "links": [
+   [
+    "tinc",
+    "/ref/cli/#tinc"
+   ]
+  ],
+  "limit": "Linux x64 checked under qemu only"
+ },
+ {
+  "id": "files",
+  "status": "works",
+  "name": "Files",
+  "short": "Read, write and list files. tin caps shows it.",
+  "what": "readFile, writeFile, readBytes, writeBytes, exists, isDir and listDir, behind the fs.read and fs.write capabilities (tin caps and server grants show them). Under tin run, WASI (only the --dir directories) and native, with the same results and error texts; in a browser they are an Err. A request may not choose a file path, and a model reply may not choose the path written without approve.",
+  "date": "2026-11-16",
+  "evidence": "tests/fs.test.ts: one program on Node, wasmtime (0.2 and preview 1), the Host ABI reference and a native binary, identical",
+  "refs": [
+   "tests/fs.test.ts"
+  ],
+  "links": [
+   [
+    "tin build --target wasi",
+    "/ref/cli/#build"
+   ]
+  ]
+ },
+ {
+  "id": "secure-random",
+  "status": "works",
+  "name": "Secure random",
+  "short": "Random bytes and ids from the operating system.",
+  "what": "randomBytes(n) comes from the operating system on every host: crypto.getRandomValues under tin run and in the browser, random_get (preview 1) or wasi:random (0.2) on WASI, getentropy in native executables. uuid() (version 4), uuidV7() (time-ordered) and constantTimeEquals are built on it. A tape records the bytes and the clock, so a replay gives the same ids. random() stays a fast generator and is not for secrets.",
+  "date": "2026-11-18",
+  "evidence": "tests/secure-random.test.ts: one program on tin run, wasmtime (0.2 and preview 1) and a native binary, identical; record then replay gives the same bytes; examples/31-secrets.tin",
+  "refs": [
+   "tests/secure-random.test.ts",
+   "examples/31-secrets.tin"
+  ],
+  "links": [
+   [
+    "Hashing and secure random",
+    "/ref/std/hashing/"
+   ]
+  ]
+ },
+ {
+  "id": "hashing-and-passwords",
+  "status": "works",
+  "name": "Hashing and passwords",
+  "short": "SHA hashes, HMAC and password hashing. No Argon2 or bcrypt yet.",
+  "what": "sha256, sha512, sha1, hmacSha256, hmacSha512 and pbkdf2Sha256, written in Tin, so every host computes the same bytes with no library. import \"std/password\" hashes with PBKDF2-HMAC-SHA256 at 600,000 rounds and a random salt, and verify compares in constant time. About 0.4 to 0.6 s per hash on an M-series Mac under tin run, wasmtime and native. Not there yet: Argon2 and bcrypt.",
+  "date": "2026-11-18",
+  "evidence": "tests/crypto-hash.test.ts: FIPS 180-4, RFC 4231 and PBKDF2 vectors (checked against Python hashlib), padding edges, on tin run, wasmtime (0.2 and preview 1) and a native binary; a tape replays password.hash",
+  "refs": [
+   "tests/crypto-hash.test.ts"
+  ],
+  "links": [
+   [
+    "Standard library",
+    "/ref/stdlib/"
+   ],
+   [
+    "Hashing",
+    "/ref/std/hashing/"
+   ]
+  ]
+ },
+ {
+  "id": "ethereum-signatures-in-tin",
+  "status": "works",
+  "name": "Ethereum signatures in Tin",
+  "short": "Keccak-256, secp256k1 keys and signatures, addresses and EIP-712, written in Tin.",
+  "what": "import \"std/secp256k1\" makes public keys, signs a digest with an RFC 6979 nonce and low s, and recovers the signer; import \"std/eth\" adds Keccak-256, EIP-55 addresses, 65-byte signatures and EIP-712 typed data. Plain Tin, so every host computes the same bytes with no library. A signature takes about 2 ms under tin run and 1 ms native on an M-series Mac (recovery a little more). Not constant-time: for test keys and small amounts.",
+  "date": "2026-12-11",
+  "evidence": "tests/eth.test.ts: Keccak, EIP-55, EIP-712's own example (its signature byte for byte), RFC 6979 nonces from python-ecdsa's tests, the Hardhat keys; public keys and signatures checked by node:crypto (OpenSSL), signers of OpenSSL's signatures recovered, Keccak against src/eip8004.ts; the same output from a native binary",
+  "refs": [
+   "tests/eth.test.ts",
+   "std/eth.tin",
+   "std/secp256k1.tin"
+  ],
+  "links": [
+   [
+    "Payments",
+    "/ref/payments/"
+   ]
+  ]
+ },
+ {
+  "id": "x402-payments",
+  "status": "works",
+  "name": "Payments with x402",
+  "short": "Buy and sell over HTTP in USDC. Paying needs a person's yes. Tested offline end to end.",
+  "what": "import \"std/x402\": a wallet quotes a URL's 402 for free and pays with x402.pay, a guarded fn, so the compiler sends every payment through approve or a guarded tool; a server route asks for payment with x402.paid. std/x402/facilitator is a facilitator for tests. The whole flow (buyer, shop, local facilitator) runs offline under tin run and tin serve, and as native executables from both compilers: a purchase with a receipt, a refused approval, an empty wallet, a replayed payment, an expired authorization and a payment signed to someone else. Not there yet: x402 over MCP and A2A, the upto scheme, Permit2, Solana, a facilitator that needs keys (CDP).",
+  "date": "2026-12-11",
+  "evidence": "tests/x402.test.ts (the programs of examples/x402 as in-process handlers) and tests/x402-e2e.test.ts (separate processes on 127.0.0.1: Node, native by tin, native by tinc)",
+  "refs": [
+   "tests/x402.test.ts",
+   "tests/x402-e2e.test.ts",
+   "examples/x402/shop.tin",
+   "examples/x402/buy.tin",
+   "examples/x402/facilitator.tin"
+  ],
+  "links": [
+   [
+    "Payments",
+    "/ref/payments/"
+   ]
+  ]
+ },
+ {
+  "id": "x402-testnet-verify",
+  "status": "works",
+  "name": "x402 on the Base Sepolia testnet: verify",
+  "short": "The public facilitator accepts Tin's payment signatures. No money moved.",
+  "what": "examples/x402/testnet.tin read Base Sepolia USDC's DOMAIN_SEPARATOR() (0x71f17a3b…9818) and it equals the one std/eth computes; a payment std/x402 signed with an empty key was verified by https://x402.org/facilitator as invalid_exact_evm_insufficient_balance (a changed signature gives invalid_exact_evm_signature), and the token's transferWithAuthorization, simulated with eth_call, reverted on the balance, not the signature.",
+  "date": "2026-12-11",
+  "evidence": "a manual run of examples/x402/testnet.tin against sepolia.base.org and x402.org (network, so not in npm test); the domain hash is a fixed vector in tests/eth.test.ts",
+  "refs": [
+   "examples/x402/testnet.tin",
+   "tests/eth.test.ts"
+  ],
+  "links": [
+   [
+    "Payments: on the testnet",
+    "/ref/payments/#testnet"
+   ]
+  ]
+ },
+ {
+  "id": "x402-testnet-settlement",
+  "status": "planned",
+  "name": "x402 on the Base Sepolia testnet: settlement",
+  "short": "A real settlement on the testnet has not been run yet.",
+  "what": "Settling needs a Base Sepolia address funded with test USDC (faucet.circle.com). The code path is the same as the verified one; it has not been run with a funded key.",
+  "date": "—",
+  "evidence": "not run: no funded test key",
+  "refs": [
+   "examples/x402/buy.tin",
+   "examples/x402/shop.tin"
+  ],
+  "links": [
+   [
+    "Payments: on the testnet",
+    "/ref/payments/#testnet"
+   ]
+  ]
+ },
+ {
+  "id": "csv-and-dates",
+  "status": "works",
+  "name": "CSV and dates",
+  "short": "Read and write CSV and dates. No time zone names yet.",
+  "what": "import \"std/csv\" reads and writes RFC 4180 CSV (quoted fields, line breaks inside quotes, strict errors with line and column). import \"std/time\" parses and writes RFC 3339 instants at fixed offsets and does calendar arithmetic on dates. Plain Tin, so the same on every host. No time-zone database (named zones, daylight saving) and no leap seconds.",
+  "date": "2026-11-18",
+  "evidence": "tests/std-formats.test.ts: fixture programs on tin run, wasmtime (0.2 and preview 1) and a native binary, identical; 1,000 dates from year 1 to 9999 against JavaScript Date; instants against Date.parse; CSV written and read back",
+  "refs": [
+   "tests/std-formats.test.ts"
+  ],
+  "links": [
+   [
+    "Standard library",
+    "/ref/stdlib/"
+   ]
+  ]
+ },
+ {
+  "id": "toml-and-typed-reads",
+  "status": "works",
+  "name": "TOML and typed reads",
+  "short": "Read TOML and CSV straight into your own types.",
+  "what": "import \"std/toml\" reads and writes TOML 1.0. fromToml(text) and fromCsv(text) read straight into your own types with no import, strictly, with the same $.path errors as fromJson, on every host (the TOML and CSV readers are Tin). Integers beyond 2^53 are an Err (Json numbers are floats).",
+  "date": "2026-11-18",
+  "evidence": "node scripts/toml-test.mjs: 716 of the 717 toml-test 1.0.0 files as the suite expects; tests/std-formats.test.ts on tin run, wasmtime (0.2 and preview 1) and native; examples/32-config.tin",
+  "refs": [
+   "scripts/toml-test.mjs",
+   "tests/std-formats.test.ts",
+   "examples/32-config.tin"
+  ],
+  "links": [
+   [
+    "Standard library",
+    "/ref/stdlib/"
+   ]
+  ]
+ },
+ {
+  "id": "urls-and-json-lines",
+  "status": "works",
+  "name": "URLs and JSON Lines",
+  "short": "Build URLs and read JSON Lines.",
+  "what": "import \"std/url\" parses and builds URLs with encoded query parameters. A model’s reply may not become a Url without approve, and request input may not reach fetch through one. parseJsonl, toJsonl and fromJsonl read and write JSON Lines.",
+  "date": "2026-11-18",
+  "evidence": "tests/std-formats.test.ts: the url and JSON Lines fixture on tin run, wasmtime (0.2 and preview 1) and native; the taint rules checked with tin check, approve included",
+  "refs": [
+   "tests/std-formats.test.ts"
+  ],
+  "links": [
+   [
+    "Standard library",
+    "/ref/stdlib/"
+   ]
+  ]
+ },
+ {
+  "id": "sqlite",
+  "status": "works",
+  "name": "SQLite",
+  "short": "A SQL database. SQL injection does not compile.",
+  "what": "import \"std/sqlite\": node:sqlite under tin run, the amalgamation linked into --native executables, SQLite compiled into --target wasi modules (0.2 and preview 1). The SQL must be written in the program (SQL injection does not compile); values go through ? placeholders and rows come back as your types. tin caps shows db and fs.write. Not yet: SQLite with fetch() in one WASI module, or in a WASI server.",
+  "date": "2026-11-18",
+  "evidence": "tests/sqlite.test.ts: one program on tin run, wasmtime (0.2 and preview 1) and a native binary, identical, each reading the others’ files; the injection rule, grants and path taint; tinc builds the WASI module byte for byte",
+  "refs": [
+   "tests/sqlite.test.ts"
+  ],
+  "links": [
+   [
+    "Standard library",
+    "/ref/stdlib/"
+   ]
+  ],
+  "limit": "not with fetch() in one WASI module"
+ },
+ {
+  "id": "programs",
+  "status": "works",
+  "name": "Programs",
+  "short": "Run other programs. A model or a request cannot pick which.",
+  "what": "exec(cmd, args) and execInherit(cmd, args) run a program (no shell) behind the proc capability: tin caps shows it, a server must grant proc, and neither a model’s reply nor a request may choose the program or its arguments without approve. tin run and native executables give the same results and error texts; WASI and the browser say they cannot.",
+  "date": "2026-11-17",
+  "evidence": "tests/exec.test.ts",
+  "refs": [
+   "tests/exec.test.ts"
+  ],
+  "limit": "not in WASI or the browser"
+ },
+ {
+  "id": "tin-deploy-to-tin-ad",
+  "status": "works",
+  "name": "tin deploy to tin.ad",
+  "short": "One command gives your agent a web address.",
+  "what": "curl -fsSL https://tin.ad/install.sh | bash installs tin, then tin deploy app.tin gives a <name>.tin.ad address that streams each agent the program's server lists over Server-Sent Events, with an EIP-8004 registration file. Without signing in a deployment lasts 24 hours; tin login (GitHub) keeps it, and tin ls, logs, rm and secrets work from any machine.",
+  "date": "2026-11-16",
+  "evidence": "cloud/three-minute.sh on a second machine (empty home directory, Node 24.22.3): install, deploy and a streamed Claude Haiku 4.5 answer in 4.6 s, first byte 0.44 s; cloud/login-smoke.sh for sign-in; tests/cloud*.test.ts; tests/tinc-cloud.test.ts: the native tin sends the same requests with no node on PATH, to cloud/platform.ts on 127.0.0.1",
+  "refs": [
+   "cloud/three-minute.sh",
+   "cloud/login-smoke.sh",
+   "tests/cloud*.test.ts",
+   "tests/tinc-cloud.test.ts"
+  ],
+  "links": [
+   [
+    "tin.ad",
+    "/ref/cloud/"
+   ],
+   [
+    "Deploying",
+    "/ref/server/#deploy"
+   ]
+  ]
+ },
+ {
+  "id": "servers-and-request-taint",
+  "status": "works",
+  "name": "Servers and request taint",
+  "short": "Web servers. Text from a visitor is not trusted until you check it.",
+  "what": "A server declaration with routes, WebSockets and net.listen as a capability. Request input is tainted like model output: it cannot reach outside code or a fetch URL until parsed or encoded. Each request runs in a fresh instance, so a panic answers 500 for that request only.",
+  "date": "2026-11-16",
+  "evidence": "bench/load.mjs (bench/results/load.json): tin serve, mixed routes with a panicking one among them, 60 s at 64 and 256 connections and 180 s at 64: 979,536 requests, 0 wrong answers, p99 116 ms at 64 connections, memory flat (238 MB peak in the first quarter, 162 MB in the last); live on a tin.ad deployment at 64 connections: 1,000 answers, 0 wrong, then the anonymous daily cap. tests/server.test.ts (grants, request taint, sanitizers)",
+  "refs": [
+   "bench/load.mjs",
+   "bench/results/load.json",
+   "tests/server.test.ts"
+  ],
+  "links": [
+   [
+    "Learn: It ships",
+    "/learn/ships/"
+   ],
+   [
+    "Servers",
+    "/ref/server/"
+   ]
+  ]
+ },
+ {
+  "id": "build-targets-for-clouds",
+  "status": "works",
+  "name": "Build targets for clouds",
+  "short": "Build for six cloud targets. What a target cannot run is a build error.",
+  "what": "tin build --target cloudflare | vercel | cloudrun | azure | lambda | pages. A feature the target cannot run (WebSockets on Vercel, for example) is a build error. Cloudflare and Vercel are deployed live. Cloud Run, Azure Functions and Lambda builds run under each platform’s own local runtime, with a real model; they have not been deployed to those clouds (see Planned).",
+  "date": "2026-11-16",
+  "evidence": "live demos on Workers and Vercel; a Bedrock agent on a Workers build streams under workerd (wrangler dev, 01aa4d7); scripts/emulate-targets.sh: Claude Haiku 4.5 streamed through the Cloud Run container command, the AWS Node runtime client (aws-lambda-ric 4.0.2, response streaming) and Azure Functions Core Tools 4.16.1; tests/cloud-targets.test.ts and tests/deploy*.test.ts",
+  "refs": [
+   "scripts/emulate-targets.sh",
+   "tests/cloud-targets.test.ts",
+   "tests/deploy*.test.ts"
+  ],
+  "links": [
+   [
+    "Deploying",
+    "/ref/server/#deploy"
+   ]
+  ],
+  "limit": "Cloud Run, Azure, Lambda: built, not deployed"
+ },
+ {
+  "id": "wasi-0-2-no-javascript",
+  "status": "works",
+  "name": "WASI 0.2, no JavaScript",
+  "short": "Build a WebAssembly component that runs without JavaScript.",
+  "what": "tin build --target wasi makes a WASI 0.2 component; fetch() and http() work under wasmtime run -S http, spawn, within and sleep run on a scheduler in the module with no JavaScript threads, approve asks on the terminal, and agents run (the mock model in the tests; real models through the providers written in Tin, checked by an opt-in live test), A.save / restore included. A server runs under wasmtime serve with its agent endpoints (GET /, /agents/<Name>, /mcp); a file with agents and no main becomes their server, as with tin serve. An agent endpoint's event stream goes out as it happens, the events tin serve sends (tool calls, their results, the text as the model streams it, then done or error); a client that leaves is noticed at the next event written, which ends the instance there. Not on WASI, by design: WebSocket routes (wasi:http 0.2 has no connection upgrade, so a ws route is a build error), voice (audio devices and a realtime session over a WebSocket), import js / py / mcp (a WASI module starts no programs) and code: true (it needs the compiler and a wasm engine inside the module).",
+  "date": "2026-12-11",
+  "evidence": "tests/wasi-p2.test.ts and wasi-serve.test.ts: output identical to tin run and tin serve; tests/nojs-endpoints.test.ts: every agent-endpoint and MCP request answers under wasmtime serve as under tin serve; tests/nojs-sse.test.ts: against a local model that streams, the same events as tin serve, the text arriving as the model sends it (four pieces 300 ms apart), an error and a panic after the start as error events; examples/agents/12-resume.tin (save / restore) prints the same under wasmtime as under tin run",
+  "refs": [
+   "tests/wasi-p2.test.ts",
+   "tests/nojs-endpoints.test.ts",
+   "tests/nojs-sse.test.ts",
+   "examples/agents/12-resume.tin"
+  ],
+  "links": [
+   [
+    "Install",
+    "/start/#install"
+   ],
+   [
+    "tin build --target wasi",
+    "/ref/cli/#build"
+   ]
+  ]
+ },
+ {
+  "id": "native-import-py-js",
+  "status": "partial",
+  "name": "import py and import js in native executables",
+  "short": "A native program calls Python and JavaScript as tin run does.",
+  "what": "tin build --native and tinc run compile a client written in Tin into the program (src/wasi-interop.ts, compiler/nojs.tin the same text): one python3 process (or $PYTHON, or a .venv next to the source) runs the bridge tin run runs, and one node process imports the modules (relative files, node: built-ins, installed packages) and resolves the externs with tin run's checks and messages. Every extern is checked before main; values cross as JSON checked against the Tin types (i64 exact, floats kept); async functions are awaited; a Python exception or a JS throw is Err for a Result extern, else the program stops with tin run's runtime error. The bridges' own output stays out of the protocol, their stderr is the program's, and they are stopped when the program ends, a panic or Ctrl-C included. A task waiting for a call naps between reads, so other tasks run and within ends the wait (the call finishes in the bridge and its answer is skipped, as under tin run). A native server keeps one pair of bridges per worker, started and checked by the worker's first request that needs them. Without node on the PATH the extern check says Node.js is needed.",
+  "date": "2026-12-12",
+  "evidence": "tests/interop-native.test.ts: the interop and Python examples, the learn chapter on JavaScript and 25 cases (exceptions, throws, wrong types, missing modules, functions and parameters, ambiguous exports, an installed package, async, tasks and within) print the same stdout and stderr with the same status as tin run; no node or python3 on the PATH; a bridge stopped after a normal end, a panic, a runtime error and Ctrl-C (on a pty); a native server whose worker keeps its bridges and answers a failed call with a 500; taint, free-tool and grant refusals the same as tin build. tests/tinc-interop.test.ts: tinc writes the same Tin text and tinc run prints what tin run prints with no node on the PATH (Python).",
+  "refs": [
+   "tests/interop-native.test.ts",
+   "tests/tinc-interop.test.ts",
+   "src/wasi-interop.ts"
+  ],
+  "links": [
+   [
+    "Python",
+    "/ref/language/#python"
+   ],
+   [
+    "Other files, JavaScript",
+    "/ref/language/#files"
+   ]
+  ],
+  "limit": "A synchronous JS throw stops the program without tin run's JavaScript backtrace lines. In a program whose agents have tools, and in a server, a failed call outside a tool is a panic (\"panic: ...\", a server's 500 says so) where tin run says \"runtime error: ...\". A native server checks the externs at a worker's first request, not at start. A top-level extern fn of a program that also imports an MCP server is answered by the js imports only. The program finds its modules in the folder of its source as built. No engine inside the executable yet (QuickJS, for devices without Node, could come later)."
+ },
+ {
+  "id": "native-executables",
+  "status": "works",
+  "name": "Native executables",
+  "short": "Build one program file that needs no runtime.",
+  "what": "tin build --native makes one executable with no runtime to install. fetch() and http() work (with TLS), and so does wsConnect (ws:// and wss://), spawn runs without threads, approve asks on the terminal (a server decides as tin serve does: TIN_APPROVE, then the agent's socket), agents (tools, typed replies, A.try, A.save / restore, agents as tools) answer from real models (Bedrock, Anthropic, OpenAI-compatible), and a server listens with its agent endpoints and /mcp (an event stream goes out as it happens, the events tin serve sends, and a client that leaves stops the agent: its model call dropped, no further call or tool), its WebSocket routes (RFC 6455), handlers that spawn, and the request spans tin serve makes. Tool parameters and results of every type cross (i64, char, Map, Set, enums with data). A panic inside a tool fn goes back to the model as that tool’s error and the program goes on, as under tin run (a wasm exception caught around the tool call; integer division by zero and MIN / -1 are checked first in such modules, so they are tool errors too; a stack overflow or running out of memory still ends the program, as wasm cannot catch a trap; what the failed call had allocated stays allocated, on tin run too), and agents made with fresh() or agent { ... } are freed when the last value holding them goes (no limit on how many), on WASI too. WebSocket text is checked for UTF-8 frame by frame, closing with 1007 at the first bad frame. --cross linux-arm64 and linux-x64 build static Linux executables, run on Linux with the same output. Voice agents run natively too (mock and openai-realtime:, sessions, talk() with WAV files or sox, a server's voice socket; their runtime written in Tin). Not native, by design: code: true (as on WASI, a build error that says so) and bedrock-sonic: voice; gemini-live: voice is not native yet; import mcp is native, its client written in Tin, and import js / py run through a node or python3 process beside the program. ",
+  "date": "2026-12-11",
+  "evidence": "tests/native*.test.ts and tests/nojs-endpoints.test.ts (routes and agent endpoints identical to tin serve); tests/nojs-sse.test.ts (an agent endpoint's event stream against a local model that streams: the same events as tin serve, as they happen, an error and a panic after the start as error events, a client that leaves stopping the agent); tests/nojs-websocket.test.ts (the same messages as tin serve; RFC 6455 cases byte by byte), nojs-serve-tasks, nojs-serve-otel, nojs-toolparams, nojs-agent-scale (memory flat over 64,000 questions; 2,000 questions in under 6x the time of 500); nojs-agent-free (every way an agent value is made, held and dropped: the same output under tin run, wasmtime and native, 1,500 alive at once, 300 declarations, native memory flat from 4,000 to 32,000 fresh() agents, 100,000 under wasmtime in 4 MiB); nojs-tool-panic (tools that panic on a bound, after sleep, after awaiting a task, divide by zero, and spawned agents whose tool panics after it waited: stdout, stderr and exit status identical to tin run, a server route identical to tin serve); 12-resume.tin identical to tin run; npm run smoke:native: Claude Haiku 4.5 on Bedrock answered live with an empty environment except the key; npm run parity:linux (16:15Z, Ubuntu 26.10, kernel 7.3 aarch64, Lima VM; linux-x64 under qemu-x86_64): 244 programs, 427 builds identical to tin run, 0 differ, 57 refused at build time with the reason; examples/agents/hello-native.tin answered live from Bedrock as linux-arm64 and linux-x64",
+  "refs": [
+   "tests/native*.test.ts",
+   "tests/nojs-endpoints.test.ts",
+   "tests/nojs-sse.test.ts",
+   "tests/nojs-websocket.test.ts",
+   "examples/agents/hello-native.tin"
+  ],
+  "links": [
+   [
+    "tin build --native",
+    "/ref/cli/#build"
+   ]
+  ]
+ },
+ {
+  "id": "native-voice",
+  "status": "works",
+  "name": "Voice agents in native builds",
+  "short": "A voice agent runs in a native executable and on a native server, with no Node.",
+  "what": "tin build --native (and tinc run, tinc serve) compiles a voice agent's runtime into the program, written in Tin: sessions with the same events, handlers, tool calls, transcripts and saved conversation as tin run; the mock voice model with the same answers, token counts and audio; openai-realtime: over wss (session.update with server VAD, transcription and effort, PCM16 audio both ways, function calls, input_image for see(), barge-in, the API's errors); talk() with a WAV file, raw PCM on stdin or sox for the microphone and a WAV file or sox for the speaker (TIN_MIC and TIN_SPEAKER, which tinc run --mic and --speaker set); and a native server's voice socket, the messages of tin serve's (audio, pictures up to 4 MiB with seen, typed words, errors, approvals, done). gpt-realtime-2.1 answered live from a native executable: a spoken question that called a tool, a picture shown with s.see, and a native server's socket with a picture and typed words. gemini-live: is not native yet and bedrock-sonic: stays with the Node host (HTTP/2 both ways); both are refused when the program is built.",
+  "date": "2026-12-12",
+  "evidence": "tests/voice-native.test.ts: the mock model (the voice examples, the learn chapter and a probe of every event) identical to tin run; talk() with WAV in and out (the same WAV bytes), raw PCM on stdin, a fake sox; a fake Realtime server over ws and wss (the same events and the same client events on the wire, speech, barge-in, errors, a closed connection); a native server's voice socket against tin serve's with the same client (audio, a 2 MiB picture, typed words, 22 messages it cannot use, approvals yes and no); tinc writes the same runtime text",
+  "refs": [
+   "tests/voice-native.test.ts",
+   "src/wasi-voice.ts"
+  ],
+  "links": [
+   [
+    "Learn: voice",
+    "/learn/voice/"
+   ]
+  ]
+ },
+ {
+  "id": "voice-agents",
+  "status": "works",
+  "name": "Voice agents",
+  "short": "Talking agents, with tools. You can interrupt them.",
+  "what": "voice agent holds a speech-to-speech session with barge-in, tools mid-call and typed events. Live on OpenAI Realtime: in tin run, and as a deployed tin.ad agent at wss://<name>.tin.ad/agents/<Name>/ws, where a client sends PCM16 audio and gets the spoken reply back. Live on Gemini Live too (see Voice on Gemini Live, live). Nova Sonic is implemented and passes against the mock; it has not answered live (see Planned).",
+  "date": "2026-11-16",
+  "evidence": "npm run smoke:bidi on gpt-realtime-2.1-mini: a recorded question transcribed, the weather tool called mid-call, a spoken answer using it, and barge-in, all pass; bench/voice/ws-client.mjs against a tin.ad deployment (bench/results/voice-live.json): 3 of 3 calls answered with the tool result, first reply audio 0.96–1.29 s after the question ended, 3.0–6.1 s of speech back; tests/voice.test.ts, tests/bidi.test.ts, tests/openai-realtime.test.ts",
+  "refs": [
+   "bench/voice/ws-client.mjs",
+   "bench/results/voice-live.json",
+   "tests/voice.test.ts",
+   "tests/bidi.test.ts",
+   "tests/openai-realtime.test.ts"
+  ],
+  "links": [
+   [
+    "Voice agents",
+    "/ref/agents/#voice"
+   ]
+  ],
+  "limit": "Nova Sonic not live"
+ },
+ {
+  "id": "voice-socket-pictures",
+  "status": "works",
+  "name": "Pictures and typed words on a voice socket",
+  "short": "A client shows a voice agent pictures and types to it, on the same socket as the audio.",
+  "what": "On a voice agent's WebSocket (ws \"/talk\" = Agent and /agents/<Name>/ws) a client sends, besides PCM16 audio, a picture ({\"type\":\"image\"}: PNG, JPEG or WebP as base64 or a data: URL, up to 4 MiB, never a URL to fetch) and typed words ({\"type\":\"text\"}), in order, into the one session, as s.see() and s.say() would; {\"type\":\"seen\"} says the agent has the picture. A message the server cannot use gets an error of its own and the call goes on; {\"type\":\"end\"} after typed words ends the call once the reply is over. Live on gpt-realtime-2.1 through tin serve: a picture of the word ORBIT, white on red, then the typed question \"What word is in the picture and what colour is the background?\" was answered \"The word is “ORBIT,” and the background is red.\" (seen 1.1 s after connecting, first reply audio 0.8 s after that), and the same with the question spoken (macOS say, 16 kHz), with the same answer. The Cloudflare, Cloud Run and tin.ad builds serve sockets with the same createHandler.",
+  "limit": "bedrock-sonic sees nothing: a picture gets an error. GIF is refused (OpenAI's realtime API ends the call on one). gemini-live pictures are fixture-tested only. Pictures are not replayed after a reconnect.",
+  "date": "2026-12-11",
+  "evidence": "a live tin serve run on gpt-realtime-2.1 with a Node client (both answers above, about $0.02); a live probe of input_image items: PNG, JPEG and WebP added, GIF refused with image_format_not_supported; tests/server.test.ts (order, typed words alone, a picture with speech, every refused message, sizes, the socket budget, bedrock-sonic), tests/serve-cli-voice.test.ts (tin serve, both paths, a 2 MiB picture), tests/openai-realtime.test.ts (a socket picture becomes an input_image item), tests/ref-ws.test.ts (examples/net/ws-voice-client.tin)",
+  "refs": [
+   "tests/server.test.ts",
+   "tests/serve-cli-voice.test.ts",
+   "tests/openai-realtime.test.ts",
+   "tests/ref-ws.test.ts",
+   "examples/net/ws-voice-client.tin"
+  ],
+  "links": [
+   [
+    "An agent on a socket",
+    "/ref/server/#ws-agent"
+   ]
+  ]
+ },
+ {
+  "id": "server-approvals",
+  "status": "works",
+  "name": "Approvals on a server",
+  "short": "A guarded tool on a server waits for a yes from the client of the agent's WebSocket, or runs because TIN_APPROVE in the server's own environment names it.",
+  "what": "Under tin serve and every host of the same createHandler (Cloudflare, Cloud Run and the other Node targets, tin.ad), a guarded call is decided in order: TIN_APPROVE in the server's own environment (names or all; a project's .env never sets it, a deployment's comes from its secrets) says yes in advance; an agent's WebSocket (text agents on /agents/<Name>/ws and ws \"/x\" = Agent, voice agents on both) sends {\"type\":\"approve\",\"id\",\"tool\",\"input\"} and waits for {\"type\":\"approve\",\"id\",\"ok\"} on the same socket, one question at a time, 60 s at most (approveTimeoutMs), with {\"type\":\"approve_closed\"} when a question ends unanswered; anything else (a POST, JSON or SSE; a route; a ws handler route; /mcp) is denied, and the tool result, the reply's denied list and the log say why and what would ask. A client that leaves says no and stops its conversation; a wrong or foreign answer is an error that changes nothing. A voice call keeps running while it waits, and openai-realtime asks for no reply while a result is owed. The server prints what TIN_APPROVE pre-approves when it starts, with a warning when tin serve listens beyond this machine. Native servers (tin build --native, tinc serve) decide the same way in the same words (src/wasi-endpoints.ts APPROVE_FNS: TIN_APPROVE, then the text agent's socket with the same messages, ids, time limit (TIN_SERVE_APPROVE_MS) and errors, else no with tin serve's reason in the tool result, a POST's denied list and the log; approve f() in a route too), say what TIN_APPROVE pre-approves when they start (a built server listens on every address, so it warns), and a client that leaves ends its conversation at its next model call.",
+  "limit": "A native server's /mcp asks nobody (no elicitation), so its reasons do not offer MCP and the mock's token counts differ by those words. The agent loop written in Tin runs one turn's tool calls one after another, so a native socket sees each call's tool, approve and tool_result together.",
+  "date": "2026-12-12",
+  "evidence": "tests/serve-approve.test.ts (text and voice sockets: yes, no, timeout, a client that leaves, wrong and foreign answers, two questions one at a time, the request's clock held; TIN_APPROVE from the host's and a platform's environment; POST JSON and SSE, a route and a ws handler route denied with the reason; tin serve with TIN_APPROVE, --host 0.0.0.0 and a .env); tests/openai-realtime.test.ts (no function_call_output and no response.create until the yes); tests/dotenv-trust.test.ts (a .env cannot set it for serve, on tin and the native tin); tests/ref-ws.test.ts (examples/net/ws-approve-client.tin); natively, tests/serve-approve.test.ts again against tin build --native and tinc serve (yes, no, timeout, a client that leaves, wrong and foreign answers, one question at a time, TIN_APPROVE names and the start note with its warning, POST JSON and SSE, a route and a ws handler route denied with the reason) and tests/tinc-serve.test.ts (the startup lines and the refused POSTs compared with tin serve)",
+  "refs": [
+   "tests/serve-approve.test.ts",
+   "tests/tinc-serve.test.ts",
+   "src/wasi-endpoints.ts",
+   "tests/openai-realtime.test.ts",
+   "tests/dotenv-trust.test.ts",
+   "tests/ref-ws.test.ts",
+   "examples/net/ws-approve-client.tin",
+   "src/serve-approve.ts"
+  ],
+  "links": [
+   [
+    "Approvals",
+    "/ref/server/#approve"
+   ]
+  ]
+ },
+ {
+  "id": "robots-and-policies",
+  "status": "works",
+  "name": "Robots and policies",
+  "short": "Declare a robot, run a control loop, pass one safety gate.",
+  "what": "robot Arm = so101 from a registry of 7 robots; joint names checked at compile time; angles as units; arm.run(policy, 5s, 50Hz) with holds, sequence, chunked, perturb and replay; one safety gate for every write (ranges, safe bounds, speed, validators, estop); arm.realtime paces runs on the wall clock with missed ticks counted (the reference’s pacer rules) and arm.watchdog faults a run whose next command comes too late (checked at each tick, so a stall is caught when the stalled call returns); arm.camera / arm.look give typed Image frames (RGB, at(x, y), PNG) in every Observation from MuJoCo or strands_robots, with camera names checked at compile time; world: feetech drives an SO-101 over its STS3215 bus (the reference driver’s bytes, calibration and speed cap; operator approval to open; a watchdog thread that holds the arm while the program is stuck), tested on an emulator; arm.drive lets an agent move the arm with every step refused outside the bounds and one approval per drive, and shows it a PNG from each arm.look camera every turn (tools: [arm.tool()] is a compile error naming arm.drive: a tool fn cannot reach the program’s robot); a model reply reaching act/reach/run does not compile; run tapes replay exactly. Worlds: the built-in kinematic one (no physics; same trajectory under tin run, wasmtime and native) MuJoCo physics (Google DeepMind’s WebAssembly build) under tin run, live in the playground and linked statically into native executables with the same digits; and world: py, the robot in strands_robots through Python. Tin’s MuJoCo and strands_robots agree to 2.1e-9 rad on the same model.",
+  "date": "2026-11-16",
+  "evidence": "tests/robot-*.test.ts (decl, kin, run, pace (the pacer and the watchdog on a test clock, miss counts exact), feetech (frames byte-identical to strands_robots’ bus and driver, silent/echo/noise/corrupt faults, the watchdog thread holding within the timeout + one tick of a sleeping or looping policy), camera (PNG bytes checked by zlib, MuJoCo frames byte-identical to the renderer, strands_robots frames), gate, drive with a scripted model, taint, tape, world incl. the SO-101 in MuJoCo when its files are cached), examples/robots/* identical under tin run, wasmtime and as a native executable, examples/mujoco/wave identical under tin run, Chromium and native (tests/robot-mujoco-run.test.ts), tests/robot-compare.test.ts (strands_robots parity), examples/learn/32-34",
+  "refs": [
+   "tests/robot-*.test.ts",
+   "tests/robot-mujoco-run.test.ts",
+   "tests/robot-compare.test.ts"
+  ],
+  "links": [
+   [
+    "Robots",
+    "/ref/robot/"
+   ]
+  ],
+  "limit": "simulated; no real arm yet"
+ },
+ {
+  "id": "observing-robot-runs",
+  "status": "works",
+  "name": "Observing robot runs",
+  "short": "See each robot run as a trace with its timing and refusals.",
+  "what": "With OTEL_* set, every arm.run is a trace on tin run, WASI and native (written in the robot prelude): a robot.run span with the robot, world, policy (and the SHA-256 of a learned policy’s graph), rate, ticks, misses, clips, what ended it and histograms of tick work, policy time and action size; one robot.window child per second of run time with joint samples; events for clips, refusals (joint and reason), missed ticks, watchdog trips and estop; remote() calls as CLIENT spans carrying traceparent. tin run also turns each run into metrics (tin.robot.tick.duration, tin.robot.policy.duration and counters). tin run --console sends the trace to the tin.ad console, whose Robots page shows the runs, each run’s timeline, joint positions, policy latency histogram and events; tin robots shows them in a terminal. Off by default and then free: native instructions equal main’s within noise; on: about 1 ms of CPU per second of run at any rate.",
+  "date": "2026-11-18",
+  "evidence": "tests/robot-obs.test.ts (span tree, windows, clip/refusal/miss/watchdog events on a test clock, remote CLIENT spans + traceparent, the ONNX graph’s SHA-256, metrics with exact bucket counts, the same spans under wasmtime), tests/cloud-robots.test.ts (a traced tin run sent as OTLP JSON to /v1/traces, read back as JSON, HTML and tin robots; another account sees nothing)",
+  "refs": [
+   "tests/robot-obs.test.ts",
+   "tests/cloud-robots.test.ts"
+  ],
+  "links": [
+   [
+    "Observe a run",
+    "/ref/robot/#observe"
+   ]
+  ]
+ },
+ {
+  "id": "learned-robot-policies",
+  "status": "works",
+  "name": "Learned robot policies",
+  "short": "Run a trained model as the robot policy, behind the same gate.",
+  "what": "onnx(\"holosoma?vx=0.5\") runs an ONNX policy in the control loop, behind the same gate: the reference presets (holosoma on the G1; microduck named), any .onnx file, hub(\"owner/repo\") with each file checked against the Hub SHA-256 and an allowlist (TIN_POLICY_REPOS) for repos named at run time, LeRobot (PyTorch) checkpoints through world: py (strands_robots loads them, checks their camera and state requirements, Tin’s gate writes each action), and remote(\"https://…\" | \"wss://…\") policy servers whose actions are refused, not clipped, when out of bounds. Literal specs are checked at compile time against the robot and its world. onnxruntime-node under tin run, onnxruntime-web in the playground; weights downloaded once at a pinned commit and SHA-256, never bundled. Without JS, the graph runs in Tin (import \"std/nn\": the ONNX protobuf and the operators these policies use, float32 in and out): onnx(\"<file>.onnx\") in WASI and native builds, and onnx(\"holosoma\") in native builds, whose MuJoCo world reports the base twist and takes the trained PD gains.",
+  "date": "2026-11-16",
+  "evidence": "tests/robot-policy.test.ts; tests/robot-policy-compare.test.ts: 500 ticks fed to strands_robots’ HolosomaPolicy, actions bit-identical; the G1 walks 3.87 m in 10 s under tin run (the reference: 3.87 m in its own loop) and 3.2 m in 8 s in Chromium (docs/scripts/check-policy-play.mjs); hub(\"lerobot/smolvla_base\") ran 10 ticks on the SO-101 in world: py (TIN_TEST_LEROBOT_PYTHON); natively the G1 walks 3.8738271 m in 10 s against 3.8738272 m under tin run, in 1.6 s; a plain graph gives the same run under tin run, wasmtime and native; tests/std-nn.test.ts against onnxruntime-node (1e-5, holosoma 1e-4 relative)",
+  "refs": [
+   "tests/robot-policy.test.ts",
+   "tests/robot-policy-compare.test.ts",
+   "docs/scripts/check-policy-play.mjs",
+   "tests/std-nn.test.ts"
+  ],
+  "links": [
+   [
+    "Learned policies",
+    "/ref/robot/"
+   ],
+   [
+    "Watch it walk",
+    "/play/#ex=policies/walk"
+   ]
+  ]
+ },
+ {
+  "id": "agi-diy-policies-and-tic-tac-toe",
+  "status": "works",
+  "name": "agi.diy policies and tic-tac-toe",
+  "short": "Use a policy served by agi.diy. Built against a local stand-in.",
+  "what": "agidiy(\"agi-wfm/so101-ttt?task=…\") runs a policy served by agi.diy in the control loop: a lease per run (closed when the run ends or panics), agi-wire/1 with top and wrist JPEGs, calibrated SO-101 units, chunks joined as agi rollout does, a max_tokens spend cap, every action through the strict gate. The spec is checked at compile time (tin and tinc). examples/agidiy/ttt.tin plays tic-tac-toe on agi.diy’s board in MuJoCo with Tin as the entrypoint (each paid lease approved, the board read back with arm.body); ttt-server.tin is the agent as a tin.ad service. import mcp \"https://api.agi.diy/mcp\" reaches agi.diy’s MCP over HTTP, #bearer=AGI_API_KEY for keyed tools. tin run only (WASI/native refuse it by name).",
+  "date": "2026-11-18",
+  "evidence": "tests/robot-agidiy, agidiy-ttt and mcp-http against a local stand-in for api.agi.diy ($0); import mcp live against api.agi.diy/mcp (no-key tools, $0)",
+  "refs": [
+   "tests/robot-agidiy.test.ts",
+   "tests/agidiy-ttt.test.ts",
+   "tests/mcp-http.test.ts"
+  ],
+  "links": [
+   [
+    "Robots",
+    "/ref/robot/"
+   ],
+   [
+    "agidiy()",
+    "/ref/robot/"
+   ]
+  ],
+  "limit": "tin run only; live game needs a key"
+ },
+ {
+  "id": "websocket-handlers-with-pub-sub",
+  "status": "works",
+  "name": "WebSocket handlers with pub/sub",
+  "short": "Chat rooms and live updates in a server.",
+  "what": "ws \"/room/:id\" { open / message / close } in a server: typed per-connection data (open returns it, message changes it in place, close sees it last), send / sendBytes, subscribe / publish and wsPublish from any handler, HTTP routes included. Bounded both ways (a client’s queue maxBuffered, then drop or close 1013; unread messages paused at maxBuffered; pongs only within it), maxMessage (1009), UTF-8 frame by frame (1007), idle ping then 1001, 503 past 10,000 connections. Every handler parameter is the client’s (request taint), handlers get only the server’s grants, a panic closes that connection (1011) and an instance retires after 64 panics. Under tin serve, the cloudrun target and native executables (one hub process holds every connection; request processes hand it the socket). Not on WASI (no upgrade in wasi:http 0.2), Workers or the HTTP-only targets: a build error says why.",
+  "date": "2026-11-19",
+  "evidence": "tests/ws-server.test.ts, ws-native-serve.test.ts: echo and chat (rooms, nick, HTTP announce, close) on tin serve and native; slow consumer (drop: queue ≤ 1 MiB, the reader gets all 2,000; close: 1013), 1009, 1007, 1002, idle 1001, panic isolation, retirement; tests/ws-hub-native.test.ts: the native hub gives tin serve’s close code on 10 edge cases and 300 fuzzed streams; ws-fanout(-native).test.ts: 1,000 clients, 600,000 deliveries, RSS flat (220 MiB tin serve, 24 MiB native); ws-panic-memory and the native B5 gate: 4,000 panicking connections next to a long-lived client, memory bounded; ws-pingflood.test.ts: a non-reading client’s ping flood, bounded on both; tinc builds byte-identical and gives the same errors",
+  "refs": [
+   "tests/ws-server.test.ts",
+   "tests/ws-hub-native.test.ts"
+  ],
+  "links": [
+   [
+    "WebSocket handlers",
+    "/ref/server/"
+   ],
+   [
+    "Standard library",
+    "/ref/stdlib/"
+   ]
+  ],
+  "limit": "not on WASI, Workers or HTTP-only targets"
+ },
+ {
+  "id": "tcp-udp-and-dns",
+  "status": "works",
+  "name": "TCP, UDP and DNS",
+  "short": "Plain network sockets. A model cannot pick the address.",
+  "what": "tcpConnect / tcpListen (127.0.0.1 unless another address is given) with accept, read, readLine (1 MiB lines, UTF-8), write and timeouts; udpBind with sendTo / recvFrom (datagrams with their sender; at most 1,024 wait); resolve(host). net.connect and net.listen are capabilities, and tin caps lists the literal hosts and ports (sockets: connect cache.internal:6379, listen 127.0.0.1:7000). A model reply, request input, a tool parameter (numbers too) or data read from the network may not choose a host, port, listen address, datagram destination or DNS name; data read from a socket is network input. Bounded: 1 MiB read-ahead, writes refused past 1 MiB unsent, 128 unaccepted connections. Under tin run and native executables, with the same output and error words. Not yet on WASI (wasi:sockets is not wired): a build error says so.",
+  "date": "2026-11-19",
+  "evidence": "tests/tcp.test.ts runs every program under tin run and as a native executable: echo with a task per connection, lines across chunks and \\r\\n, bytes 0x00 / 0xFF, read(max), timeouts, refused / unresolvable / in use / out of range, UDP datagrams and their sender, DNS, examples/net/udp-telemetry.tin; every taint refusal (model, tool int parameter, request with a parsed port, network input) and the caps line; a listener that never accepts stays flat under 300 × 1 MiB; tinc gives the same check, caps and build bytes",
+  "refs": [
+   "tests/tcp.test.ts",
+   "examples/net/udp-telemetry.tin"
+  ],
+  "links": [
+   [
+    "Standard library",
+    "/ref/stdlib/"
+   ]
+  ],
+  "limit": "not on WASI"
+ },
+ {
+  "id": "world-models-nvidia-cosmos-3",
+  "status": "works",
+  "name": "World models: NVIDIA Cosmos 3",
+  "short": "NVIDIA Cosmos 3 for questions, video and robot actions.",
+  "what": "cosmos:edge-reasoner is an agent model (Chat Completions to vLLM; text, image and video questions); import \"std/world\" makes video (generate from text, predict from a first frame) as a Video value; cosmos(\"edge-policy?task=…\") runs Cosmos3-Edge-Policy-DROID in the control loop on a Franka Panda, every row through the strict gate. Question parts video() and audio() map to video_url and input_audio on every Chat Completions server. The provider and std/world work under tin run, WASI and native; cosmos() is tin run only (WASI/native refuse it by name). Spec checked at compile time by tin and tinc.",
+  "date": "2026-11-19",
+  "evidence": "live on a Jetson AGX Thor (JetPack 7.0, MAXN) from a Mac: reasoner 1.7 s on a driving clip (2.9 s end to end from a Tin agent), text→video 320×192×49 in 4.5 s from a Tin program, DROID chunk 1.8–2.0 s and an 8 s MuJoCo Franka run (fps=5); the reasoner agent and std/world generate also run live as WASI (wasmtime) and native builds (2.1 s / 2.0 s, 8.1 s / 4.4 s, the same MP4 bytes); tests/cosmos-provider, std-world, robot-cosmos against local stand-ins",
+  "refs": [
+   "tests/cosmos-provider.test.ts",
+   "tests/cosmos-tapes.test.ts",
+   "tests/std-world.test.ts",
+   "tests/robot-cosmos.test.ts"
+  ],
+  "links": [
+   [
+    "Robots",
+    "/ref/robot/"
+   ],
+   [
+    "Cosmos setup",
+    "/ref/providers/#cosmos"
+   ]
+  ],
+  "limit": "run on a Jetson Thor only; tin run only"
+ },
+ {
+  "id": "kinematics-fk-and-ik",
+  "status": "works",
+  "name": "Kinematics: fk and ik",
+  "short": "Find where the hand is, or the joint angles to reach a point.",
+  "what": "arm.fk(pose) and arm.endEffector() give the tool frame as a Transform (metres, quaternion); arm.ik(transform) and arm.ikPoint(x, y, z) give joint targets inside every limit or an Err that says how close they got. so101, panda and ur5e, from each arm’s pinned MuJoCo chain; pure Tin, so WASI and native compute the same.",
+  "date": "2026-11-19",
+  "evidence": "tests/robot-fk: 200 random poses per arm within 1e-6 m and rad of MuJoCo mj_kinematics; 25 tool frames per arm reached again by ik to 1e-6",
+  "refs": [
+   "tests/robot-fk.test.ts"
+  ],
+  "links": [
+   [
+    "fk and ik",
+    "/ref/robot/"
+   ]
+  ]
+ },
+ {
+  "id": "agents-on-a-mesh",
+  "status": "works",
+  "name": "Agents on a mesh",
+  "short": "Agents and robots on your network find and ask each other.",
+  "what": "import \"std/mesh\": a program finds agents on the network (tiny-tech and devduck peers over Zenoh), asks them, and answers them with mesh.serve (signed asks only, with a strands-robots-compatible CA: tin mesh ca / cert) or mesh.serveOpen (unsigned, only with TIN_MESH_TRUSTED=1, and it cannot relay). It reads and moves strands-robots devices (mesh.observe, mesh.act behind robot.move) and e-stops them on the tenant key at real-time priority. Everything from the mesh is checked like a request: it cannot choose an extern call, a program, a fetch URL, a file path, a publish key or a robot pose without approve. tiny-tech’s own mesh_peers lists a Tin node and its MeshNode asked one; a Tin program drove a strands_robots simulated SO-101 and its e-stop latched it. Native executables have the same std/mesh over zenoh-c and Mbed TLS (tested on macOS arm64 against scripted peers and devices). A server is one peer: under tin serve its requests share one Zenoh host, and a native server keeps one mesh process its workers reach over a unix socket, so routes ask, read, publish, subscribe, serve, e-stop and admit signed asks only as tin serve does (compared under tin serve, tin build --native and tinc serve). WASI builds say the mesh is not there yet.",
+  "date": "2026-11-18",
+  "evidence": "tests/mesh*.test.ts; docs/design/mesh.md (live runs and the e-stop bench: 3,000 of 3,000 stops landed under load on one machine, p50 0.55 ms, p99 31 ms; a native server's mesh process: bench/mesh/server.mjs, bench/mesh/results/server-loopback-2026-12-12.json, an ask per HTTP request p50 0.27 ms)",
+  "refs": [
+   "tests/mesh*.test.ts"
+  ],
+  "links": [
+   [
+    "The mesh",
+    "/ref/mesh/"
+   ]
+  ],
+  "limit": "native: tested on macOS arm64 only (Linux builds link, not run); in a server, a robot served from a request stays on the mesh after that request ends, as under tin serve, so it is served once per server run"
+ },
+ {
+  "id": "regular-expressions-with-linear-time-search",
+  "status": "partial",
+  "name": "Regular expressions with linear-time search",
+  "short": "Regular expressions. Unicode classes are missing.",
+  "what": "import \"std/regex\": RE2 syntax (classes, \\d \\w \\s, anchors, \\b, groups and named groups, alternation, greedy and lazy repeats, (?i)) matched by a Pike VM in Tin, one search in time linear in the text, on every host (findAll/replaceAll/split search once per match: quadratic worst case, as in RE2 and Rust); test, find, findAll, replace and replaceAll ($1, $name, $$), split. Backreferences and lookaround are refused with the reason, and a literal pattern is checked when the program compiles (tin and tinc), with the message compile would return. tin run, tin test and tin check --watch run again when the file, its imports or embeds, or tin.toml change, stopping a run still going. Missing: Unicode classes.",
+  "date": "2026-11-18",
+  "evidence": "tests/regex.test.ts: the API and every error; the same leftmost match and split as JavaScript RegExp on 3,000 random patterns (repeats of what can match nothing left out, where the two differ by design); (a+)+$, (a|aa)*c, (a*)*b and (x+x+)+y on 20,000 characters in under 2 s together; the same output under WASI and native; the compile-time check gives the Err std/regex gives on 2,000 random patterns and every error case; tests/watch.test.ts: run --watch restarts a sleeping run on an import change, test --watch on a project",
+  "refs": [
+   "tests/regex.test.ts",
+   "tests/watch.test.ts"
+  ],
+  "links": [
+   [
+    "Standard library",
+    "/ref/stdlib/"
+   ]
+  ]
+ },
+ {
+  "id": "a-test-runner-agents-can-drive",
+  "status": "partial",
+  "name": "A test runner agents can drive",
+  "short": "tin test with filters, JSON output and snapshots.",
+  "what": "tin test with no file runs every file with tests in the project (from the nearest tin.toml; deps/, node_modules/ and hidden directories skipped), tin test dir/ runs one directory, and --filter picks tests by name (no match is an error). test.skip (checked, not run) and test.only (per file) are parsed the same by tin and tinc. --json prints a line per test (file, line, status, ms, output; a failed assertEq with call, expected and actual), a compile-error line with check --json’s diagnostics, and a summary. assertSnapshot keeps values in __snapshots__/<file>.snap (written the first time, --update after a change; a new one is never written when CI is set, an explicit --update still writes). fakeClock / advanceClock (in tests only: from main or a tool they are a compile error) put now, unixMillis, sleep and within on a clock that jumps to the next deadline when every task waits and moves by exact sums (the same under tin test, --target wasi and --native). tin test --target wasi [--preview1] and --native run the same tests in a WASI module or native executable with the same report and --json. Missing: tests whose inputs are generated from their types, and snapshots outside the JS host.",
+  "date": "2026-11-18",
+  "evidence": "tests/test-runner.test.ts: a project with a dependency, a hidden directory and node_modules, run from its root and from a subdirectory; a directory; --filter in a project and in one file; a file that does not compile; test.skip/test.only per file, a skipped test still type-checked; tinc builds examples/16-tests.tin byte-identical; --json records for pass, fail (assertEq and a panic), skipped, output and a compile error; snapshots written, matched, changed (with --json expected/actual), --update, CI; tests/test-target.test.ts: pass, a failed assertEq with output, skipped, a panic and tasks give the JS host’s report and --json under --target wasi, --preview1 and --native; tests/fake-clock.test.ts: an hour of sleeps, deadline order, within timing out and advanceClock, identical under tin run, wasmtime 0.2 and preview 1 and native",
+  "refs": [
+   "tests/test-runner.test.ts",
+   "examples/16-tests.tin",
+   "tests/test-target.test.ts",
+   "tests/fake-clock.test.ts"
+  ],
+  "links": [
+   [
+    "tin test",
+    "/ref/cli/#test"
+   ]
+  ]
+ },
+ {
+  "id": "files-and-processes",
+  "status": "partial",
+  "name": "Files and processes",
+  "short": "More file calls, and running programs with options.",
+  "what": "stat (size as i64, modified in unix ms), mkdir, mkdirAll, remove, removeAll, rename, appendFile, appendBytes and tempDir, under fs.read / fs.write, with the same results and error words under tin run, WASI 0.2, WASI preview 1 and native, bounded by --dir on WASI. A request may not choose any of these paths, and a model reply may not choose a path that is changed. command(cmd, args) with .cwd, .env, .clearEnv, .stdin, .stdinBytes and .timeout runs a program with options, the same under tin run and native (WASI cannot run programs, as for exec); a model or a client may not reach any part of it. .start() gives a running ExecProcess to write to, read (chunks, lines, stderr apart) as it goes, kill and wait for, the same under tin run and native. glob(pattern) (* ? [set] {a,b} **, hidden names and links handled as Bun’s Glob does) is Tin over listDir and stat, so every host matches the same names. Brace patterns go in raw strings (r#\"{a,b}/*\"#), since { starts an interpolation.",
+  "date": "2026-11-18",
+  "evidence": "tests/fs-ops.test.ts: one program with every operation and error, identical under tin run, wasmtime (0.2 and preview 1), the Host ABI reference and a native executable; removeAll leaves what a link names; taint and caps cases; tests/exec-opts.test.ts: cwd, env set and cleared, stdin text and bytes (500 KB into head -c 3), a 250 ms timeout on a 3 s sleep, missing and file cwd, identical under tin run, the Host ABI reference and native; glob: 20 patterns (incl. a link loop, hidden names, non-ASCII, errors) identical under tin run, wasmtime 0.2 and preview 1 and native, 2,000 files in 0.18 s under tin run; Command.start: a line conversation with sh, stderr apart, kill (137), 300 KB read in chunks, identical under tin run and native, WASI refusing; taint for each part; tests/tinc.test.ts: tinc builds byte-identical modules",
+  "refs": [
+   "tests/fs-ops.test.ts",
+   "tests/exec-opts.test.ts",
+   "tests/tinc.test.ts"
+  ],
+  "links": [
+   [
+    "Time and I/O",
+    "/ref/std/time-io/"
+   ]
+  ]
+ },
+ {
+  "id": "embed-and-embedbytes",
+  "status": "partial",
+  "name": "embed() and embedBytes()",
+  "short": "Put a file inside your program when you build it.",
+  "what": "embed(\"path\") and embedBytes(\"path\") read a file when compiling, relative to the source that names it (no .., no absolute path, no link leading outside, 8 MiB, UTF-8 for embed), so a native binary, a WASI module or a deployed agent carries it with no fs capability. tin caps and tinc caps list each embedded file with its size and SHA-256. tin and tinc build the same bytes. Missing: tin serve reloading when an embedded file changes.",
+  "date": "2026-11-18",
+  "evidence": "tests/embed.test.ts: the same output under tin run, wasmtime (no --dir) and a native executable after the files were deleted; every refusal with its message; tests/tinc.test.ts: tinc builds byte-identical JS and WASI modules, the same caps report and the same errors",
+  "refs": [
+   "tests/embed.test.ts",
+   "tests/tinc.test.ts"
+  ],
+  "links": [
+   [
+    "embed",
+    "/ref/stdlib/#embed"
+   ]
+  ]
+ },
+ {
+  "id": "binary-bodies-cookies-static-files-and-a-websock",
+  "status": "partial",
+  "name": "Binary bodies, cookies, static files and a WebSocket client",
+  "short": "Bytes, cookies, static files and a WebSocket client.",
+  "what": "wsConnect(url, headers) opens a ws:// or wss:// connection (net.fetch) with send, sendBytes and recv (WsText / WsBinary, None once closed), and `for msg in ws` walks the messages; a request input choosing its URL is a compile error, like fetch. A *name route segment takes the rest of the path, and staticFile(dir, path) answers with a file under dir, typed by extension, refusing .., hidden parts, absolute paths and symbolic links (404); tin serve now gives handlers the file system under fs.read, as WASI and native did. Request.cookie(name), and cookie(name, value) with path, domain, maxAge, httpOnly, secure and sameSite, sent by Response.setCookie as one Set-Cookie header each (a malformed name or value panics instead of going out half-made). Request.bodyBytes is the body exactly as it came and respondBytes(status, contentType, bytes) answers with any bytes (an image, a protobuf), the same under tin serve, WASI and native; Request.body stays text, with bytes that are not UTF-8 as U+FFFD. wsConnect runs natively too (src/native/wsc.c: ws:// and wss:// over Mbed TLS, in programs and in servers, a handler or an agent's tool, reading in the background so pings are answered), printing what tin run prints; wsConnectWithin bounds the handshake (wsConnect: 30 s) and a message is at most 16 MiB on both. Missing (BUN-A 9): streamed responses from handlers; WASI has no upgrade by design. WebSocket handlers with pub/sub are their own row (Works).",
+  "date": "2026-11-18",
+  "evidence": "tests/server.test.ts: bodyBytes round-trips 0xff 0xfe and respondBytes sends a PNG header with its status and type; tests/wasi-serve.test.ts and tests/native-serve.test.ts: the same bytes as tin serve for a binary echo under wasmtime serve and the native executable; request taint covers bodyBytes; cookies: the same Set-Cookie headers under all three, bad names/values and SameSite=None without Secure answer 500; static: traversal (%2f, %5c, ..), .git and directories are 404 under tin serve, wasmtime serve and native, and readFile of a request path stays a compile error; tests/ws-client.test.ts: text, bytes, close, handshake headers and a refused handshake against an RFC 6455 echo server, and the WASI refusal; tests/ws-client-native.test.ts: one program under tin run and natively, over ws:// and wss:// (a self-signed certificate trusted through SSL_CERT_FILE, refused without it), prints the same: text, bytes, a message fragmented around a ping, the server's ping answered, 300 KB and 16 MiB messages, 50 in order, close codes and reasons, a dropped connection, a message over 16 MiB, a handshake that never comes (wsConnectWithin), a refused one, bad URLs and headers; a server that breaks the protocol is named natively; a native server opens one in a route, beside a reader task, and in an agent's tool",
+  "refs": [
+   "tests/server.test.ts",
+   "tests/wasi-serve.test.ts",
+   "tests/native-serve.test.ts",
+   "tests/ws-client.test.ts",
+   "tests/ws-client-native.test.ts"
+  ],
+  "links": [
+   [
+    "Request and Response",
+    "/ref/server/"
+   ],
+   [
+    "Static files",
+    "/ref/server/"
+   ],
+   [
+    "Cookies",
+    "/ref/server/"
+   ]
+  ]
+ },
+ {
+  "id": "package-updates-with-a-capability-diff",
+  "status": "partial",
+  "name": "Package updates with a capability diff",
+  "short": "An update that can newly reach something stops and asks.",
+  "what": "tin update moves git packages to the newest commit of their ref and shows what each can newly do (NEW net.fetch (fetchAll in parse.tin:4)), from compiling the package, not scanning it; a package that gains a capability keeps the old tin.lock until --yes. tin outdated, tin why (the tin.toml chain) and tin remove (refusing a package that only comes with another). Later: workspaces.",
+  "date": "2026-11-18",
+  "evidence": "tests/pkg-hygiene.test.ts on local git repos: v1→v2 adding http() reports NEW net.fetch with the function and line, leaves tin.lock byte-identical and the program running v1, --yes moves it, v3 with no new capability needs no --yes; outdated before and after; why through a transitive tin.toml; remove of a direct and a transitive dependency. Fixed on the way: re-adding or updating a cached clone now fetches, so the newest commit is really the newest",
+  "refs": [
+   "tests/pkg-hygiene.test.ts"
+  ],
+  "links": [
+   [
+    "tin update",
+    "/ref/cli/#add"
+   ]
+  ]
+ },
+ {
+  "id": "package-registry",
+  "status": "partial",
+  "name": "Package registry",
+  "short": "Share packages on tin.ad/pkg.",
+  "what": "tin.ad/pkg: tin add @scope/name installs a registry package with minimal version selection; tin.lock pins each archive’s sha256 and capabilities, and an update that adds a capability stops until you agree; no install scripts; versions are immutable and signed by tin.ad; tin publish refuses a version number the API diff does not allow; tin yank, search and info; the native tin has the same package commands without Node. Packages are scoped to your @login.",
+  "date": "2026-11-19",
+  "evidence": "tests/pkg-*.test.ts (archive limits and hostile entries, MVS, publish authz and immutability, size limits, typo-squatting, semver refusals, signature checks, tinc parity); cloud/pkg-e2e.sh against the live registry from a fresh HOME",
+  "refs": [
+   "tests/pkg-*.test.ts",
+   "cloud/pkg-e2e.sh",
+   "tests/tinc-pkg.test.ts"
+  ],
+  "links": [
+   [
+    "Packages",
+    "/ref/cli/#add"
+   ],
+   [
+    "Packages",
+    "https://tin.ad/pkg"
+   ]
+  ]
+ },
+ {
+  "id": "env-files-and-local-secrets",
+  "status": "partial",
+  "name": ".env files and local secrets",
+  "short": "Read keys from .env files or your system keychain.",
+  "what": "tin run, tin test and tin serve read ./.env.local and ./.env for keys the environment does not have, print the names (never the values) and stop on a malformed line with its number; builds and deploys never read them. They are the project's files: they never set TIN_APPROVE, TIN_ settings other than the model choice, PATH, NODE_OPTIONS, compilers or proxies, and set an endpoint only when no key of yours from outside them would go there; each ignored name is printed with the reason. tin caps and tinc caps name the variables each agent and main read with env(). tin secrets set NAME --local stores a model key in the macOS Keychain (or libsecret on Linux), and providers read it after the environment and .env. tinc run reads .env the same way; it does not read the keychain. Missing: a libsecret run on a real Linux desktop (the Keychain path ran for real on macOS).",
+  "date": "2026-11-18",
+  "evidence": "tests/dotenv.test.ts: the parser on every form and error (a key set twice included), precedence (environment > .env.local > .env), tin run / tin test end to end, tin build ignoring a broken .env and the .wasm not containing the value, compiler/dotenv.tin giving the same pairs and errors on the table and 400 random files; tests/tinc.test.ts: tinc run vs tin run on precedence, --no-env-file and a bad line; tin caps env lines and JSON; tests/dotenv-trust.test.ts: approval, key redirection and toolchain variables from a .env refused on run, test, serve and mcp, Node and native, and on the hand-over; tests/local-secrets.test.ts (lookup order, a fake security that records argv: the value never in it); a real Keychain set / read / unset on macOS 2026-11-18",
+  "refs": [
+   "tests/dotenv.test.ts",
+   "tests/tinc.test.ts",
+   "tests/dotenv-trust.test.ts",
+   "tests/local-secrets.test.ts"
+  ],
+  "links": [
+   [
+    ".env files",
+    "/ref/cli/#dotenv"
+   ]
+  ]
+ },
+ {
+  "id": "taint-outside-reads",
+  "status": "planned",
+  "name": "Taint for data the program reads",
+  "short": "Data from files and programs is not tracked. Fetched data is only stopped from choosing a program or code to run.",
+  "what": "Treating data from files and processes as untrusted the way a model reply is. Today fetched data (a body, response headers, a WebSocket message) may not choose a program to run, through exec or through an extern of node:child_process, node:vm or the Python modules that run programs and code, but it may reach any other extern fn, a URL, a file path or a socket address, and a file’s contents are not tracked at all (a reply written to a file and read back is clean again).",
+  "date": "2026-11-27",
+  "evidence": "src/taint.ts (fetched input and files); not built",
+  "refs": []
+ },
+ {
+  "id": "per-agent-limits",
+  "status": "planned",
+  "name": "Limits per agent, enforced",
+  "short": "A rule such as \"no network\" for one agent, checked by the compiler.",
+  "what": "Writing a limit for one agent (for example: no network) and having the compiler enforce it. Today servers have grants and every agent gets the tin caps report, but an agent has no grants of its own.",
+  "date": "—",
+  "evidence": "not built",
+  "refs": []
+ },
+ {
+  "id": "verified-package-provenance",
+  "status": "planned",
+  "name": "Verified package provenance",
+  "short": "Proof that a package was built from the source it names.",
+  "what": "A package page shows the source repository as stated by the publisher, and whether that repository’s owner is the publisher. Proving the archive was built from that commit (GitHub Actions OIDC) is not built yet.",
+  "date": "2026-11-19",
+  "evidence": "cloud/pkg-pages.ts labels the source as the publisher’s claim",
+  "refs": [
+   "cloud/pkg-pages.ts"
+  ]
+ },
+ {
+  "id": "world-models-what-is-left",
+  "status": "planned",
+  "name": "World models: what is left",
+  "short": "More Cosmos features, such as video replies.",
+  "what": "Cosmos forward dynamics (video from a frame and an action trajectory) and inverse dynamics (actions from video); an agent replying with a Video or Audio value (reply: Video); decoding video frames and audio as typed values in Tin; the DROID policy on DROID’s own cameras and a Franka with its gripper (ours renders MuJoCo’s free camera and drops the gripper value, so it shows the plumbing and the gate, not a task done); the Edge reasoner’s tool calls (it names the tool but often leaves argument names out).",
+  "date": "2026-11-19",
+  "evidence": "listed as not built",
+  "refs": []
+ },
+ {
+  "id": "agi-diy-live",
+  "status": "planned",
+  "name": "agi.diy, live",
+  "short": "A real game on agi.diy.",
+  "what": "A tic-tac-toe game on agi.diy’s served policy with a real lease. Everything around it is built and tested against a local stand-in; a live run needs an agi.diy key.",
+  "date": "2026-11-18",
+  "evidence": "needs an agi.diy key",
+  "refs": []
+ },
+ {
+  "id": "robots-hardware-and-cameras",
+  "status": "planned",
+  "name": "Robots: hardware and cameras",
+  "short": "A run on a real robot arm, and a real camera.",
+  "what": "A run on a real SO-101 (world: feetech is built and tested on a byte-exact emulator; no real arm has run it), feetech in WASI and native builds, a real camera (a webcam through ffmpeg) and camera frames in WASI and native builds, and without JS: microduck (no body in the registry), hub(), remote(), holosoma in WASI (no MuJoCo there).",
+  "date": "2026-11-16",
+  "evidence": "listed under Not supported yet on /ref/robot",
+  "refs": []
+ },
+ {
+  "id": "voice-on-nova-sonic-live",
+  "status": "planned",
+  "name": "Voice on Nova Sonic, live",
+  "short": "A spoken reply from Amazon Nova Sonic.",
+  "what": "A spoken reply from Nova Sonic. The provider is built and tested against the mock.",
+  "date": "2026-11-16",
+  "evidence": "needs AWS access keys for Nova Sonic (a Bedrock API key is refused)",
+  "refs": []
+ },
+ {
+  "id": "live-deploys-to-cloud-run-azure-and-lambda",
+  "status": "planned",
+  "name": "Live deploys to Cloud Run, Azure and Lambda",
+  "short": "A real deploy to Cloud Run, Azure and Lambda.",
+  "what": "tin deploy --target cloudrun | azure | lambda against a real account. The builds run locally under each platform’s runtime; a live deploy needs a Google Cloud project, an Azure subscription or an AWS account.",
+  "date": "2026-11-16",
+  "evidence": "needs a cloud account",
+  "refs": []
+ },
+ {
+  "id": "tinc-what-is-left",
+  "status": "planned",
+  "name": "tinc: what is left",
+  "short": "Some commands and programs still need Node.",
+  "what": "Not in the native tin: tin requests, traces, metrics, robots and register, build and deploy --target <platform>, test --target, repl --yes and --console; code: true agents, robot camera images and voice agents on gemini-live: or bedrock-sonic:. The installed tin hands those programs to the Node tin when it is there.",
+  "date": "2026-11-18",
+  "evidence": "npm run parity:tinc lists what is refused",
+  "refs": []
+ },
+ {
+  "id": "a-public-package-and-source",
+  "status": "planned",
+  "name": "A public package and source",
+  "short": "tin on npm and the source opened.",
+  "what": "tin on npm and the source repository opened.",
+  "date": "—",
+  "evidence": "not published yet",
+  "refs": []
+ },
+ {
+  "id": "the-mesh-without-node-and-in-the-browser",
+  "status": "planned",
+  "name": "The mesh in more places",
+  "short": "The mesh in WASI and the browser.",
+  "what": "std/mesh in WASI builds, native mesh on Linux checked by running it, and in the browser through zenoh-ts and a remote-api bridge. Also the agent X { mesh: … } declaration, which tin caps can then show by name.",
+  "date": "2026-11-18",
+  "evidence": "docs/design/mesh.md §7",
+  "refs": []
+ },
+ {
+  "id": "mcp-both-eras",
+  "status": "partial",
+  "name": "MCP, both protocol eras, both ways",
+  "short": "tin mcp, tin serve's /mcp and import mcp speak MCP 2026-07-28 and the older initialize versions.",
+  "what": "tin mcp (stdio) and POST /mcp of tin serve answer server/discover and stateless _meta requests next to initialize; tools carry a title and hints from the capability analysis; a guarded tool behind tin mcp asks the client's person by elicitation (modern input_required with a requestState that holds the paused call, legacy elicitation/create), five minutes to answer; progress for an agent's turns; notifications/cancelled or a closed stream stops the call; subscriptions/listen hears toolsListChanged when tin serve reloads; paged lists with ttlMs and cacheScope; Origin and the MCP headers checked on HTTP; tin serve's approver asks by elicitation too (TIN_APPROVE first). A built server's /mcp (native, wasmtime serve) answers both eras with the same headers, errors, titles and hints. tinc mcp answers the same. import mcp probes server/discover and falls back to initialize, asks a server's form at the terminal (never by --yes), traces progress and logs, cancels a stopped call; natively (tin build --native, tinc run) a client written in Tin does the same over stdio and HTTP.",
+  "date": "2026-12-11",
+  "evidence": "tests/mcp-eras: scripted clients and fake servers of both eras over stdio and HTTP; tests/tinc-mcp: the native server answers byte for byte as the Node one, both eras, and a native client imports a native server with no node on the PATH; tests/mcp-native: native executables against modern, legacy, Tin and HTTP servers, a terminal answering on a pty; tests/nojs-endpoints: a built server's /mcp answers both eras as tin serve does, byte for byte",
+  "limit": "No OAuth sign-in (a #bearer=NAME key only), no tasks extension, no resource or prompt syntax yet (the server answers resources, prompts and completion through an internal interface). Natively a client's call has no time limit and a stopped task does not cancel it; tinc mcp cannot stop a running tool and waits for a paused call's retry without a time limit. A built server's /mcp keeps no Mcp-Session-Id, streams no progress, does not ask about a guarded call (it is denied), ends a listen at once, and serves agents only (no server { tools }).",
+  "refs": [
+   "tests/mcp-eras.test.ts",
+   "tests/tinc-mcp.test.ts",
+   "tests/mcp-native.test.ts",
+   "tests/mcp.test.ts",
+   "tests/mcp-http.test.ts",
+   "tests/nojs-endpoints.test.ts"
+  ],
+  "links": [
+   [
+    "Server: agent addresses",
+    "/ref/server/#endpoints"
+   ],
+   [
+    "CLI: tin mcp",
+    "/ref/cli/#mcp"
+   ]
+  ]
+ }
+]

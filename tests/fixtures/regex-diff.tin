@@ -1,0 +1,25 @@
+import "std/regex"
+
+// reads "pattern\ttext" lines; prints start end (or -1) for the leftmost match, then | and the split joined by /, or err
+fn main() {
+  while true {
+    match readLine() {
+      Some(line) => {
+        let tab = line.indexOf("\t")
+        let p = line.slice(0, tab)
+        let t = line.slice(tab + 1, line.len)
+        match regex.compile(p) {
+          Ok(re) => {
+            let at = match re.find(t) {
+              Some(m) => "{m.start} {m.end}"
+              None => "-1"
+            }
+            print("{at}|{re.split(t).join("/")}")
+          }
+          Err(_) => print("err")
+        }
+      }
+      None => break
+    }
+  }
+}

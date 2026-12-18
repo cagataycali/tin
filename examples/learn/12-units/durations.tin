@@ -1,0 +1,8 @@
+fn main() {
+  let tick = 250ms              // a number with a unit is a Duration
+  print(tick)
+  print(tick + 1s)              // durations add up, whatever the unit
+  print(tick * 4)
+  print(90s)                    // printed in a readable unit
+  print(1.5h)
+}

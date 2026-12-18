@@ -1,0 +1,29 @@
+// Run regexes read from stdin, for tests/selfhost-regex.test.ts. Each case is three lines:
+// `|pattern|`, `|flags|`, `|input|`; it prints the match (start, end, groups) or `none`.
+// An empty line or the end of input stops.
+
+import "./regex.tin"
+import "./text.tin"
+
+fn unwrap(l: string): string => l.slice(1, l.len - 1)
+
+fn main() {
+  while true {
+    let p = input("")
+    if p == "" { break }
+    let f = input("")
+    let s = input("")
+    match reExec(regex(unwrap(p), unwrap(f)), unwrap(s)) {
+      Some(m) => {
+        var line = "{m.s} {m.e}"
+        var n = 0
+        while n < m.groups.len {
+          line += if m.has[n] { " {jsonStr(m.groups[n])}" } else { " -" }
+          n += 1
+        }
+        print(line)
+      }
+      None => print("none")
+    }
+  }
+}

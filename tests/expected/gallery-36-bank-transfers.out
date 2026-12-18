@@ -1,0 +1,10 @@
+ACC-1 -> ACC-2 12500: ok, ACC-1 has 37500 left
+ACC-2 -> ACC-1 90000: refused, needs 90000 cents, has 13700
+ACC-3 -> ACC-1 100: refused, account ACC-3 is frozen
+ACC-1 -> ACC-9 1: refused, there is no account ACC-9
+ACC-1 -> ACC-1 5: refused, an account cannot pay itself
+ACC-2 -> ACC-1 0: refused, the amount must be more than zero
+ACC-1 ada  37500
+ACC-2 bob  13700
+ACC-3 eve  999999
+money in the bank: 1051199 (it was 1051199)

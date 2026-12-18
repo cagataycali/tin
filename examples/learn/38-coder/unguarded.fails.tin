@@ -1,0 +1,11 @@
+/// Save a memory.
+tool fn memoryCreate(name: string, text: string): Result<int, string> => writeFile(".tin-coder/memory/{name}.md", text)
+
+agent Coder {
+  model: "tin:2b"
+  tools: [memoryCreate]
+}
+
+fn main() {
+  print(Coder("Remember that I use tabs."))
+}

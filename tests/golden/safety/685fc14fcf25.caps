@@ -1,0 +1,14 @@
+agent A
+  tools:           tidy
+  can call freely: tidy
+  needs approval:  deleteFile  (pre-approve: TIN_APPROVE=deleteFile)
+  capabilities:    model
+
+tools
+  deleteFile  guarded  pure
+  halt        guarded  output
+  tidy        free     pure
+
+main
+  capabilities:    model, output
+[exit 0]

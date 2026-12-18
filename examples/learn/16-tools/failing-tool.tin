@@ -1,0 +1,16 @@
+/// Divide one integer by another.
+tool fn divide(a: int, b: int): Result<int, string> {
+  if b == 0 { return Err("cannot divide by zero") }
+  Ok(a / b)
+}
+
+agent Calculator {
+  model: "mock"
+  tools: [divide]
+  on toolResult(name, output, ok) => print("  {if ok { "ok" } else { "failed" }} {name}: {output}")
+}
+
+fn main() {
+  print(Calculator("divide 10 by 2"))
+  print(Calculator("divide 10 by 0"))      // an Err goes back to the model; the program keeps going
+}

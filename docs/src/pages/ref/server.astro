@@ -1,0 +1,277 @@
+---
+import Serve from '../../components/diagrams/Serve.astro'
+import { highlight } from '../../lib/highlight'
+import Ref from '../../layouts/Ref.astro'
+import Tin from '../../components/Tin.astro'
+import { TARGETS, TARGET_NAMES } from '../../../../src/deploy.ts'
+import { check } from '../../../../src/compiler.ts'
+import { PRELUDE } from '../../../../src/prelude.ts'
+import { SERVE_PRELUDE } from '../../../../src/serve-prelude.ts'
+import { DEFAULT_LIMITS as SERVE_LIMITS } from '../../../../src/serve.ts'
+import ApiTable from '../../components/ApiTable.astro'
+import Shown from '../../components/Shown.astro'
+import { example } from '../../lib/examples'
+import { bare, fns, type } from '../../lib/ref-api'
+import { runWs } from '../../lib/ws-run'
+import { runServe } from '../../lib/serve-run'
+import EntryTable from '../../components/EntryTable.astro'
+import Fold from '../../components/Fold.astro'
+import { SERVER_FIELDS } from '../../data/reference'
+import { GRANTS } from '../../../../src/server-check.ts'
+
+const sections: [string, string][] = [
+  ['decl', 'A server'], ['request', 'The request'], ['responses', 'Responses'], ['cookies', 'Cookies'], ['static', 'Files'], ['endpoints', 'Addresses'], ['ws', 'WebSockets'], ['approve', 'Approvals'], ['taint', 'Untrusted input'], ['grants', 'Grants'], ['deploy', 'Deploying'], ['observe', 'Logs'], ['limits', 'Limits'],
+]
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+
+// WebSockets: both clients run against their servers while the page is built
+const echoOut = await runWs('echo-ws', 'ws-client')
+const agentOut = await runWs('ws-agent', 'ws-agent-client')
+const voiceOut = await runWs('ws-voice', 'ws-voice-client')
+const approveOut = await runWs('ws-approve', 'ws-approve-client')
+const requestSrc = `server Api grants [net.listen] {
+  get "/hello/:name" (req) => "{req.method} {req.param("name")} {req.query.getOr("lang", "en")}"
+}`
+const requestOut = await runServe(requestSrc, [{ path: '/hello/ada?lang=tr' }])
+const cookieSrc = `server Api grants [net.listen] {
+  get "/" (req) {
+    let name = req.cookie("name").or("friend")
+    respond(200, "hi {name}").setCookie(cookie("name", "ada").httpOnly().maxAge(1h))
+  }
+}`
+const cookieOut = await runServe(cookieSrc, [{ path: '/' }, { path: '/', headers: { cookie: 'name=ada' } }])
+const calls = fns(SERVE_PRELUDE, /^(respond|respondBytes|staticFile|cookie|Cookie\.\w+|Request\.\w+|Response\.\w+)$/)
+// the defaults, as the compiler fills them in
+const ws = check('server S grants [net.listen] { ws "/a" { message(c, m) {} } }').meta.server!.wsh![0]
+---
+<Ref slug="server" sections={sections}>
+
+<h2 id="decl">A server</h2>
+<Serve />
+<Tin program check code={`
+agent Support { model: "mock" }
+
+server Api grants [net.listen(8080), model] {
+  get "/" (req) => "hello"
+  get "/hello/:name" (req) => "hi {req.param("name")}"
+  post "/ask" (req) => Support(req.body)
+}
+`} />
+<pre tabindex="0"><code>tin serve app.tin</code></pre>
+<Fold label="What goes inside">
+<EntryTable head={['Inside server', 'Is']} rows={SERVER_FIELDS} />
+</Fold>
+
+<h2 id="request">The request</h2>
+<Shown code={requestSrc} out={requestOut} />
+<Fold label="The Request type">
+<pre tabindex="0"><code set:html={highlight(type(SERVE_PRELUDE, 'Request'))} /></pre>
+</Fold>
+
+<h2 id="responses">Responses</h2>
+<p>A handler returns text, a <code>Response</code>, or a value that becomes JSON.</p>
+<Fold label="Response and its calls">
+<pre tabindex="0"><code set:html={highlight(type(SERVE_PRELUDE, 'Response'))} /></pre>
+<ApiTable calls={calls} />
+</Fold>
+
+<h2 id="cookies">Cookies</h2>
+<Shown code={cookieSrc} out={cookieOut} />
+
+<h2 id="static">Files</h2>
+<p><code>staticFile</code> refuses paths that leave the folder, hidden files and links.</p>
+<Tin program check code={`
+server Site grants [net.listen, fs.read] {
+  get "/assets/*file" (req) => staticFile("public", req.params.getOr("file", ""))
+}
+`} />
+
+<h2 id="endpoints">Agent addresses</h2>
+<pre tabindex="0"><code>{`POST /agents/<Name>
+POST /mcp
+GET  /healthz`}</code></pre>
+<p><code>POST /agents/&lt;Name&gt;</code> answers JSON with <code>text</code>, <code>turns</code> and <code>tokens</code>. With <code>Accept: text/event-stream</code> it answers with events as they happen: <code>tool</code> and <code>tool_result</code> for each tool call, <code>text</code> as the model writes, then <code>done</code> or <code>error</code>. <code>tin serve</code>, a native build and <code>wasmtime serve</code> send the same events. A client that leaves stops the agent: natively at once, under <code>wasmtime serve</code> at the next event.</p>
+<p><code>/mcp</code> speaks MCP 2026-07-28 and the versions before it that start with <code>initialize</code>. Each agent is a tool that takes a <code>prompt</code>; each tool fn in <code>{'server { tools: [...] }'}</code> is a tool with its own schema and hints. A request with a <code>progressToken</code> gets the agent's turns on an event stream, and closing the stream stops the call. A client listening (<code>subscriptions/listen</code>) hears <code>toolsListChanged</code> when <code>tin serve</code> reloads. A page from another site gets 403 unless <code>TIN_MCP_ORIGINS</code> lists it. A built server (native, <code>wasmtime serve</code>) answers the same requests, with no event stream for a call and no session, and denies a guarded call through <code>/mcp</code>. A guarded tool asks the person behind the client in a form when the client can show one (elicitation); see <a href="#approve">Approvals</a>.</p>
+<p>Under <code>tin serve</code> every agent has these, or only those in <code>agents: [...]</code>. Whatever you build or deploy (<code>tin build</code>, with or without <code>--target</code> or <code>--native</code>, and <code>tin deploy</code>) gives them only to the listed agents. A <code>ws</code> route reaches its agent at its own path. <code>tin deploy</code> refuses a server with agents that would answer nothing, and where no tool is served there is no <code>/mcp</code> (404).</p>
+<Tin program check code={`
+agent Support { model: "mock" }
+agent Auditor { model: "mock" }
+
+server Api grants [net.listen, model] {
+  agents: [Support]                     // Auditor gets no address once built or deployed
+}
+`} />
+
+<h2 id="ws">WebSockets</h2>
+
+<h3 id="ws-handlers">Handlers</h3>
+<p>Runs under <code>tin serve</code>, in native servers and on Cloud Run.</p>
+<Shown code={bare(example('net/echo-ws'))} cmd="tin serve echo-ws.tin" />
+<Fold label="A client for it">
+<Shown code={bare(example('net/ws-client'))} cmd="tin run ws-client.tin" out={echoOut} />
+</Fold>
+<Fold label="Handlers and options">
+<table>
+  <thead><tr><th>Handler</th><th>Runs</th></tr></thead>
+  <tbody>
+    <tr><td><code>open(c)</code>, <code>open(c): T</code></td><td>once, on connect; what it returns is the connection's data</td></tr>
+    <tr><td><code>message(c, m)</code>, <code>message(c, m, s: inout T)</code></td><td>each message, in order (required)</td></tr>
+    <tr><td><code>close(c, code, reason)</code>, <code>close(c, code, reason, s: T)</code></td><td>once, at the end; code 1006 if the connection just dropped</td></tr>
+  </tbody>
+</table>
+<table>
+  <thead><tr><th>Option, with its default</th><th>Does</th></tr></thead>
+  <tbody>
+    <tr><td><code set:text={`maxMessage: ${ws.maxMessage}`} /></td><td>bytes; a larger message closes with 1009</td></tr>
+    <tr><td><code set:text={`maxBuffered: ${ws.maxBuffered}`} /></td><td>bytes queued per client, each way; at least <code>maxMessage</code></td></tr>
+    <tr><td><code set:text={`onSlow: ${ws.onSlow}`} /></td><td>a published message to a full queue is skipped; <code>close</code> closes with 1013</td></tr>
+    <tr><td><code set:text={`idle: ${ws.idleMs / 1000}s`} /></td><td>silence: a ping, then close 1001 (at least 1s)</td></tr>
+  </tbody>
+</table>
+</Fold>
+<Fold label="A chat room, and publishing">
+<p>A chat room:</p>
+<Tin program check code={bare(example('net/chat'))} />
+<pre tabindex="0"><code set:html={highlight(type(SERVE_PRELUDE, 'WsPeer'))} /></pre>
+<ApiTable calls={[...fns(SERVE_PRELUDE, /^WsPeer\./), ...fns(SERVE_PRELUDE, /^wsPublish$/)]} />
+<p>At most {SERVE_LIMITS.maxSockets} connections, 256 topics each, 256 bytes a topic.</p>
+</Fold>
+
+<h3 id="ws-agent">An agent on a socket</h3>
+<p>Runs under <code>tin serve</code>, native (text agents), Cloudflare and Cloud Run.</p>
+<Shown code={bare(example('net/ws-agent'))} cmd="tin serve ws-agent.tin" />
+<Fold label="A client and the messages">
+<Shown code={bare(example('net/ws-agent-client'))} cmd="tin run ws-agent-client.tin" out={agentOut} />
+<table>
+  <thead><tr><th>Agent</th><th>Client sends</th><th>Server sends</th></tr></thead>
+  <tbody>
+    <tr><td>text</td><td>text, or <code set:text={'{"prompt": "…"}'} />; an <a href="#approve">answer</a>, <code set:text={'{"type":"approve","id":"a1","ok":true}'} /></td><td><code>text</code> and tool events, <code>approve</code> and <code>approve_closed</code>, then <code>done</code>; <code>error</code></td></tr>
+    <tr><td>voice</td><td>binary PCM16 mono audio (<code>?rate=16000</code>); a picture, <code set:text={'{"type":"image","mediaType":"image/png","data":"<base64>"}'} /> or <code set:text={'{"type":"image","url":"data:image/jpeg;base64,…"}'} />; typed words, <code set:text={'{"type":"text","text":"…"}'} />; then <code set:text={'{"type":"end"}'} />; an <a href="#approve">answer</a> at any time</td><td><code>hello</code>, <code>seen</code> (the agent has the picture), <code>format</code>, binary audio, live <code>partial</code> and <code>transcript</code> text (<code>role</code> user or assistant), <code>tool</code>, <code>approve</code>, <code>approve_closed</code> and <code>tool_result</code>, <code>clear</code>, <code>done</code>; <code>error</code></td></tr>
+  </tbody>
+</table>
+<p>Every served agent also answers at <code>/agents/&lt;Name&gt;/ws</code>.</p>
+</Fold>
+<Fold label="Pictures and typed words on a voice socket">
+<Shown code={bare(example('net/ws-voice'))} cmd="tin serve ws-voice.tin" />
+<Shown code={bare(example('net/ws-voice-client'))} cmd="tin run ws-voice-client.tin" out={voiceOut} />
+<ul>
+  <li>The agent gets the messages in the order they are sent. A picture is not a question: the agent answers the next thing said or typed, so send the picture first.</li>
+  <li>PNG, JPEG or WebP, up to {SERVE_LIMITS.maxImageBytes / 1048576} MiB. A <code>url</code> must be a <code>data:</code> URL, as <code>canvas.toDataURL("image/jpeg")</code> gives; the server fetches nothing.</li>
+  <li>A message the server cannot use gets an <code>error</code>, with the message's <code>id</code> if it had one, and the call goes on. An <code>id</code> also comes back on <code>seen</code>.</li>
+  <li><code set:text={'{"type":"end"}'} /> after typed words: <code>done</code> comes once the reply is over.</li>
+  <li><code>bedrock-sonic</code> sees nothing: a picture gets an <code>error</code>. GIF is refused.</li>
+</ul>
+</Fold>
+
+<h3 id="ws-client">Client</h3>
+<p>Runs under <code>tin run</code>, natively (programs and servers, <code>wss://</code> over TLS) and in the browser; send headers from <code>tin run</code> or natively. A server grants <code>net.fetch</code>.</p>
+<Fold label="Client calls">
+<pre tabindex="0"><code set:html={highlight(type(PRELUDE, 'WsMessage'))} /></pre>
+<ApiTable calls={fns(PRELUDE, /^(wsConnect|wsConnectWithin|WsConn\.\w+)$/)} />
+<ul>
+  <li>The handshake waits 30 s, or what <code>wsConnectWithin</code> gives. A failure is an <code>Err</code> that says why; natively it names the cause (refused, DNS, TLS, the status the server answered).</li>
+  <li>Pings are answered and fragments joined for you, while the program does other things. A message over 16 MiB ends the connection: <code>closed with 1009</code>.</li>
+  <li>A close code other than 1000 is an error after the messages before it: <code>closed with 4000 (reason)</code>. A dropped connection is <code>closed with 1006</code>.</li>
+  <li>To wait a limited time for a message: <code>within(spawn ws.recv(), 5s)</code>.</li>
+</ul>
+</Fold>
+
+<h3 id="ws-refused">Refused</h3>
+<Fold label="Two programs the compiler refuses">
+<Tin fails program code={bare(example('net/ws-grant.fails'))} />
+<Tin fails program code={bare(example('net/ws-exec.fails'))} />
+</Fold>
+
+<h2 id="approve">Approvals</h2>
+<p>A guarded tool runs on a server only after a yes. Each call is decided in this order:</p>
+<ol>
+  <li><code>TIN_APPROVE</code> in the server's own environment names the tool, or is <code>all</code>: it runs without asking. A project's <code>.env</code> cannot set it.</li>
+  <li>The agent was asked over a WebSocket: the client is asked, and the tool waits for the answer.</li>
+  <li>The call came through <code>/mcp</code> from a client that can show a form: its person is asked by elicitation (a 2026-07-28 client gets <code>input_required</code> and sends the call again with the answer; an older one gets the server's own <code>elicitation/create</code> on the call's event stream).</li>
+  <li>Anything else (a <code>POST</code> to the agent, JSON or SSE; a route; a <code>ws</code> handler route; <code>/mcp</code> from a client that cannot show a form): no. The tool result, the reply's <code>denied</code> list and the server's log say why and what would ask.</li>
+</ol>
+<Shown code={bare(example('net/ws-approve'))} cmd="tin serve ws-approve.tin" />
+<Shown code={bare(example('net/ws-approve-client'))} cmd="tin run ws-approve-client.tin" out={approveOut} />
+<table>
+  <thead><tr><th>Message</th><th>From</th><th>Means</th></tr></thead>
+  <tbody>
+    <tr><td><code set:text={'{"type":"approve","id":"a1","tool":"refund","input":{…}}'} /></td><td>server</td><td>may this call run? One question at a time per socket, after the call's <code>tool</code> event</td></tr>
+    <tr><td><code set:text={'{"type":"approve","id":"a1","ok":true}'} /></td><td>client</td><td>yes; <code>false</code> is no. Only on the socket that was asked</td></tr>
+    <tr><td><code set:text={'{"type":"approve_closed","id":"a1","message":"…"}'} /></td><td>server</td><td>the question ended with no answer: {SERVE_LIMITS.approveTimeoutMs / 1000} s passed, or the conversation stopped. A no</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>The <code>tool_result</code> after it says whether the tool ran.</li>
+  <li>An answer with an unknown <code>id</code>, or not of that shape, gets an <code>error</code> with its <code>id</code> and changes nothing.</li>
+  <li>A client that closes the socket while asked says no, and its conversation stops.</li>
+  <li>A voice call keeps running while it waits, and takes the answer after <code set:text={'{"type":"end"}'} /> too. The model waits for the tool's result.</li>
+  <li>While a question waits, the time per request stands still.</li>
+</ul>
+<p>Anyone who can reach the socket can say yes, and <code>TIN_APPROVE</code> says yes for anyone who can reach the server. Set it only for tools you would run for them. The server prints what it pre-approves when it starts, and warns when <code>tin serve --host</code> listens beyond this machine.</p>
+<pre tabindex="0"><code>{`TIN_APPROVE=refund tin serve app.tin
+tin secrets set TIN_APPROVE --app <name>     # tin.ad
+npx wrangler secret put TIN_APPROVE          # Cloudflare; Cloud Run: an env var or a secret`}</code></pre>
+<p>Native servers (<code>tin build --native</code>, <code>tinc serve</code>) decide the same way, in the same words: <code>TIN_APPROVE</code>, then a text agent's socket, else no. <code>TIN_SERVE_APPROVE_MS</code> sets how long a question waits. Their <code>/mcp</code> asks nobody, so a guarded call through it is denied, and a reason does not offer MCP. A built server listens on every address, so with <code>TIN_APPROVE</code> it starts with the warning.</p>
+
+<h2 id="taint">Untrusted input</h2>
+<p>Request text is <a href="../agents/#taint">not trusted</a>.</p>
+<Tin fails program code={`
+server Proxy grants [net.listen, net.fetch] {
+  get "/go/:target" (req) => fetch(req.params.getOr("target", "")).or("down")
+}
+fn main() {}
+`} />
+
+<h2 id="grants">Grants</h2>
+<p><code>grants</code> lists all a server may do; a guarded tool waits for a <a href="#approve">yes</a>.</p>
+<table>
+  <thead><tr><th>Grant</th><th>Allows</th></tr></thead>
+  <tbody>{Object.entries(GRANTS).map(([name, g]) => <tr><td><code set:text={name} /></td><td>{g.what}</td></tr>)}</tbody>
+</table>
+
+<p>With <code>mesh</code> the server is one peer on the <a href="../mesh/#server">mesh</a>: its requests share one session, one id and one served name, under <code>tin serve</code> and in a native build.</p>
+
+<h2 id="deploy">Deploying</h2>
+<pre tabindex="0"><code>{`tin deploy app.tin                      # to https://<name>.tin.ad
+tin build app.tin --target cloudrun     # or cloudflare, vercel, azure, lambda, pages`}</code></pre>
+<table>
+  <thead><tr><th>Target</th><th>Platform</th></tr></thead>
+  <tbody>
+    {TARGET_NAMES.map((t) => (
+      <tr><td><code>--target {t}</code></td><td>{TARGETS[t].label}</td></tr>
+    ))}
+  </tbody>
+</table>
+<p><code>tin build</code> writes the folder; <code>tin deploy</code> uploads to tin.ad, Cloudflare and Vercel. Cloud targets need Node 24. Anyone who can reach a deployment can ask a <a href="#endpoints">listed agent</a>.</p>
+
+<h2 id="observe">Logs</h2>
+<p><code>tin logs</code>, or the <a href="../cloud/#console">console</a>. Elsewhere, OpenTelemetry:</p>
+<Fold label="OpenTelemetry settings">
+<table>
+  <thead><tr><th>Set</th><th>Does</th></tr></thead>
+  <tbody>
+    <tr><td><code>OTEL_EXPORTER_OTLP_ENDPOINT</code></td><td>send a span for each question, model call and tool call there</td></tr>
+    <tr><td><code>OTEL_EXPORTER_OTLP_HEADERS</code></td><td>headers for that address</td></tr>
+    <tr><td><code>OTEL_SERVICE_NAME</code></td><td>the service's name</td></tr>
+    <tr><td><code>OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT</code></td><td>put prompts and replies on the spans (off by default)</td></tr>
+    <tr><td><code>OTEL_SDK_DISABLED=true</code></td><td>nothing is sent</td></tr>
+  </tbody>
+</table>
+</Fold>
+
+<h2 id="limits">Limits</h2>
+<table>
+  <thead><tr><th><code>tin serve</code> limit</th><th>Default</th><th>Over it</th></tr></thead>
+  <tbody>
+    <tr><td>request body</td><td>{SERVE_LIMITS.maxBodyBytes / 1048576} MiB</td><td>413</td></tr>
+    <tr><td>time per request</td><td>{SERVE_LIMITS.requestTimeoutMs / 1000} s</td><td>504</td></tr>
+    <tr><td>requests at once</td><td>{SERVE_LIMITS.maxConcurrent}</td><td>503</td></tr>
+    <tr><td>a picture on a voice socket</td><td>{SERVE_LIMITS.maxImageBytes / 1048576} MiB</td><td><code>error</code>; the call goes on</td></tr>
+    <tr><td>all one voice socket sends</td><td>{SERVE_LIMITS.maxVoiceBytes / 1048576} MiB</td><td><code>error</code>; the input ends</td></tr>
+    <tr><td>an approval question</td><td>{SERVE_LIMITS.approveTimeoutMs / 1000} s</td><td><code>approve_closed</code>; a no</td></tr>
+  </tbody>
+</table>
+<p>A request past its time, or whose client goes away, ends its run: no further model call or tool, and requests in flight are cancelled.</p>
+<p>A native server answers each request on a fresh instance in a pool of processes, one per core and more while all are busy (<code>TIN_SERVE_MAX</code>, at most 256), with keep-alive; a <code>ws</code> route's socket is handed to one hub process that holds every connection. macOS keeps only 128 connections waiting and resets the rest, so there one process takes each connection as it arrives and holds it until a process is free: connections that come while every one is busy wait instead of being reset.</p>
+
+</Ref>

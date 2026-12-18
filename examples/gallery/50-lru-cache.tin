@@ -1,0 +1,58 @@
+// LRU cache with a time to live: a fixed number of entries, the least recently used evicted first, entries older
+// than their TTL treated as missing, and hit/miss counts — what sits in front of a slow API or database. Time is
+// passed in, so the behaviour is exact and testable.
+
+type Entry = { key: string, value: string, at: Duration, used: int }
+type Cache = { cap: int, ttl: Duration, entries: Entry[], tick: int, hits: int, misses: int, evicted: string[] }
+
+fn cache(cap: int, ttl: Duration): Cache => Cache { cap, ttl, entries: [], tick: 0, hits: 0, misses: 0, evicted: [] }
+
+fn Cache.get(c: inout Cache, key: string, now: Duration): Option<string> {
+  c.tick += 1
+  for i in 0..c.entries.len {
+    if c.entries[i].key == key {
+      if now - c.entries[i].at > c.ttl {
+        c.entries = c.entries.filter(e => e.key != key)
+        c.misses += 1
+        return None
+      }
+      c.entries[i].used = c.tick
+      c.hits += 1
+      return Some(c.entries[i].value)
+    }
+  }
+  c.misses += 1
+  None
+}
+
+fn Cache.put(c: inout Cache, key: string, value: string, now: Duration) {
+  c.tick += 1
+  c.entries = c.entries.filter(e => e.key != key)
+  if c.entries.len == c.cap {
+    var oldest = 0
+    for i in 1..c.entries.len { if c.entries[i].used < c.entries[oldest].used { oldest = i } }
+    c.evicted.push(c.entries[oldest].key)
+    c.entries = c.entries.slice(0, oldest).concat(c.entries.slice(oldest + 1, c.entries.len))
+  }
+  c.entries.push(Entry { key, value, at: now, used: c.tick })
+}
+
+// The slow lookup the cache saves us from.
+fn fetchUser(id: string): string => "user {id} (from the database)"
+
+fn lookup(c: inout Cache, id: string, now: Duration): string {
+  match c.get(id, now) {
+    Some(v) => "{v} [hit]",
+    None => {
+      let v = fetchUser(id)
+      c.put(id, v, now)
+      "{v} [miss]"
+    },
+  }
+}
+
+fn main() {
+  var c = cache(2, 30s)
+  for (id, t) in [("1", 0s), ("2", 1s), ("1", 2s), ("3", 3s), ("2", 4s), ("1", 5s), ("1", 40s)] { print("t={t} {lookup(&c, id, t)}") }
+  print("hits {c.hits}, misses {c.misses}, evicted in order: {c.evicted}")
+}

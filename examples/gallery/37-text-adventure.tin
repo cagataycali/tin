@@ -1,0 +1,65 @@
+// Text adventure: rooms, exits, items and a locked door as plain data and enums, a parser for "go north" / "take
+// key" / "use key", and a game loop on input(). Play it with  tin run examples/gallery/37-text-adventure.tin
+
+type Dir = | North | South | East | West
+type Room = { name: string, about: string, exits: (Dir, int)[], items: string[] }
+
+fn world(): Room[] => [
+  Room { name: "Hall", about: "A dusty hall. A door to the north has a brass lock.", exits: [(North, 2), (East, 1)], items: [] },
+  Room { name: "Kitchen", about: "Copper pots. Something glints in the sink.", exits: [(West, 0)], items: ["key"] },
+  Room { name: "Library", about: "Books to the ceiling, and an open window. You found the way out.", exits: [(South, 0)], items: [] },
+]
+
+fn parseDir(s: string): Option<Dir> => match s {
+  "north" | "n" => Some(North),
+  "south" | "s" => Some(South),
+  "east" | "e" => Some(East),
+  "west" | "w" => Some(West),
+  _ => None,
+}
+
+fn main() {
+  var rooms = world()
+  var here = 0
+  var bag: string[] = []
+  var unlocked = false
+  print(rooms[here].about)
+  loop {
+    let words = input("> ").trim().lower().split(" ")
+    match words[0] {
+      "go" | "n" | "s" | "e" | "w" | "north" | "south" | "east" | "west" => {
+        let d = if words[0] == "go" && words.len > 1 { parseDir(words[1]) } else { parseDir(words[0]) }
+        var moved = false
+        for (dir, to) in rooms[here].exits {
+          if Some(dir) == d && !moved {
+            if here == 0 && to == 2 && !unlocked { print("The door is locked.") } else {
+              here = to
+              print("{rooms[here].name}. {rooms[here].about}")
+              if here == 2 {
+                print("You escaped with {bag}.")
+                return
+              }
+            }
+            moved = true
+          }
+        }
+        if !moved { print("You cannot go that way.") }
+      },
+      "take" => if words.len > 1 && rooms[here].items.contains(words[1]) {
+        bag.push(words[1])
+        rooms[here].items = rooms[here].items.filter(i => i != words[1])
+        print("Taken: {words[1]}.")
+      } else { print("There is no {if words.len > 1 { words[1] } else { "thing" }} here.") },
+      "use" => if words.len > 1 && words[1] == "key" && bag.contains("key") && here == 0 {
+        unlocked = true
+        print("The lock clicks open.")
+      } else { print("Nothing happens.") },
+      "look" => print("{rooms[here].about} Items: {rooms[here].items}"),
+      "" | "quit" => {
+        print("Bye.")
+        return
+      },
+      other => print("I do not know how to '{other}'. Try go, take, use, look."),
+    }
+  }
+}

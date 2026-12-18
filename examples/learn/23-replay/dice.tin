@@ -1,0 +1,6 @@
+// run: --replay examples/learn/23-replay/dice.tape.json
+fn main() {
+  let rolls = range(0, 5).map(_ => randomInt(1, 7))
+  print(rolls)
+  print("total {rolls.sum()}")
+}

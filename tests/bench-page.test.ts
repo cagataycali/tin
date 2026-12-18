@@ -1,0 +1,81 @@
+// The benchmark page (docs/src/lib/bench.ts, docs/src/pages/bench.astro): every recorded program is on it, whoever wins
+// the row, the agent loop in its own block with every measured run, and every number comes from bench/results/latest.json.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { agentRows, cell, columns, notesFor, programs, results, table } from '../docs/src/lib/bench.ts'
+import type { Program } from '../docs/src/lib/bench.ts'
+
+const prog = (name: string, times: Record<string, number>, noisy?: boolean): Program => ({
+  name, title: name, output: '', compile: {}, noisy,
+  run: Object.fromEntries(Object.entries(times).map(([k, v]) => [k, { median: v, min: v, max: v, runs: [v] }])),
+})
+const page = readFileSync(new URL('../docs/src/pages/bench.astro', import.meta.url), 'utf8')
+
+test('every recorded program but agent is a row, in order, with Tin native and the eight other languages', () => {
+  const rows = table()
+  const others = programs.filter((p) => p.name !== 'agent')
+  assert.deepEqual(rows.map((r) => r.name), results.programs.map((p: Program) => p.name).filter((n: string) => n !== 'agent'))
+  // the programs of bench/programs are all recorded: one cannot drop off the page by dropping out of a results file
+  assert.deepEqual(programs.map((p) => p.name).sort(), readdirSync(new URL('../bench/programs', import.meta.url)).filter((n) => !n.startsWith('.')).sort())
+  assert.deepEqual(columns.map((c) => c.id), ['tin-native', 'c', 'rust', 'zig', 'go', 'js', 'bun', 'deno', 'python'])
+  rows.forEach((r, i) => r.cells.forEach((c) => {
+    const run = others[i].run[c.id]
+    assert.equal(c.text, run ? cell(run.median) : '—', `${r.name} ${c.id}`)
+  }))
+  // every program has a Tin time: a row without one would hide how Tin does
+  for (const p of programs) assert.ok(p.run['tin-native'], `${p.name} has no Tin native time`)
+  assert.doesNotMatch(page, /rows\.(filter|slice)|table\(\)\.(filter|slice)/)
+})
+
+test('the quickest of a row is marked whoever it is, and a loss stays a row', () => {
+  const [lost, won] = table([prog('a', { 'tin-native': 400, rust: 30, js: 70 }), prog('b', { 'tin-native': 3, c: 9 })])
+  assert.deepEqual(lost.cells.filter((c) => c.best).map((c) => c.id), ['rust'])
+  assert.deepEqual(won.cells.filter((c) => c.best).map((c) => c.id), ['tin-native'])
+  assert.deepEqual([lost.cells[0].text, lost.cells[1].text, won.cells[0].text], ['400', '—', '3.0'])
+})
+
+test('the agent block shows every measured run of the agent program, under the table', () => {
+  const agent = programs.find((p) => p.name === 'agent')
+  assert.ok(agent, 'the results have no agent program')
+  const rows = agentRows()
+  assert.deepEqual(rows.map((r) => r.id).sort(), Object.keys(agent.run).sort())
+  for (const id of ['tin-native', 'rust', 'js', 'bun', 'deno', 'python']) assert.ok(agent.run[id], `the agent program has no ${id} time`)
+  for (const r of rows) assert.equal(r.text, cell(agent.run[r.id].median), r.id)
+  assert.throws(() => agentRows([prog('x', {})]), /no agent program/)
+  assert.throws(() => agentRows([prog('agent', { 'tin-native': 1, cobol: 1 })]), /no name for cobol/)
+  assert.ok(page.indexOf('id="agent"') > page.indexOf('<table class="bench"'), 'the block is under the table')
+  assert.match(page, /agent\.map\(/)
+  assert.doesNotMatch(page, /agent(Rows\(\))?\.(filter|slice)/)
+})
+
+test('what the agent block says is what the runs and the programs show (when it stops being so, change the words)', () => {
+  const agent = programs.find((p) => p.name === 'agent')!
+  assert.match(page, /Native Tin is slower than all of them but Python\./)
+  const hand = Object.keys(agent.run).filter((id) => !id.startsWith('tin'))
+  for (const id of hand) {
+    if (id === 'python') assert.ok(agent.run['tin-native'].median < agent.run[id].median, 'native Tin is no longer faster than python')
+    else assert.ok(agent.run['tin-native'].median > agent.run[id].median, `native Tin is no longer slower than ${id}`)
+  }
+  assert.match(page, /Rust, Python and JavaScript have no agent construct/)
+  const sources = readdirSync(new URL('../bench/programs/agent', import.meta.url)).sort()
+  assert.deepEqual(sources, ['main.js', 'main.py', 'main.rs', 'main.tin'])
+  // the runtime the native executable carries: typed tool input, errors back to the model, a token budget
+  const runtime = readFileSync(new URL('../src/wasi-agents.ts', import.meta.url), 'utf8')
+  for (const does of ['match ${decoder(p.type)}(input.field(', 'let m = __catch(__tin_tc', '__host_agent_ctl(7, h, res.2 + res.3, 0)', '"OverBudget"']) assert.ok(runtime.includes(does), does)
+})
+
+test('the rows that are not like for like, or noisy, say so', () => {
+  const list = [prog('sort', { 'tin-native': 1 }), prog('sortby', { 'tin-native': 1 }), prog('agent', { 'tin-native': 1, rust: 1 }), prog('x', { 'tin-native': 1 }, true)]
+  assert.deepEqual(table(list).map((r) => [r.name, r.note]), [['sort', 1], ['sortby', 0], ['x', 2]])
+  const [sort, noisy] = notesFor(list)
+  assert.match(sort.text, /radix.*sortby/)
+  assert.match(page, /offline stand-in model/)
+  assert.match(noisy.text, /varied/)
+  assert.doesNotMatch(notesFor([list[0]])[0].text, /sortby/)
+})
+
+test('the page types no measured number, and links the method and the raw results', () => {
+  assert.doesNotMatch(page, /\b\d+(\.\d+)?\s?(ms\b|×)/)
+  for (const f of ['bench/method.txt', 'bench/results.json']) assert.ok(page.includes(f), f)
+})

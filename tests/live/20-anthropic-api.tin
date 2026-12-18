@@ -1,0 +1,90 @@
+// live-targets: anthropic
+// The Anthropic API beyond a model turn, from Tin (std/anthropic): count_tokens, models, Files, Message Batches.
+// Everything it makes is deleted again. A batch that runs to the end: 21-anthropic-batch.tin.
+import "std/anthropic"
+
+fn check(name: string, pass: bool, why: string) {
+  if pass { print("ok {name}") } else { print("not ok {name}: {why}") }
+}
+
+fn main() {
+  let c = anthropic.fromEnv()
+  match c.countText("claude-haiku-5-5", "Be brief.", "Hello, Claude") {
+    Ok(n) => check("anthropic.count_tokens", n > 5 && n < 100, "{n} tokens"),
+    Err(e) => check("anthropic.count_tokens", false, e.show()),
+  }
+  match c.models() {
+    Ok(ms) => check("anthropic.models.list", any(ms, (m) => m.id == "claude-haiku-5-5" && m.supports("thinking")), "{ms.len} models, no claude-haiku-5-5 with thinking"),
+    Err(e) => check("anthropic.models.list", false, e.show()),
+  }
+  match c.model("claude-haiku-5-5") {
+    Ok(m) => check("anthropic.models.get", m.id == "claude-haiku-5-5" && m.displayName.len > 0 && m.supports("server_tools.web_search"), "{m.id} {m.displayName}"),
+    Err(e) => check("anthropic.models.get", false, e.show()),
+  }
+  match c.model("claude-no-such-model") {
+    Ok(m) => check("anthropic.models.404", false, "got {m.id}"),
+    Err(e) => check("anthropic.models.404", e.status == 404 && e.kind == "not_found_error" && e.requestId.len > 0, e.show()),
+  }
+
+  // Files: upload, list, get, download (refused for uploads: only tool-made files download), delete
+  let f = match c.upload("tin-live.txt", "text/plain", "Tin live test. The secret word is PERIWINKLE.\n".bytes(), 0s) {
+    Ok(f) => f,
+    Err(e) => {
+      check("anthropic.files.upload", false, e.show())
+      return
+    }
+  }
+  check("anthropic.files.upload", f.id.startsWith("file_") && f.filename == "tin-live.txt" && f.sizeBytes == 46, "{f.id} {f.filename} {f.sizeBytes}")
+  match c.files() {
+    Ok(all) => check("anthropic.files.list", any(all, (x) => x.id == f.id), "{all.len} files, not {f.id}"),
+    Err(e) => check("anthropic.files.list", false, e.show()),
+  }
+  match c.file(f.id) {
+    Ok(g) => check("anthropic.files.get", g.mimeType == "text/plain" && !g.downloadable, "{g.mimeType} downloadable={g.downloadable}"),
+    Err(e) => check("anthropic.files.get", false, e.show()),
+  }
+  match c.download(f.id) {
+    Ok(b) => check("anthropic.files.download_refused", false, "downloaded {b.len} bytes of an upload"),
+    Err(e) => check("anthropic.files.download_refused", e.status == 400 && e.kind == "invalid_request_error", e.show()),
+  }
+  match c.deleteFile(f.id) {
+    Ok(id) => check("anthropic.files.delete", id == f.id, id),
+    Err(e) => check("anthropic.files.delete", false, e.show()),
+  }
+  match c.file(f.id) {
+    Ok(_) => check("anthropic.files.gone", false, "still there"),
+    Err(e) => check("anthropic.files.gone", e.status == 404, e.show()),
+  }
+
+  // Message Batches: create, get, list, cancel, (ended) results, delete
+  let b = match c.createBatch([anthropic.batchText("tin-live-0", "claude-haiku-5-5", 16, "Say hi")]) {
+    Ok(b) => b,
+    Err(e) => {
+      check("anthropic.batches.create", false, e.show())
+      return
+    }
+  }
+  check("anthropic.batches.create", b.id.startsWith("msgbatch_") && b.status == "in_progress", "{b.id} {b.status}")
+  match c.batch(b.id) {
+    Ok(g) => check("anthropic.batches.get", g.id == b.id, g.id),
+    Err(e) => check("anthropic.batches.get", false, e.show()),
+  }
+  match c.batches() {
+    Ok(all) => check("anthropic.batches.list", any(all, (x) => x.id == b.id), "{all.len} batches"),
+    Err(e) => check("anthropic.batches.list", false, e.show()),
+  }
+  match c.cancelBatch(b.id) {
+    Ok(k) => check("anthropic.batches.cancel", k.status == "canceling" || k.status == "ended", k.status),
+    Err(e) => check("anthropic.batches.cancel", false, e.show()),
+  }
+  let end = c.waitBatch(b.id, 5s, 60).unwrap()
+  check("anthropic.batches.ended", end.ended(), end.status)
+  match c.batchResults(b.id) {
+    Ok(rs) => check("anthropic.batches.results", rs.len == 1 && rs[0].customId == "tin-live-0" && (rs[0].kind == "canceled" || rs[0].kind == "succeeded"), "{rs.len} results"),
+    Err(e) => check("anthropic.batches.results", false, e.show()),
+  }
+  match c.deleteBatch(b.id) {
+    Ok(id) => check("anthropic.batches.delete", id == b.id, id),
+    Err(e) => check("anthropic.batches.delete", false, e.show()),
+  }
+}

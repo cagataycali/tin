@@ -1,0 +1,38 @@
+/* Book indexes in Wind-up (/learn/, /ref/, /examples/): the contents of a toy box. A part is a plate with a hard shadow,
+   each row a numbered dot in the chapter's toy colour (components/learn-tones.ts), its title and one muted line. m.css
+   tokens only. */
+.book-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.book-head h1 { margin-bottom: 16px; }
+.book-art { display: grid; place-items: center; flex: none; width: 152px; height: 152px; border-radius: 50%; }
+@media (max-width: 480px) { .book-art { width: 96px; height: 96px; } .book-art .canny { width: 80px; height: 80px; } }
+
+ol.chapters { list-style: none; padding: 0; margin: 0 0 40px; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); }
+ol.chapters li, ol.chapters li + li { margin: 0; }
+ol.chapters li + li { border-top: 1px solid var(--rule); }
+.col ol.chapters li { max-width: none; }
+ol.chapters a, ol.chapters .row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 0 16px; align-items: center; padding: 12px 16px; color: var(--fg); text-decoration: none; }
+ol.chapters li:first-child > a { border-radius: 10px 10px 0 0; }
+ol.chapters li:last-child > a { border-radius: 0 0 10px 10px; }
+ol.chapters li:only-child > a { border-radius: 10px; }
+ol.chapters a::after { content: "→" / ""; color: var(--mute); font-weight: 700; }
+ol.chapters a:hover { background: var(--wash); color: var(--fg); }
+ol.chapters a:hover .t { color: var(--flux); text-decoration: underline wavy; text-underline-offset: .2em; }
+ol.chapters a:focus-visible { outline-offset: -3px; }
+/* the number sits in a dot: the chapter's toy colour inside an ink ring */
+ol.chapters .num { display: grid; place-items: center; width: 32px; height: 32px; border: var(--edge); border-radius: 50%; background: var(--tone, var(--wash)); color: var(--tone-ink, var(--on-fill)); font: 800 var(--s1)/1 var(--sans); font-variation-settings: "CASL" 1; }
+ol.chapters:not([class*="t-"]) li:not([class*="t-"]) .num { color: var(--fg); }
+ol.chapters .t { font-weight: 800; font-variation-settings: "CASL" 1; }
+ol.chapters .lead { display: block; color: var(--mute); font-size: var(--s1); }
+ol.chapters .soon .t, ol.chapters .read .t { color: var(--mute); }
+@media (prefers-reduced-motion: no-preference) {
+  ol.chapters .num { transition: transform .2s var(--spring); }
+  ol.chapters a:hover .num { transform: rotate(-8deg) scale(1.08); }
+}
+@media (max-width: 480px) { ol.chapters a, ol.chapters .row { gap: 0 12px; padding: 12px; } }
+
+/* a part of Learn: its section head carries the part's dot */
+section.part h2 { --dot: var(--tone); }
+.part-blurb { color: var(--mute); }
+.progress { font-size: var(--s1); color: var(--mute); }
+.progress button { min-height: 24px; font-size: var(--s1); color: var(--mute); text-decoration: underline; text-underline-offset: .2em; }
+.progress button:hover { color: var(--flux); text-decoration-style: wavy; }

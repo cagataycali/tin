@@ -1,0 +1,13 @@
+fn brew(drink: string, wait: Duration): string {
+  sleep(wait)
+  "{drink} is ready"
+}
+
+fn main() {
+  let t0 = now()
+  let tea = spawn brew("tea", 200ms)
+  let coffee = spawn brew("coffee", 300ms)
+  print(await tea)
+  print(await coffee)
+  print(if now() - t0 < 500ms { "both in parallel" } else { "one after another" })
+}

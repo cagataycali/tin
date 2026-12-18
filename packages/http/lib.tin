@@ -1,0 +1,90 @@
+// An HTTP client on top of the built-in http(): a base URL, default headers, query strings, JSON in and out, and an
+// Err for any status outside 200–299 that carries the status and the start of the body. Reaches net.fetch.
+import "std/url"
+
+/// A finished response: status, lower-case headers, the body as text.
+type Response = { status: int, headers: Map<string, string>, body: string }
+
+/// Where requests go and what they always carry.
+type Client = { base: string, headers: (string, string)[] }
+
+/// A client for a base URL like "https://api.example.com/v1" (no trailing slash needed).
+fn client(base: string): Client => Client { base: if base.endsWith("/") { base.slice(0, base.len - 1) } else { base }, headers: [] }
+
+/// The same client with one more header on every request.
+fn Client.header(c: Client, name: string, value: string): Client => Client { base: c.base, headers: c.headers.concat([(name, value)]) }
+
+/// The same client with "authorization: Bearer <token>".
+fn Client.bearer(c: Client, token: string): Client => c.header("authorization", "Bearer {token}")
+
+/// The same client with HTTP basic auth.
+fn Client.basic(c: Client, user: string, password: string): Client => c.header("authorization", "Basic " + "{user}:{password}".bytes().base64())
+
+/// "a=1&b=x%20y" for [("a", "1"), ("b", "x y")].
+fn query(params: (string, string)[]): string => join(params.map((kv) => "{url.encode(kv.0)}={url.encode(kv.1)}"), "&")
+
+/// The full URL for a path (absolute URLs pass through) and query parameters.
+fn Client.urlFor(c: Client, path: string, params: (string, string)[]): string {
+  let u = if path.startsWith("http://") || path.startsWith("https://") { path } else if path.startsWith("/") { c.base + path } else { c.base + "/" + path }
+  if params.len == 0 { u } else if u.contains("?") { u + "&" + query(params) } else { u + "?" + query(params) }
+}
+
+/// Send a request and read the whole body. A non-2xx status is an Ok here; see `ok` and the verb helpers.
+fn Client.send(c: Client, method: string, path: string, params: (string, string)[], headers: (string, string)[], body: string): Result<Response, string> {
+  let r = http(method, c.urlFor(path, params), c.headers.concat(headers), body.bytes())?
+  let text = r.text()?
+  Ok(Response { status: r.status, headers: r.headers, body: text })
+}
+
+/// The response when its status is 2xx; otherwise an Err like "404 Not Found: {\"error\":…" (body cut at 300 chars).
+fn ok(r: Response): Result<Response, string> {
+  if r.status >= 200 && r.status < 300 { return Ok(r) }
+  let snippet = if r.body.len > 300 { r.body.slice(0, 300) + "…" } else { r.body }
+  Err("{r.status} {reason(r.status)}: {snippet}")
+}
+
+fn reason(s: int): string => match s {
+  400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 409 => "Conflict",
+  422 => "Unprocessable Content", 429 => "Too Many Requests", 500 => "Internal Server Error", 502 => "Bad Gateway",
+  503 => "Service Unavailable", 504 => "Gateway Timeout", _ => "HTTP error"
+}
+
+/// GET a path; the body text of a 2xx.
+fn Client.get(c: Client, path: string, params: (string, string)[]): Result<string, string> => Ok(ok(c.send("GET", path, params, [], "")?)?.body)
+
+/// GET a path and parse its JSON.
+fn Client.getJson(c: Client, path: string, params: (string, string)[]): Result<Json, string> => parseJson(c.get(path, params)?)
+
+/// Send JSON with any method (POST, PUT, PATCH, DELETE) and parse the JSON answer (Null for an empty body).
+fn Client.json(c: Client, method: string, path: string, body: Json): Result<Json, string> {
+  let r = ok(c.send(method, path, [], [("content-type", "application/json"), ("accept", "application/json")], body.stringify())?)?
+  if r.body.trim() == "" { Ok(Null) } else { parseJson(r.body) }
+}
+
+/// POST JSON, parse the JSON answer.
+fn Client.post(c: Client, path: string, body: Json): Result<Json, string> => c.json("POST", path, body)
+
+/// POST a form (application/x-www-form-urlencoded), as many APIs (Stripe, OAuth token endpoints) expect.
+fn Client.postForm(c: Client, path: string, fields: (string, string)[]): Result<Json, string> {
+  let r = ok(c.send("POST", path, [], [("content-type", "application/x-www-form-urlencoded")], query(fields))?)?
+  if r.body.trim() == "" { Ok(Null) } else { parseJson(r.body) }
+}
+
+test "urls and queries" {
+  let c = client("https://api.example.com/v1/")
+  assertEq(c.urlFor("users", [("q", "ada lovelace"), ("n", "2")]), "https://api.example.com/v1/users?q=ada%20lovelace&n=2")
+  assertEq(c.urlFor("/x?a=1", [("b", "&")]), "https://api.example.com/v1/x?a=1&b=%26")
+  assertEq(c.urlFor("https://other.dev/y", []), "https://other.dev/y")
+}
+
+test "headers" {
+  let c = client("https://x").bearer("t0k").header("x-trace", "1")
+  assertEq(c.headers, [("authorization", "Bearer t0k"), ("x-trace", "1")])
+  assertEq(client("https://x").basic("Aladdin", "open sesame").headers[0].1, "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==")
+}
+
+test "status errors carry the body" {
+  let m: Map<string, string> = newMap()
+  assertEq(ok(Response { status: 404, headers: m, body: "\{\"error\":\"no such user\"\}" }), Err("404 Not Found: \{\"error\":\"no such user\"\}"))
+  assert(ok(Response { status: 204, headers: m, body: "" }).isOk())
+}

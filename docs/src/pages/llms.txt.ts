@@ -1,0 +1,172 @@
+// /llms.txt: Tin on one page for language models and agents (https://llmstxt.org).
+// Longer than the pages people read, on purpose. Everything that can be generated is: the programs are files the tests
+// compile and run, the commands are `tin help`, the models come from src/provider-info.ts, and the page list from the
+// lists the nav uses.
+import type { APIRoute } from 'astro'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { learnChapters } from '../lib/learn'
+import { refPages } from '../lib/ref'
+import { providerMarkdown } from '../../../src/provider-info.ts'
+import { OPEN_SOURCE } from '../../../site/chrome.mjs'
+import pkg from '../../../package.json'
+
+const strip = (h: string) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+
+export const GET: APIRoute = ({ site }) => {
+  const root = new URL(import.meta.env.BASE_URL, site).href
+  const repo = resolve(process.cwd(), '..')
+  const read = (p: string) => readFileSync(resolve(repo, p), 'utf8').trimEnd()
+  const code = (p: string) => '```tin\n' + read(p + '.tin').replace(/^\/\/ run:[^\n]*\n/, '') + '\n```'
+  const out = (p: string, ext = 'out') => '```\n' + read(`${p}.${ext}`) + '\n```'
+  const todo = (n: string) => `examples/learn/37-todo/${n}`
+  const help = execFileSync(process.execPath, [resolve(repo, 'bin/tin'), 'help'], { encoding: 'utf8' }).trimEnd()
+  // the compiler's own list of spellings it refuses, with Tin's spelling (tests/spec.test.ts keeps it complete)
+  const habits = read('docs/spec/14-habits.md')
+  const spellings = habits.slice(habits.indexOf('## 14.1'), habits.indexOf('## 14.4')).replace(/^## 14\.\d /gm, '#### ').trimEnd()
+  const line = (path: string, title: string, lead?: string) => `- [${title}](${root}${path})${lead ? `: ${strip(lead)}` : ''}`
+
+  const text = [
+    '# Tin',
+    '',
+    `> Tin is a programming language for agents and the robots they move. Version ${pkg.version}. It is statically typed and compiles to WebAssembly. \`agent\`, \`tool fn\` and \`guarded\` are keywords, and \`voice agent\`, \`robot\` and \`std/mesh\` are built in. Its own model, post-trained from Qwen3.5, writes Tin (\`tin model\`). The compiler writes the JSON schema a model sees from a function's types and /// comments, and refuses any path to a guarded tool that skips a person's approval.`,
+    '',
+    `Programs run as a native binary, in a browser, under WASI or under Node. This file is the short course. ${root}llms-full.txt has every page and the language specification. Every page is also Markdown: add index.md to its URL.`,
+    '',
+    '## Install and run',
+    '',
+    'macOS or Linux with a C compiler. `tin` is a native binary.',
+    '',
+    '```sh',
+    'curl -fsSL https://tin.ad/install.sh | bash',
+    'tin run main.tin          # compile and run',
+    'tin check main.tin --json # errors as data, with fixes',
+    'tin fix main.tin          # apply the fixes',
+    'tin test main.tin         # run the test blocks',
+    'tin serve main.tin        # a web server (agents and tool fns also on POST /mcp)',
+    'tin mcp main.tin          # the tool fns as an MCP server over stdio',
+    'tin deploy main.tin       # online at tin.ad',
+    '```',
+    '',
+    '## The language',
+    '',
+    code(todo('list')),
+    '',
+    code(todo('types')),
+    '',
+    'Rules to know:',
+    '',
+    '- A program starts at `fn main()`. Declarations may come in any order. Semicolons are optional.',
+    '- `let` never changes; `var` can. Types are inferred; parameters are annotated.',
+    '- Strings interpolate: `"{x}"`, with format specs `"{x:.2}"`. A literal brace is `\\{`. Raw strings are `r"..."`.',
+    '- `int` is 32-bit and overflow panics; `i64` is 64-bit. `int` and `float` never mix without `float(x)` or `int(x)`.',
+    '- No null and no exceptions: `Option<T>` (`Some`, `None`), `Result<T, E>` (`Ok`, `Err`), `?` passes an `Err` up, `.or(v)` gives a default.',
+    '- Sum types are `type Shape = | Circle { r: float } | Dot`. `match` must be exhaustive; arms use `=>`.',
+    '- Arrays, structs and maps are values: passing one copies it. To change the caller\'s `var`, declare `inout` and pass `&x`.',
+    '- Lambdas are `x => x + 1` and capture by value, so they cannot capture a `var`.',
+    '- `fn Type.name(x: Type)` is a method. `x |> f(y)` is `f(x, y)`.',
+    '- There is no `async`. `spawn f()` gives a `Task`; `await t`; `within(t, 5s)` gives an `Option`.',
+    '- Time and angles are units: `250ms`, `2s`, `50Hz`, `30deg`.',
+    '',
+    '### Spellings from other languages',
+    '',
+    'The compiler refuses these and says Tin\'s spelling.',
+    '',
+    spellings,
+    '',
+    '## Agents',
+    '',
+    'An agent is called like a function. `model: "mock"` is an offline stand-in that calls the tools a prompt names.',
+    '',
+    code('examples/start/agent'),
+    '',
+    'A type on the result is the shape the model must answer in:',
+    '',
+    code(todo('typed')),
+    '',
+    out(todo('typed')),
+    '',
+    'A `guarded tool fn` runs only after a person says yes. In your own code, `approve f(x)` asks and returns a `Result`:',
+    '',
+    code(todo('approve')),
+    '',
+    'Calling a guarded tool without that does not compile:',
+    '',
+    code(todo('direct.fails')),
+    '',
+    out(todo('direct.fails'), 'err'),
+    '',
+    'A file with agents and no `main` is a web server. Under `tin serve` each agent answers `POST /agents/<Name>`; built or deployed (`tin build`, `tin deploy`), only the agents a server lists in `agents: [...]` do:',
+    '',
+    'MCP both ways, protocol 2026-07-28 and the older `initialize` versions: `tin mcp file.tin` serves tool fns (a guarded tool asks the client\'s person in a form when the client can show one), and `import mcp "command or https URL" { extern fn tool(a: int): T }` calls a server\'s tools as typed functions (natively too). `import js "./m.mjs" { extern fn f(a: int): T }` (a file, a `node:` built-in or an installed package) and `import py "module" { ... }` call JavaScript and Python the same way, each extern checked before `main` (natively through a node or python3 process, so node must be on the PATH for JavaScript).',
+    '',
+    code(todo('app.serve')),
+    '',
+    'On a server a guarded call runs when `TIN_APPROVE` in the server\'s own environment names it (never from a project `.env`). Otherwise an agent\'s WebSocket asks its client: the server sends `{"type":"approve","id":"a1","tool":"…","input":{…}}`, the client answers `{"type":"approve","id":"a1","ok":true}` (no answer in 60 s is a no). A `POST`, a route or `/mcp` cannot ask: the call is denied and the tool result says why.',
+    '',
+    'Agent settings: `model`, `system`, `tools` (tool fns and agents), `maxTurns` (20), `tokenBudget` (input plus output tokens for one question), `code: true`. Request options include `thinking`, `effort`, `temperature`, `stop`, `toolChoice`, `output`, `cache`, `serverTools`, `headers` and `body`. Calls: `A(q)`, `A.try(q)` (a Result), `A.reset()`, `A.fresh()`, `A.turns()`, `A.tokens()`, `A.save()`, `A.restore(s)`. Handlers: `on text(chunk)`, `on toolCall(name, input)`, `on toolResult(name, output, ok)`. An agent answers one question at a time; a failed or stopped question keeps what its tools did; a question that comes back to its own agent is a compile error (ask `A.fresh()`). `system:` is read before every model call (not a literal: a closure, so no `?` in it). `tin run --record t.json` saves a run; `--replay t.json` plays it back offline.',
+    '',
+    'A question can be parts: `A.ask([text("What is this?"), image(png, "image/png")])`; also `pdf`, `document`, `audio` (raw PCM as `"audio/pcm;rate=16000"`) and `video`. `openai:gpt-6.3-astra` hears audio and watches video: the clip is uploaded once, and an agent asked about it has no tools. A provider refuses a part it cannot take, by name.',
+    '',
+    'A `voice agent` talks: `V.open()` gives a session with `say(text)`, `see(image(png, "image/png"))` (a picture it answers about next), `send(audio)`, `next()` (events), `stop()`; `V.talk(mic(), speaker())` runs a whole call. `effort:` sets openai-realtime\'s reasoning effort.',
+    '',
+    '## What a model reply may reach',
+    '',
+    '- A model reply in your own code may not choose these without `approve`: an `extern fn` call (JavaScript, Python, MCP), a program to run, the path of a file write, a socket address, a response header, a robot pose outside `arm.drive`, the URL of `fetch`, `http` or `wsConnect`, or a `std/url` address. `match` it and use your own values.',
+    '- A tool\'s parameters (the model chose them) may not choose those either. A server request may not choose an extern call, a program, a fetch URL, a file path, a socket address or a header. For these two, parsing to a number also cleans.',
+    '- Such a number is harmless only as a number: turned into text (`char(n)`, `fromChars`, bytes, `fromJson`) or used to pick text (`xs[i]`, `m[k]`, `s.slice(i, j)`) it is refused. An array written at such a position (`cells[i].n = 1`) is outside data too. Compare it (`match`, `if`) and use your own values.',
+    '- A value may be part of a URL only after text the program wrote has ended the host: `https://api.example.com/search?q={encodeUri(x)}`. A URL host built across two functions is not checked: write it in the same string as `https://`.',
+    '- Replies and request input are followed through `spawn`/`await`, closures, function values and `map`.',
+    '- Mark a tool `guarded` to make it wait for a yes.',
+    '- A file read tool reads any path the model names: hold it to a folder with `grants [fs.read("notes/")]`.',
+    '- Taint is not followed through a file: check text read from a file before you run it.',
+    '',
+    '## Grants',
+    '',
+    '`grants [...]` after a signature or an agent\'s name lists all it may reach, with everything it calls: `tool fn note(name: string): string grants [fs.read("notes/")] => readFile("notes/{name}.txt").or("")`. An unlisted capability does not build. The paths, hosts (`*.example.com` for subdomains), commands and variables a grant names are checked as it runs, the same under tin run, natively and under WASI, and a call outside them is an `Err`. Grants nest and narrow; a task it spawns and a tool a granted agent calls start inside them. Output, the clock, random numbers and tasks need no grant. `tin caps` lists every grant. On macOS, grants on `fn main()` are held by the OS too: a native build locks itself to them, and `tin run` starts each program under them.',
+    '',
+    '## Payments (x402)',
+    '',
+    'A URL that asks to be paid answers 402 with a price; `import "std/x402"` pays it in USDC with a signed EIP-3009 authorization (x402 version 2, version 1 read too), and a server route asks for it. Base Sepolia (test money) is the default network. `x402.pay` is a `guarded fn`: it runs only behind `approve` (the person sees the price, the payee, the network and the URL) or inside a `guarded tool fn` of yours, which is how an agent pays. Keys come from the environment; a wallet prints only its address.',
+    '',
+    code('examples/x402/buy'),
+    '',
+    'A route that costs 0.001 USDC (`X402_PAY_TO`, `X402_NETWORK`, `X402_FACILITATOR`, `X402_BASE_URL`; the server needs `net.fetch` and `env`):',
+    '',
+    '```tin',
+    'get "/joke" (req) => x402.paid(req, x402.usd(0.001), () => "a joke")',
+    '```',
+    '',
+    '`import "std/x402/facilitator"` is a facilitator for tests (a ledger of test USDC with the real checks and error codes); `examples/x402/facilitator.tin` serves it. `import "std/eth"` and `import "std/secp256k1"` are the Keccak-256, address, EIP-712 and ECDSA code underneath, in Tin.',
+    '',
+    '## Models',
+    '',
+    'A model name is `provider:model`. Claude names (`claude-…`) need no prefix, take `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, and any id after `anthropic:` is sent to the API. With no `model:`, an agent uses `$TIN_MODEL`, else `tin` (a local model on Apple silicon, fetched with `tin model pull`; where it cannot answer, the mock does and says so). `a | b` falls back; `route(by: m; label: m; ...)` routes.',
+    '',
+    providerMarkdown(),
+    '',
+    '## Commands',
+    '',
+    '```',
+    help,
+    '```',
+    '',
+    '## Learn',
+    ...learnChapters.filter((c) => c.written).map((c) => line(`learn/${c.slug}/`, c.title, c.lead)),
+    '',
+    '## Reference',
+    ...refPages.map((r) => line(`ref/${r.slug}/`, r.title, r.lead)),
+    '',
+    '## Optional',
+    line('start/', 'Start', 'install, a first program, a first agent'),
+    line('model/', 'The Tin model', 'sizes, how to run it, scores'),
+    line('examples/', 'Examples', 'twelve programs that run in the browser'),
+    ...(OPEN_SOURCE ? [line('editors/', 'Editors', 'VS Code, Neovim, Helix, Zed, Sublime Text')] : []),
+    line('bench/', 'Benchmarks', 'Tin, JavaScript, Python and Rust: method and results, losses included'),
+    line('compare/', 'Compare', 'Tin, Python, TypeScript, Rust and Go, feature by feature'),
+    line('play/', 'Playground', 'compile and run Tin in the browser'),
+    '',
+  ].join('\n')
+  return new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8' } })
+}

@@ -1,0 +1,3 @@
+agent A { model: "mock" }
+type P = { url: string }
+fn main() { let p: P = A("url?"); match fetch(p.url) { Ok(b) => print(b), Err(e) => print(e) } }

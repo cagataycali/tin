@@ -1,0 +1,7 @@
+error: mcpServers: server tools, Anthropic-defined tools, MCP servers and containers are Anthropic Messages API features, not openai's
+ --> 096d902d8a20.tin:3:3
+  |
+3 |   mcpServers: { a: { url: "https://m.x/sse" } }
+  |   ^^^^^^^^^^
+  = note: use an anthropic: model, or give the agent tool fns
+[exit 1]

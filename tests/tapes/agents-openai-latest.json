@@ -1,0 +1,99 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "1d6fd912425b89da",
+   "agent": "Analyst",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "call_106842c879f949baa391f9ffa4f00525",
+      "name": "population",
+      "input": {
+       "city": "Tokyo"
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "call_5eadf98a0d954b30bf75b29aef7681b6",
+      "name": "population",
+      "input": {
+       "city": "Paris"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "resp_07ca0aa0efe81c79016aff526a6c5487d28b08c0ae566f5ac4",
+    "responseModel": "gpt-6.2-sol",
+    "stopReason": "completed",
+    "usage": {
+     "input_tokens": 166,
+     "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+       "ttl_30m_tokens": 0,
+       "ttl_12h_tokens": 0
+      }
+     },
+     "output_tokens": 46,
+     "output_tokens_details": {
+      "reasoning_tokens": 0
+     },
+     "total_tokens": 212
+    },
+    "cacheReadTokens": 0,
+    "reasoningTokens": 0,
+    "inputTokens": 166,
+    "outputTokens": 46,
+    "streamed": true
+   }
+  },
+  {
+   "key": "096337e403cec648",
+   "agent": "Analyst",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "call_tgE9zYp9Tz6lrk4GWcVxsrdu",
+      "name": "answer",
+      "input": {
+       "city": "Tokyo",
+       "ratio": 3.3
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "resp_0e5a619c15bb5359016aff526bdfc887d2a8e499ec167b5782",
+    "responseModel": "gpt-6.2-sol",
+    "stopReason": "completed",
+    "usage": {
+     "input_tokens": 236,
+     "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+       "ttl_12h_tokens": 0,
+       "ttl_30m_tokens": 0
+      },
+      "cached_tokens": 0
+     },
+     "output_tokens": 57,
+     "output_tokens_details": {
+      "reasoning_tokens": 32
+     },
+     "total_tokens": 293
+    },
+    "cacheReadTokens": 0,
+    "reasoningTokens": 32,
+    "inputTokens": 236,
+    "outputTokens": 57,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

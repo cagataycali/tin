@@ -1,0 +1,7 @@
+fn main() {
+  let stock = 0
+  // with an else, if is an expression: it has a value
+  let label = if stock == 0 { "sold out" } else { "{stock} left" }
+  print(label)
+  print("We have {if stock > 0 { "some" } else { "none" }}.")
+}

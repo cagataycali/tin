@@ -1,0 +1,49 @@
+// run: --replay tests/tapes/gallery-21-github-triage.json
+// GitHub issue triage: list the open issues of a repo through the REST API, let an agent pick one label for each
+// from a fixed set (a typed reply, so it can only answer with a label that exists), and add it to the issue.
+// GITHUB_TOKEN authorises the calls. npm test replays a recorded Claude Haiku run against a stand-in API
+// (21-github-triage.http, tests/tapes/gallery-21-github-triage.json).
+
+type Issue = { number: int, title: string, body: Option<string> }
+type Label = | Bug | Feature | Question | Docs
+type Pick = { label: Label, why: string }
+
+/// Labels one GitHub issue.
+agent Triager {
+  model: "bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  system: "Pick exactly one label for the issue: Bug, Feature, Question or Docs, and say why in a few words."
+}
+
+fn api(method: string, path: string, body: string): Result<string, string> {
+  let token = env("GITHUB_TOKEN")
+  var headers = [("Accept", "application/vnd.github+json"), ("User-Agent", "tin-triage")]
+  if !token.isEmpty() { headers.push(("Authorization", "Bearer {token}")) }
+  let r = http(method, "https://api.github.com{path}", headers, body.bytes())?
+  let text = r.text()?
+  if r.status >= 300 { return Err("GitHub answered {r.status}: {text}") }
+  Ok(text)
+}
+
+fn name(l: Label): string => match l {
+  Bug => "bug",
+  Feature => "enhancement",
+  Question => "question",
+  Docs => "documentation",
+}
+
+fn triage(repo: string): Result<int, string> {
+  let issues: Issue[] = fromJson(api("GET", "/repos/{repo}/issues?state=open&per_page=20", "")?)?
+  for i in issues {
+    let p: Pick = Triager("#{i.number}: {i.title}\n{i.body.or("")}")
+    api("POST", "/repos/{repo}/issues/{i.number}/labels", Obj([("labels", Arr([Str(name(p.label))]))]).stringify())?
+    print("#{i.number} {i.title:<32} -> {name(p.label)}: {p.why}")
+  }
+  Ok(issues.len)
+}
+
+fn main() {
+  match triage("acme/shop") {
+    Ok(n) => print("labelled {n} issues"),
+    Err(e) => print("stopped: {e}"),
+  }
+}

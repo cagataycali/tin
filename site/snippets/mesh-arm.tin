@@ -1,0 +1,19 @@
+import "std/mesh"
+
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  let s = mesh.serve("arm").unwrap()
+  match s.next(30s) {
+    Ok(Some(a)) => match a.text {
+      "Wave." => {
+        arm.reach(Pose { wrist_flex: 40deg }, 1s)
+        print("waved for {a.by}")
+        s.reply(a, "Waved.").unwrap()
+      }
+      _ => { s.refuse(a, "I only wave.").unwrap() }
+    }
+    _ => print("nobody asked")
+  }
+}

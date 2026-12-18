@@ -1,0 +1,65 @@
+// run: --yes --replay tests/tapes/learn-coder-loop.json
+fn goodName(name: string): bool => name.len >= 1 && name.len <= 64 && name.chars().all((c) => (c >= 'a' && c <= 'z') || c.isDigit() || c == '-' || c == '_')
+
+fn memoryFile(name: string): Result<string, string> {
+  if !goodName(name) { return Err("'{name}' is not a memory name: use a-z, 0-9, - and _") }
+  Ok(".tin-coder/memory/{name}.md")
+}
+
+/// The names of the saved memories.
+tool fn memoryList(): string[] => listDir(".tin-coder/memory").or([]).map((f) => f.replace(".md", ""))
+
+/// Read one memory.
+tool fn memoryRead(name: string): Result<string, string> => readFile(memoryFile(name)?)
+
+/// Save a new memory.
+guarded tool fn memoryCreate(name: string, text: string): Result<string, string> {
+  let file = memoryFile(name)?
+  if exists(file) { return Err("memory '{name}' already exists") }
+  mkdirAll(".tin-coder/memory")?
+  writeFile(file, text)?
+  Ok("saved {name}")
+}
+
+/// Replace a memory.
+guarded tool fn memoryUpdate(name: string, text: string): Result<string, string> {
+  let file = memoryFile(name)?
+  if !exists(file) { return Err("there is no memory '{name}'") }
+  writeFile(file, text)?
+  Ok("updated {name}")
+}
+
+/// Delete a memory.
+guarded tool fn memoryDelete(name: string): Result<string, string> {
+  remove(memoryFile(name)?)?
+  Ok("deleted {name}")
+}
+
+/// Run a shell command and return what it printed.
+guarded tool fn shell(cmd: string): Result<string, string> {
+  let r = command("/bin/sh", ["-c", cmd]).timeout(60s).run()?
+  Ok("exit {r.status}\n{r.stdout}{r.stderr}")
+}
+
+fn memories(): string => join(memoryList().map((name) => "\n- {name}: {memoryRead(name).or("")}"), "")
+
+agent Coder {
+  model: "tin:2b"
+  system: "You are a coding agent. Use the tools. If a call is not approved, say so. What you remember:{memories()}"
+  tools: [shell, memoryList, memoryRead, memoryCreate, memoryUpdate, memoryDelete]
+  on toolCall(name, input) => print("{name} {input}")
+}
+
+/// Talk to the agent until Ctrl-D.
+fn run() {
+  while true {
+    match prompt("\n> ") {
+      Some(q) => if q != "" { print(Coder(q)) },
+      None => break,
+    }
+  }
+}
+
+fn main() {
+  run()
+}

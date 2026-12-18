@@ -1,0 +1,7 @@
+error: GET "/a/*y" is declared twice
+ --> fff6f4cb69d3.tin:3:3
+  |
+3 |   get "/a/*y" (req) => "y"
+  |   ^^^^^^^^^^^
+  = note: each method and path pair has one handler
+[exit 1]

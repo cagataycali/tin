@@ -1,0 +1,12 @@
+// lazy leaf frames: a leaf that panics only on its second call site, with a frameless helper in between
+fn sq(x: float): float => x * x
+fn idx(xs: float[], i: int): float => sq(xs[i])
+fn total(xs: float[]): float {
+  var t = 0.0
+  for i in 0..xs.len + 1 { t += idx(xs, i) }
+  t
+}
+fn main() {
+  print(idx([1.0, 2.0], 1))
+  print(total([1.0, 2.0]))
+}

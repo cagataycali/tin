@@ -1,0 +1,68 @@
+---
+// ref/payments: x402 as it happens. The shop answers 402 with a price; x402.pay is guarded, so a person says yes; the
+// request goes again with a signed payment; the shop has the facilitator check it, runs the body, and answers with the
+// receipt (it settles after). Example values from the page's own run.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion } from './motion'
+const m = motion('pay', 14)
+type Msg = { y: number; from: number; to: number; label: string; tok: string; tone?: 'ok' | 'warm'; at: [number, number] }
+const msgs = (b: number, s: number, f: number, short: boolean, ys: number[]): Msg[] => [
+  { y: ys[0], from: b, to: s, label: 'GET /joke', tok: 'GET', at: [0.4, 1.4] },
+  { y: ys[1], from: s, to: b, label: short ? '402: $0.01' : '402: pay $0.01 in USDC', tok: '$0.01', tone: 'warm', at: [1.8, 2.8] },
+  { y: ys[2], from: b, to: s, label: short ? 'again, signed' : 'again, with a signed payment', tok: 'signed', at: [6.0, 7.0] },
+  { y: ys[3], from: s, to: f, label: 'verify', tok: 'check', at: [7.4, 8.2] },
+  { y: ys[4], from: f, to: s, label: 'valid', tok: 'ok', tone: 'ok', at: [8.6, 9.4] },
+  { y: ys[5], from: s, to: b, label: short ? '200 + receipt' : '200, the joke, and a receipt', tok: '200', tone: 'ok', at: [10.0, 11.0] },
+]
+const ask = m.show([3.0, 5.8])
+const yes = m.show([4.6, 5.8])
+const lit = (mm: Msg[]) => mm.map((x) => ({ on: m.show([x.at[0] - 0.1, x.at[1] + 0.3]), dim: m.dim([x.at[0] - 0.1, x.at[1] + 0.3]) }))
+const tokens = (mm: Msg[]) => mm.map((x) => {
+  const dir = Math.sign(x.to - x.from), w = Math.max(44, Math.ceil(x.tok.length * 7.9) + 20) / 2 + 8
+  return m.travel([[x.from + dir * w, x.y], [x.to - dir * w, x.y]], x.at[0], x.at[1], x.at[1] + 0.3)
+})
+const wideMsgs = msgs(80, 320, 530, false, [84, 124, 240, 280, 320, 360])
+const narrowMsgs = msgs(44, 196, 304, true, [84, 124, 240, 280, 320, 360])
+const wideL = lit(wideMsgs), narrowL = lit(narrowMsgs), wideT = tokens(wideMsgs), narrowT = tokens(narrowMsgs)
+const head = (dir: number, x: number, y: number): [number, number, 'r' | 'l'] => [x, y, dir > 0 ? 'r' : 'l']
+---
+<Figure id="pay" motion={m} title="Paying for a URL with x402"
+  desc="Your program asks the shop for /joke. The shop answers 402 with a price, one cent in USDC. A person approves the payment, and the request goes again with a signed payment. The shop asks the facilitator to verify it, gets valid, and answers 200 with the joke and a receipt."
+  wide={[600, 384]} narrow={[340, 384]}>
+  <Fragment slot="wide">
+    <Box x={10} y={4} w={140} h={40} title="your program" />
+    <Box x={250} y={4} w={140} h={40} title="the shop" />
+    <Box x={460} y={4} w={140} h={40} title="facilitator" />
+    {[80, 320, 530].map((x) => <path class="ln dash" d={`M${x} 44V376`} />)}
+    {wideMsgs.map((x, i) => {
+      const dir = Math.sign(x.to - x.from)
+      return (<>
+        <Arrow d={`M${x.from} ${x.y}H${x.to - dir * 2}`} head={head(dir, x.to - dir * 2, x.y)} tone={x.tone} on={wideL[i].on} dim={wideL[i].dim} />
+        <text class:list={['c', 'mid', x.tone]} x={(x.from + x.to) / 2} y={x.y - 18}>{x.label}</text>
+      </>)
+    })}
+    <Box x={14} y={150} w={132} h={44} title="y/N?" sub="x402.pay" code tone="warm" on={ask} lit="warm" />
+    <Token text="y" tone="ok" at={[176, 172]} move={yes} />
+    {wideMsgs.map((x, i) => <Token text={x.tok} tone={x.tone} move={wideT[i]} />)}
+  </Fragment>
+  <Fragment slot="narrow">
+    <text class="t mid" x="44" y="24">you</text>
+    <text class="t mid" x="196" y="24">shop</text>
+    <text class="t mid" x="304" y="24">facilitator</text>
+    {[44, 196, 304].map((x) => <path class="ln dash" d={`M${x} 40V376`} />)}
+    {narrowMsgs.map((x, i) => {
+      const dir = Math.sign(x.to - x.from)
+      return (<>
+        <Arrow d={`M${x.from} ${x.y}H${x.to - dir * 2}`} head={head(dir, x.to - dir * 2, x.y)} tone={x.tone} on={narrowL[i].on} dim={narrowL[i].dim} />
+        <text class:list={['c', 'mid', x.tone]} x={(x.from + x.to) / 2} y={x.y - 18}>{x.label}</text>
+      </>)
+    })}
+    <Box x={4} y={150} w={110} h={44} title="y/N?" sub="x402.pay" code tone="warm" on={ask} lit="warm" />
+    <Token text="y" tone="ok" at={[146, 172]} move={yes} />
+    {narrowMsgs.map((x, i) => <Token text={x.tok} tone={x.tone} move={narrowT[i]} />)}
+  </Fragment>
+  The body runs only after the payment is found valid; the shop settles it after, and a body that answers 400 or more is not settled.
+</Figure>

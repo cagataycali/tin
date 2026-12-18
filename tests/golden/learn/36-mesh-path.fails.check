@@ -1,0 +1,9 @@
+error: in main: a value from the mesh chooses a file path without anyone approving it
+ --> path.fails.tin:4:1
+  |
+4 | fn main() {
+  | ^^^^^^^
+  = note: main gets a peer's answer, a peer list or a sample from std/mesh and passes it on through readFile: any machine on the network can send it
+  = note: use paths the program chooses (the value may be the contents), match on it and use, inside each case, a name the program writes, or parse it to a number
+  = note: or put the call in a `guarded tool fn` and call it with `approve`, so a person sees it first
+[exit 1]

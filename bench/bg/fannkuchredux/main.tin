@@ -1,0 +1,55 @@
+// Fannkuch-redux: permutations and in-place array reversal (the benchmarks-game algorithm, n = first argument).
+fn main() {
+  let a = args()
+  let n = if a.len > 0 { parseInt(a[0]).or(7) } else { 7 }
+  var perm1 = filled(n, 0)
+  for i in 0..n { perm1[i] = i }
+  var perm = filled(n, 0)
+  var count = filled(n, 0)
+  var maxFlips = 0
+  var checksum = 0
+  var permCount = 0
+  var r = n
+  var done = false
+  while !done {
+    while r != 1 {
+      count[r - 1] = r
+      r -= 1
+    }
+    for i in 0..n { perm[i] = perm1[i] }
+    var flips = 0
+    var k = perm[0]
+    while k != 0 {
+      var i = 0
+      var j = k
+      while i < j {
+        let t = perm[i]
+        perm[i] = perm[j]
+        perm[j] = t
+        i += 1
+        j -= 1
+      }
+      flips += 1
+      k = perm[0]
+    }
+    if flips > maxFlips { maxFlips = flips }
+    if permCount % 2 == 0 { checksum += flips } else { checksum -= flips }
+    // the next permutation
+    var more = true
+    while more {
+      if r == n {
+        done = true
+        more = false
+      } else {
+        let perm0 = perm1[0]
+        for i in 0..r { perm1[i] = perm1[i + 1] }
+        perm1[r] = perm0
+        count[r] -= 1
+        if count[r] > 0 { more = false } else { r += 1 }
+      }
+    }
+    permCount += 1
+  }
+  print("{checksum}")
+  print("Pfannkuchen({n}) = {maxFlips}")
+}

@@ -1,0 +1,18 @@
+// receivers and repeated arguments read before an argument changes them
+guarded tool fn zap(a: string[], n: int): string => "{a} {n}"
+fn clear(xs: inout string[]): int { xs = ["n{9}"]
+  var j = ["j{2}", "k"]
+  j.len }
+type H = { xs: string[] }
+fn clr(h: inout H): int { h.xs = ["n{9}"]
+  var j = ["j{2}", "k"]
+  j.len }
+fn add(a: string[], b: string[], n: int) { print("{a} {b} {n}") }
+fn main() { var h = H { xs: ["a{1}"] }
+  add(h.xs, h.xs, clr(&h))
+  h.xs = ["b{1}"]
+  print(h.xs.contains({ h.xs = ["c{2}"]
+    "b1" }))
+  h.xs = ["d{1}"]
+  print(h.xs.join({ h.xs = ["e{2}"]
+    "," })) }

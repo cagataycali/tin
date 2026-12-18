@@ -1,0 +1,10 @@
+fn safeDivide(a: float, b: float): Option<float> {
+  if b == 0.0 { return None }
+  Some(a / b)
+}
+
+fn main() {
+  print(safeDivide(1.0, 4.0))
+  print(safeDivide(1.0, 0.0))
+  print(safeDivide(9.0, 0.0).or(0.0))
+}

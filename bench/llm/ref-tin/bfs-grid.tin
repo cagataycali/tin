@@ -1,0 +1,42 @@
+fn main() {
+  var lines: string[] = []
+  loop {
+    match readLine() {
+      Some(l) => lines.push(l)
+      None => break
+    }
+  }
+  let head = lines[0].trim().words()
+  let r = parseInt(head[0]).or(0)
+  let c = parseInt(head[1]).or(0)
+  var grid: char[][] = []
+  for i in 0..r {
+    grid.push(lines[i + 1].trim().chars())
+  }
+  var dist: int[] = filled(r * c, -1)
+  var queue: int[] = []
+  dist[0] = 0
+  queue.push(0)
+  var qh = 0
+  let dr = [1, -1, 0, 0]
+  let dc = [0, 0, 1, -1]
+  while qh < queue.len {
+    let cur = queue[qh]
+    qh += 1
+    let cr = cur / c
+    let cc = cur % c
+    for k in 0..4 {
+      let nr = cr + dr[k]
+      let nc = cc + dc[k]
+      if nr >= 0 && nr < r && nc >= 0 && nc < c {
+        if nc < grid[nr].len {
+          if grid[nr][nc] == '.' && dist[nr * c + nc] == -1 {
+            dist[nr * c + nc] = dist[cur] + 1
+            queue.push(nr * c + nc)
+          }
+        }
+      }
+    }
+  }
+  print(dist[r * c - 1])
+}

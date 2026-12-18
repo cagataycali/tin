@@ -1,0 +1,9 @@
+error: 'wipe' is a guarded tool, and this call skips approval
+ --> d8198afdf1e8.tin:8:38
+  |
+8 |     close(c, code, reason) { let _ = wipe("x") }
+  |                                      ^^^^^^^^^
+  = note: path: ws /w close → wipe
+  = note: give the tool to an agent (the agent loop asks before it runs), or call it from another guarded tool fn
+  = note: or ask a person at this call: `match approve wipe(...) { Ok(out) => ..., Err(why) => ... }` (approve gives a Result: Err when denied)
+[exit 1]

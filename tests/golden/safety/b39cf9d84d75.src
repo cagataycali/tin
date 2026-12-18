@@ -1,0 +1,8 @@
+agent A { model: "mock" }
+server Api grants [net.listen, model] {
+  get "/r" (req) {
+ var r = respond(302, "")
+ r.headers["Location"] = A("where")
+ r
+ }
+}

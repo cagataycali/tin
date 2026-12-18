@@ -1,0 +1,14 @@
+agent Buyer
+  tools:           catalogue, stock, reorder (guarded)
+  can call freely: catalogue, stock
+  needs approval:  reorder  (pre-approve: TIN_APPROVE=reorder)
+  capabilities:    model, output
+
+tools
+  catalogue  free     pure
+  stock      free     pure
+  reorder    guarded  output
+
+main
+  capabilities:    model, output
+[exit 0]

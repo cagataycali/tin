@@ -1,0 +1,40 @@
+// JSONL ETL: read newline-delimited JSON events (as log shippers and data exports write them), keep the valid ones,
+// enrich them, aggregate per user, and write JSONL back out. Bad lines are counted and reported, not fatal.
+
+type Event = { user: string, kind: string, ms: int, ok: bool }
+
+fn input(): string => [
+  r#"{"user":"ada","kind":"search","ms":120,"ok":true}"#,
+  r#"{"user":"ada","kind":"checkout","ms":890,"ok":true}"#,
+  r#"{"user":"bob","kind":"search","ms":2400,"ok":false}"#,
+  r#"{"user":"bob","kind":"search","ms":"fast","ok":true}"#,
+  r#"not json at all"#,
+  r#"{"user":"cy","kind":"login","ms":45,"ok":true}"#,
+  r#"{"user":"ada","kind":"search","ms":95,"ok":true}"#,
+].join("\n")
+
+fn main() {
+  var good: Event[] = []
+  var bad: string[] = []
+  let lines = input().split("\n")
+  for i in 0..lines.len {
+    let e: Result<Event, string> = fromJson(lines[i])
+    match e {
+      Ok(e) => good.push(e),
+      Err(why) => bad.push("line {i + 1}: {why}"),
+    }
+  }
+  print("{good.len} events, {bad.len} rejected")
+  for b in bad { print("  {b}") }
+  var users: Map<string, Json> = newMap()
+  for e in good {
+    let prev = users.get(e.user).or(Obj([("user", Str(e.user)), ("events", Num(0.0)), ("errors", Num(0.0)), ("slowestMs", Num(0.0))]))
+    let n = prev.field("events").asNum().or(0.0) + 1.0
+    let errs = prev.field("errors").asNum().or(0.0) + if e.ok { 0.0 } else { 1.0 }
+    let slow = prev.field("slowestMs").asNum().or(0.0)
+    users.set(e.user, prev.with("events", Num(n)).with("errors", Num(errs)).with("slowestMs", Num(if float(e.ms) > slow { float(e.ms) } else { slow })))
+  }
+  var out: Json[] = []
+  for _, j in users { out.push(j) }
+  print(toJsonl(out).trimEnd())
+}

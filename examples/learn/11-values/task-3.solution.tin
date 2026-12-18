@@ -1,0 +1,19 @@
+type Account = { owner: string, balance: int }
+
+fn Account.deposit(a: inout Account, amount: int) {
+  a.balance += amount
+}
+
+fn Account.withdraw(a: inout Account, amount: int): bool {
+  if amount > a.balance { return false }
+  a.balance -= amount
+  true
+}
+
+fn main() {
+  var acct = Account { owner: "ada", balance: 0 }
+  acct.deposit(50)
+  print(acct.withdraw(80))
+  print(acct.withdraw(30))
+  print(acct)
+}

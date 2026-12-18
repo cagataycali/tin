@@ -1,0 +1,197 @@
+// Line diffs in the unified format `diff -u` and git write, and applying them: so an agent can show a change before
+// it is made, and make exactly that change. apply() refuses a patch whose context or removed lines do not match.
+// Pure: no capabilities.
+
+/// A line with its line break, so a missing one at the end of a file is kept.
+fn linesOf(text: string): string[] {
+  var out: string[] = []
+  var start = 0
+  var i = 0
+  while i < text.len {
+    if text.byteAt(i) == 10 {
+      out.push(text.slice(start, i + 1))
+      start = i + 1
+    }
+    i += 1
+  }
+  if start < text.len { out.push(text.slice(start, text.len)) }
+  out
+}
+
+/// kind: " " kept, "-" removed, "+" added
+type Edit = { kind: string, line: string }
+
+/// The fewest removals and additions that turn a into b. Err when the changed middle is too large (about 2000 by
+/// 2000 lines) for this exact method.
+fn edits(a: string[], b: string[]): Result<Edit[], string> {
+  var head = 0
+  while head < a.len && head < b.len && a[head] == b[head] { head += 1 }
+  var tail = 0
+  while tail < a.len - head && tail < b.len - head && a[a.len - 1 - tail] == b[b.len - 1 - tail] { tail += 1 }
+  let n = a.len - head - tail
+  let m = b.len - head - tail
+  if n > 0 && m > 4000000 / n { return Err("diff: {n} changed lines against {m} are too many to compare") }
+  // len[i * (m + 1) + j]: the longest common run of lines of a[i..] and b[j..]
+  var len: int[] = filled((n + 1) * (m + 1), 0)
+  var i = n - 1
+  while i >= 0 {
+    var j = m - 1
+    while j >= 0 {
+      len[i * (m + 1) + j] = if a[head + i] == b[head + j] { len[(i + 1) * (m + 1) + j + 1] + 1 } else { max(len[(i + 1) * (m + 1) + j], len[i * (m + 1) + j + 1]) }
+      j -= 1
+    }
+    i -= 1
+  }
+  var out: Edit[] = []
+  for k in 0..head { out.push(Edit { kind: " ", line: a[k] }) }
+  var x = 0
+  var y = 0
+  while x < n || y < m {
+    if x < n && y < m && a[head + x] == b[head + y] {
+      out.push(Edit { kind: " ", line: a[head + x] })
+      x += 1
+      y += 1
+    } else if x < n && (y >= m || len[(x + 1) * (m + 1) + y] >= len[x * (m + 1) + y + 1]) {
+      out.push(Edit { kind: "-", line: a[head + x] })
+      x += 1
+    } else {
+      out.push(Edit { kind: "+", line: b[head + y] })
+      y += 1
+    }
+  }
+  for k in 0..tail { out.push(Edit { kind: " ", line: a[a.len - tail + k] }) }
+  Ok(out)
+}
+
+fn span(start: int, count: int): string => if count == 1 { "{start + 1}" } else { "{if count == 0 { start } else { start + 1 }},{count}" }
+
+/// The unified diff from `old` to `new` with `context` unchanged lines around each change; "" when they are equal.
+fn unified(old: string, new: string, name: string, context: int): Result<string, string> {
+  if old == new { return Ok("") }
+  let es = edits(linesOf(old), linesOf(new))?
+  let around = max(context, 0)
+  var out = ["--- a/{name}\n", "+++ b/{name}\n"]
+  var i = 0
+  var oldAt = 0
+  var newAt = 0
+  while i < es.len {
+    if es[i].kind == " " {
+      i += 1
+      oldAt += 1
+      newAt += 1
+      continue
+    }
+    // a hunk: from `around` lines before this change to `around` lines after the last change close to it
+    let back = min(around, i)
+    var from = i - back
+    var last = i
+    var k = i + 1
+    while k < es.len && k - last <= 2 * around + 1 {
+      if es[k].kind != " " { last = k }
+      k += 1
+    }
+    let to = min(es.len, last + around + 1)
+    var body: string[] = []
+    var olds = 0
+    var news = 0
+    for j in from..to {
+      let e = es[j]
+      if e.kind != "+" { olds += 1 }
+      if e.kind != "-" { news += 1 }
+      body.push(e.kind + e.line)
+      if !e.line.endsWith("\n") { body.push("\n\\ No newline at end of file\n") }
+    }
+    out.push("@@ -{span(oldAt - back, olds)} +{span(newAt - back, news)} @@\n")
+    for l in body { out.push(l) }
+    oldAt += olds - back
+    newAt += news - back
+    i = to
+  }
+  Ok(join(out, ""))
+}
+
+/// The first line of the old file a hunk header "@@ -3,4 +3,5 @@" names (from 0).
+fn hunkStart(header: string): Result<(int, int), string> {
+  let parts = header.split(" ")
+  if parts.len < 3 || !parts[1].startsWith("-") { return Err("patch: not a hunk header: {header}") }
+  let range = parts[1].slice(1, parts[1].len).split(",")
+  let start = parseInt(range[0]).okOr("patch: not a hunk header: {header}")?
+  let count = if range.len > 1 { parseInt(range[1]).okOr("patch: not a hunk header: {header}")? } else { 1 }
+  if start < 0 || count < 0 { return Err("patch: not a hunk header: {header}") }
+  Ok((if count == 0 { start } else { start - 1 }, count))
+}
+
+/// `old` with the unified diff applied, exactly where the patch says: Err when a context or removed line is not there.
+fn apply(old: string, patch: string): Result<string, string> {
+  let a = linesOf(old)
+  let p = linesOf(patch)
+  var out: string[] = []
+  var at = 0
+  var i = 0
+  while i < p.len {
+    if !p[i].startsWith("@@") {
+      i += 1
+      continue
+    }
+    let head = hunkStart(p[i].trim())?
+    if head.0 < at || head.0 > a.len { return Err("patch: the hunk at line {head.0 + 1} is out of order or past the end") }
+    while at < head.0 {
+      out.push(a[at])
+      at += 1
+    }
+    i += 1
+    var seen = 0
+    while i < p.len && !p[i].startsWith("@@") {
+      let kind = p[i].slice(0, 1)
+      if kind == "\\" {
+        i += 1
+        continue
+      }
+      if kind != " " && kind != "-" && kind != "+" { break }
+      if seen >= head.1 && kind != "+" { break }
+      var line = p[i].slice(1, p[i].len)
+      if i + 1 < p.len && p[i + 1].startsWith("\\") && line.endsWith("\n") { line = line.slice(0, line.len - 1) }
+      if kind == "+" {
+        out.push(line)
+      } else {
+        if at >= a.len || a[at] != line { return Err("patch: line {at + 1} is not what the patch expects") }
+        if kind == " " { out.push(line) }
+        at += 1
+        seen += 1
+      }
+      i += 1
+    }
+    if seen != head.1 { return Err("patch: a hunk names {head.1} old lines and holds {seen}") }
+  }
+  while at < a.len {
+    out.push(a[at])
+    at += 1
+  }
+  Ok(join(out, ""))
+}
+
+fn there(old: string, new: string, context: int) {
+  let p = unified(old, new, "f", context).unwrap()
+  assertEq(apply(old, p), Ok(new))
+}
+
+test "the format of diff -u" {
+  assertEq(unified("a\nb\nc\n", "a\nB\nc\n", "f", 1), Ok("--- a/f\n+++ b/f\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n"))
+  assertEq(unified("same", "same", "f", 3), Ok(""))
+}
+
+test "applying gives the new text back" {
+  there("", "a\nb\n", 3)
+  there("a\nb\n", "", 3)
+  there("a\nb", "a\nb\n", 3)
+  there("a\nb\n", "a\nb", 0)
+  there("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n", "1\ntwo\n3\n4\n5\n6\n7\n8\n9\n10\neleven\n12\n13\n", 1)
+  there("1\n2\n3\n4\n5\n", "0\n1\n2\n4\n5\n", 0)
+}
+
+test "a patch for another text is refused" {
+  let p = unified("a\nb\nc\n", "a\nB\nc\n", "f", 1).unwrap()
+  assert(apply("a\nx\nc\n", p).isErr())
+  assert(apply("", p).isErr())
+  assert(apply("a\n", "@@ -x +1 @@\n").isErr())
+}

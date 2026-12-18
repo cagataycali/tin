@@ -1,0 +1,9 @@
+fn main() {
+  match readLine() {
+    Some(line) => {
+      let parts = line.words().reverse()
+      print(join(parts, " "))
+    }
+    None => print("")
+  }
+}

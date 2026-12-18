@@ -1,0 +1,33 @@
+// JSON into your own types.
+//
+// fromJson(text) reads JSON straight into the type the value goes to: the
+// expected Result<T, string> decides T, as a typed agent reply does. It is
+// strict (a "5" is not an int), and an error names the place: $.limits.cpu.
+// toJson(value) writes one back, in the shape fromJson reads.
+// For JSON whose shape you don't know in advance, parseJson gives a Json value.
+
+type Limits = { cpu: float, mem: int }
+type Service = { name: string, port: int, tags: string[], limits: Limits, note: Option<string> }
+
+fn load(text: string): Result<Service, string> {
+  let s: Service = fromJson(text)?
+  if s.port < 1 || s.port > 65535 { return Err("$.port: {s.port} is not a port") }
+  Ok(s)
+}
+
+fn main() {
+  let good = r#"{"name": "api", "port": 8080, "tags": ["web", "v2"], "limits": {"cpu": 0.5, "mem": 512}}"#
+  match load(good) {
+    Ok(s) => {
+      print("{s.name} on :{s.port} {s.tags} cpu {s.limits.cpu}, note {s.note}")
+      print(toJson(s))
+    }
+    Err(e) => print("error: {e}"),
+  }
+  for bad in [r#"{"name": "api", "port": "8080"}"#, r#"{"name": "api", "port": 0, "tags": [], "limits": {"cpu": 1, "mem": 1}}"#, r#"{name: api}"#] {
+    match load(bad) {
+      Ok(_) => print("ok?"),
+      Err(e) => print("error: {e}"),
+    }
+  }
+}

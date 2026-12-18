@@ -1,0 +1,28 @@
+// Regex and strings: build a log, find every email and status code with the standard library's regex, count by status.
+import "std/regex"
+
+fn main() {
+  let n = 20000
+  var lines: string[] = []
+  for i in 0..n {
+    let status = [200, 201, 404, 500][i % 4]
+    lines.push("2026-11-19 12:{i % 60}:{i % 59} user{i % 97}@host{i % 13}.example.com GET /api/v1/items/{i * 31 % 10007} {status} {i % 900}ms")
+  }
+  let text = join(lines, "\n")
+  let email = regex.compile(r#"[a-z0-9]+@[a-z0-9]+\.example\.com"#).unwrap()
+  let code = regex.compile(r#" ([0-9]{3}) [0-9]+ms"#).unwrap()
+  let emails = email.findAll(text)
+  var errors = 0
+  for line in text.split("\n") {
+    match code.find(line) {
+      Some(m) => if m.groups[0].or("") >= "400" { errors += 1 },
+      None => {},
+    }
+  }
+  var hosts: Map<string, int> = newMap()
+  for m in emails {
+    let h = m.text.split("@")[1]
+    hosts.set(h, hosts.get(h).or(0) + 1)
+  }
+  print("{text.len} chars, {emails.len} emails, {hosts.len} hosts, {errors} error lines")
+}

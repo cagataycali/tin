@@ -1,0 +1,7 @@
+agent Translator { model: "mock", system: "Translate English to Turkish." }
+agent Checker { model: "mock", system: "Fix any grammar mistakes in Turkish text." }
+
+fn main() {
+  let out = "good morning" |> Translator |> Checker
+  print(out)
+}

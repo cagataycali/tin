@@ -1,0 +1,549 @@
+// What a package is, as the compiler sees it: its public API (every top-level item, with signatures), what its code
+// can reach, the targets it builds for, and its compile errors (src/pkg-analyze.ts, with the signatures of
+// src/doc.ts and src/analysis.ts), and what a git dependency's functions reach (src/pkg-hygiene.ts packageCaps).
+// It uses tinc's own bundle and checker (compiler/tinc.tin). Nothing in a package runs, and a package analyzed
+// from memory reads no file of this machine (embed() answers with a note).
+
+/// targets: (name, "" when it works, else what is missing)
+type PkAnalysis = { caps: string[], targets: (string, string)[], api: Map<string, string>, errors: string[] }
+
+fn pkRefused(errors: string[], api: Map<string, string>): PkAnalysis => PkAnalysis { caps: [], targets: [], api, errors }
+
+// ── signatures (src/analysis.ts) ────────────────────────────────────────────
+
+fn pkTypeList(ts: TypeExpr[]): string {
+  var out: string[] = []
+  for t in ts { out.push(pkTypeText(t)) }
+  join(out, ", ")
+}
+
+fn pkTypeText(t: TypeExpr): string => match t {
+  TArray { elem } => (match elem {
+    TFn { params } => "(" + pkTypeText(elem) + ")"
+    _ => pkTypeText(elem)
+  }) + "[]"
+  TFn { params, ret } => "(" + pkTypeList(params) + ") => " + pkTypeText(ret)
+  TName { name, args } => if name == "()" { "(" + pkTypeList(args) + ")" } else { name + (if args.len > 0 { "<" + pkTypeList(args) + ">" } else { "" }) }
+}
+
+fn pkParams(ps: Param[]): string {
+  var out: string[] = []
+  for p in ps { out.push((if p.inout { "inout " } else { "" }) + p.name + ": " + pkTypeText(p.ty)) }
+  join(out, ", ")
+}
+
+fn pkRet(t: Option<TypeExpr>): string => match t {
+  Some(x) => ": " + pkTypeText(x)
+  None => ""
+}
+
+fn pkGenerics(ps: string[]): string => if ps.len > 0 { "<" + join(ps, ", ") + ">" } else { "" }
+
+fn pkFnSig(d: FnDecl): string {
+  let pre = (if d.extern { "extern " } else { "" }) + (if d.guarded { "guarded " } else { "" }) + (if d.tool { "tool " } else { "" }) + "fn "
+  pre + d.name + pkGenerics(d.typeParams) + "(" + pkParams(d.params) + ")" + pkRet(d.ret)
+}
+
+fn pkFields(fs: FieldDecl[]): string {
+  var out: string[] = []
+  for f in fs { out.push(f.name + ": " + pkTypeText(f.ty)) }
+  join(out, ", ")
+}
+
+fn pkVariantSig(v: VariantDecl): string {
+  if v.fields.len == 0 { return v.name }
+  if v.positional {
+    var ts: string[] = []
+    for f in v.fields { ts.push(pkTypeText(f.ty)) }
+    return v.name + "(" + join(ts, ", ") + ")"
+  }
+  v.name + " \{ " + pkFields(v.fields) + " }"
+}
+
+fn pkTypeSig(d: TypeDecl): string {
+  let head = "type " + d.name + pkGenerics(d.typeParams) + " = "
+  match d.def {
+    DefStruct(fs) => {
+      var shown: FieldDecl[] = []
+      for f in fs { if !f.name.startsWith("__") { shown.push(f) } }
+      head + "\{ " + pkFields(shown) + " }"
+    }
+    DefEnum(vs) => {
+      var out: string[] = []
+      for v in vs { out.push(pkVariantSig(v)) }
+      head + join(out, " | ")
+    }
+  }
+}
+
+fn pkMethodSig(m: TraitMethod): string => "fn " + m.name + "(" + pkParams(m.params) + ")" + pkRet(m.ret)
+
+fn pkHiddenName(n: string): bool {
+  for p in n.split(".") { if p.startsWith("__") { return true } }
+  false
+}
+
+/// `^\s*voice\s+agent\s+<name>\b` on some line of the source
+fn pkIsVoice(src: string, name: string): bool {
+  for line in src.split("\n") {
+    let words = line.replace("\t", " ").replace("\{", " \{").trim().split(" ")
+    var w: string[] = []
+    for x in words { if x != "" { w.push(x) } }
+    if w.len >= 3 && w[0] == "voice" && w[1] == "agent" && w[2] == name { return true }
+  }
+  false
+}
+
+/// The api rows of one file (src/doc.ts docModule, as analyzePackage files them), and its agents' and tools' names.
+fn pkApi(file: string, src: string, decls: Decl[], api: inout Map<string, string>, own: inout string[]) {
+  let pre = file + "#"
+  var types: string[] = []
+  var methods: FnDecl[] = []
+  for d in decls {
+    let hidden = pkHiddenName(declName(d))
+    match d {
+      DImport { name } => {}
+      DTest { name } => {}
+      DFn(f) => if !hidden {
+        if f.name.contains(".") { methods.push(f) } else {
+          api[pre + "fn." + f.name] = pkFnSig(f)
+          if f.tool { own.push(f.name) }
+        }
+      }
+      DType(t) => if !hidden {
+        api[pre + "type." + t.name] = pkTypeSig(t)
+        match t.def {
+          DefStruct(fs) => for f in fs { if !pkHiddenName(f.name) { api[pre + t.name + "." + f.name] = f.name + ": " + pkTypeText(f.ty) } }
+          DefEnum(vs) => for v in vs { api[pre + t.name + "." + v.name] = pkVariantSig(v) }
+        }
+        types.push(t.name)
+      }
+      DTrait { name, methods: ms } => if !hidden {
+        var sigs: string[] = []
+        for m in ms {
+          api[pre + name + "." + m.name] = pkMethodSig(m)
+          sigs.push(pkMethodSig(m))
+        }
+        api[pre + "trait." + name] = "trait " + name + " \{ " + join(sigs, "; ") + " }"
+      }
+      DAgent { name, body } => if !hidden {
+        var tools: string[] = []
+        for t in body.tools { tools.push(t.name) }
+        let voice = if pkIsVoice(src, name) { "voice " } else { "" }
+        api[pre + "agent." + name] = voice + "agent " + name + (if tools.len > 0 { " \{ tools: [" + join(tools, ", ") + "] }" } else { "" })
+        own.push(name)
+      }
+      DConst { name, value } => if !hidden {
+        let sp = exprSpan(value)
+        api[pre + "const." + name] = "let " + name + " = " + src.slice(sp.s, sp.e)
+      }
+      _ => {}
+    }
+  }
+  // methods go under their type; methods on types from elsewhere (string, Array, ...) get a group
+  for m in methods {
+    let recv = m.name.slice(0, m.name.indexOf("."))
+    if !types.contains(recv) {
+      types.push(recv)
+      api[pre + "type." + recv] = "methods on " + recv
+    }
+    api[pre + m.name] = pkFnSig(m)
+  }
+}
+
+// ── the package bundled as its users import it ──────────────────────────────
+
+/// posix join + normalize, refusing to climb out of the package: None
+fn pkInside(dir: string, rel: string): Option<string> {
+  var out: string[] = []
+  if dir != "" { out = dir.split("/") }
+  for part in rel.split("/") {
+    if part == "." || part == "" { continue }
+    if part == ".." {
+      if out.len == 0 { return None }
+      out = out.slice(0, out.len - 1)
+    } else { out.push(part) }
+  }
+  Some(join(out, "/"))
+}
+
+fn pkRelDir(p: string): string {
+  let at = p.lastIndexOf("/")
+  if at < 0 { "" } else { p.slice(0, at) }
+}
+
+/// A package's import name for a file: lib.tin is the package itself, src/x.tin and x.tin are x.
+fn pkAlias(path: string, pkg: string): string {
+  var base = baseOf(path)
+  if base.endsWith(".tin") { base = base.slice(0, base.len - 4) }
+  var name = base
+  if base == "lib" { name = if pkg.startsWith("@") && pkg.contains("/") { pkg.slice(pkg.indexOf("/") + 1, pkg.len) } else { pkg } }
+  var out: string[] = []
+  var i = 0
+  while i < name.len {
+    let c = name.byteAt(i)
+    let word = isLowerDigit(c) || (c >= 65 && c <= 90) || c == 95
+    if word { out.push(name.slice(i, i + 1)) } else if c < 128 || c >= 192 { out.push("_") }
+    i += 1
+  }
+  let s = join(out, "")
+  if s.len > 0 && !(s.byteAt(0) >= 97 && s.byteAt(0) <= 122) { "p" + s.slice(1, s.len) } else { s }
+}
+
+fn pkSource(files: (string, string)[], path: string): Option<string> {
+  for f in files { if f.0 == path { return Some(f.1) } }
+  None
+}
+
+/// The (key, source) an import in `from` names, or why there is none.
+fn pkImportOf(files: (string, string)[], deps: (string, (string, string)[])[], from: string, spec: string): Result<(string, string), string> {
+  if spec.startsWith("std/") {
+    let k = if spec.endsWith(".tin") { spec } else { spec + ".tin" }
+    return match stdFile(k) {
+      Some(src) => Ok(("std:" + k, src))
+      None => Err("no std module {spec}")
+    }
+  }
+  if from.startsWith("std:") && spec.startsWith("./") {
+    let found = pkInside(pkRelDir(from.slice(4, from.len)), spec).or("")
+    return match stdFile(found) {
+      Some(src) => Ok(("std:" + found, src))
+      None => Err("no std file {spec}")
+    }
+  }
+  if spec.startsWith(".") {
+    if from.startsWith("dep:") {
+      let rest = from.slice(4, from.len)
+      let colon = rest.indexOf(":")
+      let name = rest.slice(0, colon)
+      let k = pkInside(pkRelDir(rest.slice(colon + 1, rest.len)), spec).or("")
+      for d in deps {
+        if d.0 == name {
+          match pkSource(d.1, k) {
+            Some(src) => return Ok(("dep:{name}:{k}", src))
+            None => {}
+          }
+        }
+      }
+      return Err("{name} has no file {spec}")
+    }
+    match pkInside(pkRelDir(from), spec) {
+      None => return Err("import \"{spec}\" leaves the package")
+      Some(k) => return match pkSource(files, k) {
+        Some(src) => Ok((k, src))
+        None => Err("no file {k} in the package")
+      }
+    }
+  }
+  // a dependency: "name/sub" or "@scope/name/sub"
+  let parts = spec.split("/")
+  let first = if spec.startsWith("@") { 2 } else { 1 }
+  let name = if spec.startsWith("@") && parts.len > 1 { parts[0] + "/" + parts[1] } else { parts[0] }
+  var sub = if parts.len > first { join(parts.slice(first, parts.len), "/") } else { "" }
+  if sub == "" { sub = "lib" }
+  for d in deps {
+    if d.0 != name { continue }
+    for k in [sub + ".tin", "src/" + sub + ".tin"] {
+      match pkSource(d.1, k) {
+        Some(src) => return Ok(("dep:{name}:{k}", src))
+        None => {}
+      }
+    }
+    return Err("import \"{spec}\": {name} has no {sub}.tin")
+  }
+  Err("import \"{spec}\": {name} is not in [dependencies]")
+}
+
+/// `import "spec" [as name]` at the start of a line
+fn pkImportLine(line: string): Option<(string, string)> {
+  if !line.startsWith("import") { return None }
+  importOf(line)
+}
+
+fn pkStopErrors(s: Stop): string[] {
+  let j = parseJson(stopJson(s)).or(Null)
+  var out: string[] = []
+  for d in j.field("diagnostics").items() { out.push("{pkFieldOr(d, "file", "")}:{pkFieldOr(d, "line", "")}:{pkFieldOr(d, "col", "")}: {pkFieldOr(d, "message", "")}") }
+  if out.len == 0 { out.push(stopText(s)) }
+  out
+}
+
+fn pkCapList(ck: Ck, infos: FnInfo[], agents: Json[], fns: int[]): string[] => capsOf(ck, infos, agents, capsReach(ck, infos, fns, false).order)
+
+/// Where a package works: true, or what the build would refuse.
+fn pkTargets(imports: string[], caps: string[]): (string, string)[] {
+  var wasi: string[] = []
+  var native: string[] = []
+  let lowered = ["agent_ask", "agent_try", "agent_save", "agent_restore", "json_decode"]
+  for n in imports {
+    let why = notOnWasi(n)
+    if why == "" || lowered.contains(n) { continue }
+    if !answeredBy("p2http", n) && !wasi.contains(why) { wasi.push(why) }
+    // a native build answers the voice imports with its own runtime (src/wasi-voice.ts)
+    if !answeredBy("abi", n) && !voiceHosts().contains(n) && !native.contains(why) { native.push(why) }
+  }
+  let w = if wasi.len > 0 { "not yet: " + join(wasi, ", ") } else if caps.contains("proc") { "builds, but exec() is not available on WASI" } else { "" }
+  [("run", ""), ("wasi", w), ("native", if native.len > 0 { "not yet: " + join(native, ", ") } else { "" })]
+}
+
+/// `files`: path → source of the package's .tin files. `deps`: package name → its files, for what it depends on.
+fn pkAnalyze(files: (string, string)[], pkg: string, deps: (string, (string, string)[])[]): PkAnalysis {
+  var errors: string[] = []
+  var api: Map<string, string> = newMap()
+  var own: string[] = []
+  var names: string[] = []
+  for f in files {
+    if !f.0.endsWith(".tin") { continue }
+    var skip = false
+    let parts = f.0.split("/")
+    for i in 0..parts.len - 1 { if ["test", "tests", "example", "examples"].contains(parts[i]) { skip = true } }
+    if !skip { names.push(f.0) }
+  }
+  let tin = sortBy(names, (a: string, b: string) => svCompareStr(a, b) < 0)
+  for p in tin {
+    let src = pkSource(files, p).or("")
+    var blank: string[] = []
+    for line in src.split("\n") { blank.push(if pkImportLine(line).isSome() { " ".repeat(line.len) } else { line }) }
+    let text = join(blank, "\n")
+    match parse(text, false) {
+      Ok(decls) => pkApi(p, text, decls, &api, &own)
+      Err(e) => {
+        let lc = lineCol(src, e.s)
+        errors.push("{p}:{lc.line}:{lc.col}: {e.msg.split("\n")[0]}")
+      }
+    }
+  }
+  if errors.len > 0 { return pkRefused(errors, api) }
+  // which files are imported by other files of the package (they are not entries)
+  var imported: string[] = []
+  for p in tin {
+    for line in pkSource(files, p).or("").split("\n") {
+      match pkImportLine(line) {
+        Some(im) => match pkImportOf(files, deps, p, im.0) {
+          Ok(r) => if !r.0.contains(":") { imported.push(r.0) }
+          Err(_) => {}
+        }
+        None => {}
+      }
+    }
+  }
+  // bundle: like the file bundler, over the in-memory files
+  let root = "__package__.tin"
+  var used: string[] = []
+  var head: string[] = []
+  for p in tin {
+    if imported.contains(p) { continue }
+    var a = pkAlias(p, pkg)
+    while used.contains(a) { a = a + "_" }
+    used.push(a)
+    head.push("import \"./{p}\" as {a}")
+  }
+  var how: Map<string, string> = newMap()
+  var parts: FilePart[] = []
+  var pending: (string, string)[] = [(root, join(head, "\n") + "\n")]
+  var qi = 0
+  while qi < pending.len {
+    let path = pending[qi].0
+    let text = pending[qi].1
+    qi += 1
+    var lines: string[] = []
+    for line in text.split("\n") {
+      match pkImportLine(line) {
+        None => lines.push(line)
+        Some(im) => {
+          let spec = im.0
+          lines.push(" ".repeat(line.len))
+          let found: Result<(string, string), string> = if path == root { Ok((spec.slice(2, spec.len), pkSource(files, spec.slice(2, spec.len)).or(""))) } else { pkImportOf(files, deps, path, spec) }
+          match found {
+            Err(why) => errors.push("{path}: {why}")
+            Ok(r) => {
+              let key = r.0
+              var name = im.1
+              if name == "" && key.startsWith("std:") { name = baseOf(key.slice(4, key.len - 4)) }
+              if name == "" && key.startsWith("dep:") {
+                let rest = key.slice(4, key.len)
+                let colon = rest.indexOf(":")
+                name = pkAlias(rest.slice(colon + 1, rest.len), rest.slice(0, colon))
+              }
+              match how.get(key) {
+                Some(was) => if was != name { errors.push("{path}: \"{spec}\" is imported {if name != "" { "as " + name } else { "without a name" }} here and another way elsewhere; import a file one way") }
+                None => {
+                  how[key] = name
+                  pending.push((key, r.1))
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    let shownFile = if path.startsWith("dep:") { path.slice(4, path.len).replace(":", "/") } else { path }
+    parts.push(FilePart { file: shownFile, text: join(lines, "\n"), ns: how.get(path).or(""), std: path.startsWith("std:") })
+  }
+  if errors.len > 0 { return pkRefused(errors, api) }
+  var segs: Seg[] = []
+  var src = ""
+  for p in parts {
+    if src.len > 0 { src += "\n" }
+    // a std module is the library's code, as bundle marks it: it may name the library's __ functions
+    segs.push(Seg { file: p.file, start: src.len, end: src.len + p.text.len, ns: p.ns, std: p.std })
+    src += p.text
+  }
+  // the package's own functions that are not generic are checked as if they were called (library mode)
+  var exports: string[] = []
+  var hasMain = false
+  match parse(src, false) {
+    Ok(parsed) => {
+      let q = qualify(Joined { src, segs, wide: false, hooks: noHooks(), testing: false, modes: noModes() }, parsed)
+      for d in q.decls {
+        match d {
+          DFn(f) => {
+            if f.name == "main" { hasMain = true }
+            if f.extern || f.typeParams.len > 0 || f.name.startsWith("std:") || pkHiddenName(f.name) { continue }
+            var mine = false
+            for g in segs { if tin.contains(g.file) && f.span.s >= g.start && f.span.s <= g.end { mine = true } }
+            if mine { exports.push(f.name) }
+          }
+          _ => {}
+        }
+      }
+    }
+    Err(e) => return pkRefused([e.msg], api)
+  }
+  // a library has no main; the checker wants one, and an empty one reaches nothing
+  let whole = if hasMain { src } else { src + "\nfn main() \{}\n" }
+  let j = Joined { src: whole, segs, wide: false, hooks: noHooks(), testing: false, modes: noModes() }
+  // "<package>" is no file's name (as "<std>" is not): the checker then reads nothing for embed()
+  let checked = match checkSourceWith(j, "<package>", "", false, exports, false) {
+    Ok(c) => c
+    Err(s) => return pkRefused(pkStopErrors(s), api)
+  }
+  let ck = checked.ck
+  let infos = capsInfos(ck)
+  var agents: Json[] = []
+  for a in ck.metaAgents { agents.push(parseJson(a).or(Null)) }
+  // what the package's own functions reach, through its dependencies too
+  var start: int[] = []
+  for f in 0..ck.ir.funcs.len { if ck.ir.funcs[f].user && ck.ir.funcs[f].exportName.isSome() { start.push(f) } }
+  var all = pkCapList(ck, infos, agents, start)
+  // and its agents and tools, as `tin caps` reports them
+  let rep = capsReport(ck)
+  for group in ["agents", "tools"] {
+    for x in ojItems(ojField(rep, group)) {
+      let n = ojS(ojField(x, "name"))
+      let bare = n.split(".")
+      if own.contains(bare[bare.len - 1]) {
+        for c in ojStrList(ojField(x, "capabilities")) { if !all.contains(c) { all.push(c) } }
+      }
+    }
+  }
+  let caps = sortBy(all, (a: string, b: string) => svCompareStr(a, b) < 0)
+  PkAnalysis { caps, targets: pkTargets(ck.hosts, caps), api, errors: [] }
+}
+
+// ── what a git or path dependency's functions reach (tin update) ────────────
+
+fn pkTinFiles(dir: string, out: inout string[]) {
+  for name in listDir(dir).or([]) {
+    if name.startsWith(".") || name == "node_modules" || name == "deps" { continue }
+    let p = dir + "/" + name
+    if isDir(p) { pkTinFiles(p, &out) } else if name.endsWith(".tin") { out.push(p) }
+  }
+}
+
+/// `fn$fn1` → `fn`
+fn pkPlainFn(name: string): string {
+  let at = name.indexOf("$fn")
+  if at < 0 { name } else { name.slice(0, at) }
+}
+
+/// (capability, "fetchAll in parse.tin:41") for what the package's own functions can do: compiled, then followed
+/// through every call. Err when a file does not compile.
+fn pkPackageCaps(root: string, name: string): Result<(string, string)[], string> {
+  let li = pkReadLock(root)?
+  var dir = pkDir(root, name)
+  let at = pkFindLocked(li, name)
+  if at >= 0 && li[at].source.startsWith("path+") { dir = pkResolve(root, li[at].source.slice(5, li[at].source.len)) }
+  var caps: (string, string)[] = []
+  let scratch = root + "/.tin/caps-" + pkRandom()
+  pkMkdir(scratch)?
+  var files: string[] = []
+  pkTinFiles(dir, &files)
+  var failed = ""
+  for file in files {
+    if file.endsWith(".test.tin") { continue }
+    match pkFileCaps(dir, scratch, file) {
+      Ok(found) => for c in found {
+        var had = false
+        for x in caps { if x.0 == c.0 { had = true } }
+        if !had { caps.push(c) }
+      }
+      Err(why) => {
+        failed = why
+        break
+      }
+    }
+  }
+  pkRemove(scratch)
+  if failed != "" { return Err(failed) }
+  Ok(caps)
+}
+
+fn pkFileCaps(dir: string, scratch: string, file: string): Result<(string, string)[], string> {
+  var caps: (string, string)[] = []
+  let src = readFile(file)?
+  // a file with its own main (an example) compiles as it is; a library file beside an empty main
+  var own = false
+  for l in src.split("\n") { if l.startsWith("fn main()") { own = true } }
+  let main = if own { file } else { scratch + "/main.tin" }
+  if !own { pkWrite(main, "import {jsonQuote(pkRelative(scratch, file))}\n\nfn main() \{}\n")? }
+  let joined = match bundle(main, readFile(main)?) {
+    Ok(j) => j
+    Err(s) => return Err(s.msg)
+  }
+  var j = joined
+  j.testing = true
+  let c = match checkSource(j, main) {
+    Ok(c) => c
+    Err(s) => return Err("{pkRelative(dir, file)} does not compile: {stopText(s).split("\n")[0]}")
+  }
+  let ck = c.ck
+  let infos = capsInfos(ck)
+  var agents: Json[] = []
+  for a in ck.metaAgents { agents.push(parseJson(a).or(Null)) }
+  // a program of one file is its own segment, so a package of one file is looked at too
+  var segs = joined.segs
+  if segs.len == 0 { segs = [Seg { file: main, start: 0, end: joined.src.len, ns: "", std: false }] }
+  let cwd = pkCwd()
+  for f in 0..ck.ir.funcs.len {
+    let fun = ck.ir.funcs[f]
+    if !fun.user || fun.name == "main" { continue }
+    let span = match fun.span {
+      Some(s) => s
+      None => continue
+    }
+    var found = false
+    var seg = segs[0]
+    for g in segs {
+      if !found && span.s >= g.start && span.s <= g.end {
+        seg = g
+        found = true
+      }
+    }
+    if !found { continue }
+    let abs = pkResolve(cwd, seg.file)
+    if !abs.startsWith(dir + "/") { continue }
+    for cap in pkCapList(ck, infos, agents, [f]) {
+      var had = false
+      for x in caps { if x.0 == cap { had = true } }
+      if had { continue }
+      let text = joined.src.slice(seg.start, seg.end)
+      let label = match fun.label {
+        Some(l) => l
+        None => pkPlainFn(fun.name)
+      }
+      caps.push((cap, "{label} in {pkRelative(dir, abs)}:{lineCol(text, span.s - seg.start).line}"))
+    }
+  }
+  Ok(caps)
+}

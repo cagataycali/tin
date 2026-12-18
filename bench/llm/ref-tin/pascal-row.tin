@@ -1,0 +1,23 @@
+fn main() {
+  let raw = str(readLine())
+  var n = 0
+  for c in raw.chars() {
+    if c.isDigit() {
+      n = n * 10 + (int(c) - int('0'))
+    }
+  }
+  var row = [1]
+  var i = 0
+  while i < n {
+    var next = [1]
+    var j = 1
+    while j < row.len {
+      next.push(row[j - 1] + row[j])
+      j += 1
+    }
+    next.push(1)
+    row = next
+    i += 1
+  }
+  print(join(row.map(x => str(x)), " "))
+}

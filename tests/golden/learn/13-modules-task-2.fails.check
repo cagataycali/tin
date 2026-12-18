@@ -1,0 +1,8 @@
+error: 'label' is already defined
+ --> lib/dates.tin:1:1
+  |
+1 | fn label(day: int): string => "day {day}"
+  | ^^^^^^^^
+  = note: the other one is at lib/money.tin:1
+  = note: rename one, or import one of the files as a name (`import "./x.tin" as x`) so both can stay
+[exit 1]

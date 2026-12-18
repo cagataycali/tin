@@ -1,0 +1,38 @@
+// Rate limiter: a token bucket per API key (capacity and refill rate), checked against a burst of requests on a
+// simulated clock, and a sliding-window counter for comparison. The kind of code an API gateway runs per request.
+
+type Bucket = { tokens: float, last: Duration }
+
+fn allow(b: inout Bucket, now: Duration, capacity: float, perSecond: float): bool {
+  let refill = (now - b.last) / 1s * perSecond
+  b.tokens = if b.tokens + refill > capacity { capacity } else { b.tokens + refill }
+  b.last = now
+  if b.tokens >= 1.0 {
+    b.tokens -= 1.0
+    true
+  } else { false }
+}
+
+fn windowAllow(hits: inout Duration[], now: Duration, limit: int, window: Duration): bool {
+  hits = hits.filter(t => now - t < window)
+  if hits.len >= limit { return false }
+  hits.push(now)
+  true
+}
+
+fn main() {
+  // key "free": 5 requests of burst, 2 a second after that; key "pro": 20 and 10
+  var log: Map<string, string> = newMap()
+  for (key, cap, rate) in [("free", 5.0, 2.0), ("pro", 20.0, 10.0)] {
+    var b = Bucket { tokens: cap, last: 0s }
+    var line = ""
+    // 30 requests, one every 50 ms
+    for i in 0..30 { line += if allow(&b, 50ms * float(i), cap, rate) { "+" } else { "." } }
+    log.set(key, line)
+  }
+  for key, line in log { print("{key:<5} {line}  {line.split("+").len - 1} of 30 allowed") }
+  var hits: Duration[] = []
+  var line = ""
+  for i in 0..30 { line += if windowAllow(&hits, 50ms * float(i), 5, 1s) { "+" } else { "." } }
+  print("window {line}  (5 per rolling second)")
+}

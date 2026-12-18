@@ -1,0 +1,9 @@
+error: in GET /p: the request's input reaches the URL of fetch
+ --> 8153762af9cf.tin:3:3
+  |
+3 |   get "/p" (req) => fetch(encodeUri(req.body)).or("")
+  |   ^^^^^^^^
+  = note: everything in the request (path params, query, headers, body) comes from the client
+  = note: build the URL from your own text and put the client's part through encodeUri(...), or match on it and make the call inside each case with values the program writes
+  = note: this is how injection (SQL, shell, URL) is stopped at compile time
+[exit 1]

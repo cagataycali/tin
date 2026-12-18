@@ -1,0 +1,48 @@
+---
+// How Tin works: the whole picture in a minute. A heading, at most one line, and the drawing
+// (components/diagrams/). The longer story of each is in Learn and the Reference.
+import Base from '../layouts/Base.astro'
+import OneProgram from '../components/diagrams/OneProgram.astro'
+import AgentLoop from '../components/diagrams/AgentLoop.astro'
+import TheYes from '../components/diagrams/TheYes.astro'
+import Proof from '../components/diagrams/Proof.astro'
+import Reply from '../components/diagrams/Reply.astro'
+import Grants from '../components/diagrams/Grants.astro'
+import Ship from '../components/diagrams/Ship.astro'
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+---
+<Base title="How Tin works" current="how" description="Tin on one page: one program, the agent loop, a person's yes, what the compiler proves, grants, and shipping it.">
+  <div class="how">
+    <h1>How Tin works</h1>
+    <p class="lede">A language for agents and the robots they move. The compiler checks what a model can reach.</p>
+
+    <h2 id="program">One program</h2>
+    <OneProgram />
+
+    <h2 id="agent">The model asks, your program acts</h2>
+    <AgentLoop />
+
+    <h2 id="yes">Risky things need a yes</h2>
+    <TheYes />
+
+    <h2 id="proof">Skipping the yes does not build</h2>
+    <Proof />
+
+    <h2 id="reply">A reply is not a command</h2>
+    <Reply />
+
+    <h2 id="grants">A tool stays inside its grants</h2>
+    <Grants />
+
+    <h2 id="ship">Ship it</h2>
+    <Ship />
+
+    <p class="how-next"><a class="go" href={`${base}/start/`}>Start</a> <a class="pill" href={`${base}/learn/`}>Learn</a> <a class="pill" href={`${base}/ref/`}>Reference</a> <a class="pill" href={`${base}/ref/mesh/`}>Mesh</a> <a class="pill" href={`${base}/ref/robot/`}>Robots</a></p>
+  </div>
+</Base>
+
+<style is:global>
+  main.col:has(> .how) { max-width: 48rem; }
+  .how h2 { margin-top: 64px; }
+  .how-next { display: flex; flex-wrap: wrap; gap: 12px 16px; margin-top: 48px; }
+</style>

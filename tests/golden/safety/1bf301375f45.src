@@ -1,0 +1,5 @@
+fn main() {
+  let c = tcpConnect("example.com", 80).unwrap()
+  let u = c.readLine().unwrap().or("")
+  match http("GET", u, [], "".bytes()) { Ok(r) => print("{r.status}"), Err(e) => print(e) }
+}

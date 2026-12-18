@@ -1,0 +1,11 @@
+// lazy leaf frames: overflow in a leaf (no frame until it panics), called through two framed callers
+fn add(a: int, b: int): int => a + b
+fn sum(xs: int[]): int {
+  var s = 0
+  for x in xs { s = add(s, x) }
+  s
+}
+fn main() {
+  print(sum([1, 2, 3]))
+  print(sum([2147483000, 600, 47, 1]))
+}

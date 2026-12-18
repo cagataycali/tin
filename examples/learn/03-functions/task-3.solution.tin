@@ -1,0 +1,11 @@
+fn grade(score: int): string {
+  if score >= 90 { "A" }
+  else if score >= 75 { "B" }
+  else { "C" }
+}
+
+fn main() {
+  print(grade(95))
+  print(grade(80))
+  print(grade(40))
+}

@@ -1,0 +1,2 @@
+agent A { model: "mock" }
+fn main() { let base = env("BASE"); match fetch("{base}/items/{encodeUri(A("x"))}") { Ok(b) => print(b), Err(e) => print(e) } }

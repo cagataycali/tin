@@ -1,0 +1,13 @@
+// the result of a match whose arms hand back parts of a var
+fn main() { var o: Option<string[]> = Some(["a{1}", "b{2}"])
+  match o { Some(v) => { o = None
+      var j = ["j{2}", "k"]
+      print("{v} {j}") }
+    None => {} }
+  var p: Option<string[]> = Some(["c{1}"])
+  let w = match p { Some(v) => v, None => [] }
+  let u = match p { Some(v) => v, None => [] }
+  p = None
+  var j = ["j{2}", "k"]
+  print("{w} {u} {j}") }
+

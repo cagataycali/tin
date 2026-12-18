@@ -1,0 +1,390 @@
+// Shared by the model providers written in Tin: the failure type, retries, and a reader for
+// server-sent events. A provider is one function from a request to a response, both in the
+// JSON shape of src/models.ts (ChatRequest / ChatResponse), with onText called per text delta.
+
+/// A failed model call. message is written for the person running the program;
+/// status is the HTTP status, or 0 when there was no response.
+type ModelError = { message: string, status: int }
+
+fn modelError(message: string): ModelError => ModelError { message: message, status: 0 }
+
+/// POST a JSON body, retrying 429, 5xx and network failures (retries times, the delay doubling).
+/// describe turns a final HTTP failure (status, the API's message) into the error text.
+fn modelPost(url: string, headers: (string, string)[], body: string, retries: int, delay: Duration, describe: (int, string) => string): Result<HttpResponse, ModelError> {
+  var attempt = 0
+  while true {
+    match http("POST", url, headers, body.bytes()) {
+      Ok(res) => {
+        if res.status >= 200 && res.status < 300 { return Ok(res) }
+        let text = res.text().or("")
+        let detail = match parseJson(text) {
+          Ok(j) => j.field("error").field("message").asStr().or(text),
+          Err(_) => text,
+        }
+        var failure = describe(res.status, detail)
+        // the request id, so a failure can be reported to the provider
+        let rid = res.headers.getOr("request-id", res.headers.getOr("x-request-id", ""))
+        if rid.len > 0 { failure = failure + " (request {rid})" }
+        if !(res.status == 429 || res.status >= 500) || attempt >= retries {
+          return Err(ModelError { message: failure, status: res.status })
+        }
+        // the server says how long to wait (retry-after: seconds); at most a minute
+        let wait = retryAfter(res.headers.getOr("retry-after-ms", ""), res.headers.getOr("retry-after", ""))
+        if wait > 0ms {
+          sleep(wait)
+          attempt += 1
+          continue
+        }
+      }
+      Err(e) => {
+        if attempt >= retries { return Err(modelError("model call failed: could not reach the API ({e})")) }
+      }
+    }
+    sleep(delay * float(1.shl(attempt)))
+    attempt += 1
+  }
+  Err(modelError("unreachable"))
+}
+
+/// How long a 429/529 says to wait: retry-after-ms, else retry-after in seconds; 0 when absent, at most 60 s.
+fn retryAfter(ms: string, seconds: string): Duration {
+  match parseFloat(ms.trim()) {
+    Some(n) => if n > 0.0 { return 1ms * min(n, 60000.0) },
+    None => {}
+  }
+  match parseFloat(seconds.trim()) {
+    Some(n) => if n > 0.0 { return 1s * min(n, 60.0) },
+    None => {}
+  }
+  0ms
+}
+
+/// One server-sent event: its event name ("message" when none was given) and its data lines joined.
+type SseEvent = { event: string, data: string }
+
+/// Reads server-sent events from a streamed response, line by line, across chunk boundaries.
+type SseReader = { res: HttpResponse, buf: Bytes, at: int, done: bool }
+
+fn sseReader(res: HttpResponse): SseReader => SseReader { res: res, buf: "".bytes(), at: 0, done: false }
+
+// the next line without its \r\n or \n; None at the end of the body
+fn __sse_line(s: inout SseReader): Result<Option<string>, ModelError> {
+  while true {
+    let nl = s.buf.indexOf(10, s.at)
+    if nl >= 0 {
+      var end = nl
+      if end > s.at && s.buf.at(end - 1) == 13 { end -= 1 }
+      let line = s.buf.slice(s.at, end)
+      s.at = nl + 1
+      return match line.text() {
+        Ok(t) => Ok(Some(t)),
+        Err(e) => Err(modelError("model call failed: the stream was not UTF-8 ({e})")),
+      }
+    }
+    if s.done {
+      if s.at >= s.buf.len { return Ok(None) }
+      // a last line without a newline
+      let line = s.buf.slice(s.at, s.buf.len)
+      s.at = s.buf.len
+      return Ok(Some(line.text().or("")))
+    }
+    match s.res.read() {
+      Ok(Some(chunk)) => {
+        s.buf = s.buf.slice(s.at, s.buf.len).concat(chunk)
+        s.at = 0
+      }
+      Ok(None) => { s.done = true }
+      Err(e) => return Err(modelError("model call failed: the connection closed mid-reply ({e})")),
+    }
+  }
+  Ok(None)
+}
+
+/// The next event, or None when the stream ends.
+fn SseReader.next(s: inout SseReader): Result<Option<SseEvent>, ModelError> {
+  var event = "message"
+  var data: string[] = []
+  while true {
+    match __sse_line(&s)? {
+      None => {
+        if data.len > 0 { return Ok(Some(SseEvent { event: event, data: join(data, "\n") })) }
+        return Ok(None)
+      }
+      Some(line) => {
+        if line.len == 0 {
+          if data.len > 0 { return Ok(Some(SseEvent { event: event, data: join(data, "\n") })) }
+          event = "message"
+        } else if line.startsWith("event:") {
+          event = line.slice(6, line.len).trim()
+        } else if line.startsWith("data:") {
+          let d = line.slice(5, line.len)
+          data.push(if d.startsWith(" ") { d.slice(1, d.len) } else { d })
+        }
+      }
+    }
+  }
+  Ok(None)
+}
+
+/// The usual stop reasons in the shape of src/models.ts.
+fn stopName(reason: string): string {
+  if reason == "tool_use" || reason == "max_tokens" || reason == "refusal" { reason }
+  else if reason == "pause_turn" || reason == "compaction" { "pause" }
+  else if reason == "model_context_window_exceeded" { "context" }
+  else { "end" }
+}
+
+/// The text of an error body: {error: {message}}, {error: "..."}, {message}, [{error}] or the raw text.
+fn errorDetail(text: string): string {
+  match parseJson(text) {
+    Ok(j) => {
+      let top = match j { Arr(xs) => if xs.len > 0 { if xs[0].has("error") { xs[0].field("error") } else { xs[0] } } else { Null }, _ => if j.has("error") { j.field("error") } else { j } }
+      match top {
+        Str(s) => s,
+        _ => top.field("message").asStr().or(top.field("detail").asStr().or(text)),
+      }
+    }
+    Err(_) => text.trim(),
+  }
+}
+
+fn __has_api_key(detail: string): bool {
+  let d = detail.lower()
+  d.contains("api key") || d.contains("api_key") || d.contains("apikey")
+}
+
+/// A failed HTTP status, said for the person running the program (OpenAI-shaped APIs).
+fn describeStatus(label: string, status: int, model: string, detail: string, quota: bool): string {
+  let more = if detail.len > 0 { ": " + __cut(detail, 300) } else { "" }
+  if status == 401 || status == 403 || (status == 400 && __has_api_key(detail)) { return "model call failed: {label} did not accept the key for {model} ({status}){more} — check your API key" }
+  if status == 400 && (detail.lower().contains("context length") || detail.lower().contains("context window")) { return "model call failed: the input is longer than {label} {model}'s context ({status}){more} — send less (a shorter text, or fewer video frames)" }
+  if status == 404 || (status == 400 && detail.lower().contains("model")) { return "model call failed: {label} has no model '{model}' ({status}){more}" }
+  if status == 429 && quota { return "model call failed: {label} refused the request: the account is out of quota or credits{more}" }
+  if status == 429 { return "model call failed: {label} rate limited the request, even after retries{more}" }
+  "model call failed: {label} answered {status}{more}"
+}
+
+// at most n UTF-16 units in JavaScript; here at most n characters, never cutting one
+fn __cut(s: string, n: int): string {
+  if s.len <= n { return s }
+  let cs = s.chars()
+  if cs.len <= n { s } else { fromChars(cs.slice(0, n)) }
+}
+
+fn __is_quota(text: string): bool {
+  let t = text.lower()
+  t.contains("insufficient_quota") || t.contains("no credits") || t.contains("quota") || t.contains("billing")
+}
+
+/// POST JSON to an OpenAI-shaped API, retrying 429 (unless it is about quota), 5xx and network failures.
+fn postJson(url: string, headers: (string, string)[], body: Json, label: string, model: string, retries: int, delay: Duration): Result<HttpResponse, ModelError> {
+  let text = body.stringify()
+  var attempt = 0
+  while true {
+    match http("POST", url, headers, text.bytes()) {
+      Ok(res) => {
+        if res.status >= 200 && res.status < 300 { return Ok(res) }
+        let errText = res.text().or("")
+        // a 429 for an empty account or quota will not pass by waiting
+        let quota = res.status == 429 && __is_quota(errText)
+        if !(res.status == 429 || res.status >= 500) || quota || attempt >= retries {
+          return Err(ModelError { message: describeStatus(label, res.status, model, errorDetail(errText), quota), status: res.status })
+        }
+      }
+      Err(e) => {
+        if attempt >= retries { return Err(modelError("model call failed: could not reach {label} at {url} ({e})")) }
+      }
+    }
+    sleep(delay * float(1.shl(attempt)))
+    attempt += 1
+  }
+  Err(modelError("unreachable"))
+}
+
+/// gpt-oss sometimes leaks its chat-format tokens into a tool name ("stock<|channel|>commentary"); cut there.
+fn toolName(name: string): string {
+  let i = name.indexOf("<|")
+  if i > 0 { name.slice(0, i) } else { name }
+}
+
+/// Drops a reasoning model's inline thinking (<reasoning>…</reasoning>, <think>…</think>) from
+/// reply text, also when a tag is split across stream chunks.
+type InlineReasoning = { buf: string, close: string }
+
+fn inlineReasoning(): InlineReasoning => InlineReasoning { buf: "", close: "" }
+
+fn __reason_open(): string[] => ["<reasoning>", "<think>"]
+
+/// The part of piece that is answer text, holding back what might still turn out to be a tag.
+fn InlineReasoning.push(h: inout InlineReasoning, piece: string): string {
+  h.buf = h.buf + piece
+  var out = ""
+  while true {
+    if h.close.len > 0 {
+      let i = h.buf.indexOf(h.close)
+      if i < 0 {
+        // keep only a tail that could still be the start of the closing tag
+        h.buf = __tail(h.buf, h.close.len - 1)
+        return out
+      }
+      h.buf = h.buf.slice(i + h.close.len, h.buf.len)
+      h.close = ""
+      continue
+    }
+    var at = 0 - 1
+    var tag = ""
+    for t in __reason_open() {
+      let i = h.buf.indexOf(t)
+      if i >= 0 && (at < 0 || i < at) {
+        at = i
+        tag = t
+      }
+    }
+    if at >= 0 {
+      out = out + h.buf.slice(0, at)
+      h.buf = h.buf.slice(at + tag.len, h.buf.len)
+      h.close = "</" + tag.slice(1, tag.len)
+      continue
+    }
+    // hold back a trailing '<…' that might become an opening tag
+    var lt = 0 - 1
+    for i in 0..h.buf.len { if h.buf.byteAt(i) == 60 { lt = i } }
+    let rest = if lt >= 0 { h.buf.slice(lt, h.buf.len) } else { "" }
+    if lt >= 0 && any(__reason_open(), (t) => t.startsWith(rest)) {
+      out = out + h.buf.slice(0, lt)
+      h.buf = rest
+    } else {
+      out = out + h.buf
+      h.buf = ""
+    }
+    return out
+  }
+  out
+}
+
+// the last n bytes of s, moved forward to a character boundary
+fn __tail(s: string, n: int): string {
+  var from = max(0, s.len - n)
+  while from < s.len && s.byteAt(from) >= 128 && s.byteAt(from) < 192 { from += 1 }
+  s.slice(from, s.len)
+}
+
+/// The text still held back when the reply ends (an unclosed reasoning block is dropped).
+fn InlineReasoning.end(h: inout InlineReasoning): string {
+  let rest = if h.close.len > 0 { "" } else { h.buf }
+  h.buf = ""
+  rest
+}
+
+/// "Error: " in front of a failed tool's text, once.
+fn errorText(text: string): string => if text.startsWith("Error:") { text } else { "Error: " + text }
+
+/// A Json number from an int.
+fn jint(n: int): Json => Num(float(n))
+
+/// The output limit a tokenBudget set on this request; 0 when nothing did (the program's own goes in `body:`).
+fn setLimit(req: Json): int => req.field("maxTokens").asInt().or(0)
+
+/// A 400 saying the output limit asked for is more than the model writes. The request then goes again without one:
+/// the model's own limit is lower than the tokenBudget's, so the budget still holds.
+fn __over_model_limit(e: ModelError): bool {
+  if e.status != 400 { return false }
+  let m = e.message.lower()
+  (m.contains("max_tokens") || m.contains("max_completion_tokens") || m.contains("max_output_tokens") || m.contains("maxoutputtokens")) && (m.contains("too large") || m.contains("at most") || m.contains("maximum context length") || m.contains("above maximum") || m.contains("exceeds") || m.contains("less than or equal") || m.contains("supported range"))
+}
+
+/// postJson, sending the request again without the tokenBudget's limit (field) when the model's own is lower.
+fn postWithLimit(url: string, headers: (string, string)[], body: Json, field: string, req: Json, label: string, model: string, retries: int, delay: Duration): Result<HttpResponse, ModelError> {
+  match postJson(url, headers, body, label, model, retries, delay) {
+    Ok(res) => Ok(res),
+    Err(e) => {
+      // only the limit Tin put there is taken out; one the program wrote in body: stays
+      if setLimit(req) <= 0 || body.field(field).asInt().or(0) != setLimit(req) || !__over_model_limit(e) { return Err(e) }
+      postJson(url, headers, Obj(filter(body.entries(), (kv) => kv.0 != field)), label, model, retries, delay)
+    }
+  }
+}
+
+// ── agent request options (src/agent-opts.ts writes them; req.options) ──────────────────────
+
+/// The agent's options, or Null.
+fn reqOptions(req: Json): Json {
+  let o = req.field("options")
+  // a forced toolChoice (any, or a tool's name) holds for the question's first call only: once a tool result
+  // is back the model is free again (auto), or every call would be forced and the loop would never end
+  let w = o.field("toolChoice").field("type").asStr().or("")
+  if w != "any" && w != "tool" { return o }
+  let ms = req.field("messages").items()
+  if ms.len == 0 { return o }
+  let last = ms[ms.len - 1]
+  if last.field("role").asStr().or("") == "user" && any(last.field("content").items(), (b) => b.field("type").asStr().or("") == "tool_result") {
+    return o.with("toolChoice", Obj([("type", Str("auto"))]))
+  }
+  o
+}
+
+/// Set a header, replacing one of the same name in any case.
+fn putHeader(hs: (string, string)[], name: string, value: string): (string, string)[] {
+  var out: (string, string)[] = []
+  let l = name.lower()
+  for h in hs { if h.0.lower() != l { out.push(h) } }
+  out.push((name, value))
+  out
+}
+
+/// The headers with the agent's `headers:` applied (every provider calls this last).
+fn withOptionHeaders(hs: (string, string)[], opts: Json): (string, string)[] {
+  var out = hs
+  for kv in opts.field("headers").entries() { out = putHeader(out, kv.0, kv.1.asStr().or("")) }
+  out
+}
+
+/// b merged into a: objects field by field (recursively), anything else replaced.
+fn jsonMerge(a: Json, b: Json): Json {
+  match b {
+    Obj(fs) => match a {
+      Obj(_) => {
+        var out = a
+        for kv in fs { out = out.with(kv.0, jsonMerge(out.field(kv.0), kv.1)) }
+        out
+      },
+      _ => b,
+    },
+    _ => b,
+  }
+}
+
+/// The request body with the agent's `body:` merged in last (every provider calls this).
+fn withOptionBody(params: Json, opts: Json): Json => if opts.has("body") { jsonMerge(params, opts.field("body")) } else { params }
+
+/// Refuse a question with images, documents or search results (A.ask(parts)) on a provider that takes text only.
+fn textOnly(req: Json, provider: string): Result<bool, ModelError> {
+  for m in req.field("messages").items() {
+    for b in m.field("content").items() {
+      if b.field("type").asStr().or("") == "part" {
+        let kind = b.field("block").field("type").asStr().or("part")
+        return Err(modelError("{provider} takes text questions here: a {kind.replace("_", " ")} part needs an anthropic: or bedrock-anthropic: model"))
+      }
+    }
+  }
+  Ok(true)
+}
+
+/// Refuse options this provider can't send, so nothing is dropped silently.
+fn checkOptions(opts: Json, provider: string, supported: string[]): Result<bool, ModelError> {
+  for kv in opts.entries() {
+    if !supported.contains(kv.0) { return Err(modelError("{provider} has no '{kv.0}' option: remove it from the agent, or set it with body: \{...} if the API takes it under another name")) }
+  }
+  Ok(true)
+}
+
+/// A model's tool call whose arguments came as text. Arguments that are not JSON are the model's mistake, not a failed
+/// request: the block is marked invalid (src/models.ts), and the agent loop answers it with an error instead of running it.
+fn __model_call(id: Json, name: Json, args: string): Json {
+  let use = Obj([("type", Str("tool_use")), ("id", id), ("name", name)])
+  if args.trim().len == 0 { return use.with("input", Obj([])) }
+  match parseJson(args) {
+    Ok(input) => use.with("input", input),
+    Err(_) => use.with("input", Obj([])).with("invalid", Bool(true)),
+  }
+}

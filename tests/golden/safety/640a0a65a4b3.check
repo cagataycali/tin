@@ -1,0 +1,7 @@
+error: no `fn main()` found — every Tin program starts there
+ --> 640a0a65a4b3.tin:1:1
+  |
+1 | agent A { model: "mock" }
+  | ^
+  = note: this file only has agents: `tin deploy` or `tin serve` it as is, or add  fn main() { print(A("hi")) }  to run it
+[exit 1]

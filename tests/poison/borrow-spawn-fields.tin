@@ -1,0 +1,15 @@
+// spawned calls whose arguments are fields of a loop's value
+agent A { model: "mock" }
+type H = { p: string, a: string[] }
+fn len2(a: string[], s: string): int { sleep(5ms)
+  a.len + s.len }
+fn main() { var ts: Task<string>[] = []
+  var ns: Task<int>[] = []
+  for i in 0..3 { var h = H { p: "p{i}", a: ["a{i}"] }
+    ts.push(spawn A(h.p))
+    ts.push(spawn A.ask(h.p))
+    ns.push(spawn len2(h.a, h.p))
+    ns.push(spawn h.a.len2(h.p)) }
+  var j = ["j{2}"]
+  for t in ts { print(await t) }
+  for t in ns { print(await t) } }

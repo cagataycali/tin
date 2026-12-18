@@ -1,0 +1,6 @@
+fn bump(x: inout int) { x += 1 }
+fn main() {
+  var n = 1
+  bump(n)
+  print(n)
+}

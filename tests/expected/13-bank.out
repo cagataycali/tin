@@ -1,0 +1,8 @@
+deposit 100: ok (100)
+withdraw 30: ok (70)
+withdraw 500: refused — needs 500 but only 70 is available
+deposit -5: refused — -5 is not a valid amount
+transfer 50: ok (50)
+transfer 50 again: refused — needs 50 but only 20 is available
+Ada: 20  ["+100", "-30", "-50"]
+Bob: 50  ["+50"]

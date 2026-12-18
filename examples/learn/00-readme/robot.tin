@@ -1,0 +1,11 @@
+/// A skill the arm runs by name.
+fn wave(): Policy => sequence([step(Pose { shoulder_pan: 20deg }, 300ms), step(Pose { shoulder_pan: 0deg }, 300ms)])
+
+robot Arm = so101 { skills: [wave] }   // or { world: mesh, device: "lab/arm2" }: a strands-robots device elsewhere
+agent Pilot { model: "mock" }
+
+fn main() {
+  var arm = Arm()
+  // lent for one question: robot_observe, robot_reach, robot_hold, robot_run, robot_estop
+  print(arm.ask(Pilot, "wave"))
+}

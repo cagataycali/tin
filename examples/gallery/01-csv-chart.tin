@@ -1,0 +1,53 @@
+// CSV to chart: read monthly sales from CSV, total them per region, and draw a bar chart in the terminal
+// plus the same chart as an SVG file body. Swap the inline text for readFile("sales.csv") to use a real file.
+import "std/csv"
+
+let data = "month,region,sales\nJan,north,120\nJan,south,80\nFeb,north,95\nFeb,south,130\nMar,north,160\nMar,south,70\n"
+
+type Bar = { label: string, value: int }
+
+fn totals(t: csv.Table): Result<Bar[], string> {
+  var by: Map<string, int> = newMap()
+  for row in t.rows {
+    let n = parseInt(row[2]).okOr("not a number: {row[2]}")?
+    by.set(row[1], by.get(row[1]).or(0) + n)
+  }
+  var bars: Bar[] = []
+  for label, value in by { bars.push(Bar { label, value }) }
+  Ok(bars)
+}
+
+fn ascii(bars: Bar[], width: int): string {
+  var top = 1
+  for b in bars { if b.value > top { top = b.value } }
+  var lines: string[] = []
+  for b in bars {
+    let n = b.value * width / top
+    lines.push("{b.label:<6} {"#".repeat(n)} {b.value}")
+  }
+  lines.join("\n")
+}
+
+fn svg(bars: Bar[]): string {
+  var top = 1
+  for b in bars { if b.value > top { top = b.value } }
+  var rects: string[] = []
+  for i in 0..bars.len {
+    let h = bars[i].value * 100 / top
+    rects.push("<rect x=\"{i * 40 + 10}\" y=\"{110 - h}\" width=\"30\" height=\"{h}\"/>")
+  }
+  "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{bars.len * 40 + 20}\" height=\"120\">{rects.join("")}</svg>"
+}
+
+fn main() {
+  match csv.table(data) {
+    Ok(t) => match totals(t) {
+      Ok(bars) => {
+        print(ascii(bars, 30))
+        print(svg(bars))
+      },
+      Err(e) => print("bad data: {e}"),
+    },
+    Err(e) => print("bad csv: {e}"),
+  }
+}

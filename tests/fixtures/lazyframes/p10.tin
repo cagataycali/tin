@@ -1,0 +1,16 @@
+// lazy leaf frames: an explicit panic with a constant message in a leaf, and one with an interpolated message
+fn check(x: int) {
+  if x > 3 { panic("too big") }
+}
+fn check2(x: int) {
+  if x > 5 { panic("too big: {x}") }
+}
+fn run(n: int) {
+  for i in 0..n { check2(i) }
+  for i in 0..n { check(i) }
+}
+fn main() {
+  run(3)
+  print("ok")
+  run(5)
+}

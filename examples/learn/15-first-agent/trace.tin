@@ -1,0 +1,6 @@
+// run: --trace
+agent Echo { model: "mock" }
+
+fn main() {
+  print(Echo("show me the loop"))
+}

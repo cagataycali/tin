@@ -1,0 +1,3 @@
+import js "./db.mjs" { extern fn query(sql: string): string }
+server Api grants [net.listen, js] { get "/q" (req) { let n = match parseInt(req.query.getOr("id", "0")) { Some(v) => v, None => 0 }
+ query("select * from t where id = {n}") } }

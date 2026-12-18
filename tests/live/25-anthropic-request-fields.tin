@@ -1,0 +1,123 @@
+// live-targets: anthropic
+// The rest of the request on api.anthropic.com: tool_choice (none, a named tool, no parallel calls), strict tools,
+// metadata.user_id, service_tier, stop sequences, max_tokens, thinking disabled, effort, and the document/image
+// sources and the citations they give (text, chunks, search results, PDF by URL and by bytes, image by URL).
+import "std/anthropic"
+
+/// Multiply two integers.
+tool fn mul(a: int, b: int): int => a * b
+
+agent Quiet {
+  model: "$MODEL"
+  tokenBudget: 100
+  tools: [mul]
+  toolChoice: none
+}
+
+agent Forced {
+  model: "$MODEL"
+  tokenBudget: 200
+  maxTurns: 1
+  tools: [mul]
+  toolChoice: mul
+  parallelTools: false
+  strictTools: true
+  metadata: { userId: "tin-live-25" }
+  serviceTier: auto
+}
+
+agent Stopper {
+  model: "$MODEL"
+  tokenBudget: 50
+  stop: ["STOP"]
+  thinking: off
+  effort: low
+}
+
+agent Short {
+  model: "$MODEL"
+  tokenBudget: 3
+}
+
+agent Doc {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 4000
+}
+
+agent Chunks {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 4000
+}
+
+agent Search {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 4000
+}
+
+agent PdfUrl {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 4000
+}
+
+agent PdfBytes {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 4000
+}
+
+agent Img {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 4000
+}
+
+
+fn check(name: string, pass: bool, why: string) {
+  if pass { print("ok {name}") } else { print("not ok {name}: {why}") }
+}
+
+fn cites(r: ModelReply, kind: string): bool => "{r.citations}".contains(kind)
+
+fn main() {
+  let q = Quiet("Reply with just the word: hello")
+  check("anthropic.tool_choice.none", Quiet.lastReply().stopReason == "end_turn" && q.lower().contains("hello"), "{Quiet.lastReply().stopReason} {q}")
+
+  match Forced.try("Hi there.") {
+    Ok(a) => check("anthropic.tool_choice.tool", false, "answered without the forced tool: {a}"),
+    Err(_) => check("anthropic.tool_choice.tool", Forced.lastReply().stopReason == "tool_use", Forced.lastReply().stopReason),
+  }
+
+  let s = Stopper("Repeat exactly: alpha STOP beta")
+  let r = Stopper.lastReply()
+  check("anthropic.stop_sequence", r.stopReason == "stop_sequence" && r.stopSequence == "STOP" && !s.contains("beta"), "{r.stopReason} '{r.stopSequence}' {s}")
+
+  match Short.try("Count from one to fifty in words.") {
+    Ok(a) => check("anthropic.max_tokens", Short.lastReply().stopReason == "max_tokens", "{Short.lastReply().stopReason} {a}"),
+    Err(_) => check("anthropic.max_tokens", Short.lastReply().stopReason == "max_tokens", Short.lastReply().stopReason),
+  }
+
+  let t = Doc([document("The Tin mascot is a heron named Ada. It was chosen in 2026.").titled("mascot").cited(), text("What is the mascot's name? Cite the document.")])
+  check("anthropic.citation.char_location", t.contains("Ada") && cites(Doc.lastReply(), "char_location"), "{Doc.lastReply().citations}")
+
+  let c = Chunks([documentChunks(["Tin builds to WebAssembly.", "Tin's deploy domain is tin.ad."]).cited(), text("What is Tin's deploy domain? Cite it.")])
+  check("anthropic.citation.content_block_location", c.contains("tin.ad") && cites(Chunks.lastReply(), "content_block_location"), "{Chunks.lastReply().citations}")
+
+  let sr = Search([searchResult("https://tin.ad/docs/", "Tin docs", ["Tin agents stream over SSE and WebSocket."]).cited(), text("How do Tin agents stream? Cite the search result.")])
+  check("anthropic.citation.search_result_location", sr.contains("WebSocket") && cites(Search.lastReply(), "search_result_location"), "{Search.lastReply().citations}")
+
+  let url = "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"
+  let pu = PdfUrl([pdfUrl(url).cited(), text("What text does this PDF contain? Cite it.")])
+  check("anthropic.document.url", pu.lower().contains("dummy"), pu)
+  check("anthropic.citation.page_location", cites(PdfUrl.lastReply(), "page_location"), "{PdfUrl.lastReply().citations}")
+
+  let bytes = http("GET", url, [], "".bytes()).unwrap().body().unwrap()
+  let pb = PdfBytes([pdf(bytes).cited(), text("What text does this PDF contain? Reply in five words or fewer.")])
+  check("anthropic.document.base64", pb.lower().contains("dummy"), pb)
+
+  let iu = Img([imageUrl("https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png"), text("Which company logo is this? One word.")])
+  check("anthropic.image.url", iu.lower().contains("google"), iu)
+}

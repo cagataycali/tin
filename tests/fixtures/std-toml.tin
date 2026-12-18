@@ -1,0 +1,50 @@
+import "std/toml"
+type Limits = { cpu: float, mem: int }
+type Server = { name: string, port: int, tags: string[], limits: Limits, note: Option<string> }
+type Conf = { title: string, servers: Server[] }
+fn load(t: string): Result<Conf, string> {
+  let c: Conf = fromToml(t)?
+  Ok(c)
+}
+fn mainToml() {
+  let text = "title = \"prod\"\n[[servers]]\nname = \"a\"\nport = 8080\ntags = [\"x\"]\nlimits = \{ cpu = 1.5, mem = 512 }\n[[servers]]\nname = \"b\"\nport = 9090\ntags = []\nnote = \"spare\"\n[servers.limits]\ncpu = 2.0\nmem = 1024\n"
+  match load(text) {
+    Ok(c) => print("{c.title} {c.servers.len} {c.servers[1].limits.mem} {c.servers[1].note}"),
+    Err(e) => print("ERR " + e),
+  }
+  print(load("title = 1\nservers = []\n"))
+  print(load("title = \"x\"\n[[servers]]\nname = \"a\"\nport = \"80\"\n"))
+  print(load("title = \"x\"\nservers = [\n"))
+  let r: Result<Limits, string> = fromToml("cpu = 1.0\nmem = 2\n")
+  print(r)
+}
+type Row = { name: string, age: int, score: float, admin: bool, note: Option<string>, big: i64 }
+fn loadRows(t: string): Result<Row[], string> {
+  let rows: Row[] = fromCsv(t)?
+  Ok(rows)
+}
+fn mainCsv() {
+  let text = "age,name,score,admin,big,note,extra\n36,Ada,9.5,true,12345678901,,x\n7,\"Bob, Jr\",-1e2,false,0,hi,y\n"
+  match loadRows(text) {
+    Ok(rs) => for r in rs { print("{r.name} {r.age} {r.score} {r.admin} {r.note} {r.big}") },
+    Err(e) => print("ERR " + e),
+  }
+  print(loadRows("name,age,score,admin,big\nAda,3x,1,true,1\n"))
+  print(loadRows("name,age,score,admin,big\nAda,3,1,yes,1\n"))
+  print(loadRows("name,score,admin,big\nAda,1,true,1\n"))
+  print(loadRows("name,age,score,admin,big\nAda,3,1,true\n"))
+  print(loadRows("name,age,score,admin,big\nAda,99999999999,1,true,1\n"))
+  print(loadRows("name,age,score,admin,big\n").map(r => r.len))
+}
+fn main() {
+  mainToml()
+  mainCsv()
+  let j = toml.parse("name = \"tin\"\n[deps]\nhttp = \"1.2\"\n[[bin]]\npath = \"a.tin\"\n").unwrap()
+  print(j.stringify())
+  let t = toml.stringify(j).unwrap()
+  print(t.replace("\n", "|"))
+  print(toml.parse(t).unwrap() == j)
+  print(toml.stringify(Obj([("a", Null)])))
+  print(toml.parse("x = [1,\n  2, # two\n]\n").unwrap().stringify())
+  print(toml.parse("a.b = 1\n[a]\n").mapErr(e => "Err: " + e))
+}

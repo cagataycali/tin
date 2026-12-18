@@ -1,0 +1,28 @@
+fn main() {
+  var nums: int[] = []
+  loop {
+    match readLine() {
+      Some(line) => {
+        for w in line.words() {
+          nums.push(parseInt(w).or(0))
+        }
+      }
+      None => break
+    }
+  }
+  if nums.len == 0 {
+    print(0)
+    return
+  }
+  let n = nums[0]
+  var total = 0
+  for i in 0..n {
+    total += nums[1 + i * n + i]
+    total += nums[1 + i * n + (n - 1 - i)]
+  }
+  if n % 2 == 1 {
+    let c = n / 2
+    total -= nums[1 + c * n + c]
+  }
+  print(total)
+}

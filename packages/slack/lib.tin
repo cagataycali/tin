@@ -1,0 +1,58 @@
+// Slack: send messages (incoming webhook, or chat.postMessage with a bot token), build simple blocks, and verify the
+// signature Slack puts on requests to your app (v0 HMAC-SHA256, 5-minute replay window). Reaches net.fetch and clock.
+
+/// A section block with mrkdwn text.
+fn section(text: string): Json => Obj([("type", Str("section")), ("text", Obj([("type", Str("mrkdwn")), ("text", Str(text))]))])
+
+/// A divider block.
+fn divider(): Json => Obj([("type", Str("divider"))])
+
+/// A context block (small grey text).
+fn context(text: string): Json => Obj([("type", Str("context")), ("elements", Arr([Obj([("type", Str("mrkdwn")), ("text", Str(text))])]))])
+
+/// The JSON body for a message: text (also the notification fallback) and optional blocks.
+fn message(text: string, blocks: Json[]): Json {
+  let base = Obj([("text", Str(text))])
+  if blocks.len == 0 { base } else { base.with("blocks", Arr(blocks)) }
+}
+
+/// Post to an incoming-webhook URL. Slack answers "ok" on success.
+fn webhook(url: string, msg: Json): Result<bool, string> {
+  let r = http("POST", url, [("content-type", "application/json")], msg.stringify().bytes())?
+  let body = r.text()?
+  if r.status == 200 { Ok(true) } else { Err("slack webhook: {r.status} {body}") }
+}
+
+/// chat.postMessage with a bot token (xoxb-…) to a channel id or name; Ok(the message ts).
+fn post(token: string, channel: string, msg: Json): Result<string, string> {
+  let r = http("POST", "https://slack.com/api/chat.postMessage", [("content-type", "application/json; charset=utf-8"), ("authorization", "Bearer {token}")], msg.with("channel", Str(channel)).stringify().bytes())?
+  let j = parseJson(r.text()?)?
+  if j.field("ok").asBool() == Some(true) { Ok(j.field("ts").asStr().or("")) } else { Err("slack: {j.field("error").asStr().or("unknown error")}") }
+}
+
+/// The v0 signature for a request body at a timestamp: "v0=" + hex HMAC-SHA256 of "v0:{ts}:{body}".
+fn signature(secret: string, timestamp: string, body: string): string => "v0=" + hmacSha256(secret.bytes(), "v0:{timestamp}:{body}".bytes()).hex()
+
+/// Check X-Slack-Signature and X-Slack-Request-Timestamp against the raw body at time `nowSec` (Unix seconds).
+fn verifyAt(secret: string, timestamp: string, sig: string, body: string, nowSec: float): Result<bool, string> {
+  let ts = match parseFloat(timestamp) { Some(t) => t, None => return Err("bad timestamp") }
+  if nowSec - ts > 300.0 || ts - nowSec > 300.0 { return Err("request is older than 5 minutes (replay?)") }
+  if constantTimeEquals(signature(secret, timestamp, body).bytes(), sig.bytes()) { Ok(true) } else { Err("bad signature") }
+}
+
+/// verifyAt for now.
+fn verify(secret: string, timestamp: string, sig: string, body: string): Result<bool, string> => verifyAt(secret, timestamp, sig, body, unixMillis() / 1000.0)
+
+test "signature matches Slack's documented example" {
+  // https://api.slack.com/authentication/verifying-requests-from-slack
+  let body = "token=xyzz0WbapA4vBCDEFasx0q6G&team_id=T1DC2JH3J&team_domain=testteamnow&channel_id=G8PSS9T3V&channel_name=foobar&user_id=U2CERLKJA&user_name=roadrunner&command=%2Fwebhook-collect&text=&response_url=https%3A%2F%2Fhooks.slack.com%2Fcommands%2FT1DC2JH3J%2F397700885554%2F96rGlfmibIGlgcZRskXaIFfN&trigger_id=398738663015.47445629121.803a0bc887a14d10d2c447fce8b6703c"
+  let secret = "8f742231b10e8888abcd99yyyzzz85a5"
+  assertEq(signature(secret, "1531420618", body), "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503")
+  assertEq(verifyAt(secret, "1531420618", "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503", body, 1531420700.0), Ok(true))
+  assert(verifyAt(secret, "1531420618", "v0=00", body, 1531420700.0).isErr())
+  assert(verifyAt(secret, "1531420618", "v0=a2114d57b48eac39b9ad189dd8316235a7b4a8d21a10bd27519666489c69b503", body, 1531429999.0).isErr())
+}
+
+test "message json" {
+  assertEq(message("hi", [section("*bold*"), divider()]).stringify(), "\{\"text\":\"hi\",\"blocks\":[\{\"type\":\"section\",\"text\":\{\"type\":\"mrkdwn\",\"text\":\"*bold*\"\}\},\{\"type\":\"divider\"\}]\}")
+}

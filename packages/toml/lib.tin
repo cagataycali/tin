@@ -1,0 +1,75 @@
+// TOML config files, on top of std/toml: read values by dotted path with a type, and lay a file over defaults.
+// Pure: pass the text in (readFile it yourself, so the caller's caps show the file read).
+import "std/toml" as stdtoml
+
+/// The value at a dotted path like "server.port" (None when any part is missing).
+fn at(doc: Json, path: string): Option<Json> {
+  var cur = doc
+  for k in path.split(".") {
+    if !cur.has(k) { return None }
+    cur = cur.field(k)
+  }
+  Some(cur)
+}
+
+/// A string at `path`, or `fallback` when missing; an error when it is there but not a string.
+fn getStr(doc: Json, path: string, fallback: string): Result<string, string> => match at(doc, path) {
+  Some(v) => match v.asStr() { Some(s) => Ok(s), None => Err("{path}: expected a string, found {v.stringify()}") }
+  None => Ok(fallback)
+}
+
+/// An int at `path` (fallback when missing).
+fn getInt(doc: Json, path: string, fallback: int): Result<int, string> => match at(doc, path) {
+  Some(v) => match v.asInt() { Some(n) => Ok(n), None => Err("{path}: expected an integer, found {v.stringify()}") }
+  None => Ok(fallback)
+}
+
+/// A float at `path` (an integer is fine too; fallback when missing).
+fn getFloat(doc: Json, path: string, fallback: float): Result<float, string> => match at(doc, path) {
+  Some(v) => match v.asNum() { Some(n) => Ok(n), None => Err("{path}: expected a number, found {v.stringify()}") }
+  None => Ok(fallback)
+}
+
+/// A bool at `path` (fallback when missing).
+fn getBool(doc: Json, path: string, fallback: bool): Result<bool, string> => match at(doc, path) {
+  Some(v) => match v.asBool() { Some(b) => Ok(b), None => Err("{path}: expected true or false, found {v.stringify()}") }
+  None => Ok(fallback)
+}
+
+/// A list of strings at `path` (empty when missing).
+fn getStrings(doc: Json, path: string): Result<string[], string> {
+  let v = match at(doc, path) { Some(v) => v, None => return Ok([]) }
+  var out: string[] = []
+  for x in v.items() {
+    match x.asStr() { Some(s) => out.push(s), None => return Err("{path}: expected a list of strings") }
+  }
+  Ok(out)
+}
+
+fn isObj(j: Json): bool => match j { Obj(_) => true, _ => false }
+
+/// `over` laid on top of `base`: tables merge key by key, anything else in `over` replaces.
+fn merge(base: Json, over: Json): Json {
+  if !isObj(base) || !isObj(over) { return over }
+  var out = base
+  for kv in over.entries() {
+    out = out.with(kv.0, if out.has(kv.0) { merge(out.field(kv.0), kv.1) } else { kv.1 })
+  }
+  out
+}
+
+/// Parse a config text and lay it over `defaults` (itself TOML text).
+fn load(defaults: string, text: string): Result<Json, string> => Ok(merge(stdtoml.parse(defaults)?, stdtoml.parse(text)?))
+
+fn conf(): Json => load("[server]\nport = 80\nhost = \"0.0.0.0\"\n[log]\nlevel = \"info\"\n", "[server]\nport = 8080\n[db]\nurls = [\"a\", \"b\"]\nratio = 1\n").unwrap()
+
+test "typed getters" {
+  let c = conf()
+  assertEq(getInt(c, "server.port", 0), Ok(8080))
+  assertEq(getStr(c, "server.host", ""), Ok("0.0.0.0"))
+  assertEq(getStr(c, "log.level", ""), Ok("info"))
+  assertEq(getStrings(c, "db.urls"), Ok(["a", "b"]))
+  assertEq(getFloat(c, "db.ratio", 0.0), Ok(1.0))
+  assertEq(getBool(c, "debug", false), Ok(false))
+  assertEq(getStr(c, "server.port", ""), Err("server.port: expected a string, found 8080"))
+}

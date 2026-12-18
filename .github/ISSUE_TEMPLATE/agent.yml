@@ -1,0 +1,37 @@
+name: Agent / model / capability issue
+description: An agent, tool fn, provider, cap or approval behaved unexpectedly.
+labels: ["area:agents", "needs-repro"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If a model is involved, please attach a tape (`tin run file.tin --record out.tape`) so we can replay it without your API key. **Remove secrets from the tape first.**
+  - type: textarea
+    id: program
+    attributes:
+      label: Program
+      render: tin
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and model
+      placeholder: anthropic:…, gemini:…, openai:…, tin:2b, …
+  - type: textarea
+    id: what
+    attributes:
+      label: Expected vs. actual
+    validations:
+      required: true
+  - type: textarea
+    id: caps
+    attributes:
+      label: "`tin caps file.tin` output (if a capability or approval is involved)"
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: "`tin --version`"
+    validations:
+      required: true

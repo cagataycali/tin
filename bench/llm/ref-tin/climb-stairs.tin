@@ -1,0 +1,19 @@
+fn main() {
+  let s = str(readLine())
+  var n = 0
+  for c in s.chars() {
+    if c.isDigit() {
+      n = n * 10 + (int(c) - int('0'))
+    }
+  }
+  var a: i64 = 1
+  var b: i64 = 1
+  var i = 1
+  while i < n {
+    let c = a + b
+    a = b
+    b = c
+    i += 1
+  }
+  print(b)
+}

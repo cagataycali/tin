@@ -1,0 +1,6 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  arm.act(Pose { gripper: 0.5 })
+}

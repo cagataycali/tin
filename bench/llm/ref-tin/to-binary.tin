@@ -1,0 +1,27 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  let text = line.trim()
+  var n: i64 = i64(0)
+  for c in text.chars() {
+    if c.isDigit() {
+      n = n * i64(10) + i64(int(c) - 48)
+    }
+  }
+  if n == i64(0) {
+    print("0")
+    return
+  }
+  var bits: char[] = []
+  while n > i64(0) {
+    if (n & i64(1)) == i64(1) {
+      bits.push('1')
+    } else {
+      bits.push('0')
+    }
+    n = n.shr(1)
+  }
+  print(fromChars(bits.reverse()))
+}

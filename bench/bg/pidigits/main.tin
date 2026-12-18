@@ -1,0 +1,142 @@
+// pidigits (Benchmarks Game): the first N digits of pi with the unbounded spigot algorithm.
+// Tin's int is 32 bits and it has no big integer type yet, so this file carries a small one:
+// non-negative numbers as base-10000 limbs, least significant first.
+let BASE = 10000
+
+fn trim(a: inout int[]) {
+  while a.len > 1 && a[a.len - 1] == 0 { a.pop() }
+}
+
+/// a = a * m, for 0 <= m < 200000
+fn mulSmall(a: inout int[], m: int) {
+  var carry = 0
+  for i in 0..a.len {
+    let t = a[i] * m + carry
+    a[i] = t % BASE
+    carry = t / BASE
+  }
+  while carry > 0 {
+    a.push(carry % BASE)
+    carry = carry / BASE
+  }
+  trim(&a)
+}
+
+/// a = a + b * m, for 0 <= m < 200000
+fn addMul(a: inout int[], b: int[], m: int) {
+  while a.len < b.len { a.push(0) }
+  var carry = 0
+  var i = 0
+  while i < a.len {
+    let t = a[i] + (if i < b.len { b[i] * m } else { 0 }) + carry
+    a[i] = t % BASE
+    carry = t / BASE
+    i += 1
+    if i >= b.len && carry == 0 { break }
+  }
+  while carry > 0 {
+    a.push(carry % BASE)
+    carry = carry / BASE
+  }
+}
+
+/// a = a - b * m, when the result is not negative
+fn subMul(a: inout int[], b: int[], m: int) {
+  var borrow = 0
+  var i = 0
+  while i < a.len {
+    var t = a[i] - (if i < b.len { b[i] * m } else { 0 }) - borrow
+    borrow = 0
+    if t < 0 {
+      borrow = (BASE - 1 - t) / BASE
+      t += borrow * BASE
+    }
+    a[i] = t
+    i += 1
+    if i >= b.len && borrow == 0 { break }
+  }
+  trim(&a)
+}
+
+fn cmp(a: int[], b: int[]): int {
+  if a.len != b.len { return if a.len < b.len { -1 } else { 1 } }
+  var i = a.len - 1
+  while i >= 0 {
+    if a[i] != b[i] { return if a[i] < b[i] { -1 } else { 1 } }
+    i -= 1
+  }
+  0
+}
+
+fn scaled(b: int[], m: int): int[] {
+  var x = b
+  mulSmall(&x, m)
+  x
+}
+
+/// The accumulator is the one value that goes negative: a sign and a magnitude.
+type Signed = { neg: bool, mag: int[] }
+
+/// s = s + b * m (sub = false) or s - b * m (sub = true), for b >= 0
+fn addSigned(s: inout Signed, b: int[], m: int, sub: bool) {
+  if s.neg == sub {
+    addMul(&s.mag, b, m)
+  } else {
+    let bm = scaled(b, m)
+    if cmp(s.mag, bm) >= 0 {
+      subMul(&s.mag, bm, 1)
+    } else {
+      var x = bm
+      subMul(&x, s.mag, 1)
+      s.mag = x
+      s.neg = !s.neg
+    }
+  }
+  if s.mag.len == 1 && s.mag[0] == 0 { s.neg = false }
+}
+
+/// floor((numer * m + accum) / denom), a small number here
+fn extract(numer: int[], accum: Signed, denom: int[], m: int): int {
+  var x = scaled(numer, m)
+  if accum.neg { subMul(&x, accum.mag, 1) } else { addMul(&x, accum.mag, 1) }
+  var q = 0
+  while cmp(x, denom) >= 0 {
+    subMul(&x, denom, 1)
+    q += 1
+  }
+  q
+}
+
+fn main() {
+  let a = args()
+  let n = if a.len > 0 { parseInt(a[0]).or(27) } else { 27 }
+  var numer = [1]
+  var accum = Signed { neg: false, mag: [0] }
+  var denom = [1]
+  var k = 0
+  var i = 0
+  var line: string[] = []
+  while i < n {
+    k += 1
+    let k2 = k * 2 + 1
+    addSigned(&accum, numer, 2, false)
+    mulSmall(&accum.mag, k2)
+    mulSmall(&denom, k2)
+    mulSmall(&numer, k)
+    if accum.neg || cmp(numer, accum.mag) > 0 { continue }
+    let d = extract(numer, accum, denom, 3)
+    if d != extract(numer, accum, denom, 4) { continue }
+    line.push("{d}")
+    i += 1
+    if i % 10 == 0 {
+      print("{join(line, "")}\t:{i}")
+      line = []
+    }
+    addSigned(&accum, denom, d, true)
+    mulSmall(&accum.mag, 10)
+    mulSmall(&numer, 10)
+  }
+  if line.len > 0 {
+    print("{join(line, ""):<10}\t:{n}")
+  }
+}

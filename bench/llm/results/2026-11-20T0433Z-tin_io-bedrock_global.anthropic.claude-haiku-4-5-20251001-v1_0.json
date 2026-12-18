@@ -1,0 +1,2672 @@
+{
+ "date": "2026-11-20T04:35:21.326Z",
+ "host": "darwin-mac-mini",
+ "git": "7beca4b",
+ "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+ "rounds": 3,
+ "tasks": 100,
+ "context": "tin+io",
+ "summary": {
+  "tin": {
+   "n": 100,
+   "pass1": 71,
+   "passFb": 95,
+   "compileFail0": 20,
+   "modelErrors": 0,
+   "tokensOut": 24066
+  }
+ },
+ "results": [
+  {
+   "task": "sum-two",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29738,
+    "out": 72
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2096,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  print(a + b)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "abs-diff",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29731,
+    "out": 74
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2690,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  print(abs(a - b))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "factorial",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 89614,
+    "out": 216
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 2792,
+     "code": "fn main() {\n  let n = readLine().or(\"0\") |> parseInt |> .or(0)\n  var result = 1\n  for i in 1..n+1 {\n    result = result * i\n  }\n  print(result)\n}\n",
+     "feedback": "error: unexpected '.'\n --> main.tin:2:45\n  |\n2 |   let n = readLine().or(\"0\") |> parseInt |> .or(0)\n  |                                             ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "runtime",
+     "passed": 3,
+     "total": 4,
+     "ms": 1658,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"0\")).or(0)\n  var result = 1\n  for i in 1..n+1 {\n    result = result * i\n  }\n  print(result)\n}\n",
+     "feedback": "exit 1 on input:\n20\n\n\npanic: integer overflow at line 5:14\n  in main\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2058,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"0\")).or(0)\n  var result: i64 = 1\n  for i in 1..n+1 {\n    result = result * i64(i)\n  }\n  print(result)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "fib-n",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29754,
+    "out": 144
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 3842,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"0\")).or(0)\n  print(fib(n))\n}\n\nfn fib(n: int): i64 {\n  if n == 0 { return 0 }\n  if n == 1 { return 1 }\n  var a: i64 = 0\n  var b: i64 = 1\n  for _ in 2..n + 1 {\n    let temp = a + b\n    a = b\n    b = temp\n  }\n  b\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "is-prime",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29745,
+    "out": 177
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 6,
+     "total": 6,
+     "ms": 2565,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"\")).or(0)\n  \n  if isPrime(n) {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n\nfn isPrime(n: int): bool {\n  if n < 2 {\n    return false\n  }\n  if n == 2 {\n    return true\n  }\n  if n % 2 == 0 {\n    return false\n  }\n  \n  var i = 3\n  while i * i <= n {\n    if n % i == 0 {\n      return false\n    }\n    i += 2\n  }\n  \n  true\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "gcd",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29734,
+    "out": 115
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3687,
+     "code": "fn gcd(a: int, b: int): int {\n  if b == 0 { a } else { gcd(b, a % b) }\n}\n\nfn main() {\n  let line = input(\"\").trim()\n  let parts = line.split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  print(gcd(a, b))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "lcm",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59683,
+    "out": 304
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 3,
+     "total": 4,
+     "ms": 1845,
+     "code": "fn gcd(a: int, b: int): int {\n  if b == 0 { a } else { gcd(b, a % b) }\n}\n\nfn lcm(a: int, b: int): int {\n  a / gcd(a, b) * b\n}\n\nfn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  print(lcm(a, b))\n}\n",
+     "feedback": "exit 1 on input:\n999999 1000000\n\n\npanic: integer overflow at line 6:3\n  in lcm\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1912,
+     "code": "fn gcd(a: i64, b: i64): i64 {\n  if b == 0 { a } else { gcd(b, a % b) }\n}\n\nfn lcm(a: i64, b: i64): i64 {\n  a / gcd(a, b) * b\n}\n\nfn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let a = i64(parseInt(parts[0]).or(0))\n  let b = i64(parseInt(parts[1]).or(0))\n  print(lcm(a, b))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "digit-sum",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29733,
+    "out": 104
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1853,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let n = line.trim()\n      var sum = 0\n      for c in n.chars() {\n        if c.isDigit() {\n          sum += int(c) - int('0')\n        }\n      }\n      print(sum)\n    }\n    None => print(0)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-int",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29745,
+    "out": 159
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2869,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let trimmed = line.trim()\n      match parseInt(trimmed) {\n        Some(n) => {\n          let reversed = reverseNumber(n)\n          print(reversed)\n        }\n        None => {}\n      }\n    }\n    None => {}\n  }\n}\n\nfn reverseNumber(n: int): int {\n  var num = n\n  var result = 0\n  while num > 0 {\n    result = result * 10 + num % 10\n    num = num / 10\n  }\n  result\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "collatz-steps",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29758,
+    "out": 124
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1595,
+     "code": "fn main() {\n  let n_str = input(\"\")\n  let n = parseInt(n_str.trim()).or(0)\n  \n  var current = n\n  var steps = 0\n  \n  while current != 1 {\n    if current % 2 == 0 {\n      current = current / 2\n    } else {\n      current = current * 3 + 1\n    }\n    steps += 1\n  }\n  \n  print(steps)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "sum-range",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 89717,
+    "out": 315
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 3,
+     "total": 4,
+     "ms": 2137,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  \n  var sum = 0\n  for i in a..b+1 {\n    sum += i\n  }\n  print(sum)\n}\n",
+     "feedback": "exit 1 on input:\n1 100000\n\n\npanic: integer overflow at line 9:5\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1199,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let a = i64(parseInt(parts[0]).or(0))\n  let b = i64(parseInt(parts[1]).or(0))\n  \n  var sum: i64 = 0\n  for i in a..b+1 {\n    sum += i\n  }\n  print(sum)\n}\n",
+     "feedback": "error: expected int, found i64\n --> main.tin:8:12\n  |\n8 |   for i in a..b+1 {\n  |            ^\n  = note: convert with int(x), which panics if it does not fit\n  = fix: wrap it in int(...)\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2545,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  \n  var sum: i64 = 0\n  for i in a..b+1 {\n    sum += i64(i)\n  }\n  print(sum)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-divisors",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29738,
+    "out": 93
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1885,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let n = parseInt(line.trim()).or(0)\n  \n  var count = 0\n  for i in 1..n + 1 {\n    if n % i == 0 {\n      count += 1\n    }\n  }\n  \n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "perfect-number",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 1,
+   "final": "wrong",
+   "tokens": {
+    "in": 29748,
+    "out": 282
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "wrong",
+     "passed": 4,
+     "total": 5,
+     "ms": 3175,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"\")).or(0)\n  \n  var sum = 0\n  var i = 1\n  while i * i <= n {\n    if n % i == 0 {\n      sum += i\n      if i != 1 && i * i != n {\n        sum += n / i\n      }\n    }\n    i += 1\n  }\n  \n  print(if sum == n { \"yes\" } else { \"no\" })\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "power-mod",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59739,
+    "out": 355
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 3,
+     "total": 4,
+     "ms": 2561,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let b = parseInt(parts[0]).or(0)\n  let e = parseInt(parts[1]).or(0)\n  let m = parseInt(parts[2]).or(1)\n  \n  var result = 1\n  var base = b % m\n  var exp = e\n  \n  while exp > 0 {\n    if exp % 2 == 1 {\n      result = (result * base) % m\n    }\n    base = (base * base) % m\n    exp = exp / 2\n  }\n  \n  print(result)\n}\n",
+     "feedback": "exit 1 on input:\n123456789 987654321 1000000007\n\n\npanic: integer overflow at line 16:13\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2892,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let b = i64(parseInt(parts[0]).or(0))\n  let e = i64(parseInt(parts[1]).or(0))\n  let m = i64(parseInt(parts[2]).or(1))\n  \n  var result: i64 = 1\n  var base = b % m\n  var exp = e\n  \n  while exp > 0 {\n    if exp % 2 == 1 {\n      result = (result * base) % m\n    }\n    base = (base * base) % m\n    exp = exp / 2\n  }\n  \n  print(int(result))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "to-binary",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29740,
+    "out": 142
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 1864,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      match parseInt(line.trim()) {\n        Some(n) => {\n          if n == 0 {\n            print(\"0\")\n          } else {\n            var binary = \"\"\n            var num = n\n            while num > 0 {\n              binary = \"{num % 2}\" + binary\n              num = num / 2\n            }\n            print(binary)\n          }\n        }\n        None => {}\n      }\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "from-binary",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59626,
+    "out": 160
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 4,
+     "total": 5,
+     "ms": 1730,
+     "code": "fn main() {\n  let binary = readLine().or(\"\")\n  var result = 0\n  for i, c in binary.chars() {\n    result = result * 2\n    if c == '1' {\n      result += 1\n    }\n  }\n  print(result)\n}\n",
+     "feedback": "exit 1 on input:\n100000000000000000000000000000000000000\n\n\npanic: integer overflow at line 5:14\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 1944,
+     "code": "fn main() {\n  let binary = readLine().or(\"\")\n  var result: i64 = 0\n  for i, c in binary.chars() {\n    result = result * 2\n    if c == '1' {\n      result += 1\n    }\n  }\n  print(result)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-bits",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 1,
+   "final": "wrong",
+   "tokens": {
+    "in": 29744,
+    "out": 143
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "wrong",
+     "passed": 3,
+     "total": 4,
+     "ms": 2174,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      match parseInt(line.trim()) {\n        Some(n) => {\n          var count = 0\n          var x = i64(n)\n          while x > 0 {\n            if x & 1 == 1 {\n              count += 1\n            }\n            x = x.shr(1)\n          }\n          print(count)\n        }\n        None => print(0)\n      }\n    }\n    None => print(0)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "primes-below",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29740,
+    "out": 175
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2496,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  var count = 0\n  \n  for i in 2..n {\n    if isPrime(i) {\n      count += 1\n    }\n  }\n  \n  print(count)\n}\n\nfn isPrime(num: int): bool {\n  if num < 2 { return false }\n  if num == 2 { return true }\n  if num % 2 == 0 { return false }\n  \n  var i = 3\n  while i * i <= num {\n    if num % i == 0 { return false }\n    i += 2\n  }\n  \n  true\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "armstrong",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29751,
+    "out": 190
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2608,
+     "code": "fn main() {\n  let n_str = input(\"\")\n  let n_option = parseInt(n_str.trim())\n  \n  match n_option {\n    Some(n) => {\n      let digits = n_str.trim().chars()\n      let num_digits = digits.len\n      \n      var sum = 0\n      for d in digits {\n        let digit_val = int(d) - int('0')\n        var power = 1\n        for _ in 0..num_digits {\n          power *= digit_val\n        }\n        sum += power\n      }\n      \n      if sum == n {\n        print(\"yes\")\n      } else {\n        print(\"no\")\n      }\n    }\n    None => print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "mean-rounded",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29752,
+    "out": 160
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2501,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.trim().split(\" \")\n      var sum = 0\n      var count = 0\n      for part in parts {\n        if part != \"\" {\n          match parseInt(part) {\n            Some(n) => {\n              sum += n\n              count += 1\n            }\n            None => {}\n          }\n        }\n      }\n      if count > 0 {\n        let mean = float(sum) / float(count)\n        print(mean.fixed(2))\n      }\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-string",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59559,
+    "out": 85
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1500,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => print(line.reverse())\n    None => ()\n  }\n}\n",
+     "feedback": "error: expected a value here, found ')'\n --> main.tin:4:14\n  |\n4 |     None => ()\n  |              ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2662,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => print(line.reverse())\n    None => print(\"\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "palindrome",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29741,
+    "out": 76
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2892,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let reversed = line.reverse()\n      if line == reversed {\n        print(\"yes\")\n      } else {\n        print(\"no\")\n      }\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "vowel-count",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29745,
+    "out": 125
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1597,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      var count = 0\n      for c in line.chars() {\n        let lower = c.lower()\n        if lower == 'a' || lower == 'e' || lower == 'i' || lower == 'o' || lower == 'u' {\n          count += 1\n        }\n      }\n      print(count)\n    }\n    None => print(0)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "word-count",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29744,
+    "out": 105
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1785,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let trimmed = line.trim()\n      if trimmed.isEmpty() {\n        print(0)\n      } else {\n        let words = trimmed.split(\" \").filter(w => !w.isEmpty())\n        print(words.len)\n      }\n    }\n    None => print(0)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "capitalize-words",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29744,
+    "out": 131
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2366,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let words = line.split(\" \")\n      let capitalized = words.map((word) => {\n        if word.isEmpty() {\n          word\n        } else {\n          let first = word.charAt(0).upper()\n          let rest = word.slice(1, word.len)\n          first + rest\n        }\n      })\n      print(join(capitalized, \" \"))\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-char",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59652,
+    "out": 120
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1169,
+     "code": "fn main() {\n  let s = input(\"\")\n  let c = input(\"\").charAt(0)\n  let count = s.chars().filter((ch) => ch == c).len\n  print(count)\n}\n",
+     "feedback": "error: '==' compares a char with a string\n --> main.tin:4:40\n  |\n4 |   let count = s.chars().filter((ch) => ch == c).len\n  |                                        ^^^^^^^\n  = note: a char is written in single quotes: 'a'; or turn the char into text with str(c)\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1809,
+     "code": "fn main() {\n  let s = input(\"\")\n  let c = input(\"\").charAt(0).chars()[0]\n  let count = s.chars().filter((ch) => ch == c).len\n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "anagram",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29748,
+    "out": 146
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1782,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  if parts.len != 2 {\n    print(\"no\")\n    return\n  }\n  \n  let word1 = parts[0]\n  let word2 = parts[1]\n  \n  let chars1 = word1.chars() |> sort\n  let chars2 = word2.chars() |> sort\n  \n  if chars1 == chars2 {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "longest-word",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29742,
+    "out": 91
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1787,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let words = line.split(\" \")\n      var longest = \"\"\n      for word in words {\n        if word.len > longest.len {\n          longest = word\n        }\n      }\n      print(longest)\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "rle",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29762,
+    "out": 170
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1951,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let chars = line.chars()\n      if chars.len == 0 { return }\n      \n      var i = 0\n      var result = \"\"\n      \n      while i < chars.len {\n        let current = chars[i]\n        var count = 1\n        \n        while i + count < chars.len && chars[i + count] == current {\n          count += 1\n        }\n        \n        result = result + str(current) + str(count)\n        i = i + count\n      }\n      \n      print(result)\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "rle-decode",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29759,
+    "out": 235
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2198,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let decoded = decodeLine(line)\n      print(decoded)\n    }\n    None => {}\n  }\n}\n\nfn decodeLine(s: string): string {\n  var result = \"\"\n  var i = 0\n  \n  while i < s.len {\n    let char = s.charAt(i)\n    i += 1\n    \n    var countStr = \"\"\n    while i < s.len {\n      let digit = s.charAt(i)\n      match parseInt(digit) {\n        Some(_) => {\n          countStr = countStr + digit\n          i += 1\n        }\n        None => break\n      }\n    }\n    \n    match parseInt(countStr) {\n      Some(count) => {\n        result = result + char.repeat(count)\n      }\n      None => {}\n    }\n  }\n  \n  result\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "caesar",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 90086,
+    "out": 570
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1856,
+     "code": "fn main() {\n  let k = parseInt(readLine().or(\"0\")).or(0)\n  let text = readLine().or(\"\")\n  \n  let shifted = text.chars().map((c: char): char => {\n    if c.isLower() {\n      let code = int(c)\n      let base = int('a')\n      let offset = (code - base + k) % 26\n      char(base + offset)\n    } else if c.isUpper() {\n      let code = int(c)\n      let base = int('A')\n      let offset = (code - base + k) % 26\n      char(base + offset)\n    } else {\n      c\n    }\n  })\n  \n  print(fromChars(shifted))\n}\n",
+     "feedback": "error: expected ')', found ':'\n --> main.tin:5:36\n  |\n5 |   let shifted = text.chars().map((c: char): char => {\n  |                                    ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1685,
+     "code": "fn main() {\n  let k = parseInt(readLine().or(\"0\")).or(0)\n  let text = readLine().or(\"\")\n  \n  let shifted = text.chars().map((c): char => {\n    if c.isLower() {\n      let code = int(c)\n      let base = int('a')\n      let offset = (code - base + k) % 26\n      char(base + offset)\n    } else if c.isUpper() {\n      let code = int(c)\n      let base = int('A')\n      let offset = (code - base + k) % 26\n      char(base + offset)\n    } else {\n      c\n    }\n  })\n  \n  print(fromChars(shifted))\n}\n",
+     "feedback": "error: expected ')', found ':'\n --> main.tin:5:37\n  |\n5 |   let shifted = text.chars().map((c): char => {\n  |                                     ^\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2471,
+     "code": "fn main() {\n  let k = parseInt(readLine().or(\"0\")).or(0)\n  let text = readLine().or(\"\")\n  \n  let shifted = text.chars().map(c => {\n    if c.isLower() {\n      let code = int(c)\n      let base = int('a')\n      let offset = (code - base + k) % 26\n      char(base + offset)\n    } else if c.isUpper() {\n      let code = int(c)\n      let base = int('A')\n      let offset = (code - base + k) % 26\n      char(base + offset)\n    } else {\n      c\n    }\n  })\n  \n  print(fromChars(shifted))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "remove-dupes-chars",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29740,
+    "out": 115
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2142,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      var seen: Set<char> = newSet()\n      var result: char[] = []\n      for c in line.chars() {\n        if !seen.has(c) {\n          seen.add(c)\n          result.push(c)\n        }\n      }\n      print(fromChars(result))\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "is-pangram",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59859,
+    "out": 419
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 2964,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let lower = line.lower()\n      var has_all = true\n      for c in 'a'..'z' {\n        if !lower.contains(str(c)) {\n          has_all = false\n          break\n        }\n      }\n      print(if has_all { \"yes\" } else { \"no\" })\n    }\n    None => print(\"no\")\n  }\n}\n",
+     "feedback": "error: expected int, found char\n --> main.tin:6:16\n  |\n6 |       for c in 'a'..'z' {\n  |                ^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2636,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let lower = line.lower()\n      var has_all = true\n      for i in 0..26 {\n        let c = char(int('a') + i)\n        if !lower.contains(str(c)) {\n          has_all = false\n          break\n        }\n      }\n      print(if has_all { \"yes\" } else { \"no\" })\n    }\n    None => print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "char-freq",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59702,
+    "out": 256
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 2096,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      var counts = newMap<char, int>()\n      for c in line.chars() {\n        let current = counts.get(c).or(0)\n        counts.set(c, current + 1)\n      }\n      let sorted = counts.keys().sort()\n      for c in sorted {\n        print(\"{c} {counts[c]}\")\n      }\n    }\n    None => {}\n  }\n}\n",
+     "feedback": "error: unexpected ',' — expected a new line or ';' after this statement\n --> main.tin:4:31\n  |\n4 |       var counts = newMap<char, int>()\n  |                               ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1754,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      var counts: Map<char, int> = newMap()\n      for c in line.chars() {\n        let current = counts.get(c).or(0)\n        counts.set(c, current + 1)\n      }\n      let sorted = counts.keys().sort()\n      for c in sorted {\n        print(\"{c} {counts[c]}\")\n      }\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "first-unique",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59703,
+    "out": 306
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1477,
+     "code": "fn main() {\n  match readLine() {\n    Some(s) => {\n      var counts = newMap<char, int>()\n      for c in s.chars() {\n        counts[c] = counts.get(c).or(0) + 1\n      }\n      var found = false\n      for c in s.chars() {\n        if counts[c] == 1 {\n          print(c)\n          found = true\n          break\n        }\n      }\n      if !found {\n        print(\"none\")\n      }\n    }\n    None => print(\"none\")\n  }\n}\n",
+     "feedback": "error: unexpected ',' — expected a new line or ';' after this statement\n --> main.tin:4:31\n  |\n4 |       var counts = newMap<char, int>()\n  |                               ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2295,
+     "code": "fn main() {\n  match readLine() {\n    Some(s) => {\n      var counts: Map<char, int> = newMap()\n      for c in s.chars() {\n        counts[c] = counts.get(c).or(0) + 1\n      }\n      var found = false\n      for c in s.chars() {\n        if counts[c] == 1 {\n          print(c)\n          found = true\n          break\n        }\n      }\n      if !found {\n        print(\"none\")\n      }\n    }\n    None => print(\"none\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "acronym",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29742,
+    "out": 96
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1789,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let words = line.split(\" \")\n      let initials = words\n        .map((w) => w.charAt(0).upper())\n        .filter((c) => c != \"\")\n      print(join(initials, \"\"))\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "snake-to-camel",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29753,
+    "out": 120
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1928,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\"_\")\n  var result = \"\"\n  for i, part in parts {\n    if i == 0 {\n      result = part\n    } else {\n      if part.len > 0 {\n        result = result + part.charAt(0).upper() + part.slice(1, part.len)\n      }\n    }\n  }\n  print(result)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "camel-to-snake",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29749,
+    "out": 108
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1857,
+     "code": "fn main() {\n  match readLine() {\n    Some(id) => {\n      var result = \"\"\n      for c in id.chars() {\n        if c.isUpper() {\n          result = result + \"_\" + str(c.lower())\n        } else {\n          result = result + str(c)\n        }\n      }\n      print(result)\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "collapse-spaces",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29746,
+    "out": 82
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2392,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let trimmed = line.trim()\n      let words = trimmed.split(\" \").filter(w => !w.isEmpty())\n      print(join(words, \" \"))\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-substring",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29755,
+    "out": 109
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2851,
+     "code": "fn main() {\n  let text = readLine().or(\"\")\n  let pattern = readLine().or(\"\")\n  \n  var count = 0\n  for i in 0..text.len {\n    if i + pattern.len <= text.len {\n      if text.slice(i, i + pattern.len) == pattern {\n        count += 1\n      }\n    }\n  }\n  \n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-words",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29740,
+    "out": 70
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1616,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let words = line.split(\" \")\n      let reversed = words.reverse()\n      print(join(reversed, \" \"))\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "is-digits",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29746,
+    "out": 137
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1670,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      if line.isEmpty() {\n        print(\"no\")\n      } else {\n        var isDigits = true\n        for c in line.chars() {\n          if !c.isDigit() {\n            isDigits = false\n            break\n          }\n        }\n        if isDigits {\n          print(\"yes\")\n        } else {\n          print(\"no\")\n        }\n      }\n    }\n    None => print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "hamming",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29741,
+    "out": 99
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1643,
+     "code": "fn main() {\n  let s1 = readLine().or(\"\")\n  let s2 = readLine().or(\"\")\n  \n  var count = 0\n  for i in 0..s1.len {\n    if s1.charAt(i) != s2.charAt(i) {\n      count += 1\n    }\n  }\n  \n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "common-prefix",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29753,
+    "out": 234
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2203,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  var words: string[] = []\n  \n  for i in 0..n {\n    match readLine() {\n      Some(word) => words.push(word)\n      None => break\n    }\n  }\n  \n  if words.len == 0 {\n    print(\"\")\n    return\n  }\n  \n  var prefix = \"\"\n  let first = words[0]\n  \n  for i in 0..first.len {\n    let char = first.charAt(i)\n    var all_match = true\n    \n    for word in words {\n      if i >= word.len || word.charAt(i) != char {\n        all_match = false\n        break\n      }\n    }\n    \n    if all_match {\n      prefix = prefix + char\n    } else {\n      break\n    }\n  }\n  \n  print(prefix)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "balanced-parens",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29747,
+    "out": 229
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2455,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  var stack: char[] = []\n  var valid = true\n  \n  for c in line.chars() {\n    match c {\n      '(' | '[' | '{' => stack.push(c)\n      ')' => {\n        if stack.len == 0 || stack.pop() != '(' {\n          valid = false\n        }\n      }\n      ']' => {\n        if stack.len == 0 || stack.pop() != '[' {\n          valid = false\n        }\n      }\n      '}' => {\n        if stack.len == 0 || stack.pop() != '{' {\n          valid = false\n        }\n      }\n      _ => {}\n    }\n  }\n  \n  if valid && stack.len == 0 {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "max-of-list",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29738,
+    "out": 92
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2534,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let numbers = line.split(\" \").map(s => parseInt(s.trim()).or(0))\n      match numbers.max() {\n        Some(m) => print(m)\n        None => {}\n      }\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "min-max",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29744,
+    "out": 106
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1890,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let numbers = line.split(\" \")\n        .map(s => parseInt(s.trim()).or(0))\n      let minVal = numbers.min().or(0)\n      let maxVal = numbers.max().or(0)\n      print(\"{minVal} {maxVal}\")\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "sort-ints",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29741,
+    "out": 101
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2415,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.split(\" \")\n      let nums = parts\n        .map(s => parseInt(s.trim()).or(0))\n      let sorted = nums.sort()\n      print(join(sorted.map(n => str(n)), \" \"))\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "sort-desc",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59715,
+    "out": 275
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1983,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.split(\" \")\n      var nums: int[] = []\n      for part in parts {\n        match parseInt(part.trim()) {\n          Some(n) => nums.push(n)\n          None => {}\n        }\n      }\n      nums = sort(nums, (a, b) => a > b)\n      print(join(nums.map(n => str(n)), \" \"))\n    }\n    None => {}\n  }\n}\n",
+     "feedback": "error: sort takes 1 argument(s), found 2\n  --> main.tin:12:14\n   |\n12 |       nums = sort(nums, (a, b) => a > b)\n   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n   = note: signature: sort(xs: T[])\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1822,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.split(\" \")\n      var nums: int[] = []\n      for part in parts {\n        match parseInt(part.trim()) {\n          Some(n) => nums.push(n)\n          None => {}\n        }\n      }\n      nums = sortBy(nums, (a, b) => a > b)\n      print(join(nums.map(n => str(n)), \" \"))\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "second-largest",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59730,
+    "out": 279
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1585,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  var nums: int[] = []\n  for part in parts {\n    match parseInt(part.trim()) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  \n  var distinct = setOf(nums)\n  var sorted = distinct.values() |> sort((a, b) => a > b)\n  \n  if sorted.len >= 2 {\n    print(sorted[1])\n  }\n}\n",
+     "feedback": "error: sort takes 1 argument(s), found 2\n  --> main.tin:13:16\n   |\n13 |   var sorted = distinct.values() |> sort((a, b) => a > b)\n   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n   = note: signature: sort(xs: T[])\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2287,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  var nums: int[] = []\n  for part in parts {\n    match parseInt(part.trim()) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  \n  var distinct = setOf(nums)\n  var sorted = distinct.values() |> sort\n  \n  if sorted.len >= 2 {\n    print(sorted[sorted.len - 2])\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-even",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29735,
+    "out": 97
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1450,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let numbers = line.split(\" \").map(s => parseInt(s.trim()).or(0))\n      let evenCount = numbers.filter(n => n % 2 == 0).len\n      print(evenCount)\n    }\n    None => print(0)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "dedupe-ordered",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29754,
+    "out": 147
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1911,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.split(\" \")\n      var seen: Set<string> = newSet()\n      var result: string[] = []\n      \n      for part in parts {\n        let trimmed = part.trim()\n        if !trimmed.isEmpty() && !seen.has(trimmed) {\n          seen.add(trimmed)\n          result.push(trimmed)\n        }\n      }\n      \n      print(join(result, \" \"))\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "running-sum",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29748,
+    "out": 131
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2144,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.split(\" \")\n      var sum = 0\n      var results: string[] = []\n      for part in parts {\n        match parseInt(part.trim()) {\n          Some(n) => {\n            sum += n\n            results.push(str(sum))\n          }\n          None => {}\n        }\n      }\n      print(join(results, \" \"))\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "rotate-left",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29771,
+    "out": 178
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3329,
+     "code": "fn main() {\n  let k = parseInt(input(\"\")).or(0)\n  let line = input(\"\")\n  let parts = line.split(\" \")\n  var nums: int[] = []\n  for part in parts {\n    match parseInt(part.trim()) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  \n  if nums.len == 0 {\n    print(\"\")\n    return\n  }\n  \n  let rotation = k % nums.len\n  let rotated = nums.slice(rotation, nums.len).concat(nums.slice(0, rotation))\n  \n  print(join(rotated.map(n => str(n)), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-list",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29740,
+    "out": 133
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1564,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.split(\" \")\n      var nums: int[] = []\n      for part in parts {\n        match parseInt(part.trim()) {\n          Some(n) => nums.push(n)\n          None => {}\n        }\n      }\n      nums = nums.reverse()\n      let result = join(nums.map(n => str(n)), \" \")\n      print(result)\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "max-subarray",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29761,
+    "out": 165
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2377,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.trim().split(\" \")\n  var nums: int[] = []\n  for part in parts {\n    match parseInt(part.trim()) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  \n  var maxSum = nums[0]\n  var currentSum = nums[0]\n  \n  for i in 1..nums.len {\n    currentSum = max(nums[i], currentSum + nums[i])\n    maxSum = max(maxSum, currentSum)\n  }\n  \n  print(maxSum)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "two-sum",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29780,
+    "out": 156
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2146,
+     "code": "fn main() {\n  let t = parseInt(readLine().or(\"0\")).or(0)\n  let nums = readLine().or(\"\").split(\" \").map(s => parseInt(s.trim()).or(0))\n  \n  var found = false\n  for j in 0..nums.len {\n    for i in 0..j {\n      if nums[i] + nums[j] == t {\n        print(\"{i} {j}\")\n        found = true\n        break\n      }\n    }\n    if found { break }\n  }\n  \n  if !found {\n    print(\"none\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "median",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29769,
+    "out": 192
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2186,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  var nums: int[] = []\n  for p in parts {\n    match parseInt(p) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  nums = sort(nums)\n  let len = nums.len\n  if len % 2 == 1 {\n    print(nums[len / 2])\n  } else {\n    let mid1 = nums[len / 2 - 1]\n    let mid2 = nums[len / 2]\n    let median = (float(mid1) + float(mid2)) / 2.0\n    print(\"{median:.1}\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "mode",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59895,
+    "out": 478
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 2980,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let numbers = line.split(\" \").map(s => parseInt(s.trim()).or(0))\n      var freq = newMap()\n      for n in numbers {\n        freq[n] = freq.get(n).or(0) + 1\n      }\n      \n      var maxCount = 0\n      var result = 0\n      for n, count in freq {\n        if count > maxCount || (count == maxCount && n < result) {\n          maxCount = count\n          result = n\n        }\n      }\n      print(result)\n    }\n    None => {}\n  }\n}\n",
+     "feedback": "error: cannot infer the type parameter K of newMap\n --> main.tin:5:18\n  |\n5 |       var freq = newMap()\n  |                  ^^^^^^^^\n  = note: nothing here says what K is; write the type where the result goes: `var m: Map<string, int> = newMap()`\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3341,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let numbers = line.split(\" \").map(s => parseInt(s.trim()).or(0))\n      var freq: Map<int, int> = newMap()\n      for n in numbers {\n        freq[n] = freq.get(n).or(0) + 1\n      }\n      \n      var maxCount = 0\n      var result = 0\n      for n, count in freq {\n        if count > maxCount || (count == maxCount && n < result) {\n          maxCount = count\n          result = n\n        }\n      }\n      print(result)\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "merge-sorted",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29757,
+    "out": 299
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2252,
+     "code": "fn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  \n  let nums1 = line1.split(\" \").filter(s => !s.isEmpty()).map(s => parseInt(s).or(0))\n  let nums2 = line2.split(\" \").filter(s => !s.isEmpty()).map(s => parseInt(s).or(0))\n  \n  var result: int[] = []\n  var i = 0\n  var j = 0\n  \n  while i < nums1.len && j < nums2.len {\n    if nums1[i] <= nums2[j] {\n      result.push(nums1[i])\n      i += 1\n    } else {\n      result.push(nums2[j])\n      j += 1\n    }\n  }\n  \n  while i < nums1.len {\n    result.push(nums1[i])\n    i += 1\n  }\n  \n  while j < nums2.len {\n    result.push(nums2[j])\n    j += 1\n  }\n  \n  print(join(result.map(n => str(n)), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "binary-search",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29758,
+    "out": 115
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1964,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let target = parseInt(readLine().or(\"\")).or(0)\n  \n  let numbers = line.split(\" \").map(s => parseInt(s.trim()).or(0))\n  \n  var result = -1\n  for i, n in numbers {\n    if n == target {\n      result = i\n      break\n    }\n  }\n  \n  print(result)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "chunk",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29776,
+    "out": 163
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1764,
+     "code": "fn main() {\n  let k = parseInt(readLine().or(\"\")).or(1)\n  let line = readLine().or(\"\")\n  let nums = line.split(\" \").filter(s => !s.isEmpty()).map(s => parseInt(s).or(0))\n  \n  var i = 0\n  while i < nums.len {\n    let end = min(i + k, nums.len)\n    var chunk: int[] = []\n    while i < end {\n      chunk.push(nums[i])\n      i += 1\n    }\n    print(join(chunk.map(n => str(n)), \" \"))\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "pairs-product",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29756,
+    "out": 151
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3356,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.split(\" \")\n      var nums: int[] = []\n      for part in parts {\n        match parseInt(part.trim()) {\n          Some(n) => nums.push(n)\n          None => {}\n        }\n      }\n      \n      var result = 0\n      for i in 0..nums.len {\n        result += nums[i] * nums[nums.len - 1 - i]\n      }\n      print(result)\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "missing-number",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 2,
+   "final": "wrong",
+   "tokens": {
+    "in": 59706,
+    "out": 324
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 3,
+     "total": 4,
+     "ms": 2831,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let n = parseInt(parts[0]).or(0)\n  \n  var seen: bool[] = filled(n + 1, false)\n  \n  for i in 1..parts.len {\n    match parseInt(parts[i]) {\n      Some(num) => seen[num] = true\n      None => {}\n    }\n  }\n  \n  for i in 0..n + 1 {\n    if !seen[i] {\n      print(i)\n      return\n    }\n  }\n}\n",
+     "feedback": "exit 1 on input:\n0 1\n\n\npanic: index 1 is out of bounds for an array of length 1 at line 10:20\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "wrong",
+     "passed": 3,
+     "total": 4,
+     "ms": 1710,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let n = parseInt(parts[0]).or(0)\n  \n  var seen: bool[] = filled(n + 1, false)\n  \n  for i in 1..parts.len {\n    match parseInt(parts[i]) {\n      Some(num) => if num >= 0 && num <= n { seen[num] = true }\n      None => {}\n    }\n  }\n  \n  for i in 0..n + 1 {\n    if !seen[i] {\n      print(i)\n      return\n    }\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "move-zeros",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29755,
+    "out": 198
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1966,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.trim().split(\" \")\n      var nonZeros: int[] = []\n      var zeroCount = 0\n      \n      for part in parts {\n        match parseInt(part.trim()) {\n          Some(n) => {\n            if n == 0 {\n              zeroCount += 1\n            } else {\n              nonZeros.push(n)\n            }\n          }\n          None => {}\n        }\n      }\n      \n      for i in 0..zeroCount {\n        nonZeros.push(0)\n      }\n      \n      print(join(nonZeros.map(n => str(n)), \" \"))\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "is-sorted",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29747,
+    "out": 157
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2842,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  var nums: int[] = []\n  for part in parts {\n    match parseInt(part.trim()) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  \n  var sorted = true\n  for i in 0..nums.len - 1 {\n    if nums[i] > nums[i + 1] {\n      sorted = false\n      break\n    }\n  }\n  \n  print(if sorted { \"yes\" } else { \"no\" })\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "longest-increasing-run",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29744,
+    "out": 167
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2051,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let nums = line.split(\" \").map(s => parseInt(s.trim()).or(0))\n      var maxLen = 1\n      var currentLen = 1\n      \n      for i in 1..nums.len {\n        if nums[i] > nums[i - 1] {\n          currentLen += 1\n          if currentLen > maxLen {\n            maxLen = currentLen\n          }\n        } else {\n          currentLen = 1\n        }\n      }\n      \n      print(maxLen)\n    }\n    None => print(0)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "matrix-transpose",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29769,
+    "out": 217
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2071,
+     "code": "fn main() {\n  let line = readLine().or(\"\").split(\" \")\n  let r = parseInt(line[0]).or(0)\n  let c = parseInt(line[1]).or(0)\n  \n  var matrix: int[][] = []\n  for i in 0..r {\n    let row_line = readLine().or(\"\").split(\" \")\n    var row: int[] = []\n    for j in 0..c {\n      row.push(parseInt(row_line[j]).or(0))\n    }\n    matrix.push(row)\n  }\n  \n  for j in 0..c {\n    var transposed_row: string[] = []\n    for i in 0..r {\n      transposed_row.push(str(matrix[i][j]))\n    }\n    print(join(transposed_row, \" \"))\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "matrix-diag-sum",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29766,
+    "out": 187
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2536,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  var grid: int[][] = []\n  \n  for i in 0..n {\n    let line = input(\"\").trim()\n    let nums = line.split(\" \")\n    var row: int[] = []\n    for numStr in nums {\n      row.push(parseInt(numStr).or(0))\n    }\n    grid.push(row)\n  }\n  \n  var sum = 0\n  for i in 0..n {\n    sum += grid[i][i]\n    if i != n - 1 - i {\n      sum += grid[i][n - 1 - i]\n    }\n  }\n  \n  print(sum)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "product-except-self",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29750,
+    "out": 197
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2512,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.split(\" \")\n      var nums: int[] = []\n      for part in parts {\n        match parseInt(part.trim()) {\n          Some(n) => nums.push(n)\n          None => {}\n        }\n      }\n      \n      var results: int[] = []\n      for i in 0..nums.len {\n        var product = 1\n        for j in 0..nums.len {\n          if i != j {\n            product = product * nums[j]\n          }\n        }\n        results.push(product)\n      }\n      \n      print(join(results.map(n => str(n)), \" \"))\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "word-freq",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 90256,
+    "out": 626
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1709,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let words = line.split(\" \")\n      var counts: Map<string, int> = newMap()\n      \n      for word in words {\n        if word.isEmpty() { continue }\n        let current = counts.get(word).or(0)\n        counts.set(word, current + 1)\n      }\n      \n      let entries = counts.entries()\n      let sorted = entries.sort((a, b) => {\n        if a.second != b.second {\n          a.second > b.second\n        } else {\n          a.first < b.first\n        }\n      })\n      \n      for entry in sorted {\n        print(\"{entry.first} {entry.second}\")\n      }\n    }\n    None => {}\n  }\n}\n",
+     "feedback": "error: sort takes 1 argument(s), found 2\n  --> main.tin:14:20\n   |\n14 |       let sorted = entries.sort((a, b) => {\n   |                    ^^^^^^^^^^^^^^^^^^^^^^^^\n   = note: signature: sort(xs: T[])\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1152,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let words = line.split(\" \")\n      var counts: Map<string, int> = newMap()\n      \n      for word in words {\n        if word.isEmpty() { continue }\n        let current = counts.get(word).or(0)\n        counts.set(word, current + 1)\n      }\n      \n      let entries = counts.entries()\n      let sorted = sortBy(entries, (a, b) => {\n        if a.second != b.second {\n          a.second > b.second\n        } else {\n          a.first < b.first\n        }\n      })\n      \n      for entry in sorted {\n        print(\"{entry.first} {entry.second}\")\n      }\n    }\n    None => {}\n  }\n}\n",
+     "feedback": "error: (string, int) has no field 'second'\n  --> main.tin:15:12\n   |\n15 |         if a.second != b.second {\n   |            ^^^^^^^^\n   = note: fields: 0, 1\n\nerror: (string, int) has no field 'first'\n  --> main.tin:23:17\n   |\n23 |         print(\"{entry.first} {entry.second}\")\n   |                 ^^^^^^^^^^^\n   = note: fields: 0, 1\n\n2 errors\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1720,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let words = line.split(\" \")\n      var counts: Map<string, int> = newMap()\n      \n      for word in words {\n        if word.isEmpty() { continue }\n        let current = counts.get(word).or(0)\n        counts.set(word, current + 1)\n      }\n      \n      let entries = counts.entries()\n      let sorted = sortBy(entries, (a, b) => {\n        if a.1 != b.1 {\n          a.1 > b.1\n        } else {\n          a.0 < b.0\n        }\n      })\n      \n      for entry in sorted {\n        print(\"{entry.0} {entry.1}\")\n      }\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "group-anagrams",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59981,
+    "out": 655
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 2311,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"0\")).or(0)\n  var words: string[] = []\n  for i in 0..n {\n    match readLine() {\n      Some(word) => words.push(word)\n      None => break\n    }\n  }\n  \n  var groups: (string[])[] = []\n  var used: bool[] = filled(n, false)\n  \n  for i in 0..n {\n    if used[i] { continue }\n    \n    let sorted_i = words[i].chars() |> sort |> fromChars\n    var group: string[] = [words[i]]\n    used[i] = true\n    \n    for j in (i + 1)..n {\n      if used[j] { continue }\n      let sorted_j = words[j].chars() |> sort |> fromChars\n      if sorted_i == sorted_j {\n        group.push(words[j])\n        used[j] = true\n      }\n    }\n    \n    group = sort(group)\n    groups.push(group)\n  }\n  \n  groups = sort(groups, (a, b) => a[0] < b[0])\n  \n  for group in groups {\n    print(join(group, \" \"))\n  }\n}\n",
+     "feedback": "error: sort takes 1 argument(s), found 2\n  --> main.tin:34:12\n   |\n34 |   groups = sort(groups, (a, b) => a[0] < b[0])\n   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n   = note: signature: sort(xs: T[])\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1919,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"0\")).or(0)\n  var words: string[] = []\n  for i in 0..n {\n    match readLine() {\n      Some(word) => words.push(word)\n      None => break\n    }\n  }\n  \n  var groups: (string[])[] = []\n  var used: bool[] = filled(n, false)\n  \n  for i in 0..n {\n    if used[i] { continue }\n    \n    let sorted_i = words[i].chars() |> sort |> fromChars\n    var group: string[] = [words[i]]\n    used[i] = true\n    \n    for j in (i + 1)..n {\n      if used[j] { continue }\n      let sorted_j = words[j].chars() |> sort |> fromChars\n      if sorted_i == sorted_j {\n        group.push(words[j])\n        used[j] = true\n      }\n    }\n    \n    group = sort(group)\n    groups.push(group)\n  }\n  \n  groups = sortBy(groups, (a, b) => a[0] < b[0])\n  \n  for group in groups {\n    print(join(group, \" \"))\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "isomorphic",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29755,
+    "out": 356
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2508,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.split(\" \")\n  if parts.len != 2 {\n    print(\"no\")\n    return\n  }\n  \n  let s1 = parts[0]\n  let s2 = parts[1]\n  \n  if s1.len != s2.len {\n    print(\"no\")\n    return\n  }\n  \n  var map1: Map<char, char> = newMap()\n  var map2: Map<char, char> = newMap()\n  \n  var valid = true\n  for i in 0..s1.len {\n    let c1 = s1.charAt(i).chars()[0]\n    let c2 = s2.charAt(i).chars()[0]\n    \n    match map1.get(c1) {\n      Some(mapped) => {\n        if mapped != c2 {\n          valid = false\n          break\n        }\n      }\n      None => {\n        map1.set(c1, c2)\n      }\n    }\n    \n    match map2.get(c2) {\n      Some(mapped) => {\n        if mapped != c1 {\n          valid = false\n          break\n        }\n      }\n      None => {\n        map2.set(c2, c1)\n      }\n    }\n  }\n  \n  print(if valid { \"yes\" } else { \"no\" })\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "majority",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59820,
+    "out": 524
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 8114,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.split(\" \")\n      let nums: int[] = []\n      for part in parts {\n        match parseInt(part.trim()) {\n          Some(n) => nums.push(n)\n          None => {}\n        }\n      }\n      \n      if nums.len == 0 {\n        print(\"none\")\n        return\n      }\n      \n      var counts = newMap<int, int>()\n      for n in nums {\n        counts[n] = counts.get(n).or(0) + 1\n      }\n      \n      let threshold = nums.len / 2\n      var candidate: Option<int> = None\n      \n      for num, count in counts {\n        if count > threshold {\n          candidate = Some(num)\n          break\n        }\n      }\n      \n      match candidate {\n        Some(n) => print(n)\n        None => print(\"none\")\n      }\n    }\n    None => print(\"none\")\n  }\n}\n",
+     "feedback": "error: unexpected ',' — expected a new line or ';' after this statement\n  --> main.tin:18:30\n   |\n18 |       var counts = newMap<int, int>()\n   |                              ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2381,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.split(\" \")\n      var nums: int[] = []\n      for part in parts {\n        match parseInt(part.trim()) {\n          Some(n) => nums.push(n)\n          None => {}\n        }\n      }\n      \n      if nums.len == 0 {\n        print(\"none\")\n        return\n      }\n      \n      var counts: Map<int, int> = newMap()\n      for n in nums {\n        counts[n] = counts.get(n).or(0) + 1\n      }\n      \n      let threshold = nums.len / 2\n      var candidate: Option<int> = None\n      \n      for num, count in counts {\n        if count > threshold {\n          candidate = Some(num)\n          break\n        }\n      }\n      \n      match candidate {\n        Some(n) => print(n)\n        None => print(\"none\")\n      }\n    }\n    None => print(\"none\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "char-histogram",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59770,
+    "out": 332
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1579,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  \n  var seen: Map<char, int> = newMap()\n  var order: char[] = []\n  \n  for c in line.chars() {\n    match seen.get(c) {\n      Some(count) => seen.set(c, count + 1)\n      None => {\n        seen.set(c, 1)\n        order.push(c)\n      }\n    }\n  }\n  \n  for c in order {\n    let count = seen.get(c).or(0)\n    print(\"{c} {repeat(\"*\", count)}\")\n  }\n}\n",
+     "feedback": "error: unknown function 'repeat'\n  --> main.tin:19:17\n   |\n19 |     print(\"{c} {repeat(\"*\", count)}\")\n   |                 ^^^^^^\n   = note: n copies of one value: `filled(n, x)`\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1704,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  \n  var seen: Map<char, int> = newMap()\n  var order: char[] = []\n  \n  for c in line.chars() {\n    match seen.get(c) {\n      Some(count) => seen.set(c, count + 1)\n      None => {\n        seen.set(c, 1)\n        order.push(c)\n      }\n    }\n  }\n  \n  for c in order {\n    let count = seen.get(c).or(0)\n    print(\"{c} {join(filled(count, \"*\"), \"\")}\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "unique-count",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 89801,
+    "out": 307
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1302,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let numbers = line.split(\" \").map(s => parseInt(s.trim()).or(0))\n      let seen = newSet()\n      for n in numbers {\n        seen.add(n)\n      }\n      print(seen.size)\n    }\n    None => {}\n  }\n}\n",
+     "feedback": "error: cannot infer the type parameter T of newSet\n --> main.tin:5:18\n  |\n5 |       let seen = newSet()\n  |                  ^^^^^^^^\n  = note: nothing here says what T is; write the type where the result goes: `let x: ... = newSet(...)`\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1402,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let numbers = line.split(\" \").map(s => parseInt(s.trim()).or(0))\n      var seen: Set<int> = newSet()\n      for n in numbers {\n        seen.add(n)\n      }\n      print(seen.size)\n    }\n    None => {}\n  }\n}\n",
+     "feedback": "error: Set<int> has no field 'size'\n --> main.tin:9:13\n  |\n9 |       print(seen.size)\n  |             ^^^^^^^^^\n  = note: 'size' is a method: call it, `seen.size()`\n  = fix: call size()\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1474,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let numbers = line.split(\" \").map(s => parseInt(s.trim()).or(0))\n      var seen: Set<int> = newSet()\n      for n in numbers {\n        seen.add(n)\n      }\n      print(seen.size())\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "intersection",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 90553,
+    "out": 660
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1749,
+     "code": "fn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  \n  let nums1 = line1.split(\" \").flatMap(s => parseInt(s.trim()))\n  let nums2 = line2.split(\" \").flatMap(s => parseInt(s.trim()))\n  \n  let set1 = setOf(nums1)\n  let set2 = setOf(nums2)\n  \n  let common = set1.intersect(set2)\n  let sorted = sort(common.values())\n  \n  if sorted.isEmpty() {\n    print(\"\")\n  } else {\n    print(join(sorted.map(n => \"{n}\"), \" \"))\n  }\n}\n",
+     "feedback": "error: cannot infer the type parameter U of flatMap\n --> main.tin:5:15\n  |\n5 |   let nums1 = line1.split(\" \").flatMap(s => parseInt(s.trim()))\n  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  = note: nothing here says what U is; write the type where the result goes: `let x: ... = flatMap(...)`\n\nerror: cannot infer the type parameter U of flatMap\n --> main.tin:6:15\n  |\n6 |   let nums2 = line2.split(\" \").flatMap(s => parseInt(s.trim()))\n  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  = note: nothing here says what U is; write the type where the result goes: `let x: ... = flatMap(...)`\n\n2 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1843,
+     "code": "fn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  \n  let nums1: int[] = line1.split(\" \").flatMap(s => parseInt(s.trim()))\n  let nums2: int[] = line2.split(\" \").flatMap(s => parseInt(s.trim()))\n  \n  let set1 = setOf(nums1)\n  let set2 = setOf(nums2)\n  \n  let common = set1.intersect(set2)\n  let sorted = sort(common.values())\n  \n  if sorted.isEmpty() {\n    print(\"\")\n  } else {\n    print(join(sorted.map(n => \"{n}\"), \" \"))\n  }\n}\n",
+     "feedback": "error: expected int[], found Option<int>\n --> main.tin:5:52\n  |\n5 |   let nums1: int[] = line1.split(\" \").flatMap(s => parseInt(s.trim()))\n  |                                                    ^^^^^^^^^^^^^^^^^^\n\nerror: expected int[], found Option<int>\n --> main.tin:6:52\n  |\n6 |   let nums2: int[] = line2.split(\" \").flatMap(s => parseInt(s.trim()))\n  |                                                    ^^^^^^^^^^^^^^^^^^\n\n2 errors\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1556,
+     "code": "fn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  \n  let nums1: int[] = line1.split(\" \").flatMap(s => match parseInt(s.trim()) { Some(n) => [n], None => [] })\n  let nums2: int[] = line2.split(\" \").flatMap(s => match parseInt(s.trim()) { Some(n) => [n], None => [] })\n  \n  let set1 = setOf(nums1)\n  let set2 = setOf(nums2)\n  \n  let common = set1.intersect(set2)\n  let sorted = sort(common.values())\n  \n  if sorted.isEmpty() {\n    print(\"\")\n  } else {\n    print(join(sorted.map(n => \"{n}\"), \" \"))\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "phonebook",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29764,
+    "out": 183
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1887,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"0\")).or(0)\n  var map: Map<string, int> = newMap()\n  \n  for i in 0..n {\n    let line = readLine().or(\"\")\n    let parts = line.split(\" \")\n    if parts.len >= 2 {\n      let name = parts[0]\n      match parseInt(parts[1]) {\n        Some(num) => map.set(name, num)\n        None => {}\n      }\n    }\n  }\n  \n  let query = readLine().or(\"\")\n  match map.get(query) {\n    Some(num) => print(num)\n    None => print(\"not found\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "letters-sorted-by-freq",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 3,
+   "final": "wrong",
+   "tokens": {
+    "in": 90110,
+    "out": 644
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1775,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      var counts = newMap<char, int>()\n      for c in line.chars() {\n        counts[c] = counts.get(c).or(0) + 1\n      }\n      \n      var entries: (char, int)[] = []\n      for c, count in counts {\n        entries.push((c, count))\n      }\n      \n      entries = entries.sort((a, b) => {\n        if a.1 != b.1 { a.1 > b.1 } else { a.0 < b.0 }\n      })\n      \n      var result = \"\"\n      for c, _ in entries {\n        result = result + str(c)\n      }\n      print(result)\n    }\n    None => {}\n  }\n}\n",
+     "feedback": "error: unexpected ',' — expected a new line or ';' after this statement\n --> main.tin:4:31\n  |\n4 |       var counts = newMap<char, int>()\n  |                               ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1619,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      var counts: Map<char, int> = newMap()\n      for c in line.chars() {\n        counts[c] = counts.get(c).or(0) + 1\n      }\n      \n      var entries: (char, int)[] = []\n      for c, count in counts {\n        entries.push((c, count))\n      }\n      \n      entries = entries.sort((a, b) => {\n        if a.1 != b.1 { a.1 > b.1 } else { a.0 < b.0 }\n      })\n      \n      var result = \"\"\n      for c, _ in entries {\n        result = result + str(c)\n      }\n      print(result)\n    }\n    None => {}\n  }\n}\n",
+     "feedback": "error: sort takes 1 argument(s), found 2\n  --> main.tin:14:17\n   |\n14 |       entries = entries.sort((a, b) => {\n   |                 ^^^^^^^^^^^^^^^^^^^^^^^^\n   = note: signature: sort(xs: T[])\n"
+    },
+    {
+     "round": 2,
+     "stage": "wrong",
+     "passed": 0,
+     "total": 3,
+     "ms": 2090,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      var counts: Map<char, int> = newMap()\n      for c in line.chars() {\n        counts[c] = counts.get(c).or(0) + 1\n      }\n      \n      var entries: (char, int)[] = []\n      for c, count in counts {\n        entries.push((c, count))\n      }\n      \n      entries = entries.sortBy((a, b) => {\n        if a.1 != b.1 { a.1 > b.1 } else { a.0 < b.0 }\n      })\n      \n      var result = \"\"\n      for c, _ in entries {\n        result = result + str(c)\n      }\n      print(result)\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "top-k",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 90191,
+    "out": 656
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1832,
+     "code": "fn main() {\n  let k = parseInt(readLine().or(\"\")).or(0)\n  let nums = readLine().or(\"\")\n    .split(\" \")\n    .map(s => parseInt(s.trim()).or(0))\n  \n  var freq = newMap<int, int>()\n  for n in nums {\n    freq[n] = freq.get(n).or(0) + 1\n  }\n  \n  let entries = freq.entries()\n  let sorted = entries.sort((a, b) => {\n    let cmp = b.1 - a.1\n    if cmp != 0 { cmp < 0 } else { a.0 < b.0 }\n  })\n  \n  let result = sorted.slice(0, k).map(e => str(e.0))\n  print(join(result, \" \"))\n}\n",
+     "feedback": "error: unexpected ',' — expected a new line or ';' after this statement\n --> main.tin:7:24\n  |\n7 |   var freq = newMap<int, int>()\n  |                        ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 2093,
+     "code": "fn main() {\n  let k = parseInt(readLine().or(\"\")).or(0)\n  let nums = readLine().or(\"\")\n    .split(\" \")\n    .map(s => parseInt(s.trim()).or(0))\n  \n  var freq: Map<int, int> = newMap()\n  for n in nums {\n    freq[n] = freq.get(n).or(0) + 1\n  }\n  \n  let entries = freq.entries()\n  let sorted = entries.sort((a, b) => {\n    let cmp = b.1 - a.1\n    if cmp != 0 { cmp < 0 } else { a.0 < b.0 }\n  })\n  \n  let result = sorted.slice(0, k).map(e => str(e.0))\n  print(join(result, \" \"))\n}\n",
+     "feedback": "error: sort takes 1 argument(s), found 2\n  --> main.tin:13:16\n   |\n13 |   let sorted = entries.sort((a, b) => {\n   |                ^^^^^^^^^^^^^^^^^^^^^^^^\n   = note: signature: sort(xs: T[])\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2815,
+     "code": "fn main() {\n  let k = parseInt(readLine().or(\"\")).or(0)\n  let nums = readLine().or(\"\")\n    .split(\" \")\n    .map(s => parseInt(s.trim()).or(0))\n  \n  var freq: Map<int, int> = newMap()\n  for n in nums {\n    freq[n] = freq.get(n).or(0) + 1\n  }\n  \n  let entries = freq.entries()\n  let sorted = entries.sortBy((a, b) => {\n    let cmp = b.1 - a.1\n    if cmp != 0 { cmp < 0 } else { a.0 < b.0 }\n  })\n  \n  let result = sorted.slice(0, k).map(e => str(e.0))\n  print(join(result, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "csv-sum-column",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29759,
+    "out": 196
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1719,
+     "code": "fn main() {\n  let headerLine = readLine().or(\"\")\n  let headers = headerLine.split(\",\")\n  \n  var amountIndex = -1\n  for i, header in headers {\n    if header == \"amount\" {\n      amountIndex = i\n      break\n    }\n  }\n  \n  var total = 0\n  while true {\n    match readLine() {\n      Some(line) => {\n        let fields = line.split(\",\")\n        if amountIndex >= 0 && amountIndex < fields.len {\n          match parseInt(fields[amountIndex].trim()) {\n            Some(n) => total += n\n            None => {}\n          }\n        }\n      }\n      None => break\n    }\n  }\n  \n  print(total)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "parse-time",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29741,
+    "out": 108
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1466,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\":\")\n  \n  let hours = parseInt(parts[0]).or(0)\n  let minutes = parseInt(parts[1]).or(0)\n  let seconds = parseInt(parts[2]).or(0)\n  \n  let total = hours * 3600 + minutes * 60 + seconds\n  print(total)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "format-seconds",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29753,
+    "out": 87
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1819,
+     "code": "fn main() {\n  let n = readLine().or(\"0\") |> parseInt |> Option.unwrap\n  let hours = n / 3600\n  let minutes = (n % 3600) / 60\n  let seconds = n % 60\n  print(\"{hours:02}:{minutes:02}:{seconds:02}\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "kv-parse",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 3,
+   "final": "wrong",
+   "tokens": {
+    "in": 89971,
+    "out": 446
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1471,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      var pairs: (string, string)[] = []\n      for part in line.split(\";\") {\n        match part.split(\"=\") {\n          [key, value] => pairs.push((key, value))\n          _ => {}\n        }\n      }\n      pairs = pairs.sort((a, b) => a.0 < b.0)\n      for key, value in pairs {\n        print(\"{key}: {value}\")\n      }\n    }\n    None => {}\n  }\n}\n",
+     "feedback": "error: expected a pattern, found '['\n --> main.tin:7:11\n  |\n7 |           [key, value] => pairs.push((key, value))\n  |           ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1853,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      var pairs: (string, string)[] = []\n      for part in line.split(\";\") {\n        let parts = part.split(\"=\")\n        if parts.len == 2 {\n          pairs.push((parts[0], parts[1]))\n        }\n      }\n      pairs = pairs.sort((a, b) => a.0 < b.0)\n      for key, value in pairs {\n        print(\"{key}: {value}\")\n      }\n    }\n    None => {}\n  }\n}\n",
+     "feedback": "error: sort takes 1 argument(s), found 2\n  --> main.tin:11:15\n   |\n11 |       pairs = pairs.sort((a, b) => a.0 < b.0)\n   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n   = note: signature: sort(xs: T[])\n"
+    },
+    {
+     "round": 2,
+     "stage": "wrong",
+     "passed": 0,
+     "total": 3,
+     "ms": 1598,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      var pairs: (string, string)[] = []\n      for part in line.split(\";\") {\n        let parts = part.split(\"=\")\n        if parts.len == 2 {\n          pairs.push((parts[0], parts[1]))\n        }\n      }\n      pairs = pairs.sortBy((a, b) => a.0 < b.0)\n      for key, value in pairs {\n        print(\"{key}: {value}\")\n      }\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "ipv4-valid",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29766,
+    "out": 308
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2370,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      if isValidIPv4(line) {\n        print(\"yes\")\n      } else {\n        print(\"no\")\n      }\n    }\n    None => print(\"no\")\n  }\n}\n\nfn isValidIPv4(s: string): bool {\n  let parts = s.split(\".\")\n  if parts.len != 4 {\n    return false\n  }\n  \n  for part in parts {\n    if !isValidIPv4Part(part) {\n      return false\n    }\n  }\n  \n  true\n}\n\nfn isValidIPv4Part(s: string): bool {\n  if s.isEmpty() {\n    return false\n  }\n  \n  if s.len > 3 {\n    return false\n  }\n  \n  if s.len > 1 && s.charAt(0) == \"0\" {\n    return false\n  }\n  \n  for c in s.chars() {\n    if !c.isDigit() {\n      return false\n    }\n  }\n  \n  match parseInt(s) {\n    Some(n) => n >= 0 && n <= 255\n    None => false\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "eval-rpn",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29750,
+    "out": 246
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2233,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let tokens = line.trim().split(\" \")\n      var stack: int[] = []\n      \n      for token in tokens {\n        if token == \"+\" {\n          let b = stack.pop()\n          let a = stack.pop()\n          stack.push(a + b)\n        } else if token == \"-\" {\n          let b = stack.pop()\n          let a = stack.pop()\n          stack.push(a - b)\n        } else if token == \"*\" {\n          let b = stack.pop()\n          let a = stack.pop()\n          stack.push(a * b)\n        } else {\n          match parseInt(token) {\n            Some(n) => stack.push(n)\n            None => {}\n          }\n        }\n      }\n      \n      if stack.len > 0 {\n        print(stack[0])\n      }\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "simple-calc",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29768,
+    "out": 253
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2391,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      let parts = line.trim().split(\" \")\n      if parts.len != 3 {\n        print(\"error\")\n        return\n      }\n      let a = parseInt(parts[0])\n      let b = parseInt(parts[2])\n      let op = parts[1]\n      \n      match (a, b) {\n        (Some(aVal), Some(bVal)) => {\n          match op {\n            \"+\" => print(aVal + bVal)\n            \"-\" => print(aVal - bVal)\n            \"*\" => print(aVal * bVal)\n            \"/\" => {\n              if bVal == 0 {\n                print(\"error\")\n              } else {\n                print(int(float(aVal) / float(bVal)))\n              }\n            }\n            _ => print(\"error\")\n          }\n        }\n        _ => print(\"error\")\n      }\n    }\n    None => print(\"error\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "grade-letter",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29778,
+    "out": 183
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1934,
+     "code": "fn main() {\n  while true {\n    match readLine() {\n      Some(line) => {\n        let parts = line.split(\" \")\n        if parts.len >= 2 {\n          let name = parts[0]\n          let score = parseInt(parts[1]).or(0)\n          let letter = if score >= 90 {\n            \"A\"\n          } else if score >= 80 {\n            \"B\"\n          } else if score >= 70 {\n            \"C\"\n          } else if score >= 60 {\n            \"D\"\n          } else {\n            \"F\"\n          }\n          print(\"{name} {letter}\")\n        }\n      }\n      None => break\n    }\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "bank-balance",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29762,
+    "out": 152
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1662,
+     "code": "fn main() {\n  var balance = 0\n  while true {\n    match readLine() {\n      Some(line) => {\n        let parts = line.split(\" \")\n        if parts.len >= 2 {\n          let command = parts[0]\n          let amount = parseInt(parts[1]).or(0)\n          if command == \"deposit\" {\n            balance += amount\n          } else if command == \"withdraw\" {\n            if balance >= amount {\n              balance -= amount\n            }\n          }\n        }\n      }\n      None => break\n    }\n  }\n  print(balance)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "roman-to-int",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29743,
+    "out": 276
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 3442,
+     "code": "fn main() {\n  match readLine() {\n    Some(roman) => print(romanToInt(roman.trim()))\n    None => {}\n  }\n}\n\nfn romanToInt(s: string): int {\n  let values = mapOf([\n    (\"I\", 1),\n    (\"V\", 5),\n    (\"X\", 10),\n    (\"L\", 50),\n    (\"C\", 100),\n    (\"D\", 500),\n    (\"M\", 1000)\n  ])\n  \n  let chars = s.chars()\n  var result = 0\n  var i = 0\n  \n  while i < chars.len {\n    let current = values[str(chars[i])]\n    \n    if i + 1 < chars.len {\n      let next = values[str(chars[i + 1])]\n      if current < next {\n        result += next - current\n        i += 2\n      } else {\n        result += current\n        i += 1\n      }\n    } else {\n      result += current\n      i += 1\n    }\n  }\n  \n  result\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "int-to-roman",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29734,
+    "out": 249
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 4527,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      match parseInt(line.trim()) {\n        Some(n) => print(toRoman(n))\n        None => {}\n      }\n    }\n    None => {}\n  }\n}\n\nfn toRoman(n: int): string {\n  let values = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1]\n  let numerals = [\"M\", \"CM\", \"D\", \"CD\", \"C\", \"XC\", \"L\", \"XL\", \"X\", \"IX\", \"V\", \"IV\", \"I\"]\n  \n  var result = \"\"\n  var num = n\n  \n  for i in 0..values.len {\n    while num >= values[i] {\n      result = result + numerals[i]\n      num = num - values[i]\n    }\n  }\n  \n  result\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "fizzbuzz-n",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29799,
+    "out": 130
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 5285,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"\")).or(0)\n  for i in 1..n+1 {\n    if i % 15 == 0 {\n      print(\"FizzBuzz\")\n    } else if i % 3 == 0 {\n      print(\"Fizz\")\n    } else if i % 5 == 0 {\n      print(\"Buzz\")\n    } else {\n      print(str(i))\n    }\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "pascal-row",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29748,
+    "out": 162
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 4133,
+     "code": "fn main() {\n  let n_str = readLine().or(\"\")\n  let n = parseInt(n_str.trim()).or(0)\n  \n  var row: int[] = [1]\n  \n  for i in 0..n {\n    var next_row: int[] = [1]\n    for j in 0..(row.len - 1) {\n      next_row.push(row[j] + row[j + 1])\n    }\n    next_row.push(1)\n    row = next_row\n  }\n  \n  print(join(row.map(x => str(x)), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "triangle-stars",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29742,
+    "out": 95
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 4501,
+     "code": "fn main() {\n  match readLine() {\n    Some(line) => {\n      match parseInt(line.trim()) {\n        Some(n) => {\n          for i in 1..n+1 {\n            print(\"*\".repeat(i))\n          }\n        }\n        None => {}\n      }\n    }\n    None => {}\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "climb-stairs",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 59686,
+    "out": 284
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 3,
+     "total": 4,
+     "ms": 2421,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"\")).or(0)\n  \n  if n <= 0 {\n    print(0)\n    return\n  }\n  \n  if n == 1 {\n    print(1)\n    return\n  }\n  \n  var prev = 1\n  var curr = 1\n  \n  for i in 2..n + 1 {\n    let next = prev + curr\n    prev = curr\n    curr = next\n  }\n  \n  print(curr)\n}\n",
+     "feedback": "exit 1 on input:\n80\n\n\npanic: integer overflow at line 18:16\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3680,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"\")).or(0)\n  \n  if n <= 0 {\n    print(0)\n    return\n  }\n  \n  if n == 1 {\n    print(1)\n    return\n  }\n  \n  var prev: i64 = 1\n  var curr: i64 = 1\n  \n  for i in 2..n + 1 {\n    let next = prev + curr\n    prev = curr\n    curr = next\n  }\n  \n  print(curr)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "coin-change",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29760,
+    "out": 209
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3264,
+     "code": "fn main() {\n  let amount = parseInt(input(\"\")).or(0)\n  let coinStr = input(\"\")\n  let coins = coinStr.split(\" \").map(s => parseInt(s.trim()).or(0))\n  \n  var dp: int[] = filled(amount + 1, 999999)\n  dp[0] = 0\n  \n  for i in 1..amount + 1 {\n    for coin in coins {\n      if coin > 0 && coin <= i && dp[i - coin] != 999999 {\n        dp[i] = min(dp[i], dp[i - coin] + 1)\n      }\n    }\n  }\n  \n  if dp[amount] == 999999 {\n    print(-1)\n  } else {\n    print(dp[amount])\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "lcs-length",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29739,
+    "out": 292
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 3902,
+     "code": "fn lcs(s1: string, s2: string): int {\n  let m = s1.len\n  let n = s2.len\n  var dp: int[][] = []\n  for i in 0..m + 1 {\n    var row: int[] = []\n    for j in 0..n + 1 {\n      row.push(0)\n    }\n    dp.push(row)\n  }\n  \n  for i in 1..m + 1 {\n    for j in 1..n + 1 {\n      if s1.byteAt(i - 1) == s2.byteAt(j - 1) {\n        dp[i][j] = dp[i - 1][j - 1] + 1\n      } else {\n        dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])\n      }\n    }\n  }\n  \n  dp[m][n]\n}\n\nfn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  print(lcs(line1, line2))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "edit-distance",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 29738,
+    "out": 338
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 4026,
+     "code": "fn levenshtein(s1: string, s2: string): int {\n  let m = s1.len\n  let n = s2.len\n  \n  var dp: int[][] = []\n  for i in 0..m+1 {\n    dp.push(filled(n+1, 0))\n  }\n  \n  for i in 0..m+1 {\n    dp[i][0] = i\n  }\n  for j in 0..n+1 {\n    dp[0][j] = j\n  }\n  \n  for i in 1..m+1 {\n    for j in 1..n+1 {\n      let c1 = s1.charAt(i-1)\n      let c2 = s2.charAt(j-1)\n      let cost = if c1 == c2 { 0 } else { 1 }\n      dp[i][j] = min(min(dp[i-1][j] + 1, dp[i][j-1] + 1), dp[i-1][j-1] + cost)\n    }\n  }\n  \n  dp[m][n]\n}\n\nfn main() {\n  let s1 = readLine().or(\"\")\n  let s2 = readLine().or(\"\")\n  print(levenshtein(s1, s2))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "grid-paths",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 90166,
+    "out": 742
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 0,
+     "total": 4,
+     "ms": 3752,
+     "code": "fn main() {\n  let r = parseInt(input(\"\").split(\" \")[0]).or(0)\n  let c = parseInt(input(\"\").split(\" \")[1]).or(0)\n  \n  var dp: int[][] = []\n  for i in 0..r {\n    dp.push(filled(1, c))\n  }\n  \n  for i in 0..r {\n    for j in 0..c {\n      if i > 0 && j > 0 {\n        dp[i][j] = dp[i-1][j] + dp[i][j-1]\n      } else if i > 0 {\n        dp[i][j] = dp[i-1][j]\n      } else if j > 0 {\n        dp[i][j] = dp[i][j-1]\n      }\n    }\n  }\n  \n  print(dp[r-1][c-1])\n}\n",
+     "feedback": "exit 1 on input:\n1 1\n\n\npanic: index 1 is out of bounds for an array of length 1 at line 3:20\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "runtime",
+     "passed": 1,
+     "total": 4,
+     "ms": 2391,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.split(\" \")\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  \n  var dp: int[][] = []\n  for i in 0..r {\n    dp.push(filled(1, c))\n  }\n  \n  for i in 0..r {\n    for j in 0..c {\n      if i > 0 && j > 0 {\n        dp[i][j] = dp[i-1][j] + dp[i][j-1]\n      } else if i > 0 {\n        dp[i][j] = dp[i-1][j]\n      } else if j > 0 {\n        dp[i][j] = dp[i][j-1]\n      }\n    }\n  }\n  \n  print(dp[r-1][c-1])\n}\n",
+     "feedback": "exit 1 on input:\n2 2\n\n\npanic: index 1 is out of bounds for an array of length 1 at line 19:9\n  in main\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2698,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.split(\" \")\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  \n  var dp: int[][] = []\n  for i in 0..r {\n    var row: int[] = []\n    for j in 0..c {\n      row.push(1)\n    }\n    dp.push(row)\n  }\n  \n  for i in 0..r {\n    for j in 0..c {\n      if i > 0 && j > 0 {\n        dp[i][j] = dp[i-1][j] + dp[i][j-1]\n      } else if i > 0 {\n        dp[i][j] = dp[i-1][j]\n      } else if j > 0 {\n        dp[i][j] = dp[i][j-1]\n      }\n    }\n  }\n  \n  print(dp[r-1][c-1])\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "bfs-grid",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 4,
+   "final": "pass",
+   "tokens": {
+    "in": 122679,
+    "out": 1924
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 3814,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  \n  var grid: string[] = []\n  for i in 0..r {\n    match readLine() {\n      Some(l) => grid.push(l)\n      None => break\n    }\n  }\n  \n  let result = bfs(grid, r, c)\n  print(result)\n}\n\nfn bfs(grid: string[], r: int, c: int): int {\n  if r == 0 || c == 0 {\n    return -1\n  }\n  \n  let start = (0, 0)\n  let end = (r - 1, c - 1)\n  \n  var queue: (int, int, int)[] = []\n  var visited: (int, int)[] = []\n  \n  queue.push((0, 0, 0))\n  visited.push((0, 0))\n  \n  let dirs = [(0, 1), (0, -1), (1, 0), (-1, 0)]\n  \n  while !queue.isEmpty() {\n    let (row, col, dist) = queue.pop() ?: (0, 0, 0)\n    \n    if row == r - 1 && col == c - 1 {\n      return dist\n    }\n    \n    for (dr, dc) in dirs {\n      let nr = row + dr\n      let nc = col + dc\n      \n      if nr >= 0 && nr < r && nc >= 0 && nc < c {\n        if grid[nr].charAt(nc) == \".\" {\n          if !visited.contains((nr, nc)) {\n            visited.push((nr, nc))\n            queue.push((nr, nc, dist + 1))\n          }\n        }\n      }\n    }\n  }\n  \n  -1\n}\n",
+     "feedback": "error: Tin has no `?:`: the fallback for an Option is `o.or(x)`\n  --> main.tin:36:40\n   |\n36 |     let (row, col, dist) = queue.pop() ?: (0, 0, 0)\n   |                                        ^^\n   = note: for a Result it is `r.or(x)` too; `?` alone returns the None or Err to the caller\n   = fix: use .or(...)\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 2197,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  \n  var grid: string[] = []\n  for i in 0..r {\n    match readLine() {\n      Some(l) => grid.push(l)\n      None => break\n    }\n  }\n  \n  let result = bfs(grid, r, c)\n  print(result)\n}\n\nfn bfs(grid: string[], r: int, c: int): int {\n  if r == 0 || c == 0 {\n    return -1\n  }\n  \n  var queue: (int, int, int)[] = []\n  var visited: (int, int)[] = []\n  \n  queue.push((0, 0, 0))\n  visited.push((0, 0))\n  \n  let dirs = [(0, 1), (0, -1), (1, 0), (-1, 0)]\n  \n  while !queue.isEmpty() {\n    match queue.pop() {\n      Some((row, col, dist)) => {\n        if row == r - 1 && col == c - 1 {\n          return dist\n        }\n        \n        for (dr, dc) in dirs {\n          let nr = row + dr\n          let nc = col + dc\n          \n          if nr >= 0 && nr < r && nc >= 0 && nc < c {\n            if grid[nr].charAt(nc) == \".\" {\n              if !visited.contains((nr, nc)) {\n                visited.push((nr, nc))\n                queue.push((nr, nc, dist + 1))\n              }\n            }\n          }\n        }\n      }\n      None => break\n    }\n  }\n  \n  -1\n}\n",
+     "feedback": "error: cannot match a variant against (int, int, int)\n  --> main.tin:34:7\n   |\n34 |       Some((row, col, dist)) => {\n   |       ^^^^^^^^^^^^^^^^^^^^^^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 2242,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  \n  var grid: string[] = []\n  for i in 0..r {\n    match readLine() {\n      Some(l) => grid.push(l)\n      None => break\n    }\n  }\n  \n  let result = bfs(grid, r, c)\n  print(result)\n}\n\nfn bfs(grid: string[], r: int, c: int): int {\n  if r == 0 || c == 0 {\n    return -1\n  }\n  \n  var queue: (int, int, int)[] = []\n  var visited: (int, int)[] = []\n  \n  queue.push((0, 0, 0))\n  visited.push((0, 0))\n  \n  let dirs = [(0, 1), (0, -1), (1, 0), (-1, 0)]\n  \n  while !queue.isEmpty() {\n    let item = queue.pop()\n    match item {\n      Some(t) => {\n        let row = t.0\n        let col = t.1\n        let dist = t.2\n        \n        if row == r - 1 && col == c - 1 {\n          return dist\n        }\n        \n        for (dr, dc) in dirs {\n          let nr = row + dr\n          let nc = col + dc\n          \n          if nr >= 0 && nr < r && nc >= 0 && nc < c {\n            if grid[nr].charAt(nc) == \".\" {\n              if !visited.contains((nr, nc)) {\n                visited.push((nr, nc))\n                queue.push((nr, nc, dist + 1))\n              }\n            }\n          }\n        }\n      }\n      None => break\n    }\n  }\n  \n  -1\n}\n",
+     "feedback": "error: cannot match a variant against (int, int, int)\n  --> main.tin:35:7\n   |\n35 |       Some(t) => {\n   |       ^^^^^^^\n"
+    },
+    {
+     "round": 3,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 6901,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  \n  var grid: string[] = []\n  for i in 0..r {\n    match readLine() {\n      Some(l) => grid.push(l)\n      None => break\n    }\n  }\n  \n  let result = bfs(grid, r, c)\n  print(result)\n}\n\nfn bfs(grid: string[], r: int, c: int): int {\n  if r == 0 || c == 0 {\n    return -1\n  }\n  \n  var queue: (int, int, int)[] = []\n  var visited: (int, int)[] = []\n  \n  queue.push((0, 0, 0))\n  visited.push((0, 0))\n  \n  let dirs = [(0, 1), (0, -1), (1, 0), (-1, 0)]\n  \n  while queue.len > 0 {\n    let item = queue.pop()\n    let row = item.0\n    let col = item.1\n    let dist = item.2\n    \n    if row == r - 1 && col == c - 1 {\n      return dist\n    }\n    \n    for (dr, dc) in dirs {\n      let nr = row + dr\n      let nc = col + dc\n      \n      if nr >= 0 && nr < r && nc >= 0 && nc < c {\n        if grid[nr].charAt(nc) == \".\" {\n          if !visited.contains((nr, nc)) {\n            visited.push((nr, nc))\n            queue.push((nr, nc, dist + 1))\n          }\n        }\n      }\n    }\n  }\n  \n  -1\n}\n"
+    }
+   ]
+  }
+ ]
+}

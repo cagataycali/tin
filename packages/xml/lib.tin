@@ -1,0 +1,251 @@
+// Reading and writing XML: feeds, sitemaps, SOAP-ish APIs, robot descriptions (URDF, MJCF). A small non-validating
+// reader: elements, attributes, text, CDATA and the five entities plus &#n;. A DOCTYPE is skipped and no entity it
+// declares is expanded, so there is no external fetch and no expansion bomb. Pure: no capabilities.
+
+/// `text` is the element's own text (and CDATA), joined; children are its elements in order.
+type Node = { name: string, attrs: (string, string)[], children: Node[], text: string }
+
+type XmlReader = { s: string, at: int }
+
+fn isBlank(c: int): bool => c == 32 || c == 10 || c == 9 || c == 13
+
+fn isNameByte(c: int): bool => !(isBlank(c) || c == 47 || c == 62 || c == 61 || c == 60 || c == 34 || c == 39 || c == 38)
+
+fn XmlReader.has(r: XmlReader, prefix: string): bool => r.at + prefix.len <= r.s.len && r.s.slice(r.at, r.at + prefix.len) == prefix
+
+/// Move past the next `end`; the text before it.
+fn XmlReader.until(r: inout XmlReader, end: string): Result<string, string> {
+  var i = r.at
+  let first = end.byteAt(0)
+  while i + end.len <= r.s.len {
+    if r.s.byteAt(i) == first && r.s.slice(i, i + end.len) == end {
+      let out = r.s.slice(r.at, i)
+      r.at = i + end.len
+      return Ok(out)
+    }
+    i += 1
+  }
+  Err("xml: {jsonQuote(end)} is missing after byte {r.at}")
+}
+
+fn XmlReader.blanks(r: inout XmlReader) { while r.at < r.s.len && isBlank(r.s.byteAt(r.at)) { r.at += 1 } }
+
+fn XmlReader.name(r: inout XmlReader): Result<string, string> {
+  let from = r.at
+  while r.at < r.s.len && isNameByte(r.s.byteAt(r.at)) { r.at += 1 }
+  if r.at == from { return Err("xml: a name is missing at byte {from}") }
+  Ok(r.s.slice(from, r.at))
+}
+
+/// The UTF-8 text of a code point.
+fn codePoint(n: int): string {
+  let b = if n < 128 { [n] } else if n < 2048 { [192 + n / 64, 128 + n % 64] } else if n < 65536 { [224 + n / 4096, 128 + n / 64 % 64, 128 + n % 64] } else { [240 + n / 262144, 128 + n / 4096 % 64, 128 + n / 64 % 64, 128 + n % 64] }
+  bytesOf(b).textLossy()
+}
+
+fn entity(name: string): Option<string> {
+  if name == "lt" { return Some("<") }
+  if name == "gt" { return Some(">") }
+  if name == "amp" { return Some("&") }
+  if name == "quot" { return Some("\"") }
+  if name == "apos" { return Some("'") }
+  if !name.startsWith("#") || name.len < 2 || name.len > 9 { return None }
+  let hex = name.startsWith("#x")
+  var n = 0
+  let from = if hex { 2 } else { 1 }
+  if from >= name.len { return None }
+  for i in from..name.len {
+    let c = name.byteAt(i)
+    let d = if c >= 48 && c <= 57 { c - 48 } else if hex && c >= 97 && c <= 102 { c - 87 } else if hex && c >= 65 && c <= 70 { c - 55 } else { -1 }
+    if d < 0 { return None }
+    n = n * (if hex { 16 } else { 10 }) + d
+    if n > 1114111 { return None }
+  }
+  if n == 0 || (n >= 55296 && n <= 57343) { None } else { Some(codePoint(n)) }
+}
+
+/// The text with its entities replaced; one that is not known stays as written.
+fn unescape(s: string): string {
+  let parts = s.split("&")
+  var out = [parts[0]]
+  for i in 1..parts.len {
+    let p = parts[i]
+    let semi = p.indexOf(";")
+    let found = if semi > 0 && semi <= 9 { entity(p.slice(0, semi)) } else { None }
+    match found {
+      Some(c) => {
+        out.push(c)
+        out.push(p.slice(semi + 1, p.len))
+      }
+      None => out.push("&" + p)
+    }
+  }
+  join(out, "")
+}
+
+fn escape(s: string): string => s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+/// Skip declarations, comments and processing instructions; whether one was skipped.
+fn XmlReader.skipMisc(r: inout XmlReader): Result<bool, string> {
+  if r.has("<!--") {
+    r.at += 4
+    r.until("-->")?
+    return Ok(true)
+  }
+  if r.has("<?") {
+    r.until("?>")?
+    return Ok(true)
+  }
+  if r.has("<!DOCTYPE") {
+    var depth = 0
+    while r.at < r.s.len {
+      let c = r.s.byteAt(r.at)
+      r.at += 1
+      if c == 91 { depth += 1 } else if c == 93 { depth -= 1 } else if c == 62 && depth <= 0 { return Ok(true) }
+    }
+    return Err("xml: the DOCTYPE does not end")
+  }
+  Ok(false)
+}
+
+fn XmlReader.element(r: inout XmlReader, depth: int): Result<Node, string> {
+  if depth > 100 { return Err("xml: elements nested more than 100 deep") }
+  r.at += 1
+  let name = r.name()?
+  var attrs: (string, string)[] = []
+  while true {
+    r.blanks()
+    if r.has("/>") {
+      r.at += 2
+      return Ok(Node { name, attrs, children: [], text: "" })
+    }
+    if r.has(">") {
+      r.at += 1
+      break
+    }
+    if r.at >= r.s.len { return Err("xml: <{name}> does not end") }
+    let key = r.name()?
+    r.blanks()
+    if !r.has("=") { return Err("xml: the attribute {key} of <{name}> has no value") }
+    r.at += 1
+    r.blanks()
+    let quote = if r.has("\"") { "\"" } else if r.has("'") { "'" } else { return Err("xml: the value of {key} in <{name}> needs quotes") }
+    r.at += 1
+    let value = unescape(r.until(quote)?)
+    for a in attrs { if a.0 == key { return Err("xml: <{name}> has the attribute {key} twice") } }
+    attrs.push((key, value))
+  }
+  var children: Node[] = []
+  var text: string[] = []
+  while true {
+    if r.at >= r.s.len { return Err("xml: <{name}> is not closed") }
+    if r.has("</") {
+      r.at += 2
+      let close = r.until(">")?.trimEnd()
+      if close != name { return Err("xml: <{name}> is closed by </{close}>") }
+      return Ok(Node { name, attrs, children, text: join(text, "") })
+    }
+    if r.has("<![CDATA[") {
+      r.at += 9
+      text.push(r.until("]]>")?)
+    } else if r.skipMisc()? {
+      continue
+    } else if r.has("<") {
+      children.push(r.element(depth + 1)?)
+    } else {
+      let from = r.at
+      while r.at < r.s.len && r.s.byteAt(r.at) != 60 { r.at += 1 }
+      let t = r.s.slice(from, r.at)
+      // the line breaks between elements are not text
+      if t.trim() != "" { text.push(unescape(t)) }
+    }
+  }
+  Err("xml: unreachable")
+}
+
+/// The document's root element.
+fn parse(source: string): Result<Node, string> {
+  var r = XmlReader { s: source, at: if source.startsWith("\u{feff}") { 3 } else { 0 } }
+  while true {
+    r.blanks()
+    if !r.skipMisc()? { break }
+  }
+  if !r.has("<") { return Err("xml: no element found") }
+  let root = r.element(0)?
+  while true {
+    r.blanks()
+    if !r.skipMisc()? { break }
+  }
+  if r.at < r.s.len { return Err("xml: more after </{root.name}>") }
+  Ok(root)
+}
+
+fn Node.attr(n: Node, name: string): Option<string> {
+  for a in n.attrs { if a.0 == name { return Some(a.1) } }
+  None
+}
+
+/// The first child element with this name.
+fn Node.child(n: Node, name: string): Option<Node> {
+  for c in n.children { if c.name == name { return Some(c) } }
+  None
+}
+
+/// Every child element with this name.
+fn Node.all(n: Node, name: string): Node[] {
+  var out: Node[] = []
+  for c in n.children { if c.name == name { out.push(c) } }
+  out
+}
+
+/// The text of the child with this name, "" when there is none.
+fn Node.childText(n: Node, name: string): string => match n.child(name) {
+  Some(c) => c.text
+  None => ""
+}
+
+/// The element as XML: text before children, values escaped. Names are written as they are.
+fn Node.write(n: Node): string {
+  var out = ["<{n.name}"]
+  for a in n.attrs { out.push(" {a.0}=\"{escape(a.1)}\"") }
+  if n.text == "" && n.children.len == 0 {
+    out.push("/>")
+  } else {
+    out.push(">")
+    out.push(escape(n.text))
+    for c in n.children { out.push(c.write()) }
+    out.push("</{n.name}>")
+  }
+  join(out, "")
+}
+
+test "a feed" {
+  let doc = parse("<?xml version=\"1.0\"?>\n<!-- c --><rss version='2.0'>\n <channel>\n  <title>A &amp; B &#x263A;</title>\n  <item><title><![CDATA[<raw>]]></title></item>\n  <item/>\n </channel>\n</rss>").unwrap()
+  assertEq(doc.attr("version"), Some("2.0"))
+  let ch = doc.child("channel").unwrap()
+  assertEq(ch.childText("title"), "A & B ☺")
+  assertEq(ch.all("item").len, 2)
+  assertEq(ch.all("item")[0].childText("title"), "<raw>")
+}
+
+test "written and read back" {
+  let n = parse("<a x=\"&lt;&quot;\"><b>1 &lt; 2</b><c/></a>").unwrap()
+  assertEq(n.write(), "<a x=\"&lt;&quot;\"><b>1 &lt; 2</b><c/></a>")
+}
+
+test "broken documents say why" {
+  assert(parse("<a><b></a></b>").isErr())
+  assert(parse("<a>").isErr())
+  assert(parse("<a x=1/>").isErr())
+  assert(parse("<a/><b/>").isErr())
+  assert(parse("").isErr())
+}
+
+test "declared entities are not expanded" {
+  let n = parse("<!DOCTYPE a [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><a>&e;</a>").unwrap()
+  assertEq(n.text, "&e;")
+}
+
+test "deep nesting is refused" {
+  assert(parse("<a>".repeat(200) + "</a>".repeat(200)).isErr())
+}

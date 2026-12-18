@@ -1,0 +1,21 @@
+POST /agents/Support 'where is my order?'
+→ 200
+{
+  "text": "mock: where is my order?",
+  "turns": 1,
+  "tokens": 27
+}
+
+GET /agents/Support
+→ 200
+{
+  "name": "Support",
+  "description": "Answers support questions.",
+  "voice": false,
+  "tools": [],
+  "endpoints": {
+    "http": "/agents/Support",
+    "ws": "/agents/Support/ws",
+    "mcp": "/mcp"
+  }
+}

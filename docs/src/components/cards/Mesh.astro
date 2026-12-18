@@ -1,0 +1,30 @@
+---
+// The docs home's card "Agents on other machines" (site/snippets/mesh-laptop.tin, recorded on a local mesh): a peer
+// asks another over the mesh, the tin-can telephone, and the answer comes back on the same string.
+import Figure from '../diagrams/Figure.astro'
+import { motion, curve } from '../diagrams/motion'
+const m = motion('build-mesh', 9)
+const string = curve([76, 54], [130, 104], [190, 104], [244, 54], 10)
+const ask = m.travel(string.slice(2, -2), 0.6, 1.8, 2.0)
+const reply = m.travel(string.slice(2, -2).reverse(), 2.8, 4.0, 4.4)
+/** a can: its body on the mesh's sage, its lid an ellipse, its name under it */
+const can = (x: number) => ({ body: `M${x} 34v44a30 8 0 0 0 60 0v-44`, lid: { cx: x + 30, cy: 34 } })
+const left = can(14), right = can(246)
+---
+<Figure id="build-mesh" motion={m} bare title="Two peers on the mesh"
+  desc="The laptop asks the arm over the mesh, drawn as two tin cans on a string: the question Wave. travels along it, the arm answers Waved., and the answer comes back the same way. Every peer signs what it sends."
+  wide={[320, 132]}>
+  <Fragment slot="wide">
+    <path class="ln" d="M76 54C130 104 190 104 244 54" />
+    <g class="mint">
+      <path class="b" d={left.body} /><ellipse class="b" cx={left.lid.cx} cy={left.lid.cy} rx="30" ry="8" />
+      <path class="b" d={right.body} /><ellipse class="b" cx={right.lid.cx} cy={right.lid.cy} rx="30" ry="8" />
+    </g>
+    <ellipse class:list={['on', m.show([1.8, 3.0])]} cx={right.lid.cx} cy="60" rx="34" ry="30" />
+    <text class="m mid" x="44" y="112">laptop</text>
+    <text class="m mid" x="276" y="112">arm</text>
+    <text class="m mid" x="160" y="16">signed, on your LAN</text>
+    <g class:list={['tok', ask]}><rect x="-30" y="-13" width="60" height="26" rx="13" /><text y="4.5">Wave.</text></g>
+    <g class:list={['tok', 'ok', reply]}><rect x="-34" y="-13" width="68" height="26" rx="13" /><text y="4.5">Waved.</text></g>
+  </Fragment>
+</Figure>

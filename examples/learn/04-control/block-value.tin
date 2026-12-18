@@ -1,0 +1,9 @@
+fn main() {
+  // a block { } is an expression too: its value is its last line
+  let area = {
+    let width = 3
+    let height = 4
+    width * height
+  }
+  print(area)
+}

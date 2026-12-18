@@ -1,0 +1,8 @@
+error: in main: a value from the mesh chooses a robot pose outside arm.ask and arm.drive without anyone approving it
+ --> pose.tin:4:1
+  |
+4 | fn main() {
+  | ^^^^^^^
+  = note: main gets a peer's answer, a peer list or a sample from std/mesh and passes it on through mesh.act: any machine on the network can send it
+  = note: match on it and move inside each case to a pose the program writes
+  = note: or put the call in a `guarded tool fn` and call it with `approve`, so a person sees it first

@@ -1,0 +1,12 @@
+// Subscribe first, then publish. `*` is one part of a key.
+import "std/mesh"
+
+fn main() {
+  let temps = mesh.subscribe("lab/*/temp")
+  mesh.publish("lab/bench1/temp", Num(21.5)).unwrap()
+  match temps.next(2s) {
+    Ok(Some(value)) => print("temp: {value.stringify()}")
+    Ok(None) => print("nothing came")
+    Err(e) => print(e)
+  }
+}

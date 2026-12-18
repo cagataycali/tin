@@ -1,0 +1,9 @@
+error: in GET /q: the request's input reaches extern fn query
+ --> b021fabc0442.tin:2:38
+  |
+2 | server Api grants [net.listen, js] { get "/q" (req) {
+  |                                      ^^^^^^^^
+  = note: everything in the request (path params, query, headers, body) comes from the client
+  = note: parse it to a number or bool first, match on it and make the call inside each case with values the program writes, or put the call in a `guarded tool fn` behind `approve` (escapeHtml and encodeUri do not clean text for an extern: they protect HTML and URLs, not SQL or a shell)
+  = note: this is how injection (SQL, shell, URL) is stopped at compile time
+[exit 1]

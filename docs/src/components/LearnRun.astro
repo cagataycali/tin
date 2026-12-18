@@ -1,0 +1,394 @@
+---
+// Run and Edit, right in the page (critic B8). Progressive enhancement: without JS a snippet is the static code
+// and the output the build verified (with the mock standing in for the Tin model). With JS, every runnable figure gets
+// Run and Edit; the compiler worker (the playground's) is fetched on the first Run only, and one worker serves the whole
+// page, so a loaded model stays loaded. A snippet with a Tin model also gets the model switch (lib/model-choice.ts).
+// Learn chapters and reference snippets that call a model (Tin.astro, data-tin-run) both use it.
+import Style from './Style.astro'
+import Canny from './Canny.astro'
+---
+<Style file="run.css" />
+{/* a guarded call asks under its snippet; Canny holds up the y/N? sign beside the question (a picture: the words say it) */}
+<template id="canny-ask"><Canny pose="wait" size={56} /></template>
+<script>
+  import { askDownload, markDownloaded, modelSelect, notRun, plan, retarget, shown, stored, switchable, usesTin, type Choice, type Plan } from '../lib/model-choice'
+  import { liveReply } from '../lib/live-reply'
+  type Msg = { type: string; [k: string]: any }
+  const figs = [...document.querySelectorAll<HTMLElement>('figure.learn-ex[data-tin-play], figure.tin[data-tin-run]')]
+  let worker: Worker | undefined
+  let busy: { fig: HTMLElement; done: () => void } | undefined
+  const raw = (fig: HTMLElement, sel: string) => fig.querySelector(sel)?.textContent?.replace(/<\\\//g, '</')
+
+  // the same comparison check-learn-play.mjs makes between the page and the playground
+  const norm = (t: string) => t.replace(/\r\n/g, '\n').split('\n').map((l) => l.trimEnd()).join('\n').trim()
+  const one = (t: string) => norm(t).replace(/(^|\n)\n?(panic|runtime error): /, '$1stopped: ')
+  function matches(got: string, want: string, isErr: boolean) {
+    if (isErr) return norm(got).split('\n')[0] === norm(want).split('\n')[0]
+    return one(got) === one(want) || norm(got).split('\n').every((l) => !l.trim() || norm(want).includes(l.trim())) && norm(want).split('\n').every((l) => !l.trim() || norm(got).includes(l.trim()))
+  }
+
+  function getWorker() {
+    worker ??= new Worker(new URL('../lib/play-worker.ts', import.meta.url), { type: 'module' })
+    return worker
+  }
+
+  function outBox(fig: HTMLElement) {
+    let out = fig.querySelector<HTMLPreElement>('pre.out')
+    if (!out) {
+      out = Object.assign(document.createElement('pre'), { className: 'out' })
+      out.append(document.createElement('code'))
+      fig.querySelector('pre.code')?.after(out) ?? fig.append(out)
+    }
+    return out
+  }
+
+  function source(fig: HTMLElement) {
+    return fig.querySelector<HTMLTextAreaElement>('textarea.learn-edit')?.value ?? raw(fig, 'script[data-tin-src]') ?? ''
+  }
+
+  /** A guarded call, asked under the snippet like the playground asks: No has the focus. */
+  function askApprove(fig: HTMLElement, question: string, verified: boolean | undefined): Promise<boolean> {
+    const box = Object.assign(document.createElement('div'), { className: 'learn-ask' })
+    box.setAttribute('role', 'group')
+    box.setAttribute('aria-label', 'A guarded tool wants to run')
+    const sign = document.querySelector<HTMLTemplateElement>('#canny-ask')?.content.firstElementChild
+    if (sign) box.append(sign.cloneNode(true))
+    const q = Object.assign(document.createElement('p'), { textContent: question })
+    // a mock run is compared with the output on the page, so say which answer made it; a model's run is its own
+    const note = verified === undefined ? '' : Object.assign(document.createElement('p'), { className: 'm', textContent: `The output on this page was made with the answer ${verified ? 'Yes' : 'No'}.` })
+    const bar = Object.assign(document.createElement('p'), { className: 'answers' })
+    const no = Object.assign(document.createElement('button'), { type: 'button', className: 'learn-no', textContent: 'No' })
+    const yes = Object.assign(document.createElement('button'), { type: 'button', className: 'learn-yes', textContent: 'Yes' })
+    bar.append(no, yes)
+    box.append(q, bar, note)
+    const status = fig.querySelector('.learn-status')
+    if (status) status.before(box); else fig.append(box)
+    no.focus()
+    return new Promise((resolve) => {
+      const answer = (value: boolean) => { box.remove(); fig.querySelector<HTMLButtonElement>('.learn-run')?.focus(); resolve(value) }
+      no.onclick = () => answer(false)
+      yes.onclick = () => answer(true)
+    })
+  }
+  const unask = (fig: HTMLElement) => fig.querySelectorAll(':scope > .learn-ask, :scope > .model-notrun').forEach((e) => e.remove())
+  /** Where a run shows what is happening, above the program's output. */
+  const livebox = (fig: HTMLElement) => fig.querySelector<HTMLElement>(':scope > .learn-live')
+
+  /** The line over the output and the output itself: what is there, and who said it. */
+  function outcome(fig: HTMLElement, who: string, text: string, o: { mock?: boolean; waiting?: boolean } = {}) {
+    const out = outBox(fig)
+    let label = fig.querySelector<HTMLElement>(':scope > .out-label')
+    if (!label) out.before((label = Object.assign(document.createElement('p'), { className: 'out-label' })))
+    label.textContent = who || '\u00a0'
+    label.hidden = false
+    out.hidden = false
+    label.classList.toggle('is-mock', !!o.mock)
+    out.classList.toggle('waiting', !!o.waiting)
+    out.querySelector('code')!.textContent = text
+  }
+
+  /** The figure's code names `choice`: the code shown, the source that runs, an open editor and the playground link. */
+  function aim(fig: HTMLElement, choice: Choice) {
+    const script = fig.querySelector('script[data-tin-src]')!
+    script.textContent = retarget(raw(fig, 'script[data-tin-src]')!, choice).replace(/<\//g, '<\\/')
+    for (const s of fig.querySelectorAll('pre.code span.s')) if (/^"(mock|tin(:[\w.]+)?)"$/.test(s.textContent ?? '')) s.textContent = `"${choice}"`
+    const ta = fig.querySelector<HTMLTextAreaElement>('textarea.learn-edit')
+    if (ta) ta.value = retarget(ta.value, choice)
+    const select = fig.querySelector<HTMLSelectElement>('select.model-pick')
+    if (select) select.value = choice
+    fig.dispatchEvent(new CustomEvent('tin-source', { bubbles: true }))
+  }
+
+  /** Before a run: a Tin model has said nothing yet; the mock's output is the one this page was built with. */
+  function rest(fig: HTMLElement, choice: Choice) {
+    unask(fig)
+    livebox(fig)?.remove()
+    const out = outBox(fig)
+    // keep the box's height, so a pick (or the first paint) moves nothing below it
+    if (!out.style.minHeight && out.offsetHeight) out.style.minHeight = `${out.offsetHeight}px`
+    out.classList.remove('err')
+    if (choice === 'mock') {
+      outcome(fig, 'mock output (not a model)', fig.dataset.verified ?? '')
+      out.classList.toggle('err', fig.dataset.verifiedErr === '1')
+    } else outcome(fig, '', `Run to ask ${choice}.`, { waiting: true })
+    const status = fig.querySelector<HTMLElement>(':scope > .learn-status')
+    if (status) { status.textContent = ''; delete status.dataset.state }
+  }
+
+  /** Stops what is running (or asking); the worker goes, and with it a loaded model (it reloads from the cache). */
+  function stop(note?: string) {
+    if (!busy) return
+    const { fig, done } = busy
+    worker?.terminate(); worker = undefined; busy = undefined
+    done(); unask(fig)
+    const btn = fig.querySelector<HTMLButtonElement>('.learn-run')
+    if (btn) { btn.textContent = 'Run'; delete btn.dataset.running }
+    const status = fig.querySelector<HTMLElement>('.learn-status')
+    if (note && status) status.textContent = note
+  }
+
+  async function run(fig: HTMLElement) {
+    stop('stopped')
+    const src = source(fig)
+    const original = raw(fig, 'script[data-tin-src]') ?? ''
+    const out = outBox(fig)
+    const code = out.querySelector('code')!
+    const verified = fig.dataset.verified ?? (fig.dataset.verified = code.textContent ?? '')
+    unask(fig)
+    livebox(fig)?.remove()
+    const status = fig.querySelector<HTMLElement>('.learn-status')!
+    const btn = fig.querySelector<HTMLButtonElement>('.learn-run')!
+    // which model answers: asked about (once per size) before anything heavy loads
+    const view = fig.dataset.tinView
+    let model: Plan | undefined
+    const tape = raw(fig, 'script[data-tin-tape]')   // a recorded run replays: no model is asked, none is downloaded
+    /** The model did not run: say why where the answer would be; the mock only when asked for, and labelled. */
+    const refused = (name: string, why: string, todo: string) => {
+      // no output stands here: the notice is the answer
+      outcome(fig, '', '', { waiting: true })
+      out.hidden = true
+      status.textContent = ''
+      status.dataset.state = 'not-run'
+      status.before(notRun(name, why, todo, () => { aim(fig, 'mock'); fig.dataset.instead = name; void run(fig) }))
+    }
+    if (!view && !tape && usesTin(src)) {
+      const abort = new AbortController()
+      const mine = { fig, done: () => abort.abort() }
+      busy = mine
+      btn.textContent = 'Stop'; btn.dataset.running = ''
+      status.textContent = ''
+      delete status.dataset.state
+      model = await plan(src, (q) => askDownload(fig, status, q, abort.signal))
+      if (busy !== mine) return   // stopped while asking
+      if (model.kind === 'cannot') {
+        busy = undefined
+        btn.textContent = 'Run'; delete btn.dataset.running
+        refused(model.model, model.why, model.todo)
+        return
+      }
+    }
+    const real = model?.kind === 'tin'
+    // the mock the reader asked for when a model could not run
+    const instead = fig.dataset.instead
+    delete fig.dataset.instead
+    const mockCode = !real && !tape && !view && /\bmodel:\s*"mock"|\bagent\b/.test(src)
+    let mocked = false
+    const stdinRaw = raw(fig, 'script[data-tin-stdin]')
+    const stdin = stdinRaw === undefined ? [] : stdinRaw.replace(/\n$/, '').split('\n')   // same split as the playground link
+    const cmd = fig.querySelector('figcaption code.cmd')?.textContent ?? ''
+    const withTrace = /--trace/.test(cmd)
+    const reach = /--reach (\w+)/.exec(cmd)?.[1]
+    const buildSays = fig.dataset.tinApprove === 'yes'   // the build answers every approval yes with --yes, else no
+    let answeredOther = false
+    let text = ''
+    let firstChunk = true
+    // the line over the output says who wrote it
+    const label = fig.querySelector<HTMLElement>(':scope > .out-label')
+    // a replayed snippet shows a recorded run: the label keeps saying whose
+    const asks = model?.kind === 'tin' ? model.label.replace(' on your GPU', '') : ''
+    if (label) {
+      label.hidden = false
+      label.classList.toggle('is-mock', !!instead)
+      label.textContent = real ? asks : label.dataset.recorded ?? (instead ? `MOCK, not ${instead}: these words are not a model's` : mockCode ? 'mock output (not a model)' : '')
+      label.hidden = !label.textContent
+    }
+    out.classList.remove('waiting')
+    out.classList.remove('err')
+    btn.textContent = 'Stop'; btn.dataset.running = ''
+    status.textContent = worker ? 'running…' : 'loading the compiler (once per page)…'
+    delete status.dataset.state
+    const started = performance.now()
+    const show = () => { code.textContent = text.trimEnd() }
+    const finish = (note: string) => {
+      busy = undefined
+      btn.textContent = 'Run'; delete btn.dataset.running
+      const same = matches(text, verified, fig.dataset.verifiedErr === '1')
+      const state = src !== original ? 'edited' : same ? 'same' : answeredOther ? 'answered' : 'differs'
+      if (real) {   // a model's words differ from the mock's: nothing to compare
+        status.textContent = `${note === 'stopped with an error' || note === 'the compiler said no' ? note + ' · ' : ''}${(model as { label: string }).label} · ${((performance.now() - started) / 1000).toFixed(1)} s`
+        status.dataset.state = 'model'
+        return
+      }
+      status.textContent = (mockCode || mocked ? 'mock output · ' : '') + `${note} · ` + {
+        edited: 'edited: this is not the output verified at build',
+        same: 'matches the output verified at build',
+        answered: `you answered ${buildSays ? 'no' : 'yes'}; the verified run answered ${buildSays ? 'yes' : 'no'}`,
+        differs: 'differs from the output verified at build',
+      }[state]
+      status.dataset.state = state
+    }
+    // the mock's output must not stand under a model's name while it loads
+    // while it runs, the live line speaks; the program's output (and whose it is) appears when it prints
+    if (real) { show(); out.hidden = true; if (label) label.hidden = true; status.textContent = `loading ${asks}…` }
+    let live: ReturnType<typeof liveReply> | undefined
+    const w = getWorker()
+    const done = () => { w.onmessage = null; live?.end(); unask(fig); out.hidden = false; if (label?.textContent?.trim()) label.hidden = false }
+    busy = { fig, done }
+    w.onmessage = async (e: MessageEvent<Msg>) => {
+      const m = e.data
+      if (real && (m.type === 'out' || (m.type === 'trace' && withTrace) || m.type === 'model-note')) { out.hidden = false; if (label) label.hidden = false }
+      if (m.type === 'agent-event') {
+        if (!live) {
+          const box = Object.assign(document.createElement('div'), { className: 'learn-live' })
+          box.setAttribute('aria-label', 'What the model is doing')
+          box.setAttribute('role', 'group')
+          ;(label && !label.hidden ? label : out).before(box)
+          live = liveReply(box, () => (real ? asks : 'mock'))
+        }
+        live.event(m.event)
+        if (real && status.textContent?.startsWith('loading')) status.textContent = `${asks} is answering…`
+      }
+      else if (m.type === 'mock') mocked = true
+      else if (m.type === 'model-progress') {
+        if (m.progress >= 1) { markDownloaded(m.size); status.textContent = 'running…' }
+        else status.textContent = `loading tin:${m.size} (${m.mb.toLocaleString('en-US')} MB, kept in this browser): ${Math.floor(m.progress * 100)}%`
+      }
+      else if (m.type === 'model-note') { if (firstChunk) { text = ''; firstChunk = false } text += m.text; show() }
+      else if (m.type === 'trace' && withTrace) { if (firstChunk) { text = ''; firstChunk = false } text += m.line + '\n'; show() }
+      else if (m.type === 'out') { if (firstChunk) { text = ''; firstChunk = false } text += m.text; show() }
+      else if (m.type === 'compiled') {
+        if (!real) status.textContent = 'running…'
+        if (view === 'caps' && reach) {   // the CLI's two lines for --reach
+          text = m.reach ? `agents that can reach ${reach}:    ${m.reach.agents.join(', ') || 'none'}\nfunctions that can reach ${reach}: ${m.reach.functions.join(', ') || 'none'}` : `no function named ${reach}`
+          firstChunk = false; show()
+        } else if (view === 'caps') { text = m.caps; firstChunk = false; show() }
+        if (view === 'tools') { text = JSON.stringify(m.tools, null, 2); firstChunk = false; show() }
+      }
+      else if (m.type === 'ask') {
+        if (m.kind === 'approve') {
+          // the recorded output would read as this run's answer while the question is open
+          if (firstChunk) { text = ''; show() }
+          out.hidden = !text
+          status.textContent = 'waiting for your answer'
+        }
+        const value = m.kind === 'input' ? (stdin.length ? stdin.shift()! : (prompt(m.prompt) ?? '')) : await askApprove(fig, m.prompt, real ? undefined : buildSays)
+        if (m.kind === 'approve') { out.hidden = real && !text; status.textContent = 'running…' }
+        if (m.kind === 'approve' && value !== buildSays) answeredOther = true
+        if (m.kind === 'input') { if (firstChunk) { text = ''; firstChunk = false } text += m.prompt + value + '\n'; show() }   // as the CLI echoes piped input
+        w.postMessage({ type: 'reply', id: m.id, value })
+      }
+      else if (m.type === 'done') { if (firstChunk) { text = ''; show() } done(); finish(`ran in your browser in ${m.ms < 1 ? '<1' : Math.round(m.ms)} ms`) }
+      else if (m.type === 'failed' && real && /model call failed|WebGPU|GPU|memory/i.test(m.message)) {
+        // the model itself failed (download, load, GPU): what it was and what to do, not a program error
+        done(); busy = undefined; btn.textContent = 'Run'; delete btn.dataset.running
+        worker?.terminate(); worker = undefined
+        refused(asks, m.message.replace(/^[\s\S]*?model call failed: /, '').slice(0, 300), 'Reload the page and Run again, or pick tin:0.8b.')
+      }
+      else if (m.type === 'failed') { text += `${m.kind}: ${m.message}`; show(); out.classList.add('err'); done(); finish('stopped with an error') }
+      else if (m.type === 'compile-error') { text = m.message; show(); out.classList.add('err'); done(); finish('the compiler said no') }
+    }
+    w.onerror = () => { text = 'The compiler could not start in this browser.'; show(); done(); finish('error') }
+    w.postMessage({
+      // a guarded call always asks here, also in a snippet the build ran with --yes
+      type: 'run', src, file: fig.querySelector('figcaption span')?.textContent?.trim() || undefined, approve: 'ask', modelEnv: model?.kind === 'tin' ? model.env : undefined,
+      replay: tape ? JSON.parse(tape) : undefined, test: !!fig.dataset.tinTest, compileOnly: !!view, reach,
+    })
+  }
+
+  function edit(fig: HTMLElement) {
+    const pre = fig.querySelector<HTMLPreElement>('pre.code')
+    const btn = fig.querySelector<HTMLButtonElement>('.learn-editbtn')!
+    const existing = fig.querySelector<HTMLTextAreaElement>('textarea.learn-edit')
+    if (existing) {   // Reset: back to the chapter's code and its verified output
+      existing.remove(); pre!.hidden = false; btn.textContent = 'Edit'
+      if (fig.dataset.model) { aim(fig, stored() ?? shown()); rest(fig, stored() ?? shown()) }
+      else if (fig.dataset.verified !== undefined) { const out = outBox(fig); out.querySelector('code')!.textContent = fig.dataset.verified; out.classList.toggle('err', fig.dataset.verifiedErr === '1') }
+      const st = fig.querySelector<HTMLElement>('.learn-status')!; st.textContent = ''; delete st.dataset.state
+      fig.querySelector<HTMLButtonElement>('.learn-run')!.focus()
+      return
+    }
+    const ta = Object.assign(document.createElement('textarea'), { className: 'learn-edit', value: raw(fig, 'script[data-tin-src]')?.replace(/^\/\/ run:[^\n]*\n/, '') ?? '', spellcheck: false })
+    ta.setAttribute('aria-label', `edit ${fig.querySelector('figcaption span')?.textContent ?? 'the code'}`)
+    ta.setAttribute('aria-describedby', 'learn-keys')
+    ta.rows = Math.min(30, ta.value.split('\n').length + 1)
+    let leave = false
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { leave = true; return }
+      if (e.key === 'Tab' && leave) { leave = false; return }
+      if (!['Shift', 'Meta', 'Control', 'Alt'].includes(e.key)) leave = false
+      if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end') }
+      else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); run(fig) }
+    })
+    ta.addEventListener('input', () => { ta.rows = Math.min(30, ta.value.split('\n').length + 1) })
+    if (pre) { pre.hidden = true; pre.after(ta) } else fig.querySelector('figcaption')!.after(ta)
+    btn.textContent = 'Reset'
+    ta.focus()
+  }
+
+  if (figs.length) {
+    const keys = Object.assign(document.createElement('p'), { id: 'learn-keys', hidden: true, textContent: 'Tab indents. Esc then Tab leaves the editor. Command or Control plus Enter runs.' })
+    document.body.append(keys)
+  }
+  for (const fig of figs) {
+    if (fig.dataset.tinView === undefined && fig.querySelector('pre.code') === null) continue   // output-only figure: its code is the one above
+    const out = fig.querySelector('pre.out')
+    fig.dataset.verifiedErr = out?.classList.contains('err') ? '1' : '0'
+    const bar = Object.assign(document.createElement('span'), { className: 'learn-actions' })
+    const runBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'learn-run', textContent: 'Run' })
+    const editBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'learn-editbtn', textContent: 'Edit' })
+    // the status line is in the static HTML so adding Run/Edit moves nothing (critic B18, CLS); make it only for old markup
+    const status = fig.querySelector<HTMLSpanElement>(':scope > .learn-status') ?? Object.assign(document.createElement('span'), { className: 'learn-status' })
+    status.setAttribute('role', 'status')
+    runBtn.addEventListener('click', () => (runBtn.dataset.running !== undefined ? stop('stopped') : void run(fig)))
+    editBtn.addEventListener('click', () => edit(fig))
+    // a snippet that asks a model: not a report (caps, tools) and not a recorded run
+    const asksModel = fig.dataset.tinView === undefined && !fig.querySelector('script[data-tin-tape]') && !out?.classList.contains('err') && switchable(raw(fig, 'script[data-tin-src]') ?? '')
+    if (asksModel) bar.append(modelSelect(() => source(fig)))
+    bar.append(runBtn, editBtn)
+    // a reference snippet has no caption: make one for the buttons
+    let caption = fig.querySelector(':scope > figcaption')
+    if (!caption) fig.prepend((caption = document.createElement('figcaption')))
+    caption.append(bar)
+    if (!status.isConnected) (out ?? fig.querySelector('pre.code'))?.after(status)
+    if (asksModel) {
+      fig.dataset.model = '1'
+      fig.dataset.verified = out?.querySelector('code')?.textContent ?? ''
+      aim(fig, shown())
+      rest(fig, shown())
+    }
+  }
+  // a pick on any switch (or in another tab) rewrites every snippet; the one that is running keeps its code
+  const follow = () => { for (const fig of figs) if (fig.dataset.model && busy?.fig !== fig) { aim(fig, shown()); rest(fig, shown()) } }
+  addEventListener('tin-model', follow)
+  addEventListener('storage', (e) => { if (e.key === 'tin.model') follow() })
+
+  // Checked exercises: Check runs the reader's answer and compares it with the solution's verified output (Task.astro)
+  for (const box of document.querySelectorAll<HTMLElement>('.task-check')) {
+    const cfg = JSON.parse(box.querySelector('script[data-tc]')!.textContent!)
+    const ta = box.querySelector<HTMLTextAreaElement>('textarea')!
+    const go = box.querySelector<HTMLButtonElement>('.tc-go')!
+    const res = box.querySelector<HTMLElement>('.tc-result')!
+    ta.value = cfg.start; ta.readOnly = false; go.disabled = false; res.textContent = ''
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); go.click() } })
+    go.addEventListener('click', () => {
+      stop('stopped')
+      const w = getWorker()
+      const stdin = cfg.stdin === undefined ? [] : cfg.stdin.replace(/\n$/, '').split('\n')
+      let text = '', bad = false
+      res.textContent = 'checking…'; delete res.dataset.state; go.disabled = true
+      const done = () => { w.onmessage = null; busy = undefined; go.disabled = false }
+      busy = { fig: box, done }
+      const verdict = () => {
+        done()
+        const ok = !bad && matches(text, cfg.expect, false)
+        res.dataset.state = ok ? 'solved' : 'not-yet'
+        if (ok) { res.textContent = `Solved${/\bagent\b/.test(ta.value) ? ' (checked with the mock)' : ''}: your program prints what the solution prints.`; box.closest('section.task')?.dispatchEvent(new CustomEvent('tin-solved', { bubbles: true })) }
+        else res.textContent = bad ? `Not yet: ${text.trim().split('\n')[0]}` : `Not yet. Yours printed: ${text.trim().split('\n').slice(0, 3).join(' / ') || '(nothing)'}. Expected: ${cfg.expect.trim().split('\n').slice(0, 3).join(' / ')}`
+      }
+      w.onmessage = (e: MessageEvent<Msg>) => {
+        const m = e.data
+        if (m.type === 'out') text += m.text
+        else if (m.type === 'ask') {
+          const value = m.kind === 'input' ? (stdin.length ? stdin.shift()! : '') : cfg.approve === 'yes'
+          if (m.kind === 'input') text += m.prompt + value + '\n'
+          w.postMessage({ type: 'reply', id: m.id, value })
+        }
+        else if (m.type === 'done') verdict()
+        else if (m.type === 'failed') { text += `${m.kind}: ${m.message}`; bad = true; verdict() }
+        else if (m.type === 'compile-error') { text = m.message; bad = true; verdict() }
+      }
+      w.onerror = () => { text = 'the compiler could not start in this browser'; bad = true; verdict() }
+      w.postMessage({ type: 'run', src: ta.value, approve: 'ask', replay: cfg.tape, test: cfg.test })
+    })
+  }
+</script>

@@ -1,0 +1,24 @@
+https://User@api.example.com:8443/?x=1#frag
+api.example.com
+Some(8443)
+https://api.example.com:8443
+https://api.example.com/search?q=tin%20%26%20rust%2F%E2%82%AC&page=2
+Some("tin & rust/€")
+Ok([("q", "tin & rust/€"), ("page", "2")])
+true
+https://x.y/a%20b/..%2Fetc
+ada@example.com
+[::1]
+Err("E 'example.com/x': no scheme (an absolute URL starts like https:)")
+Err("E 'https://a b': ' ' at byte 9 must be percent-encoded")
+Err("E 'https://a:99999/': the port 99999 is out of range (0 to 65535)")
+Err("E 'https:/x': a https URL needs // and a host")
+Err("'%E2%82%AC+%': a broken % escape at byte 10")
+a%20b%2Bc%2F%C3%A9
+Ok([Ev { kind: "a", n: 1 }, Ev { kind: "b", n: 2 }])
+Err("$[1].n: expected an integer, got \"2\"")
+Err("JSON Lines: line 1: JSON: the text ends where ',' or '}' should be")
+2
+{"kind":"a","n":1}
+{"kind":"b","n":2}
+

@@ -1,0 +1,3 @@
+import js "node:child_process" { extern fn execSync(cmd: string): string }
+agent A { model: "mock" }
+fn main() { let f = () => "ls"; print(execSync(f())); print(A("x")) }

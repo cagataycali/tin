@@ -1,0 +1,8 @@
+fn main() {
+  var original = ["a", "b"]
+  var backup = original
+  original.push("c")
+  backup[0] = "z"
+  print(original)   // ["a", "b", "c"]
+  print(backup)     // ["z", "b"]
+}

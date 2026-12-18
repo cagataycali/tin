@@ -1,0 +1,52 @@
+// Loops that index an array while something changes its length or storage: every one of these
+// must see the change (the loop may only reuse a length/data pointer when nothing can change them).
+type S = { xs: int[], ys: int[], name: string }
+fn grow(xs: inout int[]) { xs.push(xs.len) }
+fn S.add(s: inout S, v: int) { s.xs.push(v) }
+
+fn main() {
+  var a = [1, 2, 3]
+  var i = 0
+  var sum = 0
+  while i < a.len {                  // push inside: the loop sees the new items and the new block
+    sum += a[i]
+    if a.len < 40 { a.push(i) }
+    i += 1
+  }
+  var b = [5, 6]
+  var t = 0
+  for k in 0..30 {                   // the whole array replaced
+    t += b[k % b.len]
+    b = [k, k + 1, k + 2]
+  }
+  var c = [0]
+  var u = 0
+  for k in 0..30 {                   // changed through an inout call
+    grow(&c)
+    u += c[k]
+  }
+  var s = S { xs: [1], ys: [9, 9], name: "s" }
+  var w = 0
+  for k in 0..30 {                   // a method that pushes, and a sibling element store
+    s.add(k)
+    s.ys[k % 2] = k
+    w += s.xs[k] + s.ys[0]
+  }
+  var d = [1, 2, 3, 4]
+  var z = 0
+  for k in 0..4 {                    // the struct holding the array replaced
+    s = S { xs: [k * 10, k * 10 + 1], ys: [0], name: "n" }
+    z += s.xs[1] + d[k]
+    d[k] = 0
+  }
+  var g = [[1, 2], [3]]
+  let h = [4, 5]
+  var q = 0
+  for k in 0..2 {                    // inner arrays grow, the outer one is only read
+    g[k].push(7)
+    q += g[k][g[k].len - 1] + g[k].len
+    let f = (j: int) => h[j] + h.len // a lambda has its own context: nothing hoisted leaks in
+    q += f(k) + h[k]
+  }
+  print("{sum} {a.len} {t} {u} {c.len} {w} {z} {d} {q}")
+}

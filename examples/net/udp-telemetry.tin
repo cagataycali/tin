@@ -1,0 +1,36 @@
+// Robot telemetry over UDP: a sender task streams joint readings as datagrams, the receiver keeps the latest and
+// notices gaps. UDP may drop or reorder, which is what telemetry wants (the newest reading wins).
+//   tin run examples/net/udp-telemetry.tin      (needs net.listen and net.connect: tin caps examples/net/udp-telemetry.tin)
+
+type Reading = { seq: int, shoulder: float, elbow: float }
+
+fn sender(to: int, n: int) {
+  let s = udpBind(0).unwrap()
+  for i in 0..n {
+    let r = Reading { seq: i, shoulder: 0.1 * float(i), elbow: -0.05 * float(i) }
+    s.sendTextTo("127.0.0.1", to, "{r.seq} {r.shoulder:.2} {r.elbow:.2}").unwrap()
+    sleep(2ms)
+  }
+  s.close()
+}
+
+fn main() {
+  let rx = udpBind(0).unwrap()
+  rx.timeout(500ms)
+  let task = spawn sender(rx.port, 5)
+  var last = -1
+  loop {
+    match rx.recvFrom() {
+      Ok(d) => {
+        let parts = d.data.textLossy().split(" ")
+        let seq = parseInt(parts[0]).or(-1)
+        if seq != last + 1 { print("gap before {seq}") }
+        last = seq
+        print("seq {seq}: shoulder {parts[1]} elbow {parts[2]}")
+      }
+      Err(e) => { print("stream ended ({e})"); break }
+    }
+  }
+  await task
+  rx.close()
+}

@@ -1,0 +1,9 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  let s = if line.endsWith("\r") { line.slice(0, line.len - 1) } else { line }
+  let ok = s.len > 0 && s.chars().all(c => c.isDigit())
+  print(if ok { "yes" } else { "no" })
+}

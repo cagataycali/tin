@@ -1,0 +1,17 @@
+POST /github '{"ref":"refs/heads/main","pusher":{"name":"ada"},"commits":[{"id":"a"},{"id":"b"}],"repository":{"full_name":"acme/shop"}}' (x-github-event, x-hub-signature-256)
+  [http] POST https://hooks.slack.com/services/T000/B000/test {"text":"ada pushed 2 commit(s) to acme/shop main"} -> 200
+→ 200
+slack answered 200: ada pushed 2 commit(s) to acme/shop main
+
+POST /github '{"action":"opened","number":57,"pull_request":{"title":"Coupons in the cart"},"repository":{"full_name":"acme/shop"}}' (x-github-event, x-hub-signature-256)
+  [http] POST https://hooks.slack.com/services/T000/B000/test {"text":"PR #57 opened: Coupons in the cart (acme/shop)"} -> 200
+→ 200
+slack answered 200: PR #57 opened: Coupons in the cart (acme/shop)
+
+POST /github '{"action":"created","repository":{"full_name":"acme/shop"}}' (x-github-event, x-hub-signature-256)
+→ 202
+ignored star
+
+POST /github '{"ref":"refs/heads/main","pusher":{"name":"ada"},"commits":[{"id":"a"},{"id":"b"}],"repository":{"full_name":"acme/shop"}}' (x-github-event, x-hub-signature-256)
+→ 401
+bad signature

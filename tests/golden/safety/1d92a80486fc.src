@@ -1,0 +1,9 @@
+robot Arm = so101
+type Where = { rad: float, left: bool }
+agent A { model: "mock" }
+
+fn main() {
+  var arm = Arm()
+  let w: Where = A.ask("where?")
+  if w.left { arm.act(Pose { shoulder_pan: 0.5rad }) } else { arm.act(Pose { shoulder_pan: -0.5rad }) }
+}

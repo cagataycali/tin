@@ -1,0 +1,14 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  var count = 0
+  for w in line.words() {
+    match parseInt(w) {
+      Some(n) => if n % 2 == 0 { count += 1 }
+      None => {}
+    }
+  }
+  print(count)
+}

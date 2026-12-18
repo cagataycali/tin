@@ -1,0 +1,4 @@
+// HTTP hello: GET / answers "hello" (text/plain). Run by tin serve, tin build --target wasi (wasmtime serve) and --native.
+server Hello grants [net.listen(8080)] {
+  get "/" (req) => "hello"
+}

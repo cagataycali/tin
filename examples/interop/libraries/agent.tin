@@ -1,0 +1,33 @@
+// Libraries are outside code: the compiler checks who can reach them.
+//
+//   tin caps agent.tin
+//
+// A free `tool fn` that calls an extern does not compile (a model could run npm or Python
+// code without anyone approving). As a `guarded tool fn`, a person approves each call, and
+// `tin caps` lists what the agent can reach:
+//
+//   agent Namer
+//     tools:           slug (guarded), size
+//     can call freely: size
+//     needs approval:  slug  (pre-approve: TIN_APPROVE=slug)
+//     capabilities:    model, js
+//     outside code:    js "change-case" (kebabCase)
+
+import js "change-case" {
+  extern fn kebabCase(input: string): string
+}
+
+/// A URL slug for a robot part name.
+guarded tool fn slug(name: string): string => kebabCase(name)
+
+/// How many characters a name has (plain Tin: free to call).
+tool fn size(name: string): int => name.len
+
+agent Namer {
+  model: "mock",
+  tools: [slug, size],
+}
+
+fn main() {
+  print(Namer("slug for: left arm gripper"))
+}

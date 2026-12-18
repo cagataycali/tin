@@ -1,0 +1,10 @@
+  [server]
+- port = 8080
++ port = 8443
+  workers = 4
++ tls = true
+  
+  [db]
+  url = postgres://db/app
+- pool = 10
+2 added, 2 removed

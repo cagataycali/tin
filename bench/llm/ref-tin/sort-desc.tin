@@ -1,0 +1,15 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  var nums: int[] = []
+  for w in line.words() {
+    match parseInt(w) {
+      Some(n) => nums.push(n)
+      None => {}
+    }
+  }
+  let sorted = sort(nums).reverse()
+  print(join(sorted.map((n) => str(n)), " "))
+}

@@ -1,0 +1,6 @@
+< {"type":"tool","name":"refund","input":{"order":"A-17"}}
+< {"type":"approve","id":"a1","tool":"refund","input":{"order":"A-17"}}
+> {"type":"approve","id":"a1","ok":true}
+< {"type":"tool_result","name":"refund","output":"refunded A-17","ok":true}
+< {"type":"text","text":"mock: refunded A-17"}
+done: mock: refunded A-17

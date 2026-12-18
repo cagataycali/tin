@@ -1,0 +1,6 @@
+error: an `extern fn` needs somewhere to come from: add `import js "./module.mjs"` (its exports provide it), `import mcp "command"` (its tools do) or `import py "module" { extern fn ... }`
+ --> 03054e458dab.tin:4:1
+  |
+4 | extern fn catalogue(): Item[]
+  | ^^^^^^^^^^^^^^^^^^^
+[exit 1]

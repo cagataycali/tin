@@ -1,0 +1,7 @@
+agent Other { model: "mock" }
+fn main() { print(Other("hi")) }
+
+type Item = { name: string, cents: int }
+extern fn catalogue(): Item[]
+extern fn stock(name: string): Result<int, string>
+extern fn reorder(name: string, quantity: int): string

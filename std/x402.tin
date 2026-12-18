@@ -1,0 +1,608 @@
+// x402 payments in Tin (protocol version 2; version 1 read and answered too): HTTP 402 Payment Required, paid in USDC
+// with a signed EIP-3009 authorization (the "exact" scheme on EVM networks), checked and settled by a facilitator.
+// import "std/x402"
+//   buy:  let w = x402.wallet(env("TIN_WALLET_KEY"))?     let offer = w.quote(url, x402.usd(0.01))?
+//         match approve x402.pay(w, offer) { Ok(Ok(paid)) => ..., Ok(Err(why)) => ..., Err(_) => (said no) }
+//   sell: get "/joke" (req) => x402.paid(req, x402.usd(0.001), () => "...")
+//         (X402_PAY_TO, X402_NETWORK, X402_FACILITATOR, X402_BASE_URL, or an x402.Seller value)
+//
+// Decisions:
+// - Paying is a `guarded fn`: the compiler lets x402.pay run only behind `approve` (a person sees the wallet, the price,
+//   who is paid, the network and the URL, and says yes) or inside a guarded tool fn of the program's (which an agent may
+//   call only after a person approved that call). It is not a tool itself: a Wallet holds a signing function, and the
+//   compiler keeps functions from crossing to a model. An agent pays through the program's own guarded tool that takes
+//   an Offer (plain data) and calls x402.pay with the program's wallet.
+// - What a person reads is what is signed: pay signs exactly the offer's amount, payTo, asset and network, and refuses
+//   an offer whose price text, accepted requirements and fields disagree (an agent's copy of an offer could be edited).
+// - Selection (Wallet.choose): scheme exact, the eip3009 transfer method, the authorization payment flow (verify, run,
+//   settle), USDC on a network the wallet is set up for, at most the caller's maximum. A wallet starts on Base Sepolia
+//   (test money); Base (real money) is w.addNetwork("eip155:8453").
+// - Amounts are whole atomic units in an i64 (Usdc): usd(0.01) rounds a literal once, usdc("0.01") reads text exactly;
+//   the wire carries decimal text, never a float.
+// - A seller's route: no payment, 402 with PAYMENT-REQUIRED (and version 1's JSON body); a payment, verify at the
+//   facilitator, run the body, settle, then 200 with PAYMENT-RESPONSE. A body that answers 400 or more is not settled.
+//   The route functions are generic in the request, so this module compiles in programs without a server.
+// - Not here: the upto and batch schemes, Permit2, Solana, x402 over MCP and A2A, a facilitator that needs keys (CDP).
+
+import "std/eth"
+
+// ── money ────────────────────────────────────────────────────────────────────
+
+/// An amount of USDC, exact: whole atomic units of a millionth of a dollar (USDC has 6 decimals), so usd(0.01) is
+/// 10000 of them. Amounts go on the wire as these integers in decimal, never as floats.
+type Usdc = { atomic: i64 }
+
+/// Dollars as USDC, for amounts written in the program: usd(0.01). Panics when it is negative, has more than 6
+/// decimals or is over a billion; read amounts from outside with usdc("0.01").
+fn usd(dollars: float): Usdc {
+  let a = round(dollars * 1000000.0)
+  if !(dollars >= 0.0) || dollars > 1000000000.0 { panic("usd({dollars}): an amount is from 0 to 1000000000 dollars") }
+  if abs(dollars * 1000000.0 - a) > 0.001 { panic("usd({dollars}): USDC has 6 decimals; write usdc(\"...\") for an amount read from text") }
+  Usdc { atomic: i64(a) }
+}
+
+/// USDC from decimal text, exactly: "0.01", "1", "12.345678". Err for anything else (a sign, more than 6 decimals,
+/// over a billion).
+fn usdc(text: string): Result<Usdc, string> {
+  let t = text.trim()
+  let dot = t.indexOf(".")
+  let whole = if dot < 0 { t } else { t.slice(0, dot) }
+  let frac = if dot < 0 { "" } else { t.slice(dot + 1, t.len) }
+  if whole.len == 0 || whole.len > 10 || frac.len > 6 || (dot >= 0 && frac.len == 0) { return Err("'{text}' is not an amount of USDC: digits, a point and at most 6 decimals") }
+  var v = i64(0)
+  for c in (whole + frac.padRight(6, "0")).bytes().toArray() {
+    if c < 48 || c > 57 { return Err("'{text}' is not an amount of USDC: digits, a point and at most 6 decimals") }
+    v = v * i64(10) + i64(c - 48)
+  }
+  if v > i64(1000000000000000) { return Err("'{text}' is over a billion dollars") }
+  Ok(Usdc { atomic: v })
+}
+
+/// The amount with at least two decimals and no trailing zeros past them: 0.01 USDC, 1.00 USDC, 0.001 USDC.
+fn Usdc.show(u: Usdc): string {
+  var frac = "{u.atomic % i64(1000000)}".padLeft(6, "0")
+  while frac.len > 2 && frac.endsWith("0") { frac = frac.slice(0, frac.len - 1) }
+  "{u.atomic / i64(1000000)}.{frac} USDC"
+}
+
+// ── networks ─────────────────────────────────────────────────────────────────
+
+/// A network this module pays and sells on: its CAIP-2 id, its name, chain id, its USDC contract with that contract's
+/// EIP-712 name and version (the domain a payment is signed in), version 1's name for it, and whether it is a testnet.
+type Network = { id: string, name: string, chainId: i64, usdc: string, usdcName: string, usdcVersion: string, v1Name: string, testnet: bool }
+
+/// The networks known here: Base Sepolia (test money, the default everywhere) and Base (real money).
+fn networks(): Network[] => [
+  Network { id: "eip155:84532", name: "Base Sepolia", chainId: i64(84532), usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", usdcName: "USDC", usdcVersion: "2", v1Name: "base-sepolia", testnet: true },
+  Network { id: "eip155:8453", name: "Base", chainId: i64(8453), usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", usdcName: "USD Coin", usdcVersion: "2", v1Name: "base", testnet: false },
+]
+
+/// A network by its CAIP-2 id (eip155:84532) or version 1's name for it (base-sepolia).
+fn network(id: string): Option<Network> {
+  for n in networks() { if n.id == id || n.v1Name == id { return Some(n) } }
+  None
+}
+
+fn netName(id: string): string => match network(id) {
+  Some(n) => n.name,
+  None => id,
+}
+
+// ── the buyer ────────────────────────────────────────────────────────────────
+
+/// A buyer's wallet: its address, the networks it pays on, and its account (the secret key lives inside the account's
+/// sign function, in no field). Printed, it shows the address and networks only.
+type Wallet = { address: string, networks: string[], account: eth.Account }
+
+/// A wallet for a secret key in hex (0x and 64 digits), paying on Base Sepolia only (test money). Read the key from the
+/// environment, never from source: x402.wallet(env("TIN_WALLET_KEY")).
+fn wallet(secretHex: string): Result<Wallet, string> {
+  if secretHex.trim().len == 0 { return Err("no wallet key: the variable holding it is empty or not set") }
+  let a = eth.accountFromHex(secretHex)?
+  Ok(Wallet { address: a.address, networks: ["eip155:84532"], account: a })
+}
+
+/// The wallet, also paying on another network it knows ("eip155:8453" is Base, with real money).
+fn Wallet.addNetwork(w: Wallet, networkId: string): Result<Wallet, string> {
+  let n = network(networkId).okOr("x402 does not know the network '{networkId}' (known: {join(networks().map((n) => n.id), ", ")})")?
+  if w.networks.contains(n.id) { return Ok(w) }
+  var ids = w.networks
+  ids.push(n.id)
+  Ok(Wallet { address: w.address, networks: ids, account: w.account })
+}
+
+fn Wallet.show(w: Wallet): string => "wallet {w.address} on {join(w.networks.map((id) => netName(id)), ", ")}"
+
+/// One way a seller takes payment for a resource, as quote() read it: pay `price` (exactly `amount` atomic units of
+/// the token `asset`) to `payTo` on `network`, and `method url` (with `body`) answers. `accepted` is the seller's
+/// requirement as JSON text and `resource` its description of the resource, both sent back with the payment. Plain
+/// data, so an agent can be shown one and hand one to a guarded tool; pay() refuses one whose fields disagree.
+type Offer = {
+  /// what is bought: the URL asked again with the payment
+  url: string,
+  /// GET, POST ...
+  method: string,
+  /// the request's body ("" for none)
+  body: string,
+  /// the price as people read it: 0.01 USDC
+  price: string,
+  /// the address paid
+  payTo: string,
+  /// CAIP-2: eip155:84532 is Base Sepolia (test money), eip155:8453 is Base (real money)
+  network: string,
+  /// exact
+  scheme: string,
+  /// the price in the token's atomic units, decimal: 10000 for 0.01 USDC
+  amount: string,
+  /// the token's contract
+  asset: string,
+  /// how long the signed payment stays valid
+  maxTimeoutSeconds: int,
+  /// the seller's words about the resource
+  description: string,
+  /// the seller's requirement, as JSON text
+  accepted: string,
+  /// the seller's resource object, as JSON text
+  resource: string,
+  /// x402Version: 2, or 1 for an older seller
+  version: int,
+}
+
+/// The offer as a person reads it in an approval question.
+fn Offer.show(o: Offer): string {
+  let money = match network(o.network) {
+    Some(n) => if n.testnet { ", test money" } else { ", real money" },
+    None => "",
+  }
+  "{o.price} to {o.payTo} on {netName(o.network)} ({o.network}{money}) for {o.method} {o.url}"
+}
+
+/// The settlement the seller passed on (PAYMENT-RESPONSE): whether it went through, the transaction, the network, who
+/// paid and how much ("" for what the seller left out).
+type Receipt = { success: bool, transaction: string, network: string, payer: string, amount: string, errorReason: string }
+
+/// What paying gave: the seller's answer and the receipt.
+type Paid = { status: int, body: string, receipt: Receipt }
+
+/// The price of an amount of a token as people read it: USDC as dollars, anything else in atomic units.
+fn priceOf(amount: string, asset: string, networkId: string): string {
+  match network(networkId) {
+    Some(n) => if eth.sameAddress(n.usdc, asset) {
+      match eth.uintI64(amount) {
+        Some(a) => return Usdc { atomic: a }.show(),
+        None => {},
+      }
+    }
+    None => {},
+  }
+  "{amount} units of token {asset} on {networkId}"
+}
+
+/// Every offer of a URL, free: GET it, and on 402 read version 2's PAYMENT-REQUIRED header (or version 1's JSON body).
+/// Err when it answers without asking for payment, or the answer is not x402. Needs net.fetch.
+fn quote(url: string): Result<Offer[], string> => quoteWith("GET", url, "")
+
+/// quote() for another method, with a body sent as JSON (POST, PUT).
+fn quoteWith(method: string, url: string, body: string): Result<Offer[], string> {
+  let r = http(method, url, if body.len > 0 { [("content-type", "application/json")] } else { [] }, body.bytes())?
+  let text = r.text().or("")
+  if r.status != 402 { return Err("{method} {url} answered {r.status}, not 402: it is not for sale (or is free)") }
+  match r.headers.get("payment-required") {
+    Some(h) => {
+      let j = __unb64json(h).mapErr((e) => "{url}: the PAYMENT-REQUIRED header is not base64 JSON: {e}")?
+      __offers(j, method, url, body)
+    }
+    None => {
+      let j = parseJson(text).mapErr((e) => "{url} answered 402 with no PAYMENT-REQUIRED header and a body that is not JSON")?
+      if j.field("x402Version").asInt().or(0) != 1 { return Err("{url} answered 402 but not in x402 (no PAYMENT-REQUIRED header, no version 1 body)") }
+      __offers(j, method, url, body)
+    }
+  }
+}
+
+/// (std/x402's own) the offers of a PaymentRequired object, version 2 or 1
+fn __offers(j: Json, method: string, url: string, body: string): Result<Offer[], string> {
+  let version = j.field("x402Version").asInt().or(0)
+  if version != 1 && version != 2 { return Err("{url}: x402 version {version} is not one this module speaks (1 and 2)") }
+  let resource = if version == 2 { j.field("resource") } else { Null }
+  var out: Offer[] = []
+  for a in j.field("accepts").items() {
+    let net = a.field("network").asStr().or("")
+    let caip = match network(net) {
+      Some(n) => n.id,
+      None => net,
+    }
+    let amount = if version == 2 { a.field("amount").asStr().or("") } else { a.field("maxAmountRequired").asStr().or("") }
+    let asset = a.field("asset").asStr().or("")
+    let description = if version == 2 { resource.field("description").asStr().or("") } else { a.field("description").asStr().or("") }
+    out.push(Offer {
+      url: url, method: method, body: body,
+      price: priceOf(amount, asset, caip),
+      payTo: a.field("payTo").asStr().or(""),
+      network: caip,
+      scheme: a.field("scheme").asStr().or(""),
+      amount: amount,
+      asset: asset,
+      maxTimeoutSeconds: a.field("maxTimeoutSeconds").asInt().or(60),
+      description: description,
+      accepted: a.stringify(),
+      resource: if resource.isNull() { "" } else { resource.stringify() },
+      version: version,
+    })
+  }
+  if out.len == 0 { return Err("{url}: the 402 answer offers no way to pay") }
+  Ok(out)
+}
+
+/// Why this wallet would not pay this offer, or Ok with its network: the checks quote's choice and pay() both make.
+fn Wallet.refuses(w: Wallet, o: Offer): Result<Network, string> {
+  if o.scheme != "exact" { return Err("the scheme '{o.scheme}' is not one this wallet pays (exact)") }
+  let n = network(o.network).okOr("the network '{o.network}' is not one x402 knows here")?
+  if !w.networks.contains(n.id) { return Err("this wallet does not pay on {n.name} ({n.id}): w.addNetwork(\"{n.id}\") to allow it") }
+  if !eth.sameAddress(o.asset, n.usdc) { return Err("the token {o.asset} is not USDC on {n.name}") }
+  let a = parseJson(o.accepted).mapErr((e) => "the offer's accepted requirement is not JSON")?
+  let extra = a.field("extra")
+  let flow = extra.field("paymentFlow").asStr().or("authorization")
+  if flow != "authorization" { return Err("the payment flow '{flow}' is not one this wallet knows (authorization: verify, run, settle)") }
+  let method = extra.field("assetTransferMethod").asStr().or("eip3009")
+  if method != "eip3009" { return Err("the transfer method '{method}' is not one this wallet signs (eip3009)") }
+  // what a person reads is what is signed: the fields, the price and the seller's own requirement agree
+  let amountKey = if o.version == 1 { "maxAmountRequired" } else { "amount" }
+  let atomic = eth.uintI64(o.amount).okOr("the amount '{o.amount}' is not a whole number of atomic units")?
+  let price = Usdc { atomic: atomic }.show()
+  if o.price != price { return Err("the offer says {o.price} but its amount is {price}: it was changed") }
+  if a.field(amountKey).asStr().or("") != o.amount || !eth.sameAddress(a.field("payTo").asStr().or(""), o.payTo) || !eth.sameAddress(a.field("asset").asStr().or(""), o.asset) || a.field("scheme").asStr().or("") != o.scheme || a.field("maxTimeoutSeconds").asInt().or(0 - 1) != o.maxTimeoutSeconds {
+    return Err("the offer's fields and the seller's requirement disagree: it was changed")
+  }
+  let anet = a.field("network").asStr().or("")
+  if anet != n.id && anet != n.v1Name { return Err("the offer's network and the seller's requirement disagree: it was changed") }
+  eth.addressBytes(o.payTo).mapErr((e) => "the payTo address is wrong: {e}")?
+  Ok(n)
+}
+
+/// The offer this wallet would pay among offers: the first that passes refuses() and costs at most max. Err says why
+/// none does.
+fn Wallet.choose(w: Wallet, offers: Offer[], max: Usdc): Result<Offer, string> {
+  var why: string[] = []
+  for o in offers {
+    match w.refuses(o) {
+      Ok(_) => {
+        let atomic = eth.uintI64(o.amount).or(i64(0))
+        if atomic <= max.atomic { return Ok(o) }
+        why.push("{o.price} is more than {max.show()}")
+      }
+      Err(e) => why.push(e),
+    }
+  }
+  Err("no offer this wallet would pay: {join(why, "; ")}")
+}
+
+/// The offer this wallet would pay for url (GET), free: quote, then choose under max.
+fn Wallet.quote(w: Wallet, url: string, max: Usdc): Result<Offer, string> => w.choose(quote(url)?, max)
+
+/// Pay for an offer and fetch what it buys: sign an EIP-3009 authorization for exactly the offer's amount to its payTo
+/// (valid for the offer's maxTimeoutSeconds, with a fresh random nonce), send the same request again with it in
+/// PAYMENT-SIGNATURE (X-PAYMENT for a version 1 seller), and give the answer and the receipt. Err when the wallet would
+/// not pay the offer, the seller or its facilitator refused the payment (the reason, e.g.
+/// invalid_exact_evm_insufficient_balance), or the network failed. A guarded fn: it runs only behind approve, or
+/// inside a guarded tool fn of the program's. Needs net.fetch and random.
+guarded fn pay(w: Wallet, offer: Offer): Result<Paid, string> {
+  let n = w.refuses(offer)?
+  let now = i64(unixMillis()) / i64(1000)
+  let header = __authorize(w, offer, n, "0", "{now + i64(offer.maxTimeoutSeconds)}", eth.hexOf(randomBytes(32)))?
+  let name = if offer.version == 1 { "x-payment" } else { "payment-signature" }
+  var headers: (string, string)[] = [(name, header)]
+  if offer.body.len > 0 { headers.push(("content-type", "application/json")) }
+  let r = http(offer.method, offer.url, headers, offer.body.bytes())?
+  let text = r.text().or("")
+  let receipt = match r.headers.get(if offer.version == 1 { "x-payment-response" } else { "payment-response" }) {
+    Some(h) => __receipt(h),
+    None => Receipt { success: false, transaction: "", network: offer.network, payer: w.address, amount: "", errorReason: "" },
+  }
+  if r.status == 402 {
+    var why = receipt.errorReason
+    if why.len == 0 {
+      why = match r.headers.get("payment-required") {
+        Some(h) => __unb64json(h).or(Null).field("error").asStr().or(""),
+        None => parseJson(text).or(Null).field("error").asStr().or(""),
+      }
+    }
+    return Err("the payment was refused: {if why.len > 0 { why } else { "402 again, no reason given" }}")
+  }
+  if r.status >= 300 { return Err("{offer.method} {offer.url} answered {r.status}: {text.slice(0, 300)}") }
+  if !receipt.success { return Err("{offer.url} answered {r.status} with no settled payment (no PAYMENT-RESPONSE): nothing to show it was paid") }
+  Ok(Paid { status: r.status, body: text, receipt: receipt })
+}
+
+/// (std/x402's own) the payment header for an offer: a signed EIP-3009 authorization, as base64 JSON
+fn __authorize(w: Wallet, o: Offer, n: Network, validAfter: string, validBefore: string, nonce: string): Result<string, string> {
+  let a = parseJson(o.accepted).mapErr((e) => "the offer's accepted requirement is not JSON")?
+  let extra = a.field("extra")
+  let name = extra.field("name").asStr().or(n.usdcName)
+  let version = extra.field("version").asStr().or(n.usdcVersion)
+  let auth = eth.Authorization { from: w.address, to: eth.address(o.payTo)?, value: o.amount, validAfter: validAfter, validBefore: validBefore, nonce: nonce }
+  let domain = eth.domainSeparator(name, version, n.chainId, o.asset)?
+  let sig = w.account.sign(eth.typedDigest(domain, eth.authorizationHash(auth)?))
+  let payload = Obj([("signature", Str(eth.hexOf(sig))), ("authorization", __authJson(auth))])
+  let j = if o.version == 1 {
+    Obj([("x402Version", Num(1.0)), ("scheme", Str(o.scheme)), ("network", Str(n.v1Name)), ("payload", payload)])
+  } else {
+    var fs: (string, Json)[] = [("x402Version", Num(2.0))]
+    if o.resource.len > 0 { fs.push(("resource", parseJson(o.resource).or(Null))) }
+    fs.push(("accepted", a))
+    fs.push(("payload", payload))
+    Obj(fs)
+  }
+  Ok(__b64json(j))
+}
+
+fn __authJson(a: eth.Authorization): Json => Obj([("from", Str(a.from)), ("to", Str(a.to)), ("value", Str(a.value)), ("validAfter", Str(a.validAfter)), ("validBefore", Str(a.validBefore)), ("nonce", Str(a.nonce))])
+
+/// (std/x402's own) a receipt from a PAYMENT-RESPONSE header ("" fields when it is unreadable)
+fn __receipt(h: string): Receipt {
+  let j = __unb64json(h).or(Null)
+  Receipt {
+    success: j.field("success").asBool().or(false),
+    transaction: j.field("transaction").asStr().or(""),
+    network: j.field("network").asStr().or(""),
+    payer: j.field("payer").asStr().or(""),
+    amount: j.field("amount").asStr().or(""),
+    errorReason: j.field("errorReason").asStr().or(""),
+  }
+}
+
+fn __b64json(j: Json): string => j.stringify().bytes().base64()
+
+fn __unb64json(s: string): Result<Json, string> {
+  let b = base64Bytes(s.trim())?
+  parseJson(b.text()?)
+}
+
+// ── the seller ───────────────────────────────────────────────────────────────
+
+/// How a seller is paid: the address paid, the network (CAIP-2), the facilitator's URL (it checks and settles
+/// payments), the server's public URL that a resource's path is joined to ("" names a resource by its path alone), the
+/// resource's description, and how long a payment's authorization may stay open.
+type Seller = { payTo: string, network: string, facilitator: string, baseUrl: string, description: string, maxTimeoutSeconds: int }
+
+/// The public facilitator of x402.org: Base Sepolia (and other testnets), no keys.
+fn defaultFacilitator(): string => "https://x402.org/facilitator"
+
+/// A seller from the server's environment: X402_PAY_TO (the address paid), X402_NETWORK (default eip155:84532, Base
+/// Sepolia), X402_FACILITATOR (default https://x402.org/facilitator) and X402_BASE_URL (the server's public URL, e.g.
+/// https://api.example.com; default none). Needs the env grant.
+fn seller(): Seller {
+  let net = env("X402_NETWORK")
+  let fac = env("X402_FACILITATOR")
+  Seller { payTo: env("X402_PAY_TO"), network: if net.len > 0 { net } else { "eip155:84532" }, facilitator: if fac.len > 0 { fac } else { defaultFacilitator() }, baseUrl: env("X402_BASE_URL"), description: "", maxTimeoutSeconds: 60 }
+}
+
+/// A route's answer that costs price, paid to the seller of the environment (seller()): the body runs only once the
+/// facilitator found the payment valid, and the payment is settled after it. Inside a server:
+/// get "/joke" (req) => x402.paid(req, x402.usd(0.001), () => "...").
+fn paid<R>(req: R, price: Usdc, body: () => string) => seller().paid(req, price, body)
+
+/// paid() for a body that makes its own Response (JSON, a status, headers).
+fn paidResponse<R, S>(req: R, price: Usdc, body: () => S): S => seller().paidResponse(req, price, body)
+
+/// paid() with this seller: x402.Seller { payTo: "0x...", network: "eip155:84532", facilitator: "...", ... }.paid(...).
+fn Seller.paid<R>(s: Seller, req: R, price: Usdc, body: () => string) => s.paidResponse(req, price, () => {
+  var r = respond(200, body())
+  r.headers["content-type"] = "text/plain; charset=utf-8"
+  r
+})
+
+/// paidResponse() with this seller.
+fn Seller.paidResponse<R, S>(s: Seller, req: R, price: Usdc, body: () => S): S {
+  // What came from the client or from the facilitator's answers reaches this response's headers only through encodeUri
+  // (the server's header rule), which leaves a path's parts, hex, digits and an error code as they are.
+  let n = match __sellerNetwork(s) {
+    Ok(n) => n,
+    Err(e) => return __fail(body, 500, e),
+  }
+  var path = ""
+  for part in req.path.split("/") {
+    if __present(part) { path = path + "/" + encodeUri(part) }
+  }
+  var base = s.baseUrl
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  let resource = base + (if __present(path) { path } else { "/" })
+  // version 2's header, else version 1's
+  let v2 = req.headers.getOr("payment-signature", "")
+  let v1 = req.headers.getOr("x-payment", "")
+  let isV2 = __present(v2)
+  if !isV2 && !__present(v1) { return __ask(body, s, n, price, resource, "PAYMENT-SIGNATURE header is required") }
+  let version = if isV2 { 2 } else { 1 }
+  let request = match __forward(s, n, price, resource, if isV2 { v2 } else { v1 }, version) {
+    Ok(r) => r,
+    Err(e) => return if __present(e) { __fail(body, 400, e) } else { __ask(body, s, n, price, resource, "the payment is not for what this route asks (x402Version, scheme, network or its accepted requirement differ)") },
+  }
+  let verified = match __facilitate(s, "verify", request) {
+    Ok(j) => j,
+    Err(e) => return __fail(body, 502, e),
+  }
+  if !verified.field("isValid").asBool().or(false) { return __ask(body, s, n, price, resource, encodeUri(verified.field("invalidReason").asStr().or("invalid_payload"))) }
+  var r = body()
+  if r.status >= 400 { return r }
+  let settled = match __facilitate(s, "settle", request) {
+    Ok(j) => j,
+    Err(e) => return __fail(body, 502, e),
+  }
+  let header = if version == 2 { "payment-response" } else { "x-payment-response" }
+  let ok = settled.field("success").asBool().or(false)
+  let reason = encodeUri(settled.field("errorReason").asStr().or("unexpected_settle_error"))
+  var answer: (string, Json)[] = [("success", Bool(ok))]
+  if !ok { answer.push(("errorReason", Str(reason))) }
+  answer.push(("payer", Str(encodeUri(settled.field("payer").asStr().or("")))))
+  answer.push(("transaction", Str(encodeUri(settled.field("transaction").asStr().or("")))))
+  answer.push(("network", Str(if version == 2 { n.id } else { n.v1Name })))
+  let amount = encodeUri(settled.field("amount").asStr().or(""))
+  if __present(amount) { answer.push(("amount", Str(amount))) }
+  if !ok {
+    var refused = __ask(body, s, n, price, resource, reason)
+    refused.headers[header] = __b64json(Obj(answer))
+    refused.headers["access-control-expose-headers"] = "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE"
+    return refused
+  }
+  r.headers[header] = __b64json(Obj(answer))
+  r.headers["access-control-expose-headers"] = "PAYMENT-RESPONSE, X-PAYMENT-RESPONSE"
+  r
+}
+
+/// (std/x402's own) the body a seller sends to /verify and /settle for a payment header: the route's own requirement
+/// (once the client's accepted one is the same) and only the fields of the authorization, each of the shape it must
+/// have (hex, digits), so no other text of the client's reaches the facilitator. Err(why) for a malformed payment (400),
+/// Err("") for one that is not for this route (402).
+fn __forward(s: Seller, n: Network, price: Usdc, url: string, header: string, version: int): Result<string, string> {
+  let payload = __unb64json(header).mapErr((e) => "the payment header is not base64 JSON: {e}")?
+  if !__matches(payload, __requirement(s, n, price), __v1Requirement(__requirement(s, n, price), n, "", ""), version) { return Err("") }
+  let p = payload.field("payload")
+  let a = p.field("authorization")
+  let sig = p.field("signature").asStr().or("")
+  let from = a.field("from").asStr().or("")
+  let to = a.field("to").asStr().or("")
+  let value = a.field("value").asStr().or("")
+  let after = a.field("validAfter").asStr().or("")
+  let before = a.field("validBefore").asStr().or("")
+  let nonce = a.field("nonce").asStr().or("")
+  if !__hexOf(sig, 65) || !__hexOf(from, 20) || !__hexOf(to, 20) || !__hexOf(nonce, 32) || !__digits(value) || !__digits(after) || !__digits(before) {
+    return Err("the payment is malformed: an EIP-3009 authorization has hex addresses, a 32-byte hex nonce, decimal numbers and a 65-byte hex signature")
+  }
+  let auth = Obj([("signature", Str(sig)), ("authorization", Obj([("from", Str(from)), ("to", Str(to)), ("value", Str(value)), ("validAfter", Str(after)), ("validBefore", Str(before)), ("nonce", Str(nonce))]))])
+  let sent = if version == 2 {
+    Obj([("x402Version", Num(2.0)), ("resource", Obj([("url", Str(url))])), ("accepted", __requirement(s, n, price)), ("payload", auth)])
+  } else {
+    Obj([("x402Version", Num(1.0)), ("scheme", Str("exact")), ("network", Str(n.v1Name)), ("payload", auth)])
+  }
+  let requirements = if version == 2 { __requirement(s, n, price) } else { __v1Requirement(__requirement(s, n, price), n, url, s.description) }
+  Ok(Obj([("x402Version", Num(float(version))), ("paymentPayload", sent), ("paymentRequirements", requirements)]).stringify())
+}
+
+/// The body this seller sends to its facilitator's /verify and /settle for a payment header (PAYMENT-SIGNATURE, or
+/// version 1's X-PAYMENT when version is 1) at this price, for the resource at url: what an in-process facilitator
+/// (std/x402/facilitator) is given in tests. Err for a malformed payment or one not for this price.
+fn Seller.facilitatorRequest(s: Seller, price: Usdc, url: string, header: string, version: int): Result<string, string> {
+  let n = __sellerNetwork(s)?
+  __forward(s, n, price, url, header, version).mapErr((e) => if e.len > 0 { e } else { "the payment is not for this price, network or payee" })
+}
+
+/// The offers this seller's 402 answer makes for price at url, as quote() would read them, with no request made.
+fn Seller.offers(s: Seller, price: Usdc, url: string): Result<Offer[], string> {
+  let n = __sellerNetwork(s)?
+  var resource: (string, Json)[] = [("url", Str(url))]
+  if s.description.len > 0 { resource.push(("description", Str(s.description))) }
+  __offers(Obj([("x402Version", Num(2.0)), ("resource", Obj(resource)), ("accepts", Arr([__requirement(s, n, price)]))]), "GET", url, "")
+}
+
+/// The PAYMENT-SIGNATURE header pay() would send for an offer (base64 JSON of a signed EIP-3009 authorization), with
+/// nothing sent: for a payment made some other way, or a test. Guarded like pay(), since the header is the payment.
+guarded fn sign(w: Wallet, offer: Offer): Result<string, string> {
+  let n = w.refuses(offer)?
+  let now = i64(unixMillis()) / i64(1000)
+  __authorize(w, offer, n, "0", "{now + i64(offer.maxTimeoutSeconds)}", eth.hexOf(randomBytes(32)))
+}
+
+/// (std/x402's own) whether text is not empty (a call, so a server's check of a client's text is a decision in code)
+fn __present(text: string): bool => text.len > 0
+
+/// (std/x402's own) whether text is 0x and the hex of n bytes
+fn __hexOf(text: string, n: int): bool {
+  if text.len != 2 + 2 * n || !text.startsWith("0x") { return false }
+  for i in 2..text.len {
+    let c = text.byteAt(i)
+    if !((c >= 48 && c <= 57) || (c >= 97 && c <= 102) || (c >= 65 && c <= 70)) { return false }
+  }
+  true
+}
+
+/// (std/x402's own) whether text is a decimal number (1 to 78 digits)
+fn __digits(text: string): bool {
+  if text.len == 0 || text.len > 78 { return false }
+  for i in 0..text.len {
+    let c = text.byteAt(i)
+    if c < 48 || c > 57 { return false }
+  }
+  true
+}
+
+/// (std/x402's own) the seller's network, or why it cannot sell
+fn __sellerNetwork(s: Seller): Result<Network, string> {
+  if s.payTo.len == 0 { return Err("x402: no address to be paid: set X402_PAY_TO (or give the Seller a payTo)") }
+  eth.addressBytes(s.payTo).mapErr((e) => "x402: X402_PAY_TO: {e}")?
+  network(s.network).okOr("x402: the network '{s.network}' is not one x402 knows here (eip155:84532 or eip155:8453)")
+}
+
+/// (std/x402's own) the route's PaymentRequirements: exact, USDC on the seller's network, this price, to payTo
+fn __requirement(s: Seller, n: Network, price: Usdc): Json => Obj([
+  ("scheme", Str("exact")),
+  ("network", Str(n.id)),
+  ("amount", Str("{price.atomic}")),
+  ("asset", Str(n.usdc)),
+  ("payTo", Str(eth.address(s.payTo).or(s.payTo))),
+  ("maxTimeoutSeconds", Num(float(s.maxTimeoutSeconds))),
+  ("extra", Obj([("name", Str(n.usdcName)), ("version", Str(n.usdcVersion))])),
+])
+
+/// (std/x402's own) version 1's requirement for the same price (maxAmountRequired, the network's v1 name)
+fn __v1Requirement(req: Json, n: Network, url: string, description: string): Json => Obj([
+  ("scheme", Str("exact")),
+  ("network", Str(n.v1Name)),
+  ("maxAmountRequired", req.field("amount")),
+  ("resource", Str(url)),
+  ("description", Str(description)),
+  ("mimeType", Str("")),
+  ("payTo", req.field("payTo")),
+  ("maxTimeoutSeconds", req.field("maxTimeoutSeconds")),
+  ("asset", req.field("asset")),
+  ("extra", req.field("extra")),
+])
+
+/// (std/x402's own) whether a payment is for this route's requirement: its version, scheme and network, and for version 2
+/// the requirement it accepted, field by field
+fn __matches(payload: Json, want: Json, wantV1: Json, version: int): bool {
+  if version == 1 {
+    let net = payload.field("network").asStr().or("")
+    return payload.field("x402Version").asInt().or(0) == 1 && payload.field("scheme").asStr().or("") == "exact" && (net == wantV1.field("network").asStr().or("-") || net == want.field("network").asStr().or("-"))
+  }
+  let got = payload.field("accepted")
+  payload.field("x402Version").asInt().or(0) == 2
+    && got.field("scheme").asStr().or("") == want.field("scheme").asStr().or("-")
+    && got.field("network").asStr().or("") == want.field("network").asStr().or("-")
+    && got.field("amount").asStr().or("") == want.field("amount").asStr().or("-")
+    && eth.sameAddress(got.field("asset").asStr().or(""), want.field("asset").asStr().or("-"))
+    && eth.sameAddress(got.field("payTo").asStr().or(""), want.field("payTo").asStr().or("-"))
+    && got.field("maxTimeoutSeconds").asInt().or(0 - 1) == want.field("maxTimeoutSeconds").asInt().or(0 - 2)
+    && got.field("extra").field("name").asStr().or("") == want.field("extra").field("name").asStr().or("-")
+    && got.field("extra").field("version").asStr().or("") == want.field("extra").field("version").asStr().or("-")
+}
+
+/// (std/x402's own) a 402 asking for payment: PAYMENT-REQUIRED (version 2) and version 1's JSON body
+fn __ask<S>(like: () => S, s: Seller, n: Network, price: Usdc, url: string, err: string): S {
+  var resource: (string, Json)[] = [("url", Str(url))]
+  if s.description.len > 0 { resource.push(("description", Str(s.description))) }
+  let required = Obj([("x402Version", Num(2.0)), ("error", Str(err)), ("resource", Obj(resource)), ("accepts", Arr([__requirement(s, n, price)]))])
+  let v1 = Obj([("x402Version", Num(1.0)), ("error", Str(err)), ("accepts", Arr([__v1Requirement(__requirement(s, n, price), n, url, s.description)]))])
+  var r = respond(402, v1.stringify())
+  r.headers["content-type"] = "application/json"
+  r.headers["payment-required"] = __b64json(required)
+  r.headers["access-control-expose-headers"] = "PAYMENT-REQUIRED"
+  r
+}
+
+/// (std/x402's own) an error answer as JSON
+fn __fail<S>(like: () => S, status: int, why: string): S {
+  var r = respond(status, Obj([("error", Str(why))]).stringify())
+  r.headers["content-type"] = "application/json"
+  r
+}
+
+/// (std/x402's own) POST to the facilitator's /verify or /settle
+fn __facilitate(s: Seller, what: string, request: string): Result<Json, string> {
+  var base = s.facilitator.trim()
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  let url = base + "/" + what
+  let r = http("POST", url, [("content-type", "application/json")], request.bytes()).mapErr((e) => "x402: the facilitator at {s.facilitator} did not answer: {e}")?
+  let text = r.text().or("")
+  if r.status >= 500 { return Err("x402: the facilitator answered {r.status} to /{what}: {text.slice(0, 300)}") }
+  parseJson(text).mapErr((e) => "x402: the facilitator's answer to /{what} is not JSON ({r.status})")
+}

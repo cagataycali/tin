@@ -1,0 +1,388 @@
+// A `server` without JavaScript, in Tin: the per-program part of src/wasi-serve.ts serveSource and
+// src/wasi-endpoints.ts endpointsSource — JSON encoders for the routes' results, the routes in matching order,
+// the server's own endpoints (GET /, /agents/<Name>, /mcp) — between the fixed text (compiler/nojs-data.tin).
+// The text is the same as the TypeScript compiler makes, so the module is the same.
+
+import "./nojs-data.tin"
+
+type SvGen = { types: Json[], names: string[], enc: Map<int, string>, fns: string[], err: string }
+
+fn svEncoder(g: inout SvGen, id: int): string {
+  match g.enc.get(id) {
+    Some(n) => return n
+    None => {}
+  }
+  let name = "__tin_j{id}"
+  g.enc.set(id, name)
+  let t = g.types[id]
+  let T = g.names[id]
+  let k = njK(t)
+  var body = ""
+  if k == "int" || k == "float" || k == "duration" || k == "frequency" || k == "angle" { body = "Num(float(v))" }
+  else if k == "i64" || k == "char" { body = "Str(str(v))" }
+  else if k == "bool" { body = "Bool(v)" }
+  else if k == "string" { body = "Str(v)" }
+  else if k == "void" { body = "Null" }
+  else if k == "array" {
+    let e = svEncoder(&g, njInt(t.field("elem")))
+    body = "\{\n  var out: Json[] = []\n  for x in v \{ out.push(" + e + "(x)) }\n  Arr(out)\n}"
+  } else if k == "struct" {
+    let std = njStr(t, "std")
+    if std == "set" {
+      let inner = g.types[njInt(njFields(t)[0].field("type"))]
+      var elem = -1
+      for f in njFields(inner) {
+        if njStr(f, "name") == "__keys" { elem = njInt(g.types[njInt(f.field("type"))].field("elem")) }
+      }
+      let e = svEncoder(&g, elem)
+      body = "\{\n  var out: Json[] = []\n  for x in v.values() \{ out.push(" + e + "(x)) }\n  Arr(out)\n}"
+    } else if std != "" {
+      var kt = -1
+      var vt = -1
+      for f in njFields(t) {
+        if njStr(f, "name") == "__keys" { kt = njInt(g.types[njInt(f.field("type"))].field("elem")) }
+        if njStr(f, "name") == "__vals" { vt = njInt(g.types[njInt(f.field("type"))].field("elem")) }
+      }
+      let ev = svEncoder(&g, vt)
+      if njK(g.types[kt]) == "string" {
+        body = "\{\n  var out: (string, Json)[] = []\n  for kv in v.entries() \{ out.push((kv.0, " + ev + "(kv.1))) }\n  Obj(out)\n}"
+      } else {
+        let ek = svEncoder(&g, kt)
+        body = "\{\n  var out: Json[] = []\n  for kv in v.entries() \{ out.push(Arr([" + ek + "(kv.0), " + ev + "(kv.1)])) }\n  Arr(out)\n}"
+      }
+    } else {
+      var parts: string[] = []
+      for f in njFields(t) {
+        let fname = njStr(f, "name")
+        if fname.startsWith("__") { continue }
+        parts.push("(" + njQ(fname) + ", " + svEncoder(&g, njInt(f.field("type"))) + "(v." + fname + "))")
+      }
+      body = "Obj([" + join(parts, ", ") + "])"
+    }
+  } else if k == "enum" {
+    let vs = t.field("variants").items()
+    if njStr(t, "base") == "Option" {
+      var inner = -1
+      for v in vs {
+        if inner < 0 && njFields(v).len > 0 { inner = njInt(njFields(v)[0].field("type")) }
+      }
+      body = "match v \{\n  Some(x) => " + svEncoder(&g, inner) + "(x),\n  None => Null,\n}"
+    } else {
+      var plain = true
+      for v in vs {
+        if njFields(v).len > 0 { plain = false }
+      }
+      if !plain {
+        if g.err == "" { g.err = "a handler result of type {T} (an enum with data) cannot be sent as JSON on WASI yet; return a string, a Response, or a struct" }
+        return name
+      }
+      var arms: string[] = []
+      for v in vs { arms.push("  " + njStr(v, "name") + " => Str(" + njQ(njStr(v, "name")) + "),") }
+      body = "match v \{\n" + join(arms, "\n") + "\n}"
+    }
+  } else {
+    if g.err == "" { g.err = "a handler result of type {T} cannot be sent as JSON" }
+    return name
+  }
+  g.fns.push("fn " + name + "(v: " + T + "): Json " + (if body.startsWith("\{") { body } else { "=> " + body }) + "\n")
+  name
+}
+
+fn svRespond(g: inout SvGen, id: int, call: string): string {
+  let t = g.types[id]
+  let k = njK(t)
+  if k == "void" { return call + "\n    return \"204\\n\\n\"" }
+  if k == "string" { return "return \"200\\ncontent-type: text/plain; charset=utf-8\\n\\n\" + " + call }
+  if k == "struct" && njStr(t, "name") == "Response" { return "return __tin_resp(" + call + ")" }
+  if k == "enum" && njStr(t, "base") == "Result" {
+    var ok = -1
+    var er = -1
+    for v in t.field("variants").items() {
+      if njStr(v, "name") == "Ok" { ok = njInt(njFields(v)[0].field("type")) }
+      if njStr(v, "name") == "Err" { er = njInt(njFields(v)[0].field("type")) }
+    }
+    let eo = svEncoder(&g, ok)
+    let ee = svEncoder(&g, er)
+    return "match " + call + " \{\n      Ok(x) => return __tin_json(200, " + eo + "(x)),\n      Err(e) => return __tin_json(400, Obj([(\"error\", " + ee + "(e))])),\n    }"
+  }
+  "return __tin_json(200, " + svEncoder(&g, id) + "(" + call + "))"
+}
+
+/// more fixed segments first; with as many, a route without a *rest before one with it (src/serve.ts ordered)
+fn svStatics(path: string): int {
+  var n = 0
+  for s in path.split("/") {
+    if s.len > 0 && !s.startsWith(":") && !s.startsWith("*") { n += 1 }
+  }
+  2 * n + (if path.contains("/*") { 0 } else { 1 })
+}
+
+fn svJstr(x: string): string => "Str(" + njQ(x) + ")"
+/// "a", "a or b", "a, b, or c" (src/serve-approve.ts orList)
+fn svOrList(xs: string[]): string => if xs.len < 3 { join(xs, " or ") } else { join(xs.slice(0, xs.len - 1), ", ") + ", or " + xs[xs.len - 1] }
+fn svJarr(xs: string[]): string {
+  var parts: string[] = []
+  for x in xs { parts.push(svJstr(x)) }
+  "Arr([" + join(parts, ", ") + "])"
+}
+
+/// A tool fn of `server { tools: [...] }` on /mcp: its name, its tools/list entry, the arguments it takes
+type SvTool = { name: string, entry: string, params: string[] }
+
+/// The tool fns of `server { tools: [...] }` that /mcp serves, as indices into meta.tools, in the order listed: one named
+/// like an askable agent is that agent (src/wasi-endpoints.ts servedTools)
+fn svServed(meta: Json): int[] {
+  if !meta.has("server") { return [] }
+  let sv = meta.field("server")
+  var askable: string[] = []
+  var listed: string[] = []
+  for a in sv.field("agents").items() { listed.push(a.asStr().or("")) }
+  for a in meta.field("agents").items() {
+    if listed.contains(njStr(a, "name")) && !a.field("voice").asBool().or(false) { askable.push(njStr(a, "name")) }
+  }
+  let tools = meta.field("tools").items()
+  var out: int[] = []
+  for n in sv.field("tools").items() {
+    let name = n.asStr().or("")
+    var at = -1
+    for i in 0..tools.len { if at < 0 && njStr(tools[i], "name") == name { at = i } }
+    if at >= 0 && !askable.contains(name) { out.push(at) }
+  }
+  out
+}
+
+/// The server's dispatcher source (src/wasi-serve.ts serveSource), from the first pass's meta (parsed JSON) and type names.
+/// hints: each agent's MCP tool annotations; served: the server's own tool fns on /mcp (src/wasi-endpoints.ts endpointsSource)
+fn serverSource(meta: Json, names: string[], native: bool, hints: (string, OJ)[], served: SvTool[]): Result<string, string> {
+  let agents = meta.field("agents").items()
+  let tools = meta.field("tools").items()
+  let hasServer = meta.has("server")
+  if !hasServer && agents.len == 0 { return Err("this program has no server and no agents") }
+  var sName = "App"
+  var sAgents: string[] = []
+  var routes: Json[] = []
+  var ws: Json[] = []
+  var tel = Null
+  if hasServer {
+    let sv = meta.field("server")
+    tel = sv.field("telemetry")
+    sName = njStr(sv, "name")
+    for a in sv.field("agents").items() { sAgents.push(a.asStr().or("")) }
+    routes = sv.field("routes").items()
+    ws = sv.field("ws").items()
+  } else {
+    for a in agents { sAgents.push(njStr(a, "name")) }
+  }
+  if ws.len > 0 && !native {
+    var ps: string[] = []
+    for w in ws { ps.push("ws \"" + njStr(w, "path") + "\"") }
+    return Err("ws routes need a WebSocket, which wasi:http 0.2 does not have (" + join(ps, ", ") + "); use --target node, cloudflare or cloudrun")
+  }
+  if hasServer {
+    let wsh = meta.field("server").field("wsh").items()
+    if wsh.len > 0 {
+      var ps: string[] = []
+      for w in wsh { ps.push("ws \"" + njStr(w, "path") + "\"") }
+      if !native { return Err("a ws route with handlers (" + join(ps, ", ") + ") needs a WebSocket upgrade, which wasi:http 0.2 cannot do (the proxy world has no 101 Switching Protocols); build with --native, or run it with tin serve") }
+    }
+  }
+  for a in agents {
+    if !native && a.field("voice").asBool().or(false) && sAgents.contains(njStr(a, "name")) { return Err("voice agent {njStr(a, "name")} has an endpoint; voice needs a WebSocket, which wasi:http 0.2 does not have; build with --native, or use tin serve or tin deploy") }
+  }
+  var g = SvGen { types: meta.field("types").items(), names, enc: newMap(), fns: [], err: "" }
+  // routes in matching order: more static segments first, then declaration order (serve.ts ordered())
+  var order: int[] = []
+  var statics: int[] = []
+  for i in 0..routes.len {
+    order.push(i)
+    statics.push(svStatics(njStr(routes[i], "path")))
+  }
+  let st = statics
+  let sorted = sortBy(order, (a: int, b: int) => {
+    let sa = st[a]
+    let sb = st[b]
+    sa > sb || (sa == sb && a < b)
+  })
+  var branches: string[] = []
+  for i in sorted {
+    let r = routes[i]
+    let path = njStr(r, "path")
+    let method = njStr(r, "method")
+    let pats = path.split("/").slice(1, path.split("/").len)
+    let call = if r.has("req") { "__route{i}(Request \{ method: method, path: path, params: params, query: query, headers: headers, body: text, bodyBytes: raw })" } else { "__route{i}()" }
+    var checks: string[] = []
+    var k = 0
+    let rest = pats.len > 0 && pats[pats.len - 1].startsWith("*")
+    for p in pats {
+      if p.startsWith("*") {
+        checks.push("    if ok \{\n      var rest: string[] = []\n      var any = false\n      for j in {k + 1}..segs.len \{\n        if segs[j].len > 0 \{ any = true }\n        rest.push(__tin_unuri(segs[j], false))\n      }\n      if any \{ params[" + njQ(p.slice(1, p.len)) + "] = rest.join(\"/\") } else \{ ok = false }\n    }")
+      } else if p.startsWith(":") {
+        checks.push("    if ok \{ if segs[{k + 1}].len == 0 \{ ok = false } else \{ params[" + njQ(p.slice(1, p.len)) + "] = __tin_unuri(segs[{k + 1}], false) } }")
+      } else {
+        checks.push("    if ok && segs[{k + 1}] != " + njQ(p) + " \{ ok = false }")
+      }
+      k += 1
+    }
+    let resp = svRespond(&g, njInt(r.field("ret")), call)
+    branches.push("  if segs.len " + (if rest { ">=" } else { "==" }) + " {pats.len + 1} \{\n    var params: Map<string, string> = newMap()\n    var ok = true\n" + join(checks, "\n") + "\n    if ok \{\n      if method == " + njQ(method) + (if method == "GET" { " || method == \"HEAD\"" } else { "" }) + " \{\n        __host_span_attr(\"@route\", " + njQ(njStr(r, "path")) + ")\n        __tin_appr_at(\"a \" + method + \" to \" + " + njQ(njStr(r, "path")) + ", \"\")\n    " + resp + "\n      }\n      allow.push(" + njQ(method) + ")\n    }\n  }")
+  }
+  if g.err != "" { return Err(g.err) }
+  // the server's own endpoints (src/wasi-endpoints.ts)
+  var exposed: Json[] = []
+  for a in agents {
+    if sAgents.contains(njStr(a, "name")) { exposed.push(a) }
+  }
+  // a voice agent (natively) has its socket alone: no POST, no /mcp tool (src/wasi-endpoints.ts askable)
+  var askable: Json[] = []
+  for a in exposed {
+    if !a.field("voice").asBool().or(false) { askable.push(a) }
+  }
+  // and the server's own tool fns: /mcp is there when it has a tool of either kind (src/serve.ts mcpTools)
+  let mcpOn = askable.len + served.len > 0
+  let info = (a: Json) => {
+    var tn: string[] = []
+    for t in a.field("tools").items() {
+      if t.has("agent") { tn.push(njStr(t, "agent")) } else { tn.push(njStr(tools[njInt(t.field("tool"))], "name")) }
+    }
+    if a.field("voice").asBool().or(false) {
+      "Obj([(\"name\", " + svJstr(njStr(a, "name")) + "), (\"description\", " + svJstr(njStr(a, "description")) + "), (\"voice\", Bool(true)), (\"tools\", " + svJarr(tn) + "), (\"endpoints\", Obj([(\"ws\", " + svJstr("/agents/" + njStr(a, "name") + "/ws") + ")]))])"
+    } else {
+      "Obj([(\"name\", " + svJstr(njStr(a, "name")) + "), (\"description\", " + svJstr(njStr(a, "description")) + "), (\"voice\", Bool(false)), (\"tools\", " + svJarr(tn) + "), (\"endpoints\", Obj([(\"http\", " + svJstr("/agents/" + njStr(a, "name")) + "), " + (if native { "(\"ws\", " + svJstr("/agents/" + njStr(a, "name") + "/ws") + "), " } else { "" }) + "(\"mcp\", Str(\"/mcp\"))]))])"
+    }
+  }
+  var routeNames: string[] = []
+  for r in routes { routeNames.push(njStr(r, "method") + " " + njStr(r, "path")) }
+  var infos: string[] = []
+  var exposedNames: string[] = []
+  for a in exposed {
+    infos.push(info(a))
+    exposedNames.push(njStr(a, "name"))
+  }
+  let index = "Obj([(\"server\", " + svJstr(sName) + "), (\"routes\", " + svJarr(routeNames) + "), (\"ws\", " + svJarr(if native { map(ws, (w) => njStr(w, "path")) } else { [] }) + "), (\"agents\", Arr([" + join(infos, ", ") + "]))" + (if mcpOn { ", (\"mcp\", Str(\"/mcp\"))" } else { "" }) + "])"
+  let known = if exposed.len > 0 { " (agents: " + join(exposedNames, ", ") + ")" } else { "" }
+  // the type id of string: what __tin_run answers a text question with (src/wasi-endpoints.ts)
+  var textId = -1
+  let mtypes = meta.field("types").items()
+  for i in 0..mtypes.len { if textId < 0 && njK(mtypes[i]) == "string" { textId = i } }
+  var perAgent = ""
+  for a in exposed {
+    let an = njStr(a, "name")
+    if a.field("voice").asBool().or(false) {
+      perAgent += "\n    if name == " + njQ(an) + " \{\n      if method == \"GET\" \{ return __tin_json(200, " + info(a) + ") }\n      if method != \"POST\" \{ return __tin_with(__tin_problem(405, \"POST a prompt to \{path}\"), \"allow: GET, POST\") }\n      return __tin_problem(400, " + njQ(an + " is a voice agent: open a WebSocket to /agents/" + an + "/ws and send PCM16 audio") + ")\n    }"
+      continue
+    }
+    // what would ask about its guarded calls instead of a POST (src/wasi-endpoints.ts ways): its sockets, natively
+    var paths: string[] = []
+    if native {
+      for w in ws { if njStr(w, "agent") == an { paths.push(njStr(w, "path")) } }
+      paths.push("/agents/" + an + "/ws")
+    }
+    let ways = if paths.len > 0 { "ask over " + svOrList(paths) } else { "" }
+    perAgent += "\n    if name == " + njQ(an) + " \{\n      if method == \"GET\" \{ return __tin_json(200, " + info(a) + ") }\n      if method != \"POST\" \{ return __tin_with(__tin_problem(405, \"POST a prompt to \{path}\"), \"allow: GET, POST\") }\n      __tin_appr_at(" + njQ("a POST to /agents/" + an) + ", " + njQ(ways) + ")\n      match __tin_prompt(headers, body) \{\n        Err(e) => return e,\n        Ok(prompt) => \{\n          let t0 = " + an + ".turns()\n          let k0 = " + an + ".tokens()\n          if __tin_sse(headers) \{\n            let raw = __tin_run(" + an + ", prompt, {textId})\n            return __tin_sse_end(raw, " + an + ".turns() - t0, " + an + ".tokens() - k0)\n          }\n          let text = " + an + "(prompt)\n          return __tin_answer(text, " + an + ".turns() - t0, " + an + ".tokens() - k0)\n        }\n      }\n    }"
+  }
+  let epBranches = "\n  if path == \"/\" && method == \"GET\" \{ return __tin_json(200, " + index + ") }\n  " + (if mcpOn { "if path == \"/mcp\" \{ return __tin_mcp(method, headers, body) }" } else { "" }) + "\n  if segs.len == 3 && segs[1] == \"agents\" && __tin_ident(segs[2]) \{\n    let name = segs[2]" + perAgent + "\n    return __tin_problem(404, \"no agent named \{name}" + known.replace("\{", "\\\{") + "\")\n  }\n"
+  var mcp = ""
+  if mcpOn {
+    // POST /mcp (src/wasi-endpoints.ts): the program's part, then the fixed text
+    var vs: string[] = []
+    for v in mcpProtocolVersions() { vs.push(njQ(v)) }
+    var ts: string[] = []
+    var qs: string[] = []
+    var calls = ""
+    for a in askable {
+      let an = njStr(a, "name")
+      let d = njStr(a, "description")
+      let description = if d != "" { d } else { "Ask the {an} agent." }
+      var es: (string, OJ)[] = [("name", OJStr(an))]
+      let title = mcpTitle(description)
+      if title != "" { es.push(("title", OJStr(title))) }
+      es.push(("description", OJStr(description)))
+      es.push(("inputSchema", OJObj([("type", OJStr("object")), ("properties", OJObj([("prompt", OJObj([("type", OJStr("string")), ("description", OJStr("What to ask"))]))])), ("required", OJArr([OJStr("prompt")])), ("additionalProperties", OJBool(false))])))
+      for h in hints { if h.0 == an { es.push(("annotations", h.1)) } }
+      ts.push(njQ(ojStringify(OJObj(es))))
+      qs.push(njQ(an))
+      calls += "  if name == " + njQ(an) + " \{ return " + an + "(prompt) }\n"
+    }
+    // the tool fns: their names, the arguments each takes, and the agents' dispatch that runs them (compiler/nojs.tin)
+    var fs: string[] = []
+    var takes = ""
+    for t in served {
+      ts.push(njQ(t.entry))
+      qs.push(njQ(t.name))
+      fs.push(njQ(t.name))
+      var ps: string[] = []
+      for p in t.params { ps.push(njQ(p)) }
+      takes += "  if name == " + njQ(t.name) + " \{ return [" + join(ps, ", ") + "] }\n"
+    }
+    let run = if served.len > 0 { "__tin_tool(0, name, input)" } else { "(\"\", true)" }
+    mcp = join(["fn __tin_mcp_server(): string => " + njQ(sName), "fn __tin_mcp_versions(): string[] => [" + join(vs, ", ") + "]", "fn __tin_mcp_tools(): string[] => [" + join(ts, ", ") + "]", "fn __tin_mcp_names(): string[] => [" + join(qs, ", ") + "]", "fn __tin_mcp_ask(name: string, prompt: string): string \{\n" + calls + "  \"\"\n}", "fn __tin_mcp_fns(): string[] => [" + join(fs, ", ") + "]", "fn __tin_mcp_takes(name: string): string[] \{\n" + takes + "  []\n}", "fn __tin_mcp_tool(name: string, input: Json): (string, bool) \{\n  " + run + "\n}", mcpFnsText()], "\n")
+  }
+  let epFns = endpointFnsText() + askFnsText(native) + mcp
+  // WebSockets (native servers): which agent a path talks to, and a session loop per agent (src/wasi-serve.ts)
+  var sockets: (string, string)[] = []
+  if native {
+    for w in ws { sockets.push((njStr(w, "path"), njStr(w, "agent"))) }
+    for a in exposed { sockets.push(("/agents/" + njStr(a, "name") + "/ws", njStr(a, "name"))) }
+  }
+  var voiced: string[] = []
+  for a in agents {
+    if a.field("voice").asBool().or(false) { voiced.push(njStr(a, "name")) }
+  }
+  var socketAgents: string[] = []
+  for sk in sockets { if !socketAgents.contains(sk.1) { socketAgents.push(sk.1) } }
+  var wa = "fn __tin_ws_agent(path: string): string \{\n"
+  for sk in sockets { wa += "  if path == " + njQ(sk.0) + " \{ return " + njQ(sk.1) + " }\n" }
+  g.fns.push(wa + "  \"\"\n}\n")
+  var wsn = "fn __tin_ws_session(name: string) \{\n"
+  for a in socketAgents { wsn += "  if name == " + njQ(a) + " \{\n    __tin_ws_" + a.replace(".", "_") + "()\n    return\n  }\n" }
+  g.fns.push(wsn + "}\n")
+  for a in socketAgents {
+    // a voice agent's socket is one call (src/wasi-voice.ts __tin_v_socket)
+    if voiced.contains(a) {
+      g.fns.push("fn __tin_ws_" + a.replace(".", "_") + "() => __tin_v_socket(__ptr(" + a + "), " + njQ(a) + ")\n")
+      continue
+    }
+    g.fns.push("fn __tin_ws_" + a.replace(".", "_") + "() \{\n  var who = " + a + "\n  while true \{\n    let m = __tin_ws_next()\n    if m.len == 0 \{ return }\n    match __tin_ws_prompt(m, " + njQ(a) + ") \{\n      Err(e) => __host_ws_send(e),\n      Ok(prompt) => \{\n        let t0 = who.turns()\n        let k0 = who.tokens()\n        let raw = __tin_run(who, prompt, " + "{textId}" + ")\n        if raw.startsWith(\"O\") \{\n          __host_ws_send(Obj([(\"type\", Str(\"done\")), (\"text\", Str(raw.slice(1, raw.len))), (\"turns\", Num(float(who.turns() - t0))), (\"tokens\", Num(float(who.tokens() - k0)))]).stringify())\n        } else \{\n          let parts = raw.slice(1, raw.len).split(\"\\n\")\n          __host_ws_send(Obj([(\"type\", Str(\"error\")), (\"message\", Str(\"panic: \" + join(parts.slice(2, parts.len), \"\\n\")))]).stringify())\n          // a failed question throws the agent away, as src/serve.ts does with its instance\n          who = who.fresh()\n        }\n      }\n    }\n  }\n}\n")
+  }
+  if socketAgents.len > 0 { g.fns.push(wsFnsText()) }
+  // the server's telemetry: { sample, attributes } on every request span (src/wasi-serve.ts __tin_span_conf)
+  var conf: string[] = []
+  if tel.has("sample") { conf.push("  __host_span_attr(\"@sample\", \"" + tel.field("sample").stringify() + "\")") }
+  for kv in tel.field("attributes").entries() { conf.push("  __host_span_attr(" + njQ(kv.0) + ", " + njQ(kv.1.asStr().or(kv.1.stringify())) + ")") }
+  g.fns.push("fn __tin_span_conf() \{" + (if conf.len > 0 { "\n" + join(conf, "\n") + "\n" } else { "" }) + "}\n")
+  // ws "/p" { ... } on a native server (src/wasi-serve.ts): the request child hands the upgrade to the hub process,
+  // whose first task (__tin_ws_hub) starts __ws<i> for each connection
+  var wshs: Json[] = []
+  if hasServer { wshs = meta.field("server").field("wsh").items() }
+  var whs: string[] = []
+  var wi = 0
+  for w in wshs {
+    let wpath = njStr(w, "path")
+    let pats = wpath.split("/").slice(1, wpath.split("/").len)
+    let rest = pats.len > 0 && pats[pats.len - 1].startsWith("*")
+    let lim = "{njInt(w.field("maxMessage"))} {njInt(w.field("maxBuffered"))} " + (if njStr(w, "onSlow") == "close" { "1" } else { "0" }) + " {njInt(w.field("idleMs"))}"
+    var checks: string[] = []
+    var k = 0
+    for p in pats {
+      if p.startsWith("*") {
+        checks.push("    if ok \{\n      var rest: string[] = []\n      var any = false\n      for j in {k + 1}..segs.len \{\n        if segs[j].len > 0 \{ any = true }\n        rest.push(__tin_unuri(segs[j], false))\n      }\n      if any \{ params[" + njQ(p.slice(1, p.len)) + "] = rest.join(\"/\") } else \{ ok = false }\n    }")
+      } else if p.startsWith(":") {
+        checks.push("    if ok \{ if segs[{k + 1}].len == 0 \{ ok = false } else \{ params[" + njQ(p.slice(1, p.len)) + "] = __tin_unuri(segs[{k + 1}], false) } }")
+      } else {
+        checks.push("    if ok && segs[{k + 1}] != " + njQ(p) + " \{ ok = false }")
+      }
+      k += 1
+    }
+    whs.push("  if segs.len " + (if rest { ">=" } else { "==" }) + " {pats.len + 1} \{\n    var params: Map<string, string> = newMap()\n    var ok = true\n" + join(checks, "\n") + "\n    if ok \{ return __tin_wsh_answer({wi}, " + njQ(lim) + ", path, params, query, headers) }\n  }")
+    wi += 1
+  }
+  g.fns.push("fn __tin_ws_handler(path: string, query: Map<string, string>, headers: Map<string, string>): string \{\n" + (if whs.len > 0 { "  let segs = path.split(\"/\")\n" + join(whs, "\n") + "\n" } else { "" }) + "  \"\"\n}\n")
+  var hubLoop = ""
+  if wshs.len > 0 {
+    var sp = ""
+    for i in 0..wshs.len { sp += "    if r == {i} \{ spawn __ws{i}(h) }\n" }
+    hubLoop = "  loop \{\n    let h = __host_wsp_accept()\n    let r = __host_wsp_route(h)\n    __tin_appr_at(\"a ws handler route\", \"\")\n" + sp + "  }\n"
+  }
+  g.fns.push("fn __tin_ws_hub() \{\n" + hubLoop + "}\n")
+  Ok(serveText(0) + join(g.fns, "\n") + serveText(1) + join(branches, "\n") + serveText(2) + epBranches + serveText(3) + epFns)
+}

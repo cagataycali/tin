@@ -1,0 +1,19 @@
+fn split2(s: string): (string, Option<string>) {
+  let i = s.indexOf("=")
+  if i < 0 { return (s, None) }
+  (s.slice(0, i), Some(s.slice(i + 1, s.len)))
+}
+fn main() {
+  var kv: (string, Option<string>)[] = []
+  for s in ["a=1", "b", "c=3"] { kv.push(split2(s)) }
+  let (k, v) = kv[2]
+  kv = []
+  print("{k} {v}")
+  let stamps: Option<i64>[] = [Some(i64(9_000_000_000)), None]
+  var last = stamps[0]
+  last = stamps[1]
+  print("{stamps} {last}")
+  let f = (x: string) => () => "{x}{x}"
+  let g = f("ab")
+  print(g())
+}

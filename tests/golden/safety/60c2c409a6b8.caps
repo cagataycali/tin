@@ -1,0 +1,107 @@
+error: Cookie has no field '__attrs'
+   --> 60c2c409a6b8.tin:141:3
+    |
+141 |   x.__attrs = x.__attrs + "; " + a
+    |   ^^^^^^^^^
+
+error: Cookie has no field '__attrs'
+   --> 60c2c409a6b8.tin:175:39
+    |
+175 |   let line = c.name + "=" + c.value + c.__attrs
+    |                                       ^^^^^^^^^
+    = note: fields: name, value
+
+error: Cookie has no field '__attrs'
+   --> 60c2c409a6b8.tin:176:6
+    |
+176 |   if c.__attrs.contains("SameSite=None") && !c.__attrs.contains("; Secure") { panic("cookie {c.name}: SameSite=None needs .secure()") }
+    |      ^^^^^^^^^
+    = note: fields: name, value
+
+error: Bytes has no field '__s'
+   --> 60c2c409a6b8.tin:200:48
+    |
+200 |   Response { status: status, headers: h, body: body.__s }
+    |                                                ^^^^^^^^
+    = note: Bytes has no fields you can read
+
+error: '__host_wsp_send' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:222:13
+    |
+222 |   let why = __host_wsp_send(c.__h, 1, text)
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: '__host_wsp_send' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:229:13
+    |
+229 |   let why = __host_wsp_send(c.__h, 2, data.__s)
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: '__host_wsp_close' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:239:3
+    |
+239 |   __host_wsp_close(c.__h, code, reason)
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: '__host_wsp_sub' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:245:11
+    |
+245 |   let n = __host_wsp_sub(c.__h, topic, 1)
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: '__host_wsp_sub' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:251:57
+    |
+251 | fn WsPeer.unsubscribe(c: WsPeer, topic: string): int => __host_wsp_sub(c.__h, topic, 0)
+    |                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: '__host_wsp_pub' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:255:16
+    |
+255 |   WsText(t) => __host_wsp_pub(topic, 1, t, c.__h),
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: '__host_wsp_buffered' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:260:39
+    |
+260 | fn WsPeer.buffered(c: WsPeer): int => __host_wsp_buffered(c.__h)
+    |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: '__host_wsp_pub' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:265:16
+    |
+265 |   WsText(t) => __host_wsp_pub(topic, 1, t, 0),
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: '__str' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:272:26
+    |
+272 |   eprint("ws: panic: " + __str(msg))
+    |                          ^^^^^^^^^^
+
+error: '__host_wsp_panic' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:273:3
+    |
+273 |   __host_wsp_panic(h)
+    |   ^^^^^^^^^^^^^^^^^^^
+
+error: '__host_wsp_close' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:274:3
+    |
+274 |   __host_wsp_close(h, 1011, "server error")
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: '__host_wsp_done' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:275:3
+    |
+275 |   __host_wsp_done(h)
+    |   ^^^^^^^^^^^^^^^^^^
+
+error: '__host_wsp_head' is a compiler intrinsic, only usable inside the standard library
+   --> 60c2c409a6b8.tin:289:21
+    |
+289 |   let j = parseJson(__host_wsp_head(h)).or(Null)
+    |                     ^^^^^^^^^^^^^^^^^^
+
+17 errors
+[exit 1]

@@ -1,0 +1,11 @@
+fn helper(n: int): int {
+  if n == 4 { panic("helper {n}") }
+  return n
+}
+fn f(n: int): int {
+  if n <= 0 { return 0 }
+  let a = f(n - 1)
+  let b = f(n - 2)
+  return a + b + helper(n)
+}
+fn main() { print("{f(7)}") }

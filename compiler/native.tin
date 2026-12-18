@@ -1,0 +1,553 @@
+// `tinc build --native`: a native executable by way of C, as src/native.ts does it —
+//   Tin → wasm → linked with the Host ABI shim (compiler/wasi.tin) → C (wasm2c, from wabt) → cc + the C host
+// (src/native/*.c, carried in compiler/native-src.tin). wasm2c and cc are run with std exec (the `proc` capability);
+// the same files are looked for in the same places with the same messages.
+
+import "./native-src.tin"
+import "./robot-assets.tin"
+
+/// opt: the C compiler's optimisation flag ("-O3"; tinc repl builds each entry with "-O1", which takes less time)
+/// dev: the server tin serve runs (compiler/serverun.tin): reload on change, one address, its own startup lines
+/// quick: the object cache directory of a `tinc run` build (buildRunIn), or "" for `build --native` (cc -O3: one call, or
+/// for a big module one per part, all at once)
+type NativeOpts = { http: bool, port: int, cross: string, robots: bool, sqlite: bool, hub: bool, mesh: bool, opt: string, dev: bool, quick: string, guarded: string, ceiling: string }
+
+/// main's grants as abi.c reads them (TIN_CEILING, src/native.ts ceilingDefine): escaped for a C string
+fn nvCeiling(lines: string): string => "-DTIN_CEILING=\"" + lines.replace("\\", "\\\\").replace("\"", "\\\"").replace("\t", "\\t").replace("\n", "\\n") + "\""
+
+fn nvEnv(name: string): string => env(name)
+
+fn nvJoin(a: string, b: string): string => if a.endsWith("/") { a + b } else { a + "/" + b }
+
+fn nvDirname(p: string): string {
+  var i = p.len - 1
+  while i > 0 && p.byteAt(i) != 47 { i -= 1 }
+  if i <= 0 { if p.startsWith("/") { "/" } else { "." } } else { p.slice(0, i) }
+}
+
+fn nvOnPath(name: string): string {
+  for dir in nvEnv("PATH").split(":") {
+    let p = nvJoin(dir, name)
+    if dir != "" && exists(p) { return p }
+  }
+  ""
+}
+
+fn nvHome(): string => nvEnv("HOME")
+
+/// wasm2c: $TIN_WASM2C, then PATH, then ~/.tin/wabt-<version>/bin
+fn findWasm2c(): string {
+  let e = nvEnv("TIN_WASM2C")
+  if e != "" { return e }
+  let found = nvOnPath("wasm2c")
+  if found != "" { return found }
+  let home = nvJoin(nvHome(), ".tin")
+  if !exists(home) { return "" }
+  var ds: string[] = []
+  for d in listDir(home).or([]) {
+    if d.startsWith("wabt-") && d.len > 5 && d.byteAt(5) >= 48 && d.byteAt(5) <= 57 { ds.push(d) }
+  }
+  let sorted = ds.sort()
+  var i = sorted.len - 1
+  while i >= 0 {
+    let p = nvJoin(nvJoin(nvJoin(home, sorted[i]), "bin"), "wasm2c")
+    if exists(p) { return p }
+    i -= 1
+  }
+  ""
+}
+
+/// wasm-rt.h and wasm-rt-impl.c, installed next to wasm2c by wabt: (include, impl) or ("", "")
+fn wasm2cRuntime(wasm2c: string): (string, string) {
+  let prefix = nvDirname(nvDirname(wasm2c))
+  for t in [(nvJoin(prefix, "include"), nvJoin(prefix, "share/wabt/wasm2c")), (nvJoin(prefix, "wasm2c"), nvJoin(prefix, "wasm2c"))] {
+    if exists(nvJoin(t.0, "wasm-rt.h")) && exists(nvJoin(t.1, "wasm-rt-impl.c")) { return t }
+  }
+  ("", "")
+}
+
+fn nvUname(flag: string): string => match exec("uname", [flag]) {
+  Ok(r) => r.stdout.trim()
+  Err(_) => ""
+}
+
+/// this machine as src/native.ts names it: (macos | linux | ..., arm64 | x64 | ...)
+fn nvPlatform(): (string, string) {
+  let s = nvUname("-s")
+  let os = if s == "Darwin" { "macos" } else { s.lower() }
+  let m = nvUname("-m")
+  let arch = if m == "arm64" || m == "aarch64" { "arm64" } else if m == "x86_64" || m == "amd64" { "x64" } else { m }
+  (os, arch)
+}
+
+fn nvOkTls(d: string): bool => exists(nvJoin(d, "lib/libmbedtls.a")) && exists(nvJoin(d, "include/mbedtls/ssl.h"))
+
+fn MBEDTLS(): string => "3.6.7"
+
+/// Mbed TLS (static, for HTTPS): $TIN_MBEDTLS, else ~/.tin/mbedtls-<version>/<os>-<arch> (or the --cross target)
+fn findMbedtls(target: string): string {
+  let e = nvEnv("TIN_MBEDTLS")
+  if e != "" { return if nvOkTls(e) { e } else { "" } }
+  let pl = nvPlatform()
+  let d = nvJoin(nvJoin(nvHome(), ".tin/mbedtls-" + MBEDTLS()), if target != "" { target } else { pl.0 + "-" + pl.1 })
+  if nvOkTls(d) { d } else { "" }
+}
+
+fn crossTriple(t: string): string => if t == "linux-arm64" { "aarch64-linux-musl" } else if t == "linux-x64" { "x86_64-linux-musl" } else { "" }
+
+/// zig as a C cross-compiler: $TIN_ZIG, zig on PATH, or the `ziglang` Python package; [] when none
+fn zigCc(triple: string): string[] {
+  var zig = nvEnv("TIN_ZIG")
+  if zig == "" { zig = nvOnPath("zig") }
+  if zig != "" { return [zig, "cc", "-target", triple] }
+  for py in ["python3", "python"] {
+    let p = nvOnPath(py)
+    if p != "" {
+      match exec(p, ["-m", "ziglang", "version"]) {
+        Ok(r) => if r.status == 0 { return [p, "-m", "ziglang", "cc", "-target", triple] }
+        Err(_) => {}
+      }
+    }
+  }
+  []
+}
+
+fn nvInstall(): string => "install wabt (it has wasm2c) with: curl -fsSL https://tin.ad/cli/install-native.sh | sh -s wabt\n  (in a Tin checkout: sh scripts/install-native.sh wabt; it puts wabt 1.0.42 in ~/.tin), or brew install wabt,\nor point TIN_WASM2C at a wasm2c binary"
+
+fn nvFirstLines(s: string, n: int): string {
+  let ls = s.trim().split("\n")
+  join(ls.slice(0, min(n, ls.len)), "\n")
+}
+
+fn nvAbs(p: string): string {
+  if p.startsWith("/") { return p }
+  let pwd = nvEnv("PWD")
+  if pwd == "" { p } else { normPath(pwd + "/" + p) }
+}
+
+fn SQLITE(): string => "3.54.1"
+fn nvOkSqlite(d: string): bool => exists(nvJoin(d, "lib/libsqlite3.a")) && exists(nvJoin(d, "include/sqlite3.h"))
+
+/// SQLite (static, for std/sqlite): $TIN_SQLITE, else ~/.tin/sqlite-<version>/<os>-<arch> (src/native.ts findSqlite)
+fn findSqlite(cross: string): string {
+  let e = nvEnv("TIN_SQLITE")
+  if e != "" { return if nvOkSqlite(e) { e } else { "" } }
+  let pl = nvPlatform()
+  let d = nvJoin(nvJoin(nvHome(), ".tin/sqlite-" + SQLITE()), if cross != "" { cross } else { pl.0 + "-" + pl.1 })
+  if nvOkSqlite(d) { d } else { "" }
+}
+
+fn ZENOH(): string => "1.10.1"
+fn nvOkZenoh(d: string): bool => exists(nvJoin(d, "lib/libzenohc.a")) && exists(nvJoin(d, "include/zenoh.h"))
+
+/// zenoh-c (static, for std/mesh): $TIN_ZENOH, else ~/.tin/zenoh-c-<version>/<os>-<arch>, <target>-musl for --cross (src/native.ts findZenoh)
+fn findZenoh(cross: string): string {
+  let e = nvEnv("TIN_ZENOH")
+  if e != "" { return if nvOkZenoh(e) { e } else { "" } }
+  let pl = nvPlatform()
+  let d = nvJoin(nvJoin(nvHome(), ".tin/zenoh-c-" + ZENOH()), if cross != "" { cross + "-musl" } else { pl.0 + "-" + pl.1 })
+  if nvOkZenoh(d) { d } else { "" }
+}
+
+fn MUJOCO(): string => "4.0.1"
+fn mujocoLibs(): string[] => ["ccd", "qhullstatic_r", "tinyobjloader", "tinyxml2", "miniz"]
+
+fn nvOkMujoco(d: string): bool => exists(nvJoin(d, "lib/libmujoco.a")) && exists(nvJoin(d, "include/mujoco/mujoco.h"))
+
+/// MuJoCo (static, for `world: mujoco` robots): $TIN_MUJOCO, else ~/.tin/mujoco-<version>/<os>-<arch> (src/native.ts findMujoco)
+fn findMujoco(): string {
+  let e = nvEnv("TIN_MUJOCO")
+  if e != "" { return if nvOkMujoco(e) { e } else { "" } }
+  let pl = nvPlatform()
+  let d = nvJoin(nvJoin(nvHome(), ".tin/mujoco-" + MUJOCO()), pl.0 + "-" + pl.1)
+  if nvOkMujoco(d) { d } else { "" }
+}
+
+/// One robot file, verified: from the cache ($TIN_CACHE/robots or ~/.tin/cache/robots, as tin keeps it), else downloaded
+/// (curl: the files are binary meshes) and checked against its pinned sha256 and size before it is kept (src/robot-assets-load.ts).
+fn robotFile(a: RAssets, f: RFile): Result<Bytes, string> {
+  let c = nvEnv("TIN_CACHE")
+  let root = if c != "" { nvJoin(c, "robots") } else { nvJoin(nvHome(), ".tin/cache/robots") }
+  let cached = nvJoin(nvJoin(root, a.dir), f.path + "." + f.sha)
+  match readBytes(cached) {
+    Ok(b) => if sha256(b).hex() == f.sha { return Ok(b) }
+    Err(_) => {}
+  }
+  // TIN_ROBOT_FILES: another place with the same files (a mirror, file:// for an offline machine); they are checked all the same
+  let base = nvEnv("TIN_ROBOT_FILES")
+  let url = (if base != "" { (if base.endsWith("/") { base } else { base + "/" }) } else { menagerieRaw() }) + a.dir + "/" + f.path
+  let mk = exec("mkdir", ["-p", nvDirname(cached)])?
+  if mk.status != 0 { return Err("could not make {nvDirname(cached)}: " + mk.stderr.trim()) }
+  // one .part per download (two runs fetching the same file never share one), then an atomic rename
+  let mt = exec("mktemp", [cached + ".part.XXXXXX"])?
+  if mt.status != 0 { return Err("could not make a temporary file next to {cached}: " + mt.stderr.trim()) }
+  let part = mt.stdout.trim()
+  let got = match exec("curl", ["-fsSL", "-o", part, url]) {
+    Ok(r) => r
+    Err(e) => {
+      exec("rm", ["-f", part])?
+      return Err("downloading the robot's files needs curl: {e}")
+    }
+  }
+  if got.status != 0 {
+    exec("rm", ["-f", part])?
+    return Err("{url}: " + (if got.stderr.trim() != "" { got.stderr.trim() } else { "curl exited {got.status}" }))
+  }
+  let b = readBytes(part)?
+  let h = sha256(b).hex()
+  if h != f.sha || b.len != f.size {
+    exec("rm", ["-f", part])?
+    return Err("robot asset {a.dir}/{f.path}: expected sha256 {f.sha} ({f.size} bytes), got {h} ({b.len} bytes); refusing to load it")
+  }
+  exec("mv", ["-f", part, cached])?
+  Ok(b)
+}
+
+/// For --native: each MuJoCo robot's verified files in $TIN_ROBOTS or ~/.tin/robots/<id>/, plus tin-robot.txt (scene,
+/// keyframe, gains, joint order) that src/native/robot.c reads at run time (src/robot-mujoco-node.ts materializeRobots).
+fn robotInPlace(dir: string, a: RAssets): bool {
+  match readFile(nvJoin(dir, "tin-robot.txt")) {
+    Ok(t) => if t != a.txt { return false }
+    Err(_) => return false
+  }
+  for f in a.files {
+    if !exists(nvJoin(dir, f.path)) { return false }
+  }
+  true
+}
+
+/// warm: a cached `tinc run` executable is about to run again; files already in place (tin-robot.txt the same, every file there)
+/// were written verified by the build that made it, so they are not rewritten (17 MB for so101: ~0.4 s each run).
+fn materializeRobots(ids: string[], warm: bool): Result<bool, string> {
+  let r = nvEnv("TIN_ROBOTS")
+  let root = if r != "" { r } else { nvJoin(nvHome(), ".tin/robots") }
+  var done: string[] = []
+  for id in ids {
+    if done.contains(id) { continue }
+    done.push(id)
+    for a in robotAssetList() {
+      if a.id == id {
+        let dir = nvJoin(root, id)
+        if warm && robotInPlace(dir, a) { continue }
+        for f in a.files {
+          let b = robotFile(a, f)?
+          let to = nvJoin(dir, f.path)
+          let mk = exec("mkdir", ["-p", nvDirname(to)])?
+          if mk.status != 0 { return Err("could not make {nvDirname(to)}: " + mk.stderr.trim()) }
+          writeBytes(to, b)?
+        }
+        writeFile(nvJoin(dir, "tin-robot.txt"), a.txt)?
+      }
+    }
+  }
+  Ok(true)
+}
+
+/// Compile a module linked with the Host ABI shim into a native executable at `out` (src/native.ts buildNative). Err = the message.
+fn buildNative(linked: int[], out: string, opts: NativeOpts): Result<bool, string> {
+  // TIN_TLS=0: build without HTTPS (no Mbed TLS needed); https then fails at run time, saying so (bootstrap.sh on a bare machine)
+  var o = opts
+  if nvEnv("TIN_TLS") == "0" { o.http = false }
+  let wasm2c = findWasm2c()
+  if wasm2c == "" { return Err("--native needs wasm2c, which was not found.\n" + nvInstall()) }
+  let rt = wasm2cRuntime(wasm2c)
+  if rt.0 == "" { return Err("found {wasm2c}, but not the wasm2c runtime (wasm-rt.h, wasm-rt-impl.c) next to it.\n" + nvInstall()) }
+  var ccArgs: string[] = []
+  var cc = ""
+  if o.cross != "" {
+    let triple = crossTriple(o.cross)
+    if triple == "" { return Err("--cross takes linux-arm64 or linux-x64, not '{o.cross}'") }
+    let z = zigCc(triple)
+    if z.len == 0 { return Err("--cross {o.cross} builds with zig cc, which was not found: install zig (https://ziglang.org), or pip install ziglang, or set TIN_ZIG") }
+    cc = z[0]
+    ccArgs = z.slice(1, z.len)
+  } else {
+    cc = nvEnv("CC")
+    for c in ["cc", "clang", "gcc"] {
+      if cc == "" { cc = nvOnPath(c) }
+    }
+  }
+  if cc == "" { return Err("--native needs a C compiler (cc, clang or gcc); none was found on PATH") }
+  let pl = nvPlatform()
+  let darwin = o.cross == "" && pl.0 == "macos"
+  // std/mesh checks signatures with it
+  let tls = if o.http || o.mesh { findMbedtls(o.cross) } else { "" }
+  if (o.http || o.mesh) && tls == "" {
+    let pre = if o.cross != "" { "CC=\"zig cc -target " + crossTriple(o.cross) + "\" AR=\"zig ar\" TIN_TLS_TARGET={o.cross} " } else { "" }
+    let forT = if o.cross != "" { " for {o.cross}" } else { "" }
+    let who = if o.http { "fetch()" } else { "std/mesh" }
+    let what = if o.http { "HTTPS" } else { "mesh signatures" }
+    return Err("this program uses {who}, so --native links Mbed TLS {MBEDTLS()} for {what}, which was not found{forT}.\ninstall it with: curl -fsSL https://tin.ad/cli/install-native.sh | {pre}sh -s tls   (in a Tin checkout: sh scripts/install-native.sh tls; about 10 seconds, into ~/.tin)\nor point TIN_MBEDTLS at a directory with include/mbedtls/ and lib/libmbedtls.a")
+  }
+  // a robot in a MuJoCo world: MuJoCo is linked statically (C++, so libc++ too); materializeRobots wrote its files
+  let mujoco = if o.robots { findMujoco() } else { "" }
+  if o.robots && o.cross != "" { return Err("--cross does not build MuJoCo robots yet (only this machine's target)") }
+  if o.robots && mujoco == "" { return Err("this program has a robot in a MuJoCo world, so --native links MuJoCo {MUJOCO()} statically, which was not found.\ninstall it with: curl -fsSL https://tin.ad/cli/install-native.sh | sh -s mujoco   (in a Tin checkout: sh scripts/install-native.sh mujoco; builds it from source with cmake, a few minutes, into ~/.tin)\nor point TIN_MUJOCO at a directory with include/mujoco/ and lib/libmujoco.a") }
+  // std/sqlite: the SQLite amalgamation, linked statically
+  let sqlite = if o.sqlite { findSqlite(o.cross) } else { "" }
+  if o.sqlite && sqlite == "" {
+    let forT = if o.cross != "" { " for {o.cross}" } else { "" }
+    return Err("this program uses std/sqlite, so --native links SQLite {SQLITE()} statically, which was not found{forT}.\ninstall it with: curl -fsSL https://tin.ad/cli/install-native.sh | sh -s sqlite   (in a Tin checkout: sh scripts/install-native.sh sqlite; about 30 seconds, into ~/.tin)\nor point TIN_SQLITE at a directory with include/sqlite3.h and lib/libsqlite3.a")
+  }
+  // std/mesh: zenoh-c, linked statically
+  let zenoh = if o.mesh { findZenoh(o.cross) } else { "" }
+  if o.mesh && zenoh == "" {
+    let forT = if o.cross != "" { " for {o.cross}" } else { "" }
+    let pre = if o.cross != "" { "TIN_ZENOH_TARGET={o.cross}-musl " } else { "" }
+    return Err("this program uses std/mesh, so --native links zenoh-c {ZENOH()} statically, which was not found{forT}.\ninstall it with: curl -fsSL https://tin.ad/cli/install-native.sh | {pre}sh -s zenoh   (in a Tin checkout: sh scripts/install-native.sh zenoh; a download of about 15 MB, into ~/.tin)\nor point TIN_ZENOH at a directory with include/zenoh.h and lib/libzenohc.a")
+  }
+  let tmp = nvEnv("TMPDIR")
+  let mk = exec("mktemp", ["-d", nvJoin(if tmp != "" { tmp } else { "/tmp" }, "tin-native-XXXXXX")])?
+  if mk.status != 0 { return Err("could not make a temporary directory: " + mk.stderr.trim()) }
+  let dir = mk.stdout.trim()
+  let r = if o.quick != "" { buildRunIn(dir, wasm2c, rt, cc, linked, out, o, darwin, tls, mujoco, sqlite, zenoh) } else { buildNativeIn(dir, wasm2c, rt, cc, ccArgs, linked, out, o, darwin, tls, mujoco, sqlite, zenoh) }
+  exec("rm", ["-rf", dir])?
+  r
+}
+
+fn buildNativeIn(dir: string, wasm2c: string, rt: (string, string), cc: string, ccArgs: string[], linked: int[], out: string, o: NativeOpts, darwin: bool, tls: string, mujoco: string, sqlite: string, zenoh: string): Result<bool, string> {
+  let host = nvJoin(dir, "host")
+  exec("mkdir", [host])?
+  for f in nativeSrcNames() { writeFile(nvJoin(host, f), nativeSrc(f))? }
+  writeBytes(nvJoin(dir, "tin.wasm"), bytesOf(linked))?
+  // a big module (agents, a server) is compiled in parts, all at once (src/native.ts SPLIT_ABOVE)
+  let parts = if linked.len > SPLIT_ABOVE() { min(32, (linked.len + 65535) / 65536) } else { 1 }
+  var w2c = [nvJoin(dir, "tin.wasm"), "-o", nvJoin(dir, "tin.c"), "-n", "tin"]
+  if parts > 1 { w2c.push("--num-outputs={parts}") }
+  let conv = exec(wasm2c, w2c)?
+  if conv.status != 0 { return Err("wasm2c failed:\n" + (if conv.stderr != "" { conv.stderr } else { conv.stdout }).trim()) }
+  var impl: string[] = []
+  for f in ["wasm-rt-impl.c", "wasm-rt-mem-impl.c", "wasm-rt-exceptions-impl.c"] {
+    let p = nvJoin(rt.1, f)
+    // wasm-rt-mem-impl.c through the host's wasm-rt-mem.c, which includes it: a server worker recycles its memory
+    if exists(p) { impl.push(if f == "wasm-rt-mem-impl.c" { nvJoin(host, "wasm-rt-mem.c") } else { p }) }
+  }
+  var serve = false
+  var trapBt = false
+  for e in wParse(linked).exports {
+    if e.kind == 0 && e.name == "tin_serve" { serve = true }
+    if e.kind == 0 && e.name == "trap_backtrace" { trapBt = true }
+  }
+  var args: string[] = []
+  for a in [o.opt, "-DNDEBUG", "-DWASM_RT_NONCONFORMING_ALLOW_OOB_READ_ELIMINATION=1", "-o", nvAbs(out), "-I" + rt.0, "-I" + rt.1, "-I" + dir, "-w", nvJoin(dir, "tin.c"), nvJoin(host, "abi.c")] { args.push(a) }
+  // main's grants, held by the OS too (abi.c tin_ceiling, macOS)
+  if o.ceiling != "" { args.push(nvCeiling(o.ceiling)) }
+  // a trap's backtrace, from the shadow stack (the shim's trap_backtrace, src/native.ts)
+  if trapBt { args.push("-DTIN_TRAP_BT") }
+  if serve { args.push("-DTIN_SERVE={o.port}") }
+  if serve && o.hub { args.push("-DTIN_WS_HUB") }
+  if serve && o.dev { args.push("-DTIN_DEV") }
+  // a server's guarded tools, for what it says about TIN_APPROVE when it starts (src/native.ts)
+  if serve { args.push("-DTIN_GUARDED=\"" + o.guarded + "\"") }
+  for p in impl { args.push(p) }
+  for a in ["-I" + host, nvJoin(host, "tinhost.c"), nvJoin(host, "robot.c"), nvJoin(host, "sqlite.c"), nvJoin(host, "mesh.c")] { args.push(a) }
+  // the library is Rust: on macOS it needs two frameworks, on Linux an unwinder (zig's own when crossing) and glibc's parts
+  if zenoh != "" {
+    for a in ["-DTIN_MESH", "-I" + nvJoin(zenoh, "include"), nvJoin(host, "mesh_json.c"), nvJoin(host, "mesh_gate.c"), nvJoin(host, "mesh_identity.c"), nvJoin(host, "mesh_nd.c"), nvJoin(zenoh, "lib/libzenohc.a")] { args.push(a) }
+    let libs = if darwin { ["-framework", "Foundation", "-framework", "Security"] } else if o.cross != "" { ["-lunwind"] } else { ["-lgcc_s", "-lutil", "-lrt", "-ldl"] }
+    for a in libs { args.push(a) }
+  }
+  if sqlite != "" {
+    for a in ["-DTIN_SQLITE", "-I" + nvJoin(sqlite, "include"), nvJoin(host, "tinsql.c"), nvJoin(sqlite, "lib/libsqlite3.a")] { args.push(a) }
+  }
+  if mujoco != "" {
+    for a in ["-DTIN_MUJOCO", "-DMJ_STATIC", "-I" + nvJoin(mujoco, "include")] { args.push(a) }
+    let lib = nvJoin(mujoco, "lib/libmujoco.a")
+    // the mesh decoders register themselves from static constructors, so the whole archive goes in
+    args.push(if darwin { "-Wl,-force_load," + lib } else { "-Wl,--whole-archive," + lib + ",--no-whole-archive" })
+    for l in mujocoLibs() { args.push(nvJoin(mujoco, "lib/lib{l}.a")) }
+    args.push(if darwin { "-lc++" } else { "-lstdc++" })
+  }
+  if tls != "" {
+    if o.http { args.push("-DTIN_TLS") }
+    args.push("-I" + nvJoin(tls, "include"))
+    for l in ["tls", "x509", "crypto"] { args.push(nvJoin(tls, "lib/libmbed{l}.a")) }
+  }
+  if darwin { args.push("-Wl,-dead_strip") } else {
+    args.push("-ffunction-sections")
+    args.push("-fdata-sections")
+    args.push("-Wl,--gc-sections")
+  }
+  if o.cross != "" {
+    args.push("-static")
+    args.push("-s")
+  }
+  args.push("-lm")
+  args.push("-lpthread")
+  // (the bootstrap's own w2c writes one file whatever it is asked: then it is one call)
+  if parts == 1 || !exists(nvJoin(dir, "tin_0.c")) {
+    var all = ccArgs
+    for a in args { all.push(a) }
+    let c = exec(cc, all)?
+    if c.status != 0 { return Err("{cc} failed:\n" + nvFirstLines(c.stderr, 20)) }
+    return Ok(true)
+  }
+  // the same command taken apart: each C file compiled alone with every flag (-D and -I apply to all of them), then the
+  // objects linked with the libraries and link flags
+  var sources: string[] = []
+  var flags: string[] = []
+  var linking: string[] = []
+  for i, a in args {
+    let prev = if i > 0 { args[i - 1] } else { "" }
+    if a == nvJoin(dir, "tin.c") {
+      for k in 0..parts { if exists(nvJoin(dir, "tin_{k}.c")) { sources.push(nvJoin(dir, "tin_{k}.c")) } }
+    } else if a.endsWith(".c") {
+      sources.push(a)
+    } else if a.endsWith(".a") || a.startsWith("-l") || a.startsWith("-Wl,") || a == "-static" || a == "-s" || a == "-framework" || a == "-o" || prev == "-framework" || prev == "-o" {
+      linking.push(a)
+    } else {
+      flags.push(a)
+    }
+  }
+  var jobs: string[] = []
+  var link = ccArgs
+  for i, src in sources {
+    var one = ccArgs
+    for a in flags { one.push(a) }
+    for a in ["-c", src, "-o", nvJoin(dir, "o{i}.o")] { one.push(a) }
+    jobs.push(shLine(cc, one))
+    link.push(nvJoin(dir, "o{i}.o"))
+  }
+  together(cc, jobs)?
+  for a in linking { link.push(a) }
+  let l = exec(cc, link)?
+  if l.status != 0 { return Err("{cc} failed:\n" + nvFirstLines(l.stderr, 20)) }
+  Ok(true)
+}
+
+/// a module past this many bytes is compiled in parts, all at once (src/native.ts SPLIT_ABOVE)
+fn SPLIT_ABOVE(): int => 256 * 1024
+
+// ── the build behind `tinc run` ─────────────────────────────────────────
+// The edit-run loop: the same C as `build --native`, made faster to build. The host runtime does not change from one
+// program to the next, so each of its files is compiled once (at -O3) into an object kept by the hash of its source,
+// flags and compiler; the program's C is split by wasm2c and compiled at -O1; all the compiles run at once. A program
+// behaves the same (recursion reaches the same depth as at -O3); long computations run slower than from `build --native`
+// (bench/PLAN.md, "edit-run").
+
+/// how many files wasm2c splits a program into
+fn RUN_PARTS(): int => 15
+
+/// a as one word of a sh command line
+fn shq(a: string): string => "'" + a.split("'").join("'\\''") + "'"
+
+fn shLine(cmd: string, args: string[]): string {
+  var words = [shq(cmd)]
+  for a in args { words.push(shq(a)) }
+  words.join(" ")
+}
+
+/// Run the commands at once; Err with what the compiler said when any fails.
+fn together(cc: string, cmds: string[]): Result<bool, string> {
+  var script = ""
+  for i, c in cmds { script += "( {c} ) & p{i}=$!\n" }
+  script += "s=0\n"
+  for i, c in cmds { script += "wait $p{i} || s=1\n" }
+  script += "exit $s\n"
+  let r = exec("sh", ["-c", script])?
+  if r.status != 0 { return Err("{cc} failed:\n" + nvFirstLines(r.stderr, 20)) }
+  Ok(true)
+}
+
+fn buildRunIn(dir: string, wasm2c: string, rt: (string, string), cc: string, linked: int[], out: string, o: NativeOpts, darwin: bool, tls: string, mujoco: string, sqlite: string, zenoh: string): Result<bool, string> {
+  let host = nvJoin(dir, "host")
+  exec("mkdir", [host])?
+  exec("mkdir", ["-p", o.quick])?
+  for f in nativeSrcNames() { writeFile(nvJoin(host, f), nativeSrc(f))? }
+  writeBytes(nvJoin(dir, "tin.wasm"), bytesOf(linked))?
+  let conv = exec(wasm2c, [nvJoin(dir, "tin.wasm"), "-o", nvJoin(dir, "tin.c"), "-n", "tin", "--num-outputs={RUN_PARTS()}"])?
+  if conv.status != 0 { return Err("wasm2c failed:\n" + (if conv.stderr != "" { conv.stderr } else { conv.stdout }).trim()) }
+  var serve = false
+  var trapBt = false
+  for e in wParse(linked).exports {
+    if e.kind == 0 && e.name == "tin_serve" { serve = true }
+    if e.kind == 0 && e.name == "trap_backtrace" { trapBt = true }
+  }
+  // the same defines, includes and libraries as buildNativeIn
+  // (NDEBUG and the load rule: src/native.ts NATIVE_DEFINES says why)
+  var flags = ["-DNDEBUG", "-DWASM_RT_NONCONFORMING_ALLOW_OOB_READ_ELIMINATION=1", "-I" + rt.0, "-I" + rt.1, "-w"]
+  if serve { flags.push("-DTIN_SERVE={o.port}") }
+  if serve && o.hub { flags.push("-DTIN_WS_HUB") }
+  if serve && o.dev { flags.push("-DTIN_DEV") }
+  var fixed: string[] = []
+  for f in ["wasm-rt-impl.c", "wasm-rt-mem-impl.c", "wasm-rt-exceptions-impl.c"] {
+    let p = nvJoin(rt.1, f)
+    // (wasm-rt-mem-impl.c through the host's wasm-rt-mem.c, as buildNativeIn)
+    if exists(p) { fixed.push(if f == "wasm-rt-mem-impl.c" { nvJoin(host, "wasm-rt-mem.c") } else { p }) }
+  }
+  for f in ["tinhost.c", "robot.c", "sqlite.c", "mesh.c"] { fixed.push(nvJoin(host, f)) }
+  var libs: string[] = []
+  if zenoh != "" {
+    for a in ["-DTIN_MESH", "-I" + nvJoin(zenoh, "include")] { flags.push(a) }
+    for f in ["mesh_json.c", "mesh_gate.c", "mesh_identity.c", "mesh_nd.c"] { fixed.push(nvJoin(host, f)) }
+    libs.push(nvJoin(zenoh, "lib/libzenohc.a"))
+    for a in if darwin { ["-framework", "Foundation", "-framework", "Security"] } else { ["-lgcc_s", "-lutil", "-lrt", "-ldl"] } { libs.push(a) }
+  }
+  if sqlite != "" {
+    for a in ["-DTIN_SQLITE", "-I" + nvJoin(sqlite, "include")] { flags.push(a) }
+    fixed.push(nvJoin(host, "tinsql.c"))
+    libs.push(nvJoin(sqlite, "lib/libsqlite3.a"))
+  }
+  if mujoco != "" {
+    for a in ["-DTIN_MUJOCO", "-DMJ_STATIC", "-I" + nvJoin(mujoco, "include")] { flags.push(a) }
+    let lib = nvJoin(mujoco, "lib/libmujoco.a")
+    libs.push(if darwin { "-Wl,-force_load," + lib } else { "-Wl,--whole-archive," + lib + ",--no-whole-archive" })
+    for l in mujocoLibs() { libs.push(nvJoin(mujoco, "lib/lib{l}.a")) }
+    libs.push(if darwin { "-lc++" } else { "-lstdc++" })
+  }
+  if tls != "" {
+    if o.http { flags.push("-DTIN_TLS") }
+    flags.push("-I" + nvJoin(tls, "include"))
+    for l in ["tls", "x509", "crypto"] { libs.push(nvJoin(tls, "lib/libmbed{l}.a")) }
+  }
+  if darwin { libs.push("-Wl,-dead_strip") } else {
+    flags.push("-ffunction-sections")
+    flags.push("-fdata-sections")
+    libs.push("-Wl,--gc-sections")
+  }
+  libs.push("-lm")
+  libs.push("-lpthread")
+
+  // what a cached object depends on: the compiler, the flags, where the runtime is and every host source (they include
+  // each other)
+  let version = exec(cc, ["--version"])?
+  var base = "run-object-1 {cc} {version.stdout} {wasm2c} {flags.join(" ")}"
+  for f in nativeSrcNames() { base += nativeSrc(f) }
+  var jobs: string[] = []
+  var objects: string[] = []
+  var parts = 0
+  while exists(nvJoin(dir, "tin_{parts}.c")) { parts += 1 }
+  var own: string[] = []
+  if parts == 0 { own.push(nvJoin(dir, "tin.c")) }
+  for i in 0..parts { own.push(nvJoin(dir, "tin_{i}.c")) }
+  // abi.c includes the program's tin.h, so it is compiled with the program (and only it takes the guarded tools: the
+  // kept objects stay the same for every server)
+  own.push(nvJoin(host, "abi.c"))
+  for i, src in own {
+    let obj = nvJoin(dir, "p{i}.o")
+    var args = ["-O1", "-c", src, "-o", obj, "-I" + dir, "-I" + host]
+    for a in flags { args.push(a) }
+    if serve && src.endsWith("abi.c") { args.push("-DTIN_GUARDED=\"" + o.guarded + "\"") }
+    if o.ceiling != "" && src.endsWith("abi.c") { args.push(nvCeiling(o.ceiling)) }
+    if trapBt && src.endsWith("abi.c") { args.push("-DTIN_TRAP_BT") }
+    jobs.push(shLine(cc, args))
+    objects.push(obj)
+  }
+  for src in fixed {
+    let obj = nvJoin(o.quick, sha256((base + " " + src.slice(src.lastIndexOf("/") + 1, src.len)).bytes()).hex() + ".o")
+    objects.push(obj)
+    if exists(obj) { continue }
+    // written under a name of its own, then moved into place: two builds at once never see half an object
+    let part = obj + ".part-" + randomBytes(8).hex()
+    var args = ["-O3", "-c", src, "-o", part, "-I" + host]
+    for a in flags { args.push(a) }
+    jobs.push(shLine(cc, args) + " && " + shLine("mv", ["-f", part, obj]) + " || \{ " + shLine("rm", ["-f", part]) + "; false; }")
+  }
+  together(cc, jobs)?
+  var link = ["-o", nvAbs(out)]
+  for x in objects { link.push(x) }
+  for a in libs { link.push(a) }
+  let l = exec(cc, link)?
+  if l.status != 0 { return Err("{cc} failed:\n" + nvFirstLines(l.stderr, 20)) }
+  Ok(true)
+}

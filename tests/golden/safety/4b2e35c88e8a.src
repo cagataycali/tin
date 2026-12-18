@@ -1,0 +1,2 @@
+agent A { model: "mock" }
+fn main() { var u = "https://"; u = u + encodeUri(A("x")); match fetch(u) { Ok(b) => print(b), Err(e) => print(e) } }

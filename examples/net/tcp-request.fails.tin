@@ -1,0 +1,7 @@
+// Refused: a request's path parameter is the client's, so it may not choose the host (a port parsed with parseInt is fine).
+server Probe grants [net.listen, net.connect] {
+  get "/probe/:host" (req) => match tcpConnect(req.params.getOr("host", ""), 80) {
+    Ok(_) => "up"
+    Err(e) => e
+  }
+}

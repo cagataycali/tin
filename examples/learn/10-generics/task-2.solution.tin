@@ -1,0 +1,10 @@
+type Box<T> = { label: string, item: T }
+
+fn Box.open<T>(b: Box<T>): T => b.item
+
+fn main() {
+  let a = Box { label: "number", item: 42 }
+  let b = Box { label: "word", item: "tin" }
+  print("{a.label}: {a.open()}")
+  print("{b.label}: {b.open()}")
+}

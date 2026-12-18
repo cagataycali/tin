@@ -1,0 +1,90 @@
+// CSV beyond std/csv: rows as maps or JSON objects, typed columns, filtering, and other separators. Pure.
+import "std/csv" as stdcsv
+
+/// Each row as a map from header name to field.
+fn records(text: string): Result<Map<string, string>[], string> {
+  let t = stdcsv.table(text)?
+  Ok(t.rows.map((r) => {
+    var m: Map<string, string> = newMap()
+    for k in 0..t.header.len { m[t.header[k]] = r[k] }
+    m
+  }))
+}
+
+/// The rows as a JSON array of objects (every value a string), e.g. to hand to a model or an API.
+fn toJson(text: string): Result<Json, string> {
+  let t = stdcsv.table(text)?
+  Ok(Arr(t.rows.map((r) => {
+    var fs: (string, Json)[] = []
+    for k in 0..t.header.len { fs.push((t.header[k], Str(r[k]))) }
+    Obj(fs)
+  })))
+}
+
+/// A column as numbers; an error naming the row of the first field that is not one (empty fields too).
+fn numbers(text: string, column: string): Result<float[], string> {
+  let t = stdcsv.table(text)?
+  let col = match t.column(column) { Some(c) => c, None => return Err("no column '{column}' (have: {join(t.header, ", ")})") }
+  var out: float[] = []
+  var i = 1
+  for v in col {
+    i = i + 1
+    match parseFloat(v.trim()) { Some(x) => out.push(x), None => return Err("line {i}: '{v}' in {column} is not a number") }
+  }
+  Ok(out)
+}
+
+/// The text with only the rows where `column` equals `value` (header kept), as CSV.
+fn whereEq(text: string, column: string, value: string): Result<string, string> {
+  let t = stdcsv.table(text)?
+  var k = 0 - 1
+  for i in 0..t.header.len { if t.header[i] == column { k = i } }
+  if k < 0 { return Err("no column '{column}'") }
+  var rows = [t.header]
+  for r in t.rows { if r[k] == value { rows.push(r) } }
+  Ok(stdcsv.stringify(rows))
+}
+
+/// Parse text whose fields are separated by `sep` (a single character such as "\t" or ";"). Quoting is as in CSV.
+fn parseWith(text: string, sep: string): Result<string[][], string> {
+  if sep == "," { return stdcsv.parse(text) }
+  if sep.len != 1 { return Err("the separator must be one character") }
+  // swap the separator and commas outside quotes, parse as CSV, swap back inside fields
+  var out: string[] = []
+  var quoted = false
+  for c in text.chars() {
+    let s = str(c)
+    if s == "\"" { quoted = !quoted; out.push(s) }
+    else if !quoted && s == sep { out.push(",") }
+    else if !quoted && s == "," { out.push("\u{1}") }
+    else { out.push(s) }
+  }
+  let rows = stdcsv.parse(join(out, ""))?
+  Ok(rows.map((r) => r.map((f) => f.replace("\u{1}", ","))))
+}
+
+/// Tab-separated values.
+fn parseTsv(text: string): Result<string[][], string> => parseWith(text, "\t")
+
+fn sample(): string => "name,city,spent\nada,London,12.5\nlin,Paris,3\nbo,London,\"1,000\"\n"
+
+test "records and json" {
+  let rs = records(sample()).unwrap()
+  assertEq(rs[1]["city"], "Paris")
+  assertEq(toJson("a,b\n1,2\n").unwrap().stringify(), "[\{\"a\":\"1\",\"b\":\"2\"\}]")
+}
+
+test "numbers name the bad line" {
+  assertEq(numbers("x\n1\n2.5\n", "x"), Ok([1.0, 2.5]))
+  assertEq(numbers(sample(), "spent"), Err("line 4: '1,000' in spent is not a number"))
+  assert(numbers(sample(), "nope").isErr())
+}
+
+test "where" {
+  assertEq(whereEq(sample(), "city", "London").map((t) => t.lines().len), Ok(3))
+}
+
+test "other separators" {
+  assertEq(parseWith("a;b,c\n\"x;y\";2\n", ";"), Ok([["a", "b,c"], ["x;y", "2"]]))
+  assertEq(parseTsv("a\tb\n1\t2\n"), Ok([["a", "b"], ["1", "2"]]))
+}

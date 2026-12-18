@@ -1,0 +1,22 @@
+// Agent-loop overhead: N prompts, each one model call -> one tool call -> one model call.
+// The model is the built-in offline "mock", so this measures the loop, not a network.
+
+/// Add two integers.
+tool fn add(a: int, b: int): int => a + b
+
+agent Calc {
+  model: "mock"
+  system: "You are a calculator. Use the tools."
+  tools: [add]
+}
+
+fn main() {
+  let n = 50000
+  var total = 0
+  for i in 0..n {
+    let reply = Calc("add {i} and 1")
+    Calc.reset()
+    total += parseInt(reply.slice(6, reply.len)).or(0)
+  }
+  print("{n} agent runs, {n} tool calls, checksum {total}")
+}

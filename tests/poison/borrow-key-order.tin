@@ -1,0 +1,33 @@
+// indexes and keys run before a value that changes their variable, left to right, once
+type T = { f: string, n: int, list: string[] }
+type B = { rows: T[][], at: int }
+fn idx(i: int): int { print("index {i}")
+  i }
+fn say(s: string): string { print("key {s}")
+  s }
+fn val(xs: inout T[]): string { print("value")
+  xs.push(T { f: "n{1}", n: 0, list: [] })
+  "v{1}" }
+fn num(xs: inout T[]): int { print("number")
+  xs.push(T { f: "n{2}", n: 0, list: [] })
+  5 }
+fn put(m: inout Map<string, string>): string { print("value")
+  m.set("z", "z{1}")
+  "v{2}" }
+fn B.val(b: inout B): string { print("value at {b.at}")
+  b.at += 1
+  b.rows = [[T { f: "r{1}", n: 1, list: [] }, T { f: "r{2}", n: 2, list: [] }]]
+  "w{1}" }
+fn main() {
+  var xs = [T { f: "a{1}", n: 1, list: [] }, T { f: "b{1}", n: 2, list: [] }]
+  xs[idx(1)].f = val(&xs)
+  xs[idx(0)].n += num(&xs)
+  xs[idx(1)].f += val(&xs)
+  var m: Map<string, string> = newMap()
+  m[say("k{1}")] = put(&m)
+  m[say("k1")] += put(&m)
+  var b = B { rows: [[T { f: "q{1}", n: 0, list: [] }]], at: 0 }
+  b.rows[b.at][idx(0)].f = b.val()
+  var j = ["j{1}", "k"]
+  print("{xs} {m} {b} {j}")
+}

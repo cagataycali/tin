@@ -1,0 +1,2 @@
+agent A { model: "mock" }
+fn main() { let t = spawn A("url?"); match wsConnect(await t, []) { Ok(_) => print("open"), Err(e) => print(e) } }

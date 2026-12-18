@@ -1,0 +1,6 @@
+// str(s) of a var string is a new string
+fn main() { var s = "hi{1}"
+  let t = str(s)
+  s = "bye{2}"
+  var j = "q{2}" + "r"
+  print(t + j) }

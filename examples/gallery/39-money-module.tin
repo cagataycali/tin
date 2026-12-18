@@ -1,0 +1,17 @@
+// A program in two files: lib/money.tin defines a Money type and its methods, and `import "./lib/money.tin"`
+// brings them in. Splitting a bill three ways adds up to the cent; adding euros to dollars is refused.
+// A folder with a tin.toml is a package the same way (tin add, tin.ad/pkg); see examples/packages.
+import "./lib/money.tin"
+
+fn main() {
+  let dinner = money(100, 0, "EUR")
+  let parts = dinner.split(3)
+  print("dinner {dinner}: {parts.map(p => p.show())}")
+  var back = money(0, 0, "EUR")
+  for p in parts { back = back.plus(p).unwrap() }
+  print("parts add back to {back}")
+  match dinner.plus(money(5, 0, "USD")) {
+    Ok(m) => print("{m}?"),
+    Err(e) => print("refused: {e}"),
+  }
+}

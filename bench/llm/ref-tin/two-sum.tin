@@ -1,0 +1,33 @@
+fn main() {
+  let tl = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  let t = parseInt(tl.trim()).or(0)
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  var nums: int[] = []
+  for w in line.words() {
+    match parseInt(w.trim()) {
+      Some(n) => nums.push(n)
+      None => {}
+    }
+  }
+  var seen: Map<int, int> = newMap()
+  for j, x in nums {
+    let need = t - x
+    match seen.get(need) {
+      Some(i) => {
+        print("{i} {j}")
+        return
+      }
+      None => {}
+    }
+    if !seen.has(x) {
+      seen.set(x, j)
+    }
+  }
+  print("none")
+}

@@ -1,0 +1,23 @@
+// The entry the TypeScript hosts (tin run, the browser) call: one model call through a provider
+// written in Tin. Request, options and answer cross as JSON text; reply text streams out through
+// write(), which the host routes to the request's onText. WASI/native call the providers directly.
+
+fn __bridge_fail(message: string, status: int): string => Obj([("error", Str(message)), ("status", Num(float(status)))]).stringify()
+
+// guarded: the provider's base URL is in options, and only the host calls this (src/tin-models.ts, which approves):
+// the arguments are the host's own, not a model's (src/taint.ts refuses a free tool fn whose argument chooses a URL).
+guarded tool fn chat(provider: string, options: string, request: string): string {
+  let req = match parseJson(request) {
+    Ok(j) => j,
+    Err(e) => return __bridge_fail("internal: bad request JSON ({e})", 0),
+  }
+  let o = parseJson(options).or(Obj([]))
+  let onText: (string) => void = (t) => write(t)
+  let result = providerChat(provider, o, req, onText)
+  match result {
+    Ok(j) => Obj([("ok", j)]).stringify(),
+    Err(e) => __bridge_fail(e.message, e.status),
+  }
+}
+
+fn main() {}

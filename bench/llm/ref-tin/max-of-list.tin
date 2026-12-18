@@ -1,0 +1,22 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  var best: Option<int> = None
+  for w in line.words() {
+    match parseInt(w) {
+      Some(n) => {
+        best = match best {
+          Some(b) => if n > b { Some(n) } else { Some(b) }
+          None => Some(n)
+        }
+      }
+      None => {}
+    }
+  }
+  match best {
+    Some(b) => print(b)
+    None => {}
+  }
+}

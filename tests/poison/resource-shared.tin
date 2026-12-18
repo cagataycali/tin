@@ -1,0 +1,29 @@
+// a resource changed through another holder while a part of it is being read: a let, a loop, a match and an
+// argument each read a copy, so the old part being freed by the change never shows
+resource type Store = { items: string[], best: Option<string>, size: int }
+fn clear(s: Store) {
+  s.items = ["new{s.size}"]
+  s.best = None
+  s.size += 1
+}
+fn count(xs: string[], s: Store): int {
+  clear(s)
+  xs.len + s.items.len
+}
+fn main() {
+  let a = Store { items: ["a{1}", "b{2}", "c{3}"], best: Some("x{4}"), size: 3 }
+  let b = a
+  let first = a.items[0]
+  var seen: string[] = []
+  for it in a.items {
+    clear(b)
+    seen.push(it)
+  }
+  let best = match a.best {
+    Some(x) => { clear(b)
+      x }
+    None => "none"
+  }
+  let n = count(a.items, b)
+  print("{first} {seen} {best} {n} {a.items} {a.size}")
+}

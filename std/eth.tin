@@ -1,0 +1,255 @@
+// Ethereum's hashing, addresses and typed-data signing in Tin: Keccak-256 (the pre-NIST padding Ethereum uses),
+// EIP-55 checksummed addresses, 65-byte signatures (r, s, v + 27) over secp256k1, and EIP-712 typed data (the domain,
+// a struct's hash and the digest that is signed). The same bytes on every host, with no library.
+// import "std/eth"   then   let a = eth.account(secret)?   eth.recoverAddress(digest, sig)?
+//
+// An Account holds its secret key inside a function (sign), never in a field: printing one, or a value that holds one,
+// shows only the address, and the compiler refuses to hand one to a model (a function is not plain data). Numbers on the
+// wire (uint256) are decimal text, as JSON-RPC and x402 write them; eth.uint turns one into its 32-byte word exactly.
+// tests/eth.test.ts checks Keccak vectors, known keys and addresses, and the examples of EIP-712 itself.
+
+import "std/secp256k1"
+
+// ── Keccak-256 ──────────────────────────────────────────────────────────────
+
+fn keccakRc(): i64[] {
+  let hi: i64[] = [0, 0, 0x80000000, 0x80000000, 0, 0, 0x80000000, 0x80000000, 0, 0, 0, 0, 0, 0x80000000, 0x80000000, 0x80000000, 0x80000000, 0x80000000, 0, 0x80000000, 0x80000000, 0x80000000, 0, 0x80000000]
+  let lo: i64[] = [0x00000001, 0x00008082, 0x0000808a, 0x80008000, 0x0000808b, 0x80000001, 0x80008081, 0x00008009, 0x0000008a, 0x00000088, 0x80008009, 0x8000000a, 0x8000808b, 0x0000008b, 0x00008089, 0x00008003, 0x00008002, 0x00000080, 0x0000800a, 0x8000000a, 0x80008081, 0x00008080, 0x80000001, 0x80008008]
+  var out: i64[] = []
+  for i in 0..24 { out.push(hi[i].shl(32) | lo[i]) }
+  out
+}
+
+/// the rotation of lane x + 5y
+fn keccakRot(): int[] => [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14]
+
+/// where lane x + 5y goes in pi: y + 5 * ((2x + 3y) % 5)
+fn keccakPi(): int[] {
+  var out: int[] = filled(25, 0)
+  for x in 0..5 {
+    for y in 0..5 { out[x + 5 * y] = y + 5 * ((2 * x + 3 * y) % 5) }
+  }
+  out
+}
+
+/// Keccak-f[1600]: 24 rounds on 25 lanes
+fn keccakF(s: inout i64[], rc: i64[], rot: int[], pi: int[]) {
+  var c: i64[] = filled(5, i64(0))
+  var b: i64[] = filled(25, i64(0))
+  let ones = i64(0 - 1)
+  for round in 0..24 {
+    for x in 0..5 { c[x] = s[x] ^ s[x + 5] ^ s[x + 10] ^ s[x + 15] ^ s[x + 20] }
+    for x in 0..5 {
+      let d = c[(x + 4) % 5] ^ c[(x + 1) % 5].rotl(1)
+      for y in 0..5 { s[x + 5 * y] = s[x + 5 * y] ^ d }
+    }
+    for i in 0..25 { b[pi[i]] = s[i].rotl(rot[i]) }
+    for y in 0..5 {
+      for x in 0..5 { s[x + 5 * y] = b[x + 5 * y] ^ ((b[(x + 1) % 5 + 5 * y] ^ ones) & b[(x + 2) % 5 + 5 * y]) }
+    }
+    s[0] = s[0] ^ rc[round]
+  }
+}
+
+/// The Keccak-256 digest of the bytes (32 bytes): Ethereum's hash, which is not NIST SHA3-256 (the padding differs).
+fn keccak256(data: Bytes): Bytes {
+  let rc = keccakRc()
+  let rot = keccakRot()
+  let pi = keccakPi()
+  var s: i64[] = filled(25, i64(0))
+  // the message, then 0x01, zeros and 0x80 up to a multiple of the 136-byte rate
+  let n = data.len
+  let total = (n / 136 + 1) * 136
+  var block = 0
+  while block < total {
+    for lane in 0..17 {
+      var v = i64(0)
+      for k in 0..8 {
+        let at = block + lane * 8 + k
+        var byte = if at < n { data.at(at) } else { 0 }
+        if at == n { byte = byte | 1 }
+        if at == total - 1 { byte = byte | 128 }
+        v = v | i64(byte).shl(8 * k)
+      }
+      s[lane] = s[lane] ^ v
+    }
+    keccakF(&s, rc, rot, pi)
+    block += 136
+  }
+  var out: int[] = []
+  for lane in 0..4 {
+    for k in 0..8 { out.push(s[lane].ushr(8 * k).lo32() & 255) }
+  }
+  bytesOf(out)
+}
+
+// ── hex ─────────────────────────────────────────────────────────────────────
+
+/// "0x" and lower-case hex: how Ethereum writes bytes.
+fn hexOf(b: Bytes): string => "0x" + b.hex()
+
+/// Bytes from hex text, with or without 0x.
+fn unhex(s: string): Result<Bytes, string> => hexBytes(if s.startsWith("0x") || s.startsWith("0X") { s.slice(2, s.len) } else { s })
+
+// ── addresses ───────────────────────────────────────────────────────────────
+
+/// An address with the EIP-55 checksum: the letters of its hex are upper case where the Keccak-256 of the lower-case
+/// hex has a nibble of 8 or more.
+fn checksum(raw: Bytes): string {
+  let lower = raw.hex()
+  let h = keccak256(lower.bytes())
+  var out = "0x"
+  for i in 0..lower.len {
+    let c = lower.byteAt(i)
+    let nib = if i % 2 == 0 { h.at(i / 2).ushr(4) } else { h.at(i / 2) & 15 }
+    out = out + (if c >= 97 && nib >= 8 { lower.slice(i, i + 1).upper() } else { lower.slice(i, i + 1) })
+  }
+  out
+}
+
+/// The address of a public key (64 bytes, x and y): the last 20 bytes of its Keccak-256, checksummed.
+fn addressOf(publicKey: Bytes): Result<string, string> {
+  if publicKey.len != 64 { return Err("a public key here is 64 bytes (x and y), not {publicKey.len}") }
+  Ok(checksum(keccak256(publicKey).slice(12, 32)))
+}
+
+/// The 20 bytes of an address written as 0x and 40 hex digits. Mixed case must be a correct EIP-55 checksum (a typo
+/// then shows); all lower or all upper case has none to check.
+fn addressBytes(text: string): Result<Bytes, string> {
+  if text.len != 42 || !text.startsWith("0x") { return Err("'{text}' is not an address: 0x and 40 hex digits") }
+  let raw = unhex(text).mapErr(e => "'{text}' is not an address: {e}")?
+  let body = text.slice(2, 42)
+  if body != body.lower() && body != body.upper() && checksum(raw) != text { return Err("'{text}' has a wrong EIP-55 checksum (a mistyped letter?): it would be {checksum(raw)}") }
+  Ok(raw)
+}
+
+/// The address checksummed, or Err when it is not one (see addressBytes).
+fn address(text: string): Result<string, string> => Ok(checksum(addressBytes(text)?))
+
+/// Whether two addresses are the same, whatever their case.
+fn sameAddress(a: string, b: string): bool => a.lower() == b.lower()
+
+// ── accounts and signatures ─────────────────────────────────────────────────
+
+/// A key pair: the address, and a function that signs a 32-byte digest (65 bytes: r, s, v + 27). The secret key is
+/// inside sign and in no field, so an Account prints as its address alone and cannot be given to a model.
+type Account = { address: string, sign: (Bytes) => Bytes }
+
+/// The account of a secret key (32 bytes).
+fn account(secret: Bytes): Result<Account, string> {
+  let pub = secp256k1.publicKey(secret)?
+  let addr = addressOf(pub)?
+  let key = secret
+  Ok(Account { address: addr, sign: (digest: Bytes) => match secp256k1.sign(key, digest) {
+    Ok(sig) => sig.bytes(),
+    Err(e) => panic(e),
+  } })
+}
+
+/// The account of a secret key written in hex (0x and 64 digits, or the 64 digits alone): what wallets export.
+fn accountFromHex(secretHex: string): Result<Account, string> {
+  let s = secretHex.trim()
+  let raw = unhex(s).mapErr(e => "a secret key is 32 bytes of hex (0x and 64 digits): the text given is not hex")?
+  if raw.len != 32 { return Err("a secret key is 32 bytes of hex (0x and 64 digits), not {raw.len} bytes") }
+  account(raw)
+}
+
+fn Account.show(a: Account): string => "Account({a.address})"
+
+/// The checksummed address that made a 65-byte signature over digest, or Err when it is not a valid signature (r or s
+/// out of range, a high s, a v that is not 27/28 or 0/1).
+fn recoverAddress(digest: Bytes, signature: Bytes): Result<string, string> {
+  let sig = secp256k1.fromBytes65(signature)?
+  addressOf(secp256k1.recover(digest, sig)?)
+}
+
+// ── ABI words and EIP-712 ───────────────────────────────────────────────────
+
+/// A 32-byte word: n big-endian (n not negative).
+fn word(n: i64): Bytes {
+  if n < i64(0) { panic("word: {n} is negative") }
+  var out: int[] = filled(32, 0)
+  for i in 0..8 { out[31 - i] = n.ushr(8 * i).lo32() & 255 }
+  bytesOf(out)
+}
+
+/// The 32-byte word of a uint256 written in decimal ("10000"), exactly; Err for anything else or a value of 2^256 or more.
+fn uint(text: string): Result<Bytes, string> {
+  if text.len == 0 || text.len > 78 { return Err("'{text}' is not a uint256 in decimal") }
+  var limbs: i64[] = filled(16, i64(0))
+  for i in 0..text.len {
+    let c = text.byteAt(i)
+    if c < 48 || c > 57 { return Err("'{text}' is not a uint256 in decimal") }
+    var carry = i64(c - 48)
+    for k in 0..16 {
+      let v = limbs[k] * i64(10) + carry
+      limbs[k] = v & i64(0xffff)
+      carry = v.shr(16)
+    }
+    if carry != i64(0) { return Err("'{text}' is 2^256 or more: not a uint256") }
+  }
+  var out: int[] = filled(32, 0)
+  for i in 0..16 {
+    let v = limbs[i].lo32()
+    out[31 - 2 * i] = v & 255
+    out[30 - 2 * i] = v.ushr(8) & 255
+  }
+  Ok(bytesOf(out))
+}
+
+/// A uint256 written in decimal as an i64, when it is canonical ("0" or no leading zero) and fits; None otherwise.
+fn uintI64(text: string): Option<i64> {
+  if text.len == 0 || text.len > 18 || (text.len > 1 && text.byteAt(0) == 48) { return None }
+  var v = i64(0)
+  for i in 0..text.len {
+    let c = text.byteAt(i)
+    if c < 48 || c > 57 { return None }
+    v = v * i64(10) + i64(c - 48)
+  }
+  Some(v)
+}
+
+/// The 32-byte word of an address (12 zero bytes, then its 20).
+fn addressWord(text: string): Result<Bytes, string> => Ok(bytesOf(filled(12, 0)).concat(addressBytes(text)?))
+
+/// The word of a bytes32 given in hex (0x and 64 digits).
+fn bytes32(text: string): Result<Bytes, string> {
+  let b = unhex(text).mapErr(e => "'{text}' is not 32 bytes of hex")?
+  if b.len != 32 { return Err("'{text}' is {b.len} bytes, not 32") }
+  Ok(b)
+}
+
+/// The word of a string or dynamic bytes in typed data: the Keccak-256 of its bytes.
+fn textWord(s: string): Bytes => keccak256(s.bytes())
+
+/// The type hash of an EIP-712 struct: the Keccak-256 of its encoded type, e.g.
+/// "Mail(Person from,Person to,string contents)Person(string name,address wallet)".
+fn typeHash(encodedType: string): Bytes => keccak256(encodedType.bytes())
+
+/// hashStruct: the Keccak-256 of the type hash followed by the struct's words, in the order its type lists them.
+fn hashStruct(typeHash: Bytes, words: Bytes[]): Bytes {
+  var all = typeHash
+  for w in words { all = all.concat(w) }
+  keccak256(all)
+}
+
+/// The EIP-712 domain separator of a contract: EIP712Domain(string name,string version,uint256 chainId,address
+/// verifyingContract).
+fn domainSeparator(name: string, version: string, chainId: i64, verifyingContract: string): Result<Bytes, string> {
+  let t = typeHash("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)")
+  Ok(hashStruct(t, [textWord(name), textWord(version), word(chainId), addressWord(verifyingContract)?]))
+}
+
+/// The digest an EIP-712 signature signs: Keccak-256 of 0x19 0x01, the domain separator and the struct's hash.
+fn typedDigest(domain: Bytes, structHash: Bytes): Bytes => keccak256(bytesOf([0x19, 0x01]).concat(domain).concat(structHash))
+
+/// The EIP-3009 authorization a USDC-style token checks in transferWithAuthorization.
+type Authorization = { from: string, to: string, value: string, validAfter: string, validBefore: string, nonce: string }
+
+/// The type of EIP-3009's transferWithAuthorization message.
+fn transferWithAuthorizationType(): string => "TransferWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)"
+
+/// The struct hash of an EIP-3009 authorization (every number in decimal, the nonce 32 bytes of hex).
+fn authorizationHash(a: Authorization): Result<Bytes, string> {
+  Ok(hashStruct(typeHash(transferWithAuthorizationType()), [addressWord(a.from)?, addressWord(a.to)?, uint(a.value)?, uint(a.validAfter)?, uint(a.validBefore)?, bytes32(a.nonce)?]))
+}

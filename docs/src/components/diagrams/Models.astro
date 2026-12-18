@@ -1,0 +1,63 @@
+---
+// ref/providers: one model string, many providers. A provider:model name picks the provider; a | b | c is a fallback
+// chain: when one fails (here a 429), the next is asked. Every provider is the same Chat interface to the program.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion, curve } from './motion'
+const m = motion('models', 12)
+const chain = [
+  { title: 'openai', sub: 'gpt-5.1' },
+  { title: 'anthropic', sub: 'claude-opus-5-5' },
+  { title: 'ollama', sub: 'llama3.2, on your machine' },
+]
+const first = { on: m.show([1.4, 2.6]), dim: m.dim([1.4, 3.8]), box: m.show([2.4, 3.8]) }
+const second = { on: m.show([4.0, 5.2]), dim: m.dim([4.0, 7.4]), box: m.show([5.0, 6.6]) }
+const ask = m.show([0.4, 1.4])
+const answer = m.show([6.4, 7.8])
+const ys = [46, 122, 198]
+const wide = {
+  ask: m.travel([[172, 122], [212, 122]], 0.4, 1.2, 1.4),
+  one: m.travel(curve([330, 122], [364, 122], [364, 46], [398, 46], 8).slice(1, -1), 1.5, 2.3, 2.6),
+  two: m.travel([[342, 122], [386, 122]], 4.1, 4.9, 5.2),
+  back: m.travel([[386, 142], [196, 142]], 6.4, 7.4, 7.8),
+}
+const narrow = {
+  ask: m.travel([[170, 64], [170, 92]], 0.4, 1.2, 1.4),
+  back: m.travel([[170, 92], [170, 64]], 6.4, 7.4, 7.8),
+}
+---
+<Figure id="models" motion={m} title="One model name, many providers"
+  desc="The agent's model is a chain: openai, then anthropic, then ollama. Every provider is the same Chat interface. The first answers 429, too many requests, so the next in the chain is asked; it answers, and the reply goes back to the agent."
+  wide={[600, 244]} narrow={[340, 380]}>
+  <Fragment slot="wide">
+    <text class="c mid" x="300" y="234">model: "openai:gpt-5.1 | anthropic:claude-opus-5-5 | ollama:llama3.2"</text>
+    <Box x={1} y={94} w={150} h={56} title="Helper" sub="agent" tone="agent" on={answer} lit="ok" />
+    <Arrow d="M151 112H226" head={[226, 112, 'r']} on={ask} />
+    <Arrow d="M228 136H153" head={[153, 136, 'l']} tone="ok" on={answer} />
+    <Box x={228} y={94} w={110} h={56} title="Chat" sub="one interface" />
+    {ys.map((y, i) => <Arrow d={i === 1 ? 'M338 122H398' : `M338 122C364 122 364 ${y} 398 ${y}`} head={[398, y, 'r']} on={[first, second][i]?.on} dim={[first, second][i]?.dim} />)}
+    {chain.map((c, i) => <Box x={400} y={ys[i] - 26} w={199} h={52} title={c.title} sub={c.sub} tone={i === 0 ? 'no' : undefined} on={[first, second][i]?.box} lit={i === 0 ? 'warm' : 'ok'} />)}
+    <text class="warm last" x="596" y="10">429: the next one is asked</text>
+    <Token text="question" move={wide.ask} />
+    <Token text="ask" move={wide.one} />
+    <Token text="ask" move={wide.two} />
+    <Token text="reply" tone="ok" move={wide.back} />
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={90} y={1} w={160} h={50} title="Helper" sub="agent" tone="agent" on={answer} lit="ok" />
+    <Arrow d="M150 51V102" head={[150, 104, 'd']} on={ask} />
+    <Arrow d="M190 104V53" head={[190, 51, 'u']} tone="ok" on={answer} />
+    <Box x={110} y={106} w={120} h={50} title="Chat" sub="one interface" />
+    <Arrow d="M170 156V168H40V186" head={[40, 188, 'd']} on={first.on} dim={first.dim} />
+    <Arrow d="M170 156V256" head={[170, 258, 'd']} on={second.on} dim={second.dim} />
+    <Box x={8} y={190} w={150} h={50} title="openai" sub="gpt-5.1" tone="no" on={first.box} lit="warm" />
+    <text class="warm" x="182" y="220">429: next</text>
+    <Box x={60} y={260} w={220} h={50} title="anthropic" sub="claude-opus-5-5" on={second.box} lit="ok" />
+    <Box x={60} y={322} w={220} h={50} title="ollama" sub="llama3.2, on your machine" />
+    <Token text="question" move={narrow.ask} />
+    <Token text="reply" tone="ok" move={narrow.back} />
+  </Fragment>
+  <code>route(by: …; quick: …; deep: …)</code> instead lets a small model pick which one answers.
+</Figure>

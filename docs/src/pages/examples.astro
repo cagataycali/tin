@@ -1,0 +1,25 @@
+---
+// A dozen examples, each one line and a link that opens it in the playground. All of them run in a browser with no key.
+import Base from '../layouts/Base.astro'
+import Style from '../components/Style.astro'
+import { example } from '../lib/examples'
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const tiles: [name: string, title: string, line: string][] = [
+  ['start/hello', 'Hello', 'Print a line.'], ['start/agent', 'An agent with a tool', 'A model calls your function.'],
+  ['start/approve', 'A tool that asks first', 'Nothing risky runs without a yes.'], ['agents/02-typed', 'A typed reply', 'The answer is a value of your type.'],
+  ['start/team', 'Agents working together', 'Two copies work at once.'], ['agents/13-voice', 'A voice agent', 'Talk, and let it use a tool.'],
+  ['robots/wave', 'A robot arm', 'Wave a simulated arm.'], ['09-concurrency', 'Tasks at the same time', 'spawn and await.'],
+  ['02-fizzbuzz', 'FizzBuzz', 'Loops and match.'], ['03-shapes', 'Shapes and match', 'One type, several shapes.'],
+  ['05-errors', 'Errors as values', 'Result and ?.'], ['07-tree', 'A tree', 'A type that holds itself.'],
+]
+for (const [name] of tiles) example(name) // a missing file fails the build
+---
+<Base title="Examples" description="Twelve Tin programs you can run in your browser.">
+  <Style slot="head" file="book.css" />
+  <h1>Examples</h1>
+  <ol class="chapters">
+    {tiles.map(([name, title, line], i) => (
+      <li><a href={`${base}/play/#ex=${encodeURIComponent(name)}`}><span class="num">{i + 1}</span><span><span class="t">{title}</span><span class="lead">{line}</span></span></a></li>
+    ))}
+  </ol>
+</Base>

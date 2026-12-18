@@ -1,0 +1,19 @@
+// match works on ints and strings too. _ matches anything else.
+fn dayName(n: int): string => match n {
+  0 => "Sunday"
+  6 => "Saturday"
+  _ => "a weekday"
+}
+
+fn reply(word: string): string => match word {
+  "hi" => "hello!"
+  "bye" => "see you"
+  other => "I don't know '{other}'"   // a name also matches anything, and keeps the value
+}
+
+fn main() {
+  print(dayName(6))
+  print(dayName(3))
+  print(reply("hi"))
+  print(reply("thanks"))
+}

@@ -1,0 +1,4 @@
+tool fn t(url: string): string { match http("GET", "https://example.com/?q={encodeUri(url)}", [], "".bytes()) { Ok(_) => "ok", Err(e) => e } }
+agent B { model: "mock"
+ tools: [t] }
+fn main() { print(B("x")) }

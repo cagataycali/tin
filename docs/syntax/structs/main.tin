@@ -1,0 +1,13 @@
+type Point = { x: float, y: float }
+
+fn dist(a: Point, b: Point): float {
+  let dx = a.x - b.x
+  let dy = a.y - b.y
+  sqrt(dx * dx + dy * dy)
+}
+
+fn main() {
+  let a = Point { x: 0.0, y: 0.0 }
+  let b = Point { x: 3.0, y: 4.0 }
+  print("distance {dist(a, b)}")
+}

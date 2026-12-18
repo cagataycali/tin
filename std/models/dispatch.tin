@@ -1,0 +1,86 @@
+// One model call by provider name, with the options as JSON: what the TypeScript bridge, the
+// WASI/native agent runtime and the router (route.tin) call.
+
+fn __bridge_ms(o: Json, name: string, fallback: int): Duration => float(o.field(name).asInt().or(fallback)) * 1ms
+
+fn __bridge_openai(o: Json): OpenAIOptions {
+  var a = openaiOptions()
+  a.apiKey = o.field("apiKey").asStr().or("")
+  a.baseUrl = o.field("baseUrl").asStr().or(a.baseUrl)
+  a.headers = map(o.field("headers").entries(), (kv) => (kv.0, kv.1.asStr().or("")))
+  a.retries = o.field("retries").asInt().or(2)
+  a.retryDelay = __bridge_ms(o, "retryDelay", 500)
+  a.maxTokensField = o.field("maxTokensField").asStr().or("")
+  a.streamUsage = o.field("streamUsage").asBool().or(true)
+  a.params = o.field("params")
+  a.label = o.field("label").asStr().or("openai")
+  a.needsKey = match o.field("needsKey") { Bool(b) => if b { "yes" } else { "no" }, _ => "" }
+  a.noKey = o.field("noKey").asStr().or("")
+  a.dialect = o.field("dialect").asStr().or("openai")
+  a.noNullContent = o.field("noNullContent").asBool().or(false)
+  a
+}
+
+/// Call the named provider (anthropic, openai, openai-responses, gemini, ollama, llamaapi, bedrock)
+/// with options in the JSON shape the TypeScript providers take.
+fn providerChat(provider: string, o: Json, req: Json, onText: (string) => void): Result<Json, ModelError> {
+  if provider == "anthropic" {
+    var a = anthropicOptions(o.field("apiKey").asStr().or(""))
+    a.authToken = o.field("authToken").asStr().or("")
+    a.baseUrl = o.field("baseUrl").asStr().or(a.baseUrl)
+    a.browser = o.field("browser").asBool().or(true)
+    a.cache = o.field("cache").asBool().or(true)
+    a.thinking = o.field("thinking").asStr().or("")
+    a.retries = o.field("retries").asInt().or(2)
+    a.retryDelay = __bridge_ms(o, "retryDelay", 500)
+    a.maxTokensLimit = o.field("maxTokensLimit").asInt().or(0)
+    anthropicChat(a, req, onText)
+  } else if provider == "openai" {
+    openaiChat(__bridge_openai(o), req, onText)
+  } else if provider == "openai-responses" {
+    responsesChat(__bridge_openai(o), req, onText)
+  } else if provider == "gemini" {
+    var a = geminiOptions()
+    a.apiKey = o.field("apiKey").asStr().or("")
+    a.baseUrl = o.field("baseUrl").asStr().or(a.baseUrl)
+    a.headers = map(o.field("headers").entries(), (kv) => (kv.0, kv.1.asStr().or("")))
+    a.retries = o.field("retries").asInt().or(2)
+    a.retryDelay = __bridge_ms(o, "retryDelay", 500)
+    a.generationConfig = o.field("generationConfig")
+    a.callIds = o.field("callIds").asInt().or(0)
+    geminiChat(a, req, onText)
+  } else if provider == "ollama" {
+    var a = ollamaOptions()
+    a.baseUrl = o.field("baseUrl").asStr().or("")
+    a.apiKey = o.field("apiKey").asStr().or("")
+    a.headers = map(o.field("headers").entries(), (kv) => (kv.0, kv.1.asStr().or("")))
+    a.retries = o.field("retries").asInt().or(2)
+    a.retryDelay = __bridge_ms(o, "retryDelay", 500)
+    a.options = o.field("options")
+    a.think = o.field("think")
+    a.keepAlive = o.field("keepAlive").asStr().or("")
+    ollamaChat(a, req, onText)
+  } else if provider == "llamaapi" {
+    llamaApiChat(__bridge_openai(o), req, onText)
+  } else if provider == "bedrock" {
+    var a = bedrockOptions()
+    a.apiKey = o.field("apiKey").asStr().or("")
+    a.accessKeyId = o.field("accessKeyId").asStr().or("")
+    a.secretAccessKey = o.field("secretAccessKey").asStr().or("")
+    a.sessionToken = o.field("sessionToken").asStr().or("")
+    a.region = o.field("region").asStr().or("")
+    a.baseUrl = o.field("baseUrl").asStr().or("")
+    a.headers = map(o.field("headers").entries(), (kv) => (kv.0, kv.1.asStr().or("")))
+    a.retries = o.field("retries").asInt().or(3)
+    a.retryDelay = __bridge_ms(o, "retryDelay", 500)
+    a.cache = o.field("cache").asBool().or(true)
+    a.thinking = o.field("thinking").asStr().or("")
+    a.additionalFields = o.field("additionalFields")
+    a.amzDate = o.field("amzDate").asStr().or("")
+    a.maxTokensLimit = o.field("maxTokensLimit").asInt().or(0)
+    a.api = o.field("api").asStr().or("")
+    bedrockChat(a, req, onText)
+  } else {
+    Err(modelError("internal: no provider '{provider}' in Tin"))
+  }
+}

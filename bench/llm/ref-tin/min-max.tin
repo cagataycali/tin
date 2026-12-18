@@ -1,0 +1,21 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  var nums: int[] = []
+  for w in line.words() {
+    match parseInt(w) {
+      Some(n) => nums.push(n)
+      None => {}
+    }
+  }
+  if nums.len == 0 { return }
+  var lo = nums[0]
+  var hi = nums[0]
+  for n in nums {
+    if n < lo { lo = n }
+    if n > hi { hi = n }
+  }
+  print("{lo} {hi}")
+}

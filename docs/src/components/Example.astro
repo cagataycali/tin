@@ -1,0 +1,28 @@
+---
+import { example, output, tape } from '../lib/examples'
+import { highlight } from '../lib/highlight'
+interface Props { name: string; note?: string; bare?: boolean }
+const { name, note, bare } = Astro.props
+// bare: drop the file's leading comment block (for the home page, where prose already explains it)
+const text = bare ? example(name).replace(/^(\/\/[^\n]*\n)+\s*/, '') : example(name)
+const code = highlight(text)
+const out = output(name)
+// files that import others, or are imported (no main), need the CLI: no playground link for them; nor for a *.fails file,
+// which is there to not compile
+const playable = !name.endsWith('.fails') && !/^import\s+"/m.test(text) && /\bfn main\b|^test\s+"/m.test(example(name))
+// examples with a tape run offline from it
+// examples that listen: the output shown is from a scripted microphone (npm test), not from the playground's real one
+const listens = /\bmic\(\)/.test(text)
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const leaf = name.split('/').pop()!
+const tapeFile = name.replace('/', '-') + '.json'
+const cmd = `tin run examples/${name}.tin` + (tape(name) ? ` --replay tests/tapes/${name.replace('/', '-')}.json` : '') + (listens ? ' --mic question.wav --speaker reply.wav' : '')
+---
+<figure class="ex" data-tin-ex={playable ? name : undefined} data-tin-mic={listens ? '' : undefined}>
+  <figcaption><span>examples/{name}.tin</span><code class="cmd">{cmd}</code></figcaption>
+  <pre class="code" tabindex="0"><code set:html={code} /></pre>
+  {out !== undefined && (<pre tabindex="0" class="out" aria-label="output"><code>{out}</code></pre>)}
+  {listens && <p class="note">This output is from a test microphone: 0.6 s of speech, then quiet. In the playground it listens to yours.</p>}
+  {tape(name) && (<p class="note">No Tin checkout? Download <a href={`${base}/files/examples/${name}.tin`} download>{leaf}.tin</a> and <a href={`${base}/files/tapes/${tapeFile}`} download>its tape</a>, then run <code>tin run {leaf}.tin --replay {tapeFile}</code>. Without a tape it calls a real model: set a key such as <code>ANTHROPIC_API_KEY</code>.</p>)}
+  {note && <p class="note">{note}</p>}
+</figure>

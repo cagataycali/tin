@@ -1,0 +1,71 @@
+// Reads of a Json that look at a part of it where it is (counts, one field, a loop over its items): every shape, with
+// the cases that must still copy (the body changes the value, a name a match bound). Run with freed memory poisoned.
+
+fn countAll(j: Json): int {
+  var n = 0
+  for x in j.items() { n += x.field("tags").items().len + x.field("tags").entries().len }
+  n
+}
+
+fn firstName(j: Json): Json {
+  for x in j.items() {
+    if x.field("ok").asBool().or(false) { return x }
+  }
+  Null
+}
+
+/// a parameter the body cannot change, and a var it changes after the loop
+fn ids(j: Json): int[] {
+  var out: int[] = []
+  for x in j.items() { out.push(x.field("id").asInt().or(-1)) }
+  var mine = j
+  for x in mine.items() { out.push(x.field("id").asInt().or(-2)) }
+  mine = Null
+  out.push(mine.items().len)
+  out
+}
+
+fn main() {
+  var doc = parseJson(r#"[{"id":1,"name":"ada","ok":false,"score":2.5,"tags":["a","b"]},{"id":2,"name":"bo","ok":true,"tags":{"x":1}},{"id":3,"tags":[]}, 7, "s", null]"#).unwrap()
+  print(doc.items().len)
+  print(doc.entries().len)
+  for r in doc.items() {
+    print("{r.field("id").asInt()} {r.field("name").asStr()} {r.field("ok").asBool()} {r.field("score").asNum()} {r.field("tags").items().len} {r.field("tags").entries().len} {r.field("none").items().len}")
+  }
+  for i, r in doc.items() {
+    if i == 1 { continue }
+    if i == 3 { break }
+    for k, t in r.field("tags").items() { print("tag {i}.{k} {t}") }
+    for t in r.items() { print("never {t}") }
+    for kv in r.entries() { print(kv.0) }
+  }
+  print(countAll(doc))
+  print(firstName(doc))
+  let kept = firstName(doc)
+  // the body changes the value it walks: the loop goes on over what it held
+  for r in doc.items() {
+    doc = Obj([("gone", r)])
+    print("{r.field("id").asInt()} {doc.entries().len} {doc.field("gone").entries().len}")
+  }
+  print(doc)
+  print(kept.field("name").asStr())
+  print(ids(Arr([Obj([("id", Num(4.0))]), Obj([])])))
+  // a repeated key: the last one wins, as in Json.field
+  let twice = Obj([("k", Num(1.0)), ("k", Str("two")), ("a", Arr([Null, Null])), ("a", Arr([Null]))])
+  print("{twice.field("k").asInt()} {twice.field("k").asStr()} {twice.field("a").items().len} {twice.entries().len}")
+  var saved: Json[] = []
+  for r in kept.entries() { saved.push(r.1) }
+  match parseJson(r#"[[1],[2,3]]"#).unwrap() {
+    Arr(xs) => {
+      for x in xs { for y in x.items() { saved.push(y) } }
+    }
+    _ => {}
+  }
+  print(saved)
+  let sum = (j: Json) => {
+    var n = 0
+    for x in j.items() { n += x.asInt().or(0) }
+    n + j.items().len
+  }
+  print(sum(Arr([Num(1.0), Num(2.0)])))
+}

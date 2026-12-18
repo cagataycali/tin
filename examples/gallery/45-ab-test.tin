@@ -1,0 +1,25 @@
+// A/B test readout: conversions for a control and a variant, the lift, a 95% confidence interval for the
+// difference and a two-proportion z-test, then a plain decision. The statistics are written out, not imported.
+
+type Arm = { name: string, visitors: int, conversions: int }
+
+fn rate(a: Arm): float => float(a.conversions) / float(a.visitors)
+
+fn readout(a: Arm, b: Arm) {
+  let pa = rate(a)
+  let pb = rate(b)
+  let pooled = float(a.conversions + b.conversions) / float(a.visitors + b.visitors)
+  let se0 = sqrt(pooled * (1.0 - pooled) * (1.0 / float(a.visitors) + 1.0 / float(b.visitors)))
+  let z = (pb - pa) / se0
+  let se = sqrt(pa * (1.0 - pa) / float(a.visitors) + pb * (1.0 - pb) / float(b.visitors))
+  let lo = (pb - pa - 1.96 * se) * 100.0
+  let hi = (pb - pa + 1.96 * se) * 100.0
+  print("{a.name}: {(pa * 100.0).fixed(2)}%   {b.name}: {(pb * 100.0).fixed(2)}%   lift {((pb / pa - 1.0) * 100.0).fixed(1)}%")
+  print("  difference {((pb - pa) * 100.0).fixed(2)} points, 95% CI [{lo.fixed(2)}, {hi.fixed(2)}], z = {z.fixed(2)}")
+  print(if abs(z) >= 1.96 { "  significant at 5%: ship {if z > 0.0 { b.name } else { a.name }}" } else { "  not significant at 5%: keep testing" })
+}
+
+fn main() {
+  readout(Arm { name: "control", visitors: 10000, conversions: 520 }, Arm { name: "one-page", visitors: 10000, conversions: 610 })
+  readout(Arm { name: "control", visitors: 2000, conversions: 104 }, Arm { name: "green-button", visitors: 2000, conversions: 112 })
+}

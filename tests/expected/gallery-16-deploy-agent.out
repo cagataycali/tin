@@ -1,0 +1,9 @@
+  wants ci {"commit":"a41f9c2"}
+  wants diff {"commit":"a41f9c2"}
+  ci -> green: 412 tests, 0 failed
+  diff -> ["src/checkout.ts","migrations/0042_add_coupons.sql"]
+mock: green: 412 tests, 0 failed; ["src/checkout.ts","migrations/0042_add_coupons.sql"]
+  wants deploy {"commit":"a41f9c2"}
+  deploy refused: Tool call not approved. Do not retry it; continue without it.
+mock: not approved, nothing was done
+not deployed: denied: deploy

@@ -1,0 +1,22 @@
+// Text helpers shared by the self-hosted compiler.
+
+let HEX = "0123456789abcdef"
+
+/// JSON.stringify for a string: the same escapes, byte for byte.
+fn jsonStr(s: string): string {
+  var out = "\""
+  var run = 0
+  var i = 0
+  while i < s.len {
+    let c = s.byteAt(i)
+    let esc = if c == 34 { "\\\"" } else if c == 92 { "\\\\" } else if c == 8 { "\\b" } else if c == 12 { "\\f" }
+    else if c == 10 { "\\n" } else if c == 13 { "\\r" } else if c == 9 { "\\t" }
+    else if c < 32 { "\\u00" + HEX.slice(c / 16, c / 16 + 1) + HEX.slice(c % 16, c % 16 + 1) } else { "" }
+    if esc != "" {
+      out += s.slice(run, i) + esc
+      run = i + 1
+    }
+    i += 1
+  }
+  out + s.slice(run, s.len) + "\""
+}

@@ -1,0 +1,12 @@
+fn main() {
+  let a = readLine().or("").trim()
+  let b = readLine().or("").trim()
+  let ca = a.chars()
+  let cb = b.chars()
+  let n = min(ca.len, cb.len)
+  var diff = 0
+  for i in 0..n {
+    if ca[i] != cb[i] { diff += 1 }
+  }
+  print(diff)
+}

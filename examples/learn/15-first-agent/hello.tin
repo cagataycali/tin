@@ -1,0 +1,10 @@
+agent Echo {
+  model: "mock"
+  system: "You repeat what you are told."
+}
+
+fn main() {
+  // an agent is called like a function
+  let answer = Echo("hello, agent")
+  print(answer)
+}

@@ -1,0 +1,119 @@
+GET /items
+→ 200
+{
+  "items": [
+    {
+      "id": 1,
+      "name": "teapot",
+      "priceCents": 2400,
+      "tags": [
+        "kitchen"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "kettle",
+      "priceCents": 3900,
+      "tags": [
+        "kitchen",
+        "electric"
+      ]
+    }
+  ],
+  "total": 5,
+  "next": 2
+}
+
+GET /items?offset=2&limit=2
+→ 200
+{
+  "items": [
+    {
+      "id": 3,
+      "name": "desk lamp",
+      "priceCents": 1800,
+      "tags": [
+        "office",
+        "electric"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "notebook",
+      "priceCents": 450,
+      "tags": [
+        "office"
+      ]
+    }
+  ],
+  "total": 5,
+  "next": 4
+}
+
+GET /items?maxCents=1000&limit=10
+→ 200
+{
+  "items": [
+    {
+      "id": 4,
+      "name": "notebook",
+      "priceCents": 450,
+      "tags": [
+        "office"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "mug",
+      "priceCents": 900,
+      "tags": [
+        "kitchen"
+      ]
+    }
+  ],
+  "total": 2,
+  "next": null
+}
+
+GET /items?limit=0
+→ 400
+{
+  "error": "limit is 1 to 100"
+}
+
+GET /items?offset=two
+→ 400
+{
+  "error": "offset must be a whole number, got 'two'"
+}
+
+GET /items/3
+→ 200
+{
+  "id": 3,
+  "name": "desk lamp",
+  "priceCents": 1800,
+  "tags": [
+    "office",
+    "electric"
+  ]
+}
+
+GET /items/42
+→ 400
+{
+  "error": "no item 42"
+}
+
+GET /search?q=electric
+→ 200
+[
+  "kettle",
+  "desk lamp"
+]
+
+GET /search?q=pot
+→ 200
+[
+  "teapot"
+]

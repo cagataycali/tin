@@ -1,0 +1,100 @@
+---
+import Ref from '../../layouts/Ref.astro'
+import Tin from '../../components/Tin.astro'
+import { DEFAULT_LIMITS as L } from '../../../../cloud/platform.ts'
+import Ship from '../../components/diagrams/Ship.astro'
+import { RETENTION_MS } from '../../../../cloud/obs.ts'
+import { MAX_SPANS_PER_DAY } from '../../../../cloud/spans.ts'
+
+const sections: [string, string][] = [
+  ['start', 'Start'], ['account', 'Sign in'], ['commands', 'Commands'], ['console', 'Console'], ['secrets', 'Secrets'], ['safety', 'Safety'], ['limits', 'Limits'], ['abuse', 'Abuse'],
+]
+const hours = L.anonTtlMs / 3600_000
+---
+<Ref slug="cloud" sections={sections}>
+
+<h2 id="start">One command</h2>
+<pre tabindex="0"><code>tin deploy main.tin</code></pre>
+<pre class="out" tabindex="0"><code>live: https://brisk-otter-k3m9.tin.ad   anonymous, expires in {hours} h
+  agent Hello: curl -N https://brisk-otter-k3m9.tin.ad/agents/Hello -H 'accept: text/event-stream' -d '&#123;"prompt":"hello"&#125;'</code></pre>
+<p>An agent gets an address when a server lists it:</p>
+<Tin program check code={`
+agent Hello { model: "mock" }
+
+server App grants [net.listen, model] {
+  agents: [Hello]
+}
+`} />
+<p>Anyone with the address can call it.</p>
+
+<h2 id="account">Sign in</h2>
+<p><code>tin login</code> (GitHub) keeps deployments; without it, {hours} hours.</p>
+<table>
+  <tbody>
+    <tr><td>session</td><td><code>~/.tin/session.json</code>, 90 days; <code>tin logout</code> ends it</td></tr>
+    <tr><td>in CI</td><td><code>TIN_SESSION</code>, with a <code>tin_ci_</code> token from the console: read, or read and deploy; 30, 90 or 365 days</td></tr>
+    <tr><td>without an account</td><td>the deployment's key is in <code>~/.tin/cloud.json</code></td></tr>
+    <tr><td>names</td><td><code>--name</code> when signed in, 3 to 40 characters; platform, brand and phishing words are refused</td></tr>
+  </tbody>
+</table>
+
+<h2 id="commands">Commands</h2>
+<pre tabindex="0"><code>{`tin ls
+tin logs <name> -f
+tin requests <name>
+tin traces <name>
+tin metrics <name>
+tin secrets set NAME
+tin undeploy <name>      # deletes it for good; asks first, --yes without a terminal`}</code></pre>
+<p><code>requests</code>, <code>traces</code> and <code>metrics</code> need Node 24.</p>
+
+<h2 id="console">Console</h2>
+<Ship />
+<p><a href="https://api.tin.ad/console">api.tin.ad/console</a></p>
+<table>
+  <thead><tr><th>Page</th><th>Shows</th></tr></thead>
+  <tbody>
+    <tr><td>Overview</td><td>requests, errors, speed, tokens, cost (an estimate), the last error</td></tr>
+    <tr><td>Requests, Logs</td><td>each request and printed line</td></tr>
+    <tr><td>Traces, Agents</td><td>each model call and tool call, with time, tokens, errors and approvals</td></tr>
+    <tr><td>Metrics</td><td>1 hour, 24 hours or 7 days</td></tr>
+    <tr><td>Versions</td><td>what each version could reach, and roll back</td></tr>
+    <tr><td>Settings</td><td>secrets, content capture, export to your own collector, delete</td></tr>
+    <tr><td>Robots, Packages, Account</td><td>robot runs, your packages, sessions and CI tokens</td></tr>
+  </tbody>
+</table>
+<table>
+  <tbody>
+    <tr><td>stored</td><td>one line per request (method, path without the query, status, time, a short error) and its traces</td></tr>
+    <tr><td>not stored</td><td>request bodies, headers, secret values; prompts and replies unless you turn content capture on</td></tr>
+    <tr><td>kept</td><td>{RETENTION_MS / 86400_000} days, at most {MAX_SPANS_PER_DAY.toLocaleString('en-US')} spans a day</td></tr>
+  </tbody>
+</table>
+
+<h2 id="secrets">Secrets</h2>
+<p><code>tin deploy</code> sends a key from your environment only after a yes (or <code>--yes</code>); long-lived cloud keys need <code>--allow-access-keys</code>.</p>
+
+<h2 id="safety">Safety</h2>
+<table>
+  <tbody>
+    <tr><td>isolation</td><td>each deployment runs alone, with only its own secrets and no storage</td></tr>
+    <tr><td>uploads</td><td>you upload compiled Tin</td></tr>
+    <tr><td>outgoing requests</td><td>plain <code>http://</code>, private addresses and tin.ad itself are refused</td></tr>
+    <tr><td>cookies</td><td>a <code>Set-Cookie</code> with <code>Domain=</code> is removed</td></tr>
+    <tr><td>anonymous pages</td><td>served in a sandbox</td></tr>
+  </tbody>
+</table>
+
+<h2 id="limits">Limits</h2>
+<table>
+  <tbody>
+    <tr><td>anonymous requests</td><td>{L.anonRequestsPerDay} a day</td></tr>
+    <tr><td>CPU</td><td>1 second per request</td></tr>
+    <tr><td>upload</td><td>{Math.round(L.maxBundleBytes / 1048576)} MB</td></tr>
+  </tbody>
+</table>
+
+<h2 id="abuse">Report abuse</h2>
+<pre tabindex="0"><code>curl -X POST https://api.tin.ad/v1/abuse -d '&#123;"url":"https://name.tin.ad/","reason":"phishing"&#125;'</code></pre>
+
+</Ref>

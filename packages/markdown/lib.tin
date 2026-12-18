@@ -1,0 +1,157 @@
+// Markdown to HTML for the common subset: # headings, paragraphs, - * + and 1. lists (one level), ``` fenced code
+// (with a language class), > quotes, --- rules, **bold**, *em* / _em_, `code`, [links](url), ![images](url), and
+// hard breaks (two trailing spaces). Not CommonMark-complete. Raw HTML in the input is escaped, and link URLs
+// other than http(s), mailto, relative and # are dropped, so text from users or a model cannot inject script. Pure.
+
+fn safeUrl(u: string): string {
+  let l = u.trim().lower()
+  if l.startsWith("http://") || l.startsWith("https://") || l.startsWith("mailto:") || l.startsWith("/") || l.startsWith("#") || l.startsWith("./") || !l.contains(":") { escapeHtml(u.trim()) } else { "#" }
+}
+
+fn findFrom(s: string, sub: string, from: int): int {
+  let i = s.slice(from, s.len).indexOf(sub)
+  if i < 0 { 0 - 1 } else { from + i }
+}
+
+/// Inline markup of one escaped-on-the-way line.
+fn inline(s: string): string {
+  var out: string[] = []
+  var i = 0
+  var plain = ""
+  while i < s.len {
+    let c = s.slice(i, i + 1)
+    if c == "`" {
+      let e = findFrom(s, "`", i + 1)
+      if e > i { out.push(escapeHtml(plain)); plain = ""; out.push("<code>{escapeHtml(s.slice(i + 1, e))}</code>"); i = e + 1; continue }
+    }
+    if (c == "!" && s.slice(i + 1, i + 2) == "[") || c == "[" {
+      let img = c == "!"
+      let open = if img { i + 1 } else { i }
+      let close = findFrom(s, "](", open)
+      if close > open {
+        let end = findFrom(s, ")", close + 2)
+        if end > close {
+          out.push(escapeHtml(plain)); plain = ""
+          let label = s.slice(open + 1, close)
+          let href = safeUrl(s.slice(close + 2, end))
+          out.push(if img { "<img src=\"{href}\" alt=\"{escapeHtml(label)}\">" } else { "<a href=\"{href}\">{inline(label)}</a>" })
+          i = end + 1
+          continue
+        }
+      }
+    }
+    if s.slice(i, i + 2) == "**" || s.slice(i, i + 2) == "__" {
+      let mark = s.slice(i, i + 2)
+      let e = findFrom(s, mark, i + 2)
+      if e > i + 2 { out.push(escapeHtml(plain)); plain = ""; out.push("<strong>{inline(s.slice(i + 2, e))}</strong>"); i = e + 2; continue }
+    }
+    if c == "*" || c == "_" {
+      let e = findFrom(s, c, i + 1)
+      let wordy = c == "*" || i == 0 || s.slice(i - 1, i) == " "
+      if e > i + 1 && wordy { out.push(escapeHtml(plain)); plain = ""; out.push("<em>{inline(s.slice(i + 1, e))}</em>"); i = e + 1; continue }
+    }
+    plain = plain + c
+    i = i + 1
+  }
+  out.push(escapeHtml(plain))
+  join(out, "")
+}
+
+fn heading(l: string): int {
+  var n = 0
+  while n < l.len && n < 7 && l.slice(n, n + 1) == "#" { n = n + 1 }
+  if n >= 1 && n <= 6 && l.slice(n, n + 1) == " " { n } else { 0 }
+}
+
+fn bullet(l: string): bool => l.startsWith("- ") || l.startsWith("* ") || l.startsWith("+ ")
+
+fn numbered(l: string): int {
+  let dot = l.indexOf(". ")
+  if dot > 0 && dot < 10 && parseInt(l.slice(0, dot)).isSome() { dot + 2 } else { 0 }
+}
+
+fn isRule(l: string): bool => l == "---" || l == "***" || l == "___"
+
+/// The HTML for a markdown text.
+fn toHtml(md: string): string {
+  let lines = md.replace("\r\n", "\n").split("\n")
+  var out: string[] = []
+  var para: string[] = []
+  var i = 0
+  while i < lines.len {
+    let raw = lines[i]
+    let l = raw.trim()
+    let blockStart = l == "" || heading(l) > 0 || bullet(l) || numbered(l) > 0 || l.startsWith("```") || l.startsWith(">") || isRule(l)
+    if blockStart && para.len > 0 {
+      out.push("<p>{join(para, "\n")}</p>")
+      para = []
+    }
+    if l == "" { i = i + 1 }
+    else if l.startsWith("```") {
+      let lang = l.slice(3, l.len).trim()
+      var code: string[] = []
+      i = i + 1
+      while i < lines.len && !lines[i].trim().startsWith("```") { code.push(lines[i]); i = i + 1 }
+      i = i + 1
+      let cls = if lang == "" { "" } else { " class=\"language-{escapeHtml(lang)}\"" }
+      out.push("<pre><code{cls}>{escapeHtml(join(code, "\n"))}</code></pre>")
+    } else if heading(l) > 0 {
+      let n = heading(l)
+      out.push("<h{n}>{inline(l.slice(n + 1, l.len).trim())}</h{n}>")
+      i = i + 1
+    } else if isRule(l) { out.push("<hr>"); i = i + 1 }
+    else if l.startsWith(">") {
+      var q: string[] = []
+      while i < lines.len && lines[i].trim().startsWith(">") {
+        let t = lines[i].trim()
+        q.push(t.slice(if t.startsWith("> ") { 2 } else { 1 }, t.len))
+        i = i + 1
+      }
+      out.push("<blockquote>{toHtml(join(q, "\n"))}</blockquote>")
+    } else if bullet(l) || numbered(l) > 0 {
+      let ordered = !bullet(l)
+      var items: string[] = []
+      while i < lines.len && (if ordered { numbered(lines[i].trim()) > 0 } else { bullet(lines[i].trim()) }) {
+        let t = lines[i].trim()
+        items.push("<li>{inline(t.slice(if ordered { numbered(t) } else { 2 }, t.len))}</li>")
+        i = i + 1
+      }
+      let tag = if ordered { "ol" } else { "ul" }
+      out.push("<{tag}>{join(items, "")}</{tag}>")
+    } else {
+      let brk = raw.endsWith("  ")
+      para.push(inline(l) + (if brk { "<br>" } else { "" }))
+      i = i + 1
+    }
+  }
+  if para.len > 0 { out.push("<p>{join(para, "\n")}</p>") }
+  join(out, "\n")
+}
+
+/// The plain text of a markdown text (markup removed), e.g. for previews or search.
+fn toText(md: string): string {
+  var s = toHtml(md)
+  var out: string[] = []
+  var inTag = false
+  for c in s.chars() {
+    if c == '<' { inTag = true } else if c == '>' { inTag = false } else if !inTag { out.push(str(c)) }
+  }
+  join(out, "").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+}
+
+test "blocks" {
+  assertEq(toHtml("# Title\n\nHello\nworld\n\n- a\n- *b*\n\n1. one\n2. two\n\n---\n> quoted **x**"),
+    "<h1>Title</h1>\n<p>Hello\nworld</p>\n<ul><li>a</li><li><em>b</em></li></ul>\n<ol><li>one</li><li>two</li></ol>\n<hr>\n<blockquote><p>quoted <strong>x</strong></p></blockquote>")
+  assertEq(toHtml("```tin\nfn main() \{ print(1 < 2) \}\n```"), "<pre><code class=\"language-tin\">fn main() \{ print(1 &lt; 2) \}</code></pre>")
+}
+
+test "inline" {
+  assertEq(toHtml("a **b** _c_ `d<e>` [x](https://tin.ad) ![p](/a.png)"), "<p>a <strong>b</strong> <em>c</em> <code>d&lt;e&gt;</code> <a href=\"https://tin.ad\">x</a> <img src=\"/a.png\" alt=\"p\"></p>")
+  assertEq(toHtml("snake_case_name"), "<p>snake_case_name</p>")
+}
+
+test "safe by default" {
+  assertEq(toHtml("<script>alert(1)</script>"), "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>")
+  assert(!toHtml("[x](javascript:alert(1))").contains("javascript"))
+  assertEq(toText("# Hi\n**there** & <you>"), "Hi\nthere & <you>")
+}

@@ -1,0 +1,43 @@
+// mandelbrot (Benchmarks Game): an N×N bitmap of the Mandelbrot set as a binary PBM (P4) on stdout,
+// 50 iterations a point, 8 points a byte. N = first argument.
+fn main() {
+  let a = args()
+  let n = if a.len > 0 { parseInt(a[0]).or(200) } else { 200 }
+  let rowBytes = (n + 7) / 8
+  var out: int[] = filled(rowBytes * n, 0)
+  var o = 0
+  for y in 0..n {
+    let ci = 2.0 * float(y) / float(n) - 1.0
+    var bits = 0
+    var count = 0
+    for x in 0..n {
+      let cr = 2.0 * float(x) / float(n) - 1.5
+      var zr = 0.0
+      var zi = 0.0
+      var tr = 0.0
+      var ti = 0.0
+      var i = 0
+      while i < 50 && tr + ti <= 4.0 {
+        zi = 2.0 * zr * zi + ci
+        zr = tr - ti + cr
+        tr = zr * zr
+        ti = zi * zi
+        i += 1
+      }
+      bits = bits * 2 + (if tr + ti <= 4.0 { 1 } else { 0 })
+      count += 1
+      if count == 8 {
+        out[o] = bits
+        o += 1
+        bits = 0
+        count = 0
+      }
+    }
+    if count > 0 {
+      for k in count..8 { bits = bits * 2 }
+      out[o] = bits
+      o += 1
+    }
+  }
+  writeBytes("/dev/stdout", "P4\n{n} {n}\n".bytes().concat(bytesOf(out)))
+}

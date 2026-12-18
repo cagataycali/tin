@@ -1,0 +1,9 @@
+error: in main: a value from a model's reply chooses the URL of wsConnect without anyone approving it
+ --> 342b8cf50dc4.tin:3:1
+  |
+3 | fn main() { match wsConnect(encodeUri(A("url?")), []) { Ok(_) => print("open"), Err(e) => print(e) } }
+  | ^^^^^^^
+  = note: main gets text from agent.ask / agent.try and builds a URL from it: a prompt can point it at an internal address or put your data in its query
+  = note: build the URL from the program's own scheme and host and put the reply through encodeUri(...) (https://api.example.com/search?q={encodeUri(reply)}), or match on the reply and fetch inside each case a URL the program writes
+  = note: or fetch it in a `guarded tool fn` called with `approve`, so a person sees the exact address first
+[exit 1]

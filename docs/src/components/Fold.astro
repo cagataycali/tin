@@ -1,0 +1,20 @@
+---
+// A long table or a second example in the reference, on the page but closed, so a page stays short on a phone.
+// The heading stays outside it. A link to a section (#voice-fields) opens the section's folds.
+interface Props { label: string }
+---
+<details class="fold">
+  <summary>{Astro.props.label}</summary>
+  <slot />
+</details>
+
+<script>
+  const open = () => {
+    const at = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)))
+    if (!at) return
+    for (let e = at.nextElementSibling; e && !/^H[23]$/.test(e.tagName); e = e.nextElementSibling) if (e.matches('details.fold')) (e as HTMLDetailsElement).open = true
+    at.scrollIntoView()
+  }
+  addEventListener('hashchange', open)
+  open()
+</script>

@@ -1,0 +1,136 @@
+// live-targets: anthropic
+// More of the request on api.anthropic.com: toolChoice any, parallelTools: false, thinking: betweenTools (Sonnet 5.5),
+// a thinking budget with thinkingDisplay (Haiku 4.5), the server-placed
+// cache (cache: server), inferenceGeo, toolFields (input_examples, eager_input_streaming, cache_control), a document's
+// context and cache breakpoint, an image by Files API id, and web search citations.
+import "std/anthropic"
+
+/// Multiply two integers.
+tool fn mul(a: int, b: int): int => a * b
+
+fn longSystem(): string {
+  var s = "You answer in one short sentence. "
+  for i in 0..600 { s = s + "Rule {i}: stay polite, precise and brief; never invent facts. " }
+  s
+}
+
+agent Any {
+  model: "$MODEL"
+  tokenBudget: 200
+  maxTurns: 1
+  tools: [mul]
+  toolChoice: any
+}
+agent Serial {
+  model: "$MODEL"
+  tokenBudget: 2000
+  tools: [mul]
+  parallelTools: false
+}
+// only Sonnet 5.5 takes between_tools (GET /v1/models capabilities.thinking.types; Haiku 5.5 answers 400)
+agent Between {
+  model: "anthropic:claude-sonnet-5-5"
+  tokenBudget: 4000
+  tools: [mul]
+  thinking: betweenTools
+}
+agent ServerCache {
+  model: "$MODEL"
+  system: longSystem()
+  tokenBudget: 400
+  cache: server
+}
+agent Geo {
+  model: "$MODEL"
+  tokenBudget: 50
+  inferenceGeo: "us"
+}
+agent Fielded {
+  model: "$MODEL"
+  tokenBudget: 2000
+  tools: [mul]
+  toolFields: { mul: { input_examples: [Obj([("a", Num(2.0)), ("b", Num(3.0))])], eager_input_streaming: true, cache_control: Obj([("type", Str("ephemeral"))]) } }
+}
+// a thinking budget with display: Haiku 5.5 takes only adaptive, so Haiku 4.5 (capabilities: enabled supported)
+agent Budget {
+  model: "anthropic:claude-haiku-4-5-20251001"
+  tokenBudget: 3000
+  thinking: budget(1024)
+  thinkingDisplay: summarized
+}
+agent Doc {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 300
+}
+agent Pic {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 300
+}
+agent Web {
+  model: "$MODEL"
+  system: "Be brief. Cite your sources."
+  tokenBudget: 3000
+  serverTools: { webSearch: { maxUses: 1 } }
+}
+
+fn check(name: string, pass: bool, why: string) {
+  if pass { print("ok {name}") } else { print("not ok {name}: {why}") }
+}
+
+fn main() {
+  match Any.try("Hi there.") {
+    Ok(a) => check("anthropic.tool_choice.any", false, "answered without a tool: {a}"),
+    Err(_) => check("anthropic.tool_choice.any", Any.lastReply().stopReason == "tool_use", Any.lastReply().stopReason),
+  }
+  match Serial.try("Use mul for 6*7 and for 8*9, then reply with both products.") {
+    Ok(a) => check("anthropic.parallel_tools.off", a.contains("42") && a.contains("72"), a),
+    Err(e) => check("anthropic.parallel_tools.off", false, "{e} {Serial.lastReply().error}"),
+  }
+  match Between.try("Use mul for 17*23, then reply with just the product.") {
+    Ok(a) => check("anthropic.thinking.between_tools", a.contains("391"), a),
+    Err(e) => check("anthropic.thinking.between_tools", false, "{e} {Between.lastReply().error}"),
+  }
+  match Budget.try("What is 17 * 23? Reply with just the number.") {
+    Ok(a) => check("anthropic.thinking.enabled.display", a.contains("391") && Budget.lastReply().usage.output > 0, a),
+    Err(e) => check("anthropic.thinking.enabled.display", false, "{e} {Budget.lastReply().error}"),
+  }
+  match ServerCache.try("Say hi.") {
+    Ok(_) => {
+      let first = ServerCache.lastReply().usage
+      match ServerCache.try("Say bye.") {
+        Ok(_) => {
+          let u = ServerCache.lastReply().usage
+          check("anthropic.cache.server", first.cacheWrite + first.cacheRead > 1000 && u.cacheRead > 1000, "first {first.cacheWrite}/{first.cacheRead} then read {u.cacheRead}")
+        }
+        Err(e) => check("anthropic.cache.server", false, "{e} {ServerCache.lastReply().error}"),
+      }
+    }
+    Err(e) => check("anthropic.cache.server", false, "{e} {ServerCache.lastReply().error}"),
+  }
+  match Geo.try("Reply with just: ok") {
+    Ok(a) => check("anthropic.inference_geo", a.lower().contains("ok"), "{a} {Geo.lastReply().raw}"),
+    Err(e) => check("anthropic.inference_geo", false, "{e} {Geo.lastReply().error}"),
+  }
+  match Fielded.try("Use mul for 12*12, then reply with just the product.") {
+    Ok(a) => check("anthropic.tool_fields", a.contains("144"), a),
+    Err(e) => check("anthropic.tool_fields", false, "{e} {Fielded.lastReply().error}"),
+  }
+  match Doc.try([document("The Tin build server is called anvil.").context("internal wiki, 2026").cached(5min), text("What is the build server called? One word.")]) {
+    Ok(a) => check("anthropic.document.context_cache", a.lower().contains("anvil"), a),
+    Err(e) => check("anthropic.document.context_cache", false, "{e} {Doc.lastReply().error}"),
+  }
+  let api = anthropic.fromEnv()
+  let png = http("GET", "https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png", [], "".bytes()).unwrap().body().unwrap()
+  let f = api.upload("logo.png", "image/png", png, 0s).unwrap()
+  match Pic.try([imageFile(f.id), text("Which company logo is this? One word.")]) {
+    Ok(a) => check("anthropic.image.file", a.lower().contains("google"), a),
+    Err(e) => check("anthropic.image.file", false, "{e} {Pic.lastReply().error}"),
+  }
+  api.deleteFile(f.id).unwrap()
+  match Web.try("Search the web: what is the capital of Australia? One sentence, with a citation.") {
+    Ok(a) => check("anthropic.citation.web_search_result_location", "{Web.lastReply().citations}".contains("web_search_result_location"), "{a} | {Web.lastReply().citations}"),
+    Err(e) => check("anthropic.citation.web_search_result_location", false, "{e} {Web.lastReply().error}"),
+  }
+}

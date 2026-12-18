@@ -1,0 +1,4 @@
+agent A { model: "mock" }
+fn main() {
+  print(exec(A("which program"), []).isOk())
+}

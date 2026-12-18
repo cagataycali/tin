@@ -1,0 +1,23 @@
+{
+ "_": "One row per model provider (/status, /ref, the landing count). live = a real model answered a Tin program through it, with the date of that run; change a row only with a new live run behind it. refs = the files that ran it.",
+ "text": [
+  { "name": "Bedrock", "model": "bedrock:…claude-haiku-4-5", "state": "live", "how": "test:live cases 1–6 and 9 pass; smoke:bedrock 6/6 (2026-11-16)", "refs": ["scripts/live.mjs", "scripts/smoke-bedrock.mjs"] },
+  { "name": "Bedrock", "model": "bedrock:…nova-lite", "state": "live", "how": "smoke:bedrock: the agent + tool program and prompt caching; routing case of test:live (2026-11-16)", "refs": ["scripts/smoke-bedrock.mjs"] },
+  { "name": "Bedrock, Anthropic Messages API", "model": "bedrock-anthropic:…claude-haiku-4-5", "state": "live", "how": "thinking, interleaved thinking, stop sequences, custom headers and a tool round trip, live; recorded to tests/tapes/aparity-thinking-tool.json (2026-11-16)", "refs": ["tests/aparity-live.test.ts"] },
+  { "name": "OpenAI", "model": "openai:gpt-5.4-nano, gpt-6.2-sol, gpt-6.3-astra, …", "state": "live", "how": "TIN_LIVE_OPENAI=1 tests/openai-live.test.ts 18/18 (Responses API: effort, structured outputs, tools, built-in tools, images, PDFs, save/restore); 13 model families answered a tool call (2026-11-19). gpt-6.3-astra: a spoken question with a tool call, raw PCM, a video clip and a follow-up, examples/agents/openai-media.tin on tape (2026-12-11).", "refs": ["tests/openai-live.test.ts", "examples/agents/openai-media.tin"] },
+  { "name": "OpenAI-compatible endpoint", "model": "openai:gpt-oss-20b + OPENAI_BASE_URL", "state": "live", "how": "test:live cases 1–6 and 9 pass, 54/54 agent examples; also through the provider written in Tin (2026-11-16)", "refs": ["scripts/live.mjs"] },
+  { "name": "OpenAI Responses API, other hosts", "model": "openai-responses:openai.gpt-oss-20b", "state": "live", "how": "a tool call end to end through the provider written in Tin, against Bedrock's OpenAI-compatible Responses endpoint (c4429649, 2026-11-16)", "refs": [] },
+  { "name": "Gemini", "model": "gemini:gemini-3.8-flash, gemini-4-neon", "state": "live", "how": "tests/live/30-gemini-params.tin 27 of 29 on the Gemini API (the 2 misses are API limits: seed is best effort, thinking cannot be turned off on these models); the tape replays in npm test (2026-11-19)", "refs": ["tests/live/30-gemini-params.tin", "tests/gemini-matrix-replay.test.ts"] },
+  { "name": "Vertex AI", "model": "vertex:gemini-3.5-flash, gemini-3.1-pro-preview", "state": "live", "how": "tests/live/30-gemini-params.tin 28 of 29 with a Vertex express key (2026-11-19)", "refs": ["tests/live/30-gemini-params.tin"] },
+  { "name": "Anthropic", "model": "anthropic:…", "state": "recorded", "how": "tested against recordings; Claude is live through Bedrock", "refs": [] },
+  { "name": "Mistral", "model": "mistral:…", "state": "recorded", "how": "tested against recordings only", "refs": [] },
+  { "name": "Ollama", "model": "ollama:…", "state": "recorded", "how": "tested against recordings only", "refs": [] },
+  { "name": "llama.cpp, Llama API, LiteLLM, Writer, Vercel AI Gateway", "model": "…", "state": "recorded", "how": "tested against recordings only", "refs": [] }
+ ],
+ "voice": [
+  { "name": "OpenAI Realtime", "model": "openai-realtime:gpt-realtime-2.1, -mini", "state": "live", "how": "tests/openai-realtime-live.test.ts 7/7 on gpt-realtime-2.1 and -mini: a reply in audio whose transcript matches, a tool mid-session, mic audio through server VAD, barge-in, a Tin voice agent with --mic (2026-11-19); a picture shown with s.see and effort: low, answered by both (2026-12-11); npm run smoke:bidi and 3 of 3 calls answered on a tin.ad deployment (bench/results/voice-live.json, 2026-11-16)", "refs": ["tests/openai-realtime-live.test.ts", "bench/results/voice-live.json"] },
+  { "name": "Gemini Live", "model": "gemini-live:gemini-3.8-live, gemini-2.5-flash-native-audio-latest", "state": "live", "how": "scripts/gemini-voice-live.mjs 8 of 8 on both models (spoken question, tool mid-call, 24 kHz spoken reply, barge-in) and both npm run smoke:bidi cases through a Tin voice agent; on Vertex AI 7 of 7 on gemini-live-2.5-flash-native-audio (2026-11-19)", "refs": ["scripts/gemini-voice-live.mjs"] },
+  { "name": "Nova Sonic", "model": "bedrock-sonic:amazon.nova-sonic-v1:0", "state": "recorded", "how": "fixtures; request signatures match the AWS SDK signer byte for byte; it needs AWS access keys, which were not available", "refs": [] },
+  { "name": "mock", "model": "mock", "state": "offline", "how": "whole sessions end to end, offline: tests/voice.test.ts, the playground with a fake microphone", "refs": ["tests/voice.test.ts"] }
+ ]
+}

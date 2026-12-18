@@ -1,0 +1,8 @@
+import js "./shapes.mjs"
+
+extern fn root(n: float): Result<float, string>   // a JS throw becomes Err(message)
+
+fn main() {
+  print(root(16.0))
+  print(root(-4.0))
+}

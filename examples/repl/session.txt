@@ -1,0 +1,17 @@
+// A tin repl session. Try it:  tin repl < examples/repl/session.txt
+// (or run `tin repl` and type the lines yourself)
+1 + 2 * 3
+let langs = ["tin", "rust", "python"]
+langs.map(l => l.len)
+fn shout(s: string): string => s.upper() + "!"
+shout(langs[0])
+type Joint = { name: string, angle: float }
+var arm = [Joint { name: "base", angle: 0.0 }]
+arm.push(Joint { name: "elbow", angle: 1.5 })
+arm.len
+for j in arm {
+  print("{j.name} at {j.angle}")
+}
+fn shout(s: string): string => s.upper() + "!!!"
+shout("redefined")
+langs[7]

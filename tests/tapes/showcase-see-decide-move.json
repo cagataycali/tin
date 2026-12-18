@@ -1,0 +1,368 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "1b888c4b00ea23c9",
+   "agent": "Pilot",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_01CiV6Y47CS4Nr3JV8iH8DZ1",
+      "name": "answer",
+      "input": {
+       "targets": [
+        {
+         "joint": "shoulder_pan",
+         "rad": 0.5
+        }
+       ],
+       "seconds": 0.5,
+       "done": false,
+       "note": "Step 1: starting to turn the base to the arm's left (positive pan). I'll check the cameras before going further."
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_bdrk_bzigfft7wwp5gdhaklucqeqs44qmfhbunyooznmown4xu6rrnszq",
+    "responseModel": "claude-opus-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 1234,
+     "cache_read_input_tokens": 0,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 1234,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 240,
+     "service_tier": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 68
+     }
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 1234,
+    "reasoningTokens": 68,
+    "inputTokens": 1238,
+    "outputTokens": 240,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "CAQSxwQKEggUEAEYAjgBQgh0aGlua2luZxIMP0AE2MoBajYGKXaDGgzuYjGi97ylU9a8hKYiMAmEn/BnBz0H+R3j6dk6kObx+PZQcM8gY+g8dWPacDPQCltcrG4f0m6NXc9akefvqiriA3Lo+DE7xsVHvp88gHusNnZKjSQxghuPBNevxsOxy8LQgVQHJgm0mvRRwrEXLAc0G0VvM44wasE6dL2EklCDA6/qOMG4xs6WvuHwCcr1Rfkwe3bxiZZG89Lb3vdZB6vH2/60P8wb47sOm5Yge2SCIyS6UraZ1r320IzKeqQaMy7LcajE8hfZ9Y3cIwJB7frCQddkaNfMMSeys7818Dp8rUBhnlld9DspttSCtLOgG4slGWfOAwnKT7+uFR40q+EB7hTL1lIK1xWDM8mIMl6VMunqXdwWPrxFKce05pNemeixiAicAeIcCN3wuLhS/piblWTHy2yIlDiKYYayksuIj4MzZr+GenJ0Z1kO4XqZiUVYaHCkEECXKiv5r87xiXh1I13S3tUaqq5TwwdAvcePzkDcsfm/RjPGj4ZD5Cak0wWlbIboVtNugJB0DwUZH1TPXxE1cBMhfmZv1kSoS6rH4H9PJcZZntDKUZuArZA+RUczZxhZPPOxyo32FR57cSXlvnvjUJRsxtctOu/b36wP/umaYEkkwBNF8LUOGGQDQePFLG4ueK8qjHJc0KpkfhmPMR/SZTWpsqQAnaqS4rPczl90SzxH7mbn8bv7JaT9+h6uFtVdMCRr57yJ21RLqCS1zIZNGAE="
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_01CiV6Y47CS4Nr3JV8iH8DZ1",
+      "name": "answer",
+      "input": {
+       "targets": [
+        {
+         "joint": "shoulder_pan",
+         "rad": 0.5
+        }
+       ],
+       "seconds": 0.5,
+       "done": false,
+       "note": "Step 1: starting to turn the base to the arm's left (positive pan). I'll check the cameras before going further."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "083bb06252dffd80",
+   "agent": "Pilot",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_0123bLxWec4oa3vjz6QJ9Gj5",
+      "name": "answer",
+      "input": {
+       "targets": [
+        {
+         "joint": "shoulder_pan",
+         "rad": 1
+        }
+       ],
+       "seconds": 0.5,
+       "done": false,
+       "note": "Continuing the left turn to 1.0 rad."
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_bdrk_2emkxfaamqu5yvph6ynd4naklip464lykyqjayjctorm43cxre2a",
+    "responseModel": "claude-opus-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 867,
+     "cache_read_input_tokens": 1234,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 867,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 225,
+     "service_tier": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 70
+     }
+    },
+    "cacheReadTokens": 1234,
+    "cacheWriteTokens": 867,
+    "reasoningTokens": 70,
+    "inputTokens": 2105,
+    "outputTokens": 225,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "CAQSlQUKEggUEAEYAjgBQgh0aGlua2luZxIMhGTEQ0o9icgEh5DIGgwm8v7zmmx2DVZolvEiMPJl5rz20GqbDKYE2/XMwoHIF4rrgbawC8MWc1zy75tlpTBctcil4Ds12ZQHOSI1OSqwBBXeMCwEnZQniyl4wKDqkEtFKtP3iX/eIjvIy3LwncOrYjwOSJMXrxy+yDdyn3MFO+8/O7JVHlk4/SXIzA9I9DKLSSK/CUz7Y8Y5YA7l14+F0hjpucTT8HrdPwnviqaLyHdkf14MxIGbJbmEOgO77SHf6isPk1FNnqZITdP1PLERcIRDF/avF0k1zV8HMpwcVI32CffPim3T2iUTO9htpIc5yy5CkpjzOnFO70NT/vdXKIx5awNirlTMtOVmi5cQ+lXaFD4vhnd6I9+1rgTcz5uMaokFKs39vihr1prw7A07tRgQIGR3chVq/ogsGrZJbTjsupT1wL3aNshwxMJWj651l4GMBXJxJKoGCtq2YGLeQtRXzhgyNkhUdhfoGHqpF+DvYMd+iWlJhGabdIhIlmI/3626QCjZ+mk3cRYwniw62XuyU/2lpTM/Ex6R0AuxGJN42xu5PCgUF60zXsaLQYNjrWTM2/+KvQDRInjgi8GhYXq2K047+a++3IYX2mOsJPGniX3dM28w4k6GJbu6W08kF6qzpu+usYgEvvnbIDgn1lErRlN3eE++5YTOoZ4gw4fxC+qUNiHBGvQY8XVMzasEx2zBfO4addPyHnBj0qR0ZUZtND0NxPZACcop93A18GtWKC6n7eDt/eEeSJlYQX0ldnXaYvfcMW9OT5Qa8U/SbRin29A/DcBDElm38b600Ck5vDEqAErop3PSblrtm4jFT+HDRqThFUIgMWHju3MPGAE="
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_0123bLxWec4oa3vjz6QJ9Gj5",
+      "name": "answer",
+      "input": {
+       "targets": [
+        {
+         "joint": "shoulder_pan",
+         "rad": 1
+        }
+       ],
+       "seconds": 0.5,
+       "done": false,
+       "note": "Continuing the left turn to 1.0 rad."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "c46b8a9166e27d3e",
+   "agent": "Pilot",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_013uHN9T7hMvtpAdCpHoq9qY",
+      "name": "answer",
+      "input": {
+       "targets": [
+        {
+         "joint": "wrist_flex",
+         "rad": 0.5
+        }
+       ],
+       "seconds": 0.5,
+       "done": false,
+       "note": "Base turned left. Now tilting the wrist a little (+0.5) to see which way it moves the camera."
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_bdrk_c3waesrxoeja5k4spjwrttq4yoxnpbcsvmwmlvewoeik4y4fbj4q",
+    "responseModel": "claude-opus-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 848,
+     "cache_read_input_tokens": 2101,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 848,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 217,
+     "service_tier": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 46
+     }
+    },
+    "cacheReadTokens": 2101,
+    "cacheWriteTokens": 848,
+    "reasoningTokens": 46,
+    "inputTokens": 2953,
+    "outputTokens": 217,
+    "streamed": true,
+    "raw": [
+     {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "CAQS9QQKEggUEAEYAjgBQgh0aGlua2luZxIMxFYUdYdJt791pcihGgwJa5n14IwsTkmHxOciMNEFY69D9qm/r7jvKSVnvBVJ2hR/hV0xH26o3spef8isS20I9z+L77fK96dyDBfKEyqQBP+uuqX3ulfNGSD5Whb/H1lmjwTJ61kLTP4LWiyZEKCg0yzGPxmZ4F8/keGzGETR6QRjBbcRXtBuFgiW0gutqNIxjw7fDn64KMJahGFOS1D+UmZR5xZeDEO5N+eN5SxTXlr+uXan8WmHnXRJ9Stsls9gAKC88iqfQ/9DVRfrXNlVqJwYU9TcYz/Hs9u1dfp/DlKl8rtPC8WJ02yw8oGgsaOriyizAH8fu0T7I3nNFfXN4mQW/RAEnkL6Jjnn4XPDDhgGhpumUFnua8OFY8Q8xhmhS5mJRy71/lvqPmKXob7m7+0/xFPs/1Cq6+qm3+tKj+bnMa6AmlwA8zeQZjj3CQhoIilyO4cJdmb5zi5kjOwZC2OPOu0oUrQ/zOCSTxgGIT2jy1CmI/Redm8kAU7IvCedEqHr7SDrBVfDgWDqKae+3zti5jSWKska7mbMJIo96vt8PPW2dXD5CR9bkuvTBuENoPGx0aSC+waR7JDa4SCC5EGwSBfsIvqb0IVimO9BwjIMdpWMZRc2izeWXRJ4BOLj2ZKOE/5o/4tmOQjdqE1p56DYau3AYT4Rxrzkv+rIG44nEPCxSLVHD+lvj7GVSKCipmUv9xlgsPmBvmllB/Z2qtMEexZHLz28EK1+jF2qBkWhPcX0OlI/t8HGqBj+SUmqoGbaMVWU10KTi4FI/uxkdHf4KMtv429yEriZbnfMzBgB"
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_013uHN9T7hMvtpAdCpHoq9qY",
+      "name": "answer",
+      "input": {
+       "targets": [
+        {
+         "joint": "wrist_flex",
+         "rad": 0.5
+        }
+       ],
+       "seconds": 0.5,
+       "done": false,
+       "note": "Base turned left. Now tilting the wrist a little (+0.5) to see which way it moves the camera."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "key": "91aa879487335b62",
+   "agent": "Pilot",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Positive tilts down; floor filling more of view. Continue."
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_0131m6JT5fnqYjSBbL7Hg2a9",
+      "name": "answer",
+      "input": {
+       "targets": [
+        {
+         "joint": "wrist_flex",
+         "rad": 1.1
+        }
+       ],
+       "seconds": 0.5,
+       "done": false,
+       "note": "Positive wrist_flex tilts the camera down; floor now fills more of the wrist view. Tilting further to 1.1."
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_bdrk_ozvsfu3mvn4bmark3zu26rmlmzx2twj55kedmizjfxflhpcvyc4q",
+    "responseModel": "claude-opus-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 844,
+     "cache_read_input_tokens": 2949,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 844,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 198,
+     "service_tier": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 2949,
+    "cacheWriteTokens": 844,
+    "reasoningTokens": 0,
+    "inputTokens": 3797,
+    "outputTokens": 198,
+    "streamed": true
+   }
+  },
+  {
+   "key": "bbd5f0b287e3affa",
+   "agent": "Pilot",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Wrist cam sees only floor. Now open gripper."
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_013sQ2dJrNMR1xGs2juLyudo",
+      "name": "answer",
+      "input": {
+       "targets": [
+        {
+         "joint": "gripper",
+         "rad": 1
+        }
+       ],
+       "seconds": 0.5,
+       "done": false,
+       "note": "Wrist camera now looks down at the floor. Opening the gripper."
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_bdrk_qnzpxnup2us232ufrdfx66hztcf4ieones74anvhl3eqmqqeiv4a",
+    "responseModel": "claude-opus-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 821,
+     "cache_read_input_tokens": 3793,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 821,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 176,
+     "service_tier": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 3793,
+    "cacheWriteTokens": 821,
+    "reasoningTokens": 0,
+    "inputTokens": 4618,
+    "outputTokens": 176,
+    "streamed": true
+   }
+  },
+  {
+   "key": "1ffa12dea1f046cd",
+   "agent": "Pilot",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_01J94gEH2YBDJme6cfpBGTcC",
+      "name": "answer",
+      "input": {
+       "targets": [],
+       "seconds": 0,
+       "done": true,
+       "note": "Done: arm turned left (pan 1.0), wrist tilted so the camera sees only floor (wrist_flex 1.1), gripper open (1.0)."
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "responseId": "msg_bdrk_alkjcny5hznklbu5zcnhemz3k6y72ar5cgmqihfe2qreqbta6sja",
+    "responseModel": "claude-opus-5-5",
+    "stopReason": "tool_use",
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 798,
+     "cache_read_input_tokens": 4614,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 798,
+      "ephemeral_1h_input_tokens": 0
+     },
+     "output_tokens": 164,
+     "service_tier": "standard",
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     }
+    },
+    "cacheReadTokens": 4614,
+    "cacheWriteTokens": 798,
+    "reasoningTokens": 0,
+    "inputTokens": 5416,
+    "outputTokens": 164,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

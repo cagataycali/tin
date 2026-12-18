@@ -1,0 +1,33 @@
+// matches and loops whose subject a method rewrites
+type Q = { items: string[], head: Option<string> }
+fn Q.shift(q: inout Q) { q.head = Some("next{1}")
+  q.items = ["z{1}"]
+  var j = "q{2}" + "rrr" }
+fn go(): Option<int> {
+  var q = Q { items: ["a{1}", "b{2}"], head: Some("h{1}") }
+  match q.head { Some(h) => { q.shift()
+      print(h) }
+    None => {} }
+  match (q.items, q.head) { (xs, Some(h)) => { q.shift()
+      var j = ["j{2}"]
+      print("{xs} {h} {j}") }
+    _ => {} }
+  q.items = ["c{1}", "d{2}"]
+  for x in q.items { q.shift()
+    print(x) }
+  var r: Option<Q> = Some(q)
+  match r?.head { Some(h) => { r = None
+      var j = "p{9}" + "pp"
+      print("{h} {j}") }
+    None => {} }
+  var s: Option<string[]> = Some(["s{1}"])
+  let back = match s { Some(v) => { s = None
+        v }
+    None => [] }
+  var s2: Option<string[]> = Some(["s{2}"])
+  let kept = match s2 { Some(v) if v.len > 0 => v, _ => [] }
+  s2 = None
+  var j = ["j{3}"]
+  print("{back} {kept} {j}")
+  Some(1) }
+fn main() { print(go()) }

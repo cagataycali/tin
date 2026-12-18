@@ -1,0 +1,9 @@
+error: tool 'memoryCreate' lets the model choose the path of a file write without anyone approving it
+ --> unguarded.tin:2:1
+  |
+2 | tool fn memoryCreate(name: string, text: string): Result<int, string> => writeFile(".tin-coder/memory/{name}.md", text)
+  | ^^^^^^^^^^^^^^^^^^^^
+  = note: the model picks every argument of a tool call, so its parameter 'name' is model output like a reply; it gets there through writeFile
+  = note: mark it `guarded tool fn memoryCreate` so a person approves each call (tin caps then lists it under needs approval)
+  = note: or write to a path the program chooses (the parameter may be the contents), match on it and use, inside each case, a name the program writes, or parse it to a number
+  = fix: mark memoryCreate as guarded

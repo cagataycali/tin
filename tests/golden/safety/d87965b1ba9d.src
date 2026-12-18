@@ -1,0 +1,5 @@
+tool fn t(what: string): Result<ExecResult, string> => if what == "status" { exec("git", ["status"]) } else { exec("git", ["log", "-1"]) }
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

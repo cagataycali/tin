@@ -1,0 +1,7 @@
+// What one robot reports may not move another.
+import "std/mesh"
+
+fn main() {
+  let o = mesh.observe("lab", "arm2").unwrap()
+  print(mesh.act("lab", "arm1", o.field("positions"), 1).isOk())
+}

@@ -1,0 +1,8 @@
+import js "./shapes.mjs"
+
+extern fn sides(name: string): int
+
+fn main() {
+  print(sides("square"))
+  print(sides("hexagon"))     // the JS returns the string "many"
+}

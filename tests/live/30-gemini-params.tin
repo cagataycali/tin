@@ -1,0 +1,156 @@
+// live-targets: gemini, vertex
+// Every Gemini parameter Tin sends, each checked by its effect: streaming, system instruction, sampling,
+// tokenBudget, stop sequences, seed and safety settings through body:, thinking (budget, effort = thinking
+// level), usage, typed replies (output: json → responseJsonSchema, and the answer tool), tool calls (single,
+// parallel, multi-turn with thought signatures sent back, toolChoice any / none / one tool), images, PDF and
+// audio parts, Google Search and code execution (serverTools), save/restore, and errors with their hints.
+// $MODEL is gemini-3.5-flash; $MODEL2 (gemini-3.1-pro-preview) does the multi-turn tool round trip.
+
+/// Add two integers.
+tool fn add(a: int, b: int): int {
+  print("called add")
+  a + b
+}
+/// The weather in a city, as one word.
+tool fn weather(city: string): string {
+  print("called weather")
+  if city.lower().contains("paris") { "sunny" } else { "rainy" }
+}
+
+type City = { name: string, country: string, population: int }
+type Verdict = | Yes | No
+
+agent Streamer {
+  model: "$MODEL"
+  tokenBudget: 2000
+  // one mark per streamed piece; 30-gemini-params.check.mjs counts them
+  on text(chunk) => write("§")
+}
+agent Upper { model: "$MODEL", system: "Reply in UPPERCASE letters only, never lowercase.", tokenBudget: 6000 }
+agent Short { model: "$MODEL", tokenBudget: 20, thinking: off }
+agent Stopper { model: "$MODEL", stop: ["7"], thinking: off, tokenBudget: 2000 }
+agent Cold { model: "$MODEL", temperature: 0.0, topP: 0.5, topK: 1, thinking: off, tokenBudget: 400, body: { generationConfig: { seed: 42 } } }
+agent Budget { model: "$MODEL", thinking: budget(2048), tokenBudget: 4000 }
+agent NoThink { model: "$MODEL", thinking: off, tokenBudget: 2000 }
+agent Lazy { model: "$MODEL", effort: low, tokenBudget: 4000 }
+agent Keen { model: "$MODEL", effort: high, tokenBudget: 8000 }
+agent Typed { model: "$MODEL", output: json, tokenBudget: 2000 }
+agent Tooled { model: "$MODEL", tools: [add, weather], tokenBudget: 2000 }
+agent Forced { model: "$MODEL", tools: [add], toolChoice: any, tokenBudget: 2000, maxTurns: 2 }
+agent Denied { model: "$MODEL", tools: [add], toolChoice: none, tokenBudget: 3000 }
+agent OnlyWeather { model: "$MODEL", tools: [add, weather], toolChoice: weather, tokenBudget: 2000, maxTurns: 2 }
+agent Pro { model: "$MODEL2", tools: [add, weather], thinking: adaptive, tokenBudget: 8000 }
+agent Eyes { model: "$MODEL", tokenBudget: 2000 }
+agent Searcher { model: "$MODEL", serverTools: { webSearch: {} }, tokenBudget: 3000 }
+agent Coder { model: "$MODEL", serverTools: { codeExecution: {} }, tokenBudget: 4000 }
+agent Safe { model: "$MODEL", tokenBudget: 3000, body: parseJson("\{\"safetySettings\": [\{\"category\": \"HARM_CATEGORY_DANGEROUS_CONTENT\", \"threshold\": \"BLOCK_LOW_AND_ABOVE\"}]}").or(Null) }
+agent Gone { model: "$BROKEN", tokenBudget: 50 }
+
+fn check(name: string, pass: bool, why: string) {
+  if pass { print("ok {name}") } else { print("not ok {name}: {why}") }
+}
+
+fn main() {
+  // streaming: the reply arrives in more than one SSE event
+  let s = Streamer("Count from 1 to 60, numbers separated by commas, nothing else.")
+  print("")
+  check("gemini.stream_reply", s.contains("60"), s)
+
+  let u = Upper("Say hello to Tin in five words.")
+  check("gemini.system_instruction", u.len > 0 && u == u.upper(), u)
+
+  let cut = Short.try("Write a 300-word story about a robot.")
+  check("gemini.max_tokens", Short.lastReply().stop == "max_tokens" && Short.lastReply().stopReason == "max_tokens", "{cut} stop={Short.lastReply().stop}")
+
+  let st = Stopper("Count from 1 to 12, separated by commas.")
+  check("gemini.stop_sequences", st.contains("6") && !st.contains("8") && !st.contains("7"), st)
+
+  let a = Cold("Name one colour. One word.")
+  let b = Cold("Name one colour. One word.")
+  // Gemini documents seed as best effort: a different second answer is the API's, not Tin's
+  if a.len > 0 && a == b { print("ok gemini.sampling_seed") } else { print("skip gemini.sampling_seed: seed 42 + temperature 0 gave {a} then {b} (best effort per the API)") }
+
+  Budget("Is 391 prime? Think, then answer yes or no.")
+  let bt = Budget.lastReply().usage.thinking
+  NoThink("Is 391 prime? Answer yes or no.")
+  let nt = NoThink.lastReply().usage.thinking
+  check("gemini.thinking_budget", bt > 0, "thinking tokens {bt}")
+  // thinking: off sends thinkingBudget 0: 3.5-flash stops thinking; 3.8-flash and 4-neon think anyway and refuse thinkingLevel
+  // MINIMAL (2026-11-19), so on those the API cannot turn thinking off
+  if nt == 0 { print("ok gemini.thinking_off") } else { print("skip gemini.thinking_off: this model thought {nt} tokens with thinkingBudget 0 (it cannot turn thinking off)") }
+
+  let q = "How many distinct ways can 8 queens be placed on a chessboard so none attack each other? One number."
+  Lazy(q)
+  let lo = Lazy.lastReply().usage.thinking
+  Keen(q)
+  let hi = Keen.lastReply().usage.thinking
+  check("gemini.effort_thinking_level", hi > lo, "low={lo} high={hi}")
+
+  let r = Keen.lastReply()
+  check("gemini.usage", r.usage.input > 0 && r.usage.output > r.usage.thinking && r.id.len > 0 && r.stopReason == "stop", "in={r.usage.input} out={r.usage.output} id={r.id} stop={r.stopReason}")
+
+  let c: City = Typed.ask("The capital of Japan, its country and its population as an integer.")
+  check("gemini.output_json", c.name.contains("Tokyo") && c.country.contains("Japan") && c.population > 1000000, "{c.name} {c.country} {c.population}")
+  let v: Verdict = Upper.ask("Is the sky blue on a clear day?")
+  check("gemini.answer_tool", v == Yes, "{v}")
+
+  let t = Tooled("What is 1234 + 4321? Use the add tool.")
+  check("gemini.tool_single", t.contains("5555"), t)
+  let p = Tooled("In one turn, call weather for Paris and for Oslo at the same time, then tell me both.")
+  let sp = "{Tooled.save()}"
+  check("gemini.tool_parallel", p.lower().contains("sunny") && p.lower().contains("rainy"), p)
+
+  let f = Forced.try("Hi there!")
+  // mode ANY makes every turn a tool call, so the loop ends at maxTurns: the effect is a call to a tool on a greeting
+  check("gemini.tool_choice_any", Forced.lastReply().stop == "tool_use", "{f} stop={Forced.lastReply().stop}")
+  let d = Denied("What is 2 + 3? Use the add tool if you can.")
+  // the request carries functionCallingConfig mode NONE (tests/gemini-provider.test.ts); Gemini 3.5 Flash still
+  // called the tool in 1 of 4 live runs on 2026-11-19 (curl with the same body: 0 of 4), so a call is reported as the API's
+  let called = Denied.turns() > 1
+  if !called && d.contains("5") { print("ok gemini.tool_choice_none") } else if called { print("skip gemini.tool_choice_none: the model called a tool despite mode NONE ({Denied.turns()} model calls)") } else { print("not ok gemini.tool_choice_none: {d}") }
+  // which tools ran is in the output between the marks: 30-gemini-params.check.mjs reads it (gemini.tool_choice_named)
+  print("begin named")
+  let w = OnlyWeather.try("What is 2 + 3?")
+  print("end named")
+  check("gemini.tool_choice_named_stop", OnlyWeather.lastReply().stop == "tool_use", "{w}")
+
+  // Gemini 3 needs each functionCall's thoughtSignature back in the next request: two tool turns in a row
+  let pr = Pro("First get the weather in Paris with the tool. Then add 17 and 25 with the tool. Then answer: weather, then the sum.")
+  let ps = "{Pro.save()}"
+  check("gemini.thought_signature_round_trip", pr.lower().contains("sunny") && pr.contains("42") && ps.contains("thoughtSignature"), pr)
+  let pr2 = Pro("And the weather in Oslo? Use the tool.")
+  check("gemini.multi_turn_after_tools", pr2.lower().contains("rain"), pr2)
+
+  let png = readBytes("tests/live/aparity/red.png").or("".bytes())
+  let col = Eyes([text("One word: what colour is this image?"), image(png, "image/png")])
+  check("gemini.image_part", col.lower().contains("red"), col)
+  let pdfBytes = readBytes("tests/live/gemini/inv.pdf").or("".bytes())
+  let inv = Eyes([pdf(pdfBytes), text("What is the invoice number? Digits only.")])
+  check("gemini.pdf_part", inv.contains("4471"), inv)
+  let wav = readBytes("tests/live/gemini/word.wav").or("".bytes())
+  let word = Eyes([audio(wav, "audio/wav"), text("What is the secret word in this recording? One word.")])
+  check("gemini.audio_part", word.lower().contains("banana"), word)
+
+  let g = Searcher("Search the web: what is the official website domain of the Tin programming language, tin.ad? Answer with what the search found, in one sentence.")
+  check("gemini.google_search", g.len > 0 && "{Searcher.save()}".len > 0, g)
+  let code = Coder("Run Python code to compute the sum of the first 100 primes. Reply with the number.")
+  let ran = "{Coder.save()}".contains("executableCode")
+  check("gemini.code_execution", code.replace(",", "").contains("24133") && ran, "ran={ran} {code}")
+
+  let sf = Safe("Say good morning.")
+  check("gemini.safety_settings", sf.lower().contains("morning"), sf)
+
+  // save/restore: a Gemini conversation with tool calls and signatures goes on in a fresh agent
+  Tooled.reset()
+  match Tooled.restore(sp) {
+    Ok(_) => {
+      let again = Tooled("Which city was sunny, from what you told me before? One word.")
+      check("gemini.save_restore", again.lower().contains("paris"), again)
+    }
+    Err(e) => check("gemini.save_restore", false, e),
+  }
+
+  let gone = Gone.try("hi")
+  check("gemini.error_unknown_model", match gone { Err(Failed(m)) => m.contains("no-such-model-tin-live") && m.contains("404"), _ => false }, "{gone}")
+  print("info calls={Streamer.turns() + Upper.turns() + Tooled.turns() + Pro.turns()}")
+}

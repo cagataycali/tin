@@ -1,0 +1,2 @@
+agent A { model: "mock" }
+fn main() { if A("which?") == "a" { match fetch("https://a.example") { Ok(b) => print(b), Err(e) => print(e) } } else { match fetch("https://b.example") { Ok(b) => print(b), Err(e) => print(e) } } }

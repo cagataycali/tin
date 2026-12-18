@@ -1,0 +1,18 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  var total: i64 = i64(0)
+  var parts: string[] = []
+  for w in line.words() {
+    match parseInt(w) {
+      Some(n) => {
+        total = total + i64(n)
+        parts.push(str(total))
+      }
+      None => {}
+    }
+  }
+  print(join(parts, " "))
+}

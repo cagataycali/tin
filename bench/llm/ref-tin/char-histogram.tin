@@ -1,0 +1,15 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s.trim()
+    None => ""
+  }
+  var counts: Map<char, int> = newMap()
+  for c in line.chars() {
+    if c.isLetter() {
+      counts.set(c, counts.get(c).or(0) + 1)
+    }
+  }
+  for k, v in counts {
+    print("{k} {"*".repeat(v)}")
+  }
+}

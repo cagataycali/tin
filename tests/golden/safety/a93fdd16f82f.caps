@@ -1,0 +1,8 @@
+error: clientTools.memory: 'w' must take the API's input whole: `tool fn w(input: string)` (the input as JSON text; parseJson(input) reads it)
+ --> a93fdd16f82f.tin:8:26
+  |
+8 |   clientTools: { memory: w }
+  |                          ^
+  = note: it returns the text for the model: string, or Result<string, string> (an Err is sent with is_error)
+  = note: std/anthropic has handlers: anthropic.memoryAt(path, input), anthropic.textEditor(root).call(input)
+[exit 1]

@@ -1,0 +1,10 @@
+agent A {
+  model: "claude-haiku-4-5"
+  serverTools: { webSearch: {}, codeExecution: {} }
+}
+agent B {
+  model: "claude-haiku-4-5"
+  mcpServers: { x: { url: "https://x.example/mcp" } }
+}
+agent C { model: "claude-haiku-4-5" }
+fn main() { print(A("q")) }

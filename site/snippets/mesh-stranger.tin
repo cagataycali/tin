@@ -1,0 +1,8 @@
+import "std/mesh"
+
+fn main() {
+  match mesh.ask("arm", "Wave.") {
+    Ok(answer) => print(answer)
+    Err(e) => print(e)
+  }
+}

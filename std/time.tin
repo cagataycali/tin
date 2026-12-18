@@ -1,0 +1,194 @@
+// Dates and times (RFC 3339) in Tin: an Instant is a point on the UTC timeline (Unix seconds and nanoseconds); a Date is
+// a day on the proleptic Gregorian calendar with no time zone. Offsets are fixed (+02:00, -05:30, Z); there is no zone
+// database here, so "Europe/Berlin" and daylight saving are not handled. Leap seconds (:60) are refused.
+// import "std/time"   then   time.parseInstant("2026-11-18T19:30:00Z")?   time.parseDate("2024-02-29")?.addDays(1)
+
+/// A point in time: whole seconds since 1970-01-01T00:00:00Z, and nanoseconds into the next second (0 to 999999999).
+type Instant = { sec: i64, nano: int }
+/// A calendar day: year 1 to 9999, month 1 to 12, day 1 to its month's length.
+type Date = { year: int, month: int, day: int }
+
+fn leap(y: int): bool => (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
+/// The number of days in month m of year y.
+fn daysInMonth(y: int, m: int): int => if m == 2 { if leap(y) { 29 } else { 28 } } else if m == 4 || m == 6 || m == 9 || m == 11 { 30 } else { 31 }
+
+// days since 1970-01-01 for a valid date (H. Hinnant's days_from_civil)
+fn dayNumber(d: Date): int {
+  let y = if d.month <= 2 { d.year - 1 } else { d.year }
+  let era = (if y >= 0 { y } else { y - 399 }) / 400
+  let yoe = y - era * 400
+  let mp = (d.month + 9) % 12
+  let doy = (153 * mp + 2) / 5 + d.day - 1
+  let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+  era * 146097 + doe - 719468
+}
+fn fromDayNumber(z0: int): Date {
+  let z = z0 + 719468
+  let era = (if z >= 0 { z } else { z - 146096 }) / 146097
+  let doe = z - era * 146097
+  let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+  let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+  let mp = (5 * doy + 2) / 153
+  let d = doy - (153 * mp + 2) / 5 + 1
+  let m = if mp < 10 { mp + 3 } else { mp - 9 }
+  Date { year: yoe + era * 400 + (if m <= 2 { 1 } else { 0 }), month: m, day: d }
+}
+
+fn digits(s: string, at: int, n: int, what: string): Result<int, string> {
+  if at + n > s.len { return Err("'{s}': the {what} is cut off at byte {s.len}") }
+  var v = 0
+  for i in at..at + n {
+    let c = s.byteAt(i)
+    if c < 48 || c > 57 { return Err("'{s}': the {what} at byte {at} is not {n} digits") }
+    v = v * 10 + (c - 48)
+  }
+  Ok(v)
+}
+fn expect(s: string, at: int, c: int, what: string): Result<bool, string> {
+  if at >= s.len || s.byteAt(at) != c { return Err("'{s}': expected {what} at byte {at}") }
+  Ok(true)
+}
+
+/// A date: the year, month and day checked against the calendar (2023-02-29 is an Err).
+fn date(year: int, month: int, day: int): Result<Date, string> {
+  if year < 1 || year > 9999 { return Err("year {year} is out of range (1 to 9999)") }
+  if month < 1 || month > 12 { return Err("month {month} is out of range (1 to 12)") }
+  if day < 1 || day > daysInMonth(year, month) { return Err("day {day} is out of range: {year}-{month:02} has {daysInMonth(year, month)} days") }
+  Ok(Date { year, month, day })
+}
+
+/// A full-date, YYYY-MM-DD.
+fn parseDate(s: string): Result<Date, string> {
+  let y = digits(s, 0, 4, "year")?
+  expect(s, 4, 45, "'-'")?
+  let m = digits(s, 5, 2, "month")?
+  expect(s, 7, 45, "'-'")?
+  let d = digits(s, 8, 2, "day")?
+  if s.len != 10 { return Err("'{s}': text after the date at byte 10") }
+  date(y, m, d).mapErr(e => "'{s}': {e}")
+}
+
+fn Date.format(d: Date): string => "{d.year:04}-{d.month:02}-{d.day:02}"
+fn Date.show(d: Date): string => d.format()
+/// The date n days later (n may be negative).
+fn Date.addDays(d: Date, n: int): Date => fromDayNumber(dayNumber(d) + n)
+/// The date n months later; a day past the end of the new month becomes its last day (Jan 31 + 1 month = Feb 28 or 29).
+fn Date.addMonths(d: Date, n: int): Date {
+  let total = d.year * 12 + (d.month - 1) + n
+  let y = total / 12
+  let m = total % 12 + 1
+  Date { year: y, month: m, day: min(d.day, daysInMonth(y, m)) }
+}
+fn Date.addYears(d: Date, n: int): Date => d.addMonths(12 * n)
+/// Days from a to b (negative when b is earlier).
+fn daysBetween(a: Date, b: Date): int => dayNumber(b) - dayNumber(a)
+/// 1 = Monday … 7 = Sunday (ISO 8601).
+fn Date.weekday(d: Date): int {
+  let z = dayNumber(d)
+  // 1970-01-01 was a Thursday (4)
+  let w = (z % 7 + 7 + 3) % 7
+  w + 1
+}
+fn Date.before(a: Date, b: Date): bool => dayNumber(a) < dayNumber(b)
+
+/// An RFC 3339 date-time: 2026-11-18T19:30:00Z, 2026-11-18t19:30:00.25+02:00, 2026-11-18 19:30:00-05:30 (a space is
+/// allowed for the T, as RFC 3339 notes). The offset is required; fractions past nanoseconds are cut.
+fn parseInstant(s: string): Result<Instant, string> {
+  if s.len < 11 { return Err("'{s}': too short for an RFC 3339 date-time (2026-11-18T19:30:00Z)") }
+  let d = parseDate(s.slice(0, 10))?
+  let t = s.byteAt(10)
+  if t != 84 && t != 116 && t != 32 { return Err("'{s}': expected 'T' between the date and the time at byte 10") }
+  let hh = digits(s, 11, 2, "hour")?
+  expect(s, 13, 58, "':'")?
+  let mi = digits(s, 14, 2, "minute")?
+  expect(s, 16, 58, "':'")?
+  let ss = digits(s, 17, 2, "second")?
+  if hh > 23 { return Err("'{s}': hour {hh} is out of range (0 to 23)") }
+  if mi > 59 { return Err("'{s}': minute {mi} is out of range (0 to 59)") }
+  if ss == 60 { return Err("'{s}': leap seconds (:60) are not supported") }
+  if ss > 59 { return Err("'{s}': second {ss} is out of range (0 to 59)") }
+  var at = 19
+  var nano = 0
+  if at < s.len && s.byteAt(at) == 46 {
+    at += 1
+    let from = at
+    var scale = 100000000
+    while at < s.len && s.byteAt(at) >= 48 && s.byteAt(at) <= 57 {
+      nano += (s.byteAt(at) - 48) * scale
+      scale = scale / 10
+      at += 1
+    }
+    if at == from { return Err("'{s}': expected digits after '.' at byte {from}") }
+  }
+  if at >= s.len { return Err("'{s}': the offset (Z or +hh:mm) is missing") }
+  let z = s.byteAt(at)
+  var off = 0
+  if z == 90 || z == 122 {
+    at += 1
+  } else if z == 43 || z == 45 {
+    let oh = digits(s, at + 1, 2, "offset hour")?
+    expect(s, at + 3, 58, "':' in the offset")?
+    let om = digits(s, at + 4, 2, "offset minute")?
+    if oh > 23 || om > 59 { return Err("'{s}': offset {s.slice(at, at + 6)} is out of range") }
+    off = (oh * 60 + om) * (if z == 45 { -1 } else { 1 })
+    at += 6
+  } else { return Err("'{s}': expected Z or an offset like +02:00 at byte {at}") }
+  if at != s.len { return Err("'{s}': text after the date-time at byte {at}") }
+  let secs = i64(dayNumber(d)) * i64(86400) + i64(hh * 3600 + mi * 60 + ss) - i64(off * 60)
+  Ok(Instant { sec: secs, nano })
+}
+
+fn fraction(nano: int): string {
+  if nano == 0 { return "" }
+  if nano % 1000000 == 0 { return ".{nano / 1000000:03}" }
+  if nano % 1000 == 0 { return ".{nano / 1000:06}" }
+  ".{nano:09}"
+}
+
+/// The instant as RFC 3339 at a fixed offset of `minutes` east of UTC (-1439 to 1439; 0 writes Z).
+fn Instant.formatAt(t: Instant, minutes: int): string {
+  if minutes < -1439 || minutes > 1439 { panic("Instant.formatAt: an offset of {minutes} minutes is out of range") }
+  let local = t.sec + i64(minutes * 60)
+  var days = local / i64(86400)
+  var rem = local - days * i64(86400)
+  if rem < i64(0) {
+    rem = rem + i64(86400)
+    days = days - i64(1)
+  }
+  let d = fromDayNumber(int(days))
+  let r = int(rem)
+  let off = if minutes == 0 { "Z" } else {
+    let a = if minutes < 0 { 0 - minutes } else { minutes }
+    "{if minutes < 0 { "-" } else { "+" }}{a / 60:02}:{a % 60:02}"
+  }
+  "{d.format()}T{r / 3600:02}:{r % 3600 / 60:02}:{r % 60:02}{fraction(t.nano)}{off}"
+}
+/// The instant as RFC 3339 in UTC: 2026-11-18T19:30:00Z, with .sss, .ssssss or .sssssssss only when not zero.
+fn Instant.format(t: Instant): string => t.formatAt(0)
+fn Instant.show(t: Instant): string => t.format()
+/// The UTC day the instant falls on.
+fn Instant.date(t: Instant): Date {
+  var days = t.sec / i64(86400)
+  if days * i64(86400) > t.sec { days = days - i64(1) }
+  fromDayNumber(int(days))
+}
+/// The instant from Unix milliseconds (unixMillis()).
+fn fromUnixMillis(ms: float): Instant {
+  let m = i64(ms)
+  var s = m / i64(1000)
+  var r = m - s * i64(1000)
+  if r < i64(0) {
+    r = r + i64(1000)
+    s = s - i64(1)
+  }
+  Instant { sec: s, nano: int(r) * 1000000 }
+}
+/// Now, from the wall clock (a tape records it).
+fn current(): Instant => fromUnixMillis(unixMillis())
+/// Unix time in milliseconds.
+fn Instant.millis(t: Instant): float => float(t.sec) * 1000.0 + float(t.nano / 1000000)
+/// The instant d later (d may be negative): durations are milliseconds.
+fn Instant.add(t: Instant, d: Duration): Instant => fromUnixMillis(t.millis() + d / 1ms)
+/// Seconds from a to b, as a float.
+fn secondsBetween(a: Instant, b: Instant): float => float(b.sec - a.sec) + float(b.nano - a.nano) / 1000000000.0
+fn Instant.before(a: Instant, b: Instant): bool => a.sec < b.sec || (a.sec == b.sec && a.nano < b.nano)

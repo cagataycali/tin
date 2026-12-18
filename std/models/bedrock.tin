@@ -1,0 +1,761 @@
+// Amazon Bedrock ConverseStream: the Tin version of src/bedrock-provider.ts, with the binary
+// event stream (src/event-stream.ts, both CRCs checked) and SigV4 (src/aws-sign.ts) in Tin too.
+// Auth, in order: a Bedrock API key (Bearer), then SigV4 with access keys.
+// API: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html
+
+/// How to reach Bedrock.
+type BedrockOptions = {
+  /// a Bedrock API key (AWS_BEARER_TOKEN_BEDROCK), sent as Bearer; wins over access keys
+  apiKey: string,
+  accessKeyId: string,
+  secretAccessKey: string,
+  sessionToken: string,
+  /// "" = the region in an ARN model id, then us-west-2
+  region: string,
+  /// "" = https://bedrock-runtime.<region>.amazonaws.com
+  baseUrl: string,
+  headers: (string, string)[],
+  retries: int,
+  retryDelay: Duration,
+  cache: bool,
+  /// "" (off), "adaptive", or a token budget
+  thinking: string,
+  /// merged into additionalModelRequestFields: an object, or Null
+  additionalFields: Json,
+  /// the time of the call for SigV4, e.g. 20261115T120000Z ("" = now, from the wall clock)
+  amzDate: string,
+  /// an output limit this model reported earlier (0 = none known)
+  maxTokensLimit: int,
+  /// "" = Converse; "messages" = the Anthropic Messages API on Bedrock (InvokeModelWithResponseStream), `bedrock-anthropic:`
+  api: string,
+}
+
+fn bedrockOptions(): BedrockOptions => BedrockOptions {
+  apiKey: "", accessKeyId: "", secretAccessKey: "", sessionToken: "", region: "", baseUrl: "", headers: [],
+  retries: 3, retryDelay: 500ms, cache: true, thinking: "", additionalFields: Null, amzDate: "", maxTokensLimit: 0, api: "",
+}
+
+fn __bedrock_no_key(): string => "no Bedrock credentials: set AWS_BEARER_TOKEN_BEDROCK (a Bedrock API key), or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (plus AWS_SESSION_TOKEN for temporary keys), or run offline with `model: \"mock\"`"
+
+fn __is_claude(id: string): bool {
+  let l = id.lower()
+  l.contains("anthropic") || l.contains("claude")
+}
+
+// Nova models that take cache points, and only directly after text
+fn __is_nova_cache(id: string): bool {
+  let l = id.lower()
+  any(["amazon.nova-pro-v1", "amazon.nova-lite-v1", "amazon.nova-micro-v1", "amazon.nova-2-lite-v1"], (n) => l.contains(n))
+}
+
+// models documented to accept status on a toolResult
+fn __takes_status(id: string): bool {
+  let l = id.lower()
+  l.contains("amazon.nova") || l.contains("anthropic.claude")
+}
+
+/// The region named in an ARN model id (arn:aws:bedrock:eu-west-1:…), or "".
+fn arnRegion(model: string): string {
+  if !model.startsWith("arn:aws") { return "" }
+  let parts = model.split(":")
+  if parts.len < 5 || parts[2] != "bedrock" || parts[3].len == 0 { return "" }
+  let partition = parts[1]
+  if !all(range(0, partition.len), (i) => __alnum(partition.byteAt(i)) || partition.byteAt(i) == 45 || partition.byteAt(i) == 95) { return "" }
+  let r = parts[3]
+  if all(range(0, r.len), (i) => (r.byteAt(i) >= 97 && r.byteAt(i) <= 122) || (r.byteAt(i) >= 48 && r.byteAt(i) <= 57) || r.byteAt(i) == 45) { r } else { "" }
+}
+
+fn __text_block(t: string): Json => Obj([("text", Str(t))])
+fn __cache_point(): Json => Obj([("cachePoint", Obj([("type", Str("default"))]))])
+
+/// The conversation as Converse messages.
+fn converseMessages(messages: Json, model: string): Json[] {
+  let status = __takes_status(model)
+  let keepReasoning = __is_claude(model)
+  var roles: string[] = []
+  var contents: Json[][] = []
+  for m in messages.items() {
+    let role = m.field("role").asStr().or("")
+    var content: Json[] = []
+    let raw = m.field("raw").field("converse")
+    let isRaw = match raw { Arr(_) => true, _ => false }
+    if role == "assistant" && isRaw {
+      for b in raw.items() {
+        if b.has("reasoningContent") && !keepReasoning { continue }
+        match b.field("text") { Str(s) => if s.len == 0 { continue }, _ => {} }
+        content.push(b)
+      }
+    } else {
+      for b in m.field("content").items() {
+        let t = b.field("type").asStr().or("")
+        if t == "text" {
+          let s = b.field("text").asStr().or("")
+          if s.len > 0 { content.push(__text_block(s)) }
+        } else if t == "tool_use" {
+          let input = if b.field("input").isNull() { Obj([]) } else { b.field("input") }
+          content.push(Obj([("toolUse", Obj([("toolUseId", b.field("id")), ("name", b.field("name")), ("input", input)]))]))
+        } else {
+          let s = b.field("text").asStr().or("")
+          var r = Obj([("toolUseId", b.field("id")), ("content", Arr([__text_block(if s.len > 0 { s } else { "(empty)" })]))])
+          if status { r = r.with("status", Str(if b.field("isError").asBool().or(false) { "error" } else { "success" })) }
+          content.push(Obj([("toolResult", r)]))
+        }
+      }
+    }
+    if content.len == 0 { content.push(__text_block(if role == "assistant" { "(no reply)" } else { "(empty)" })) }
+    // Converse wants turns to alternate; join two in a row from the same side
+    if roles.len > 0 && roles[roles.len - 1] == role {
+      for b in content { contents[contents.len - 1].push(b) }
+    } else {
+      roles.push(role)
+      contents.push(content)
+    }
+  }
+  var out: Json[] = []
+  for i in 0..roles.len { out.push(Obj([("role", Str(roles[i])), ("content", Arr(contents[i]))])) }
+  out
+}
+
+fn __tool_spec(name: string, description: string, schema: Json): Json =>
+  Obj([("toolSpec", Obj([("name", Str(name)), ("description", Str(description)), ("inputSchema", Obj([("json", schema)]))]))])
+
+fn __empty_schema(): Json => Obj([("type", Str("object")), ("properties", Obj([]))])
+
+/// The ConverseStream request body for req (converseBody in TypeScript, key for key).
+fn converseBody(req: Json, o: BedrockOptions): Result<Json, ModelError> {
+  textOnly(req, "bedrock (Converse)")?
+  let model = req.field("model").asStr().or("")
+  // 0: none is sent, and Converse takes the model's own maximum
+  var maxTokens = setLimit(req)
+  if o.maxTokensLimit > 0 && maxTokens > o.maxTokensLimit { maxTokens = o.maxTokensLimit }
+  var messages = converseMessages(req.field("messages"), model)
+  let claude = __is_claude(model)
+  let nova = __is_nova_cache(model)
+  let cache = o.cache && (claude || nova)
+  let system = req.field("system").asStr().or("")
+  // Converse rejects a conversation with tool blocks unless the tools are declared: a tool used
+  // earlier but not offered now is declared with a stub, so the history stays valid
+  let offered = map(req.field("tools").items(), (t) => t.field("name").asStr().or(""))
+  var past: string[] = []
+  var hasToolBlocks = false
+  for m in messages {
+    for b in m.field("content").items() {
+      if b.has("toolUse") || b.has("toolResult") { hasToolBlocks = true }
+      match b.field("toolUse").field("name") {
+        Str(n) => if n.len > 0 && !offered.contains(n) && !past.contains(n) { past.push(n) },
+        _ => {}
+      }
+    }
+  }
+  var toolConfig = Null
+  let reqTools = req.field("tools").items()
+  if reqTools.len > 0 || hasToolBlocks {
+    var tools: Json[] = []
+    for t in reqTools {
+      let d = t.field("description").asStr().or("")
+      tools.push(__tool_spec(t.field("name").asStr().or(""), if d.len > 0 { d } else { t.field("name").asStr().or("") }, t.field("schema")))
+    }
+    for name in past { tools.push(__tool_spec(name, "No longer available. Do not call it.", __empty_schema())) }
+    if tools.len == 0 { tools.push(__tool_spec("none", "No tools are available. Do not call it.", __empty_schema())) }
+    if cache && claude { tools.push(__cache_point()) }
+    toolConfig = Obj([("tools", Arr(tools))])
+  }
+  if cache {
+    var i = messages.len - 1
+    while i >= 0 {
+      if messages[i].field("role").asStr().or("") == "user" {
+        var content = messages[i].field("content").items()
+        let tailIsText = content.len > 0 && match content[content.len - 1].field("text") { Str(_) => true, _ => false }
+        if claude || tailIsText {
+          content.push(__cache_point())
+          messages[i] = messages[i].with("content", Arr(content))
+        }
+        break
+      }
+      i -= 1
+    }
+  }
+  var extra = Obj([])
+  for kv in o.additionalFields.entries() { extra = extra.with(kv.0, kv.1) }
+  let t = o.thinking.trim()
+  if claude && t.len > 0 {
+    if t == "adaptive" {
+      extra = extra.with("thinking", Obj([("type", Str("adaptive"))]))
+    } else {
+      match parseInt(t) {
+        Some(budget) => {
+          extra = extra.with("thinking", Obj([("type", Str("enabled")), ("budget_tokens", jint(budget))]))
+          if maxTokens > 0 && maxTokens <= budget { maxTokens = budget + max(1024, maxTokens) }
+        }
+        None => return Err(modelError("TIN_THINKING must be \"adaptive\", \"off\" or a token budget of at least 1024, not '{o.thinking}'")),
+      }
+    }
+  }
+  var body = Obj([("messages", Arr(messages))])
+  if maxTokens > 0 { body = body.with("inferenceConfig", Obj([("maxTokens", jint(maxTokens))])) }
+  if system.len > 0 { body = body.with("system", Arr(if cache { [__text_block(system), __cache_point()] } else { [__text_block(system)] })) }
+  if !toolConfig.isNull() { body = body.with("toolConfig", toolConfig) }
+  if extra.entries().len > 0 { body = body.with("additionalModelRequestFields", extra) }
+  bedrockApplyOptions(body, reqOptions(req), claude)
+}
+
+fn __strip_geo(model: string): string {
+  for p in ["us.", "eu.", "apac.", "global."] { if model.startsWith(p) { return model.slice(p.len, model.len) } }
+  model
+}
+
+/// A readable error for a failed Bedrock call. kind is the exception name (x-amzn-ErrorType).
+fn describeBedrock(status: int, kind: string, message: string, model: string, region: string, auth: string): string {
+  let m = if message.len > 0 { message } else if kind.len > 0 { kind } else { "HTTP {status}" }
+  let ml = m.lower()
+  let k = kind.lower()
+  if ml.contains("model identifier is invalid") || ml.contains("provided model identifier") || (status == 404 && ml.contains("model")) {
+    return "model call failed: '{model}' is not a Bedrock model id in {region}. Use a model id or an inference profile id, e.g. bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0 (list them with GET https://bedrock.{region}.amazonaws.com/inference-profiles)"
+  }
+  if ml.contains("on-demand throughput") { return "model call failed: '{model}' can't be called directly in {region}; use its inference profile instead, e.g. bedrock:us.{__strip_geo(model)}" }
+  if ml.contains("access to the model") || ml.contains("not authorized to invoke model") || ml.contains("not authorized to invoke this model") || ml.contains("not authorized to access model") || ml.contains("not authorized to access this model") || ml.contains("model access") {
+    return "model call failed: this account has no access to '{model}' in {region}. Enable the model in the Bedrock console (Model access), or pick another model"
+  }
+  let km = k + " " + ml
+  if status == 401 || status == 403 || any(["unrecognizedclient", "accessdenied", "invalidsignature", "expiredtoken", "security token"], (w) => km.contains(w)) {
+    let what = if auth == "key" { "the Bedrock API key (AWS_BEARER_TOKEN_BEDROCK) was refused" } else { "the AWS credentials were refused" }
+    return "model call failed: not authorised for {model} ({status}): {what}: {m}"
+  }
+  let k2 = k + ml
+  if status == 429 || k2.contains("throttl") || k2.contains("too many") { return "model call failed: Bedrock is throttling requests for {model} in {region}, even after retries: {m}" }
+  if k.contains("validation") || status == 400 { return "model call failed: Bedrock rejected the request for {model}: {m}" }
+  "model call failed: bedrock {status}{if kind.len > 0 { " " + kind } else { "" }}: {m}"
+}
+
+fn __bedrock_message(text: string): string {
+  match parseJson(text) {
+    Ok(j) => match j.field("message") {
+      Str(s) => s,
+      _ => match j.field("Message") { Str(s) => s, _ => if j.has("message") || j.has("Message") { text.trim() } else { text.trim() } },
+    },
+    Err(_) => text.trim(),
+  }
+}
+
+fn __bedrock_retryable(kind: string): bool {
+  let k = kind.lower()
+  any(["throttl", "serviceunavailable", "internalserver", "modelnotready", "modelstreamerror", "too many"], (w) => k.contains(w))
+}
+
+// "maximum tokens … model limit of N" in an error message → N, else 0
+fn __model_limit(message: string): int {
+  let l = message.lower()
+  let at = l.indexOf("maximum tokens ")
+  if at < 0 { return 0 }
+  let rest = l.slice(at, l.len)
+  let k = rest.indexOf("model limit of ")
+  if k < 0 { return 0 }
+  var i = k + 15
+  var n = ""
+  while i < rest.len && rest.byteAt(i) >= 48 && rest.byteAt(i) <= 57 {
+    n = n + rest.slice(i, i + 1)
+    i += 1
+  }
+  parseInt(n).or(0)
+}
+
+// ── SigV4 ────────────────────────────────────────────────────────────────
+
+fn __hex_upper(b: int): string {
+  let d = "0123456789ABCDEF"
+  d.slice(b.shr(4), b.shr(4) + 1) + d.slice(b & 15, (b & 15) + 1)
+}
+
+fn __unreserved(c: int): bool => __alnum(c) || c == 45 || c == 95 || c == 46 || c == 126
+
+/// RFC 3986 encoding, as SigV4 wants it: everything but A-Z a-z 0-9 - _ . ~
+fn uriEncode(s: string): string {
+  var out = ""
+  for i in 0..s.len {
+    let c = s.byteAt(i)
+    out = out + if __unreserved(c) { s.slice(i, i + 1) } else { "%" + __hex_upper(c) }
+  }
+  out
+}
+
+/// encodeURIComponent: also keeps ! ' ( ) *
+fn encodeComponent(s: string): string {
+  var out = ""
+  for i in 0..s.len {
+    let c = s.byteAt(i)
+    out = out + if __unreserved(c) || c == 33 || c == 39 || c == 40 || c == 41 || c == 42 { s.slice(i, i + 1) } else { "%" + __hex_upper(c) }
+  }
+  out
+}
+
+fn __pad2(n: int): string => if n < 10 { "0{n}" } else { "{n}" }
+
+/// Unix time in milliseconds as SigV4's date: 20261115T120000Z (UTC).
+fn amzDate(ms: float): string {
+  // seconds pass int's 32 bits in 2038, days do not
+  let secs = i64(ms / 1000.0)
+  let perDay: i64 = 86400
+  let days = int(secs / perDay)
+  let rem = int(secs - i64(days) * perDay)
+  // days since 1970-01-01 → year, month, day (Howard Hinnant's civil_from_days)
+  let z = days + 719468
+  let era = (if z >= 0 { z } else { z - 146096 }) / 146097
+  let doe = z - era * 146097
+  let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+  let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+  let mp = (5 * doy + 2) / 153
+  let d = doy - (153 * mp + 2) / 5 + 1
+  let m = if mp < 10 { mp + 3 } else { mp - 9 }
+  let y = yoe + era * 400 + (if m <= 2 { 1 } else { 0 })
+  "{y}{__pad2(m)}{__pad2(d)}T{__pad2(rem / 3600)}{__pad2((rem % 3600) / 60)}{__pad2(rem % 60)}Z"
+}
+
+fn __sha_hex(s: string): string => sha256(s.bytes()).hex()
+
+/// The SigV4 signing key for one day, region and service.
+fn signingKey(secret: string, day: string, region: string, service: string): Bytes {
+  var key = hmacSha256(("AWS4" + secret).bytes(), day.bytes())
+  key = hmacSha256(key, region.bytes())
+  key = hmacSha256(key, service.bytes())
+  hmacSha256(key, "aws4_request".bytes())
+}
+
+/// Sign one POST/GET with no query: the headers to send (given ones, then x-amz-date,
+/// x-amz-content-sha256, x-amz-security-token, authorization). host is signed, not returned.
+fn signV4(method: string, url: string, headers: (string, string)[], body: string, accessKeyId: string, secret: string, sessionToken: string, region: string, service: string, amzDate: string): (string, string)[] {
+  let rest = url.slice(url.indexOf("://") + 3, url.len)
+  let slash = rest.indexOf("/")
+  let host = if slash < 0 { rest } else { rest.slice(0, slash) }
+  let path = if slash < 0 { "/" } else { rest.slice(slash, rest.len) }
+  let day = amzDate.slice(0, 8)
+  let payloadHash = __sha_hex(body)
+  var hs: (string, string)[] = []
+  for h in headers { if h.0.lower() != "authorization" && h.0.lower() != "host" { hs.push((h.0.lower(), h.1)) } }
+  hs.push(("x-amz-date", amzDate))
+  hs.push(("x-amz-content-sha256", payloadHash))
+  if sessionToken.len > 0 { hs.push(("x-amz-security-token", sessionToken)) }
+  var all = hs.slice(0, hs.len)
+  all.push(("host", host))
+  let names = sort(map(all, (h) => h.0))
+  var canonicalHeaders = ""
+  for n in names {
+    for h in all { if h.0 == n { canonicalHeaders = canonicalHeaders + n + ":" + join(filter(h.1.trim().split(" "), (w) => w.len > 0), " ") + "\n" } }
+  }
+  let signedHeaders = join(names, ";")
+  let canonicalPath = join(map(path.split("/"), (seg) => uriEncode(seg)), "/")
+  let canonical = join([method.upper(), if canonicalPath.len > 0 { canonicalPath } else { "/" }, "", canonicalHeaders, signedHeaders, payloadHash], "\n")
+  let scope = "{day}/{region}/{service}/aws4_request"
+  let toSign = join(["AWS4-HMAC-SHA256", amzDate, scope, __sha_hex(canonical)], "\n")
+  let signature = hmacSha256(signingKey(secret, day, region, service), toSign.bytes()).hex()
+  hs.push(("authorization", "AWS4-HMAC-SHA256 Credential={accessKeyId}/{scope}, SignedHeaders={signedHeaders}, Signature={signature}"))
+  hs
+}
+
+// ── the event stream (application/vnd.amazon.eventstream) ────────────────
+
+fn __crc_table(): int[] {
+  let poly: i64 = 0xEDB88320
+  let p = poly.lo32()
+  var t: int[] = []
+  for n in 0..256 {
+    var c = n
+    for _ in 0..8 { c = if c & 1 == 1 { c.ushr(1) ^ p } else { c.ushr(1) } }
+    t.push(c)
+  }
+  t
+}
+
+/// CRC-32 (IEEE) of b[from..to], as a 32-bit int (compare with __u32be).
+fn crc32Of(table: int[], b: Bytes, from: int, to: int): int {
+  var c = 0 - 1
+  for i in from..to { c = table[(c ^ b.at(i)) & 255] ^ c.ushr(8) }
+  c ^ (0 - 1)
+}
+
+fn __u32be(b: Bytes, i: int): int => b.at(i).shl(24) | b.at(i + 1).shl(16) | b.at(i + 2).shl(8) | b.at(i + 3)
+fn __u16be(b: Bytes, i: int): int => b.at(i).shl(8) | b.at(i + 1)
+
+/// One event-stream message: its string headers and its payload.
+type StreamMessage = { headers: Map<string, string>, payload: Bytes }
+
+/// Decode one complete message; b holds exactly its bytes.
+fn decodeMessage(table: int[], b: Bytes): Result<StreamMessage, string> {
+  if b.len < 16 { return Err("event stream: bad message length") }
+  let total = __u32be(b, 0)
+  let headersLen = __u32be(b, 4)
+  if total != b.len || total < 16 || headersLen < 0 || headersLen > total - 16 { return Err("event stream: bad message length") }
+  if crc32Of(table, b, 0, 8) != __u32be(b, 8) { return Err("event stream: prelude checksum mismatch") }
+  if crc32Of(table, b, 0, total - 4) != __u32be(b, total - 4) { return Err("event stream: message checksum mismatch") }
+  var hs: Map<string, string> = newMap()
+  var i = 12
+  let end = 12 + headersLen
+  while i < end {
+    let nameLen = b.at(i)
+    let name = b.slice(i + 1, i + 1 + nameLen).text().or("")
+    i += 1 + nameLen
+    let type_ = b.at(i)
+    i += 1
+    if type_ == 0 { hs[name] = "true" }
+    else if type_ == 1 { hs[name] = "false" }
+    else if type_ == 2 { i += 1 }
+    else if type_ == 3 { i += 2 }
+    else if type_ == 4 { i += 4 }
+    else if type_ == 5 || type_ == 8 { i += 8 }
+    else if type_ == 6 || type_ == 7 {
+      let len = __u16be(b, i)
+      i += 2
+      if type_ == 7 { hs[name] = b.slice(i, i + len).text().or("") }
+      i += len
+    } else if type_ == 9 { i += 16 }
+    else { return Err("event stream: unknown header type {type_}") }
+  }
+  Ok(StreamMessage { headers: hs, payload: b.slice(end, total - 4) })
+}
+
+/// Splits a streamed response into messages, however the bytes were chunked.
+type EventStreamReader = { res: HttpResponse, buf: Bytes, table: int[] }
+
+fn eventStreamReader(res: HttpResponse): EventStreamReader => EventStreamReader { res: res, buf: "".bytes(), table: __crc_table() }
+
+/// The next message, or None at the end of the stream.
+fn EventStreamReader.next(s: inout EventStreamReader): Result<Option<StreamMessage>, string> {
+  while true {
+    if s.buf.len >= 4 {
+      let total = __u32be(s.buf, 0)
+      if total < 16 || total > 64 * 1024 * 1024 { return Err("event stream: bad message length") }
+      if s.buf.len >= total {
+        let one = s.buf.slice(0, total)
+        s.buf = s.buf.slice(total, s.buf.len)
+        return match decodeMessage(s.table, one) {
+          Ok(m) => Ok(Some(m)),
+          Err(e) => Err(e),
+        }
+      }
+    }
+    match s.res.read() {
+      Ok(Some(chunk)) => { s.buf = s.buf.concat(chunk) }
+      Ok(None) => {
+        if s.buf.len > 0 { return Err("event stream: the stream ended inside a message ({s.buf.len} bytes left)") }
+        return Ok(None)
+      }
+      Err(e) => return Err(e),
+    }
+  }
+  Ok(None)
+}
+
+// ── the provider ─────────────────────────────────────────────────────────
+
+// POST the request, retrying throttling, 5xx and network failures; a smaller output limit the
+// model reports is used at once (and returned, so the caller can remember it)
+fn __bedrock_send(o: BedrockOptions, req: Json, url: string, base: string, model: string, region: string, auth: string, sigv4: bool): Result<(HttpResponse, int), ModelError> {
+  var opts = o
+  var body = __bedrock_body(req, opts)?.stringify()
+  var shrunk = false
+  var attempt = 0
+  var learned = 0
+  while true {
+    var headers = [("content-type", "application/json"), ("accept", "application/vnd.amazon.eventstream")]
+    for h in o.headers { headers.push(h) }
+    headers = withOptionHeaders(headers, reqOptions(req))
+    if !sigv4 { headers.push(("authorization", "Bearer " + o.apiKey)) }
+    else { headers = signV4("POST", url, headers, body, o.accessKeyId, o.secretAccessKey, o.sessionToken, region, "bedrock", if o.amzDate.len > 0 { o.amzDate } else { amzDate(unixMillis()) }) }
+    match http("POST", url, headers, body.bytes()) {
+      Ok(r) => {
+        if r.status >= 200 && r.status < 300 { return Ok((r, learned)) }
+        let text = r.text().or("")
+        let kind = r.headers.getOr("x-amzn-errortype", "").split(":")[0]
+        let message = __bedrock_message(text)
+        // a model with a smaller output limit than Tin's default: use its limit and try again, once
+        let limit = if r.status == 400 && !shrunk { __model_limit(message) } else { 0 }
+        if limit > 0 {
+          learned = limit
+          opts.maxTokensLimit = limit
+          body = __bedrock_body(req, opts)?.stringify()
+          shrunk = true
+          continue
+        }
+        let retryable = r.status == 429 || r.status >= 500 || __bedrock_retryable(kind)
+        if !retryable || attempt >= o.retries { return Err(ModelError { message: describeBedrock(r.status, kind, message, model, region, auth), status: r.status }) }
+      }
+      Err(e) => {
+        if attempt >= o.retries { return Err(modelError("model call failed: could not reach Bedrock at {base} ({e}; in a browser this is usually CORS)")) }
+      }
+    }
+    sleep(o.retryDelay * float(1.shl(attempt)))
+    attempt += 1
+  }
+  Err(modelError("unreachable"))
+}
+
+fn __bedrock_body(req: Json, o: BedrockOptions): Result<Json, ModelError> => if o.api == "messages" { bedrockMessagesBody(req, o) } else { converseBody(req, o) }
+
+/// The InvokeModel body for Claude: the Messages request with anthropic_version "bedrock-2023-05-31", the model in the
+/// URL, and betas in anthropic_beta (Bedrock takes them in the body, not as a header).
+fn bedrockMessagesBody(req: Json, o: BedrockOptions): Result<Json, ModelError> {
+  var a = anthropicOptions("")
+  a.cache = o.cache
+  a.thinking = o.thinking
+  var r = req
+  // the Messages API needs a limit: the model's own maximum (no model list to ask on Bedrock)
+  let limit = __anthropic_limit(req, req.field("model").asStr().or(""), o.maxTokensLimit, () => 0)
+  r = r.with("maxTokens", jint(limit.0))
+  let built = anthropicRequest(a, r, [])?
+  var body = Obj([("anthropic_version", Str("bedrock-2023-05-31"))])
+  for kv in built.0.entries() { if kv.0 != "model" && kv.0 != "stream" { body = body.with(kv.0, kv.1) } }
+  var betas: Json[] = []
+  for h in built.1 { if h.0.lower() == "anthropic-beta" { for x in h.1.split(",") { if x.trim().len > 0 { betas.push(Str(x.trim())) } } } }
+  if betas.len > 0 { body = body.with("anthropic_beta", Arr(betas)) }
+  Ok(body)
+}
+
+/// One streamed InvokeModelWithResponseStream call on the Messages API (`bedrock-anthropic:<model id>`).
+fn bedrockMessagesChat(o: BedrockOptions, req: Json, onText: (string) => void): Result<Json, ModelError> {
+  let sigv4 = o.apiKey.len == 0
+  if sigv4 && (o.accessKeyId.len == 0 || o.secretAccessKey.len == 0) { return Err(modelError(__bedrock_no_key())) }
+  let model = req.field("model").asStr().or("")
+  if !__is_claude(model) { return Err(modelError("bedrock-anthropic: '{model}' is not a Claude model id (use bedrock:{model} for other models)")) }
+  let arn = arnRegion(model)
+  let region = if o.region.len > 0 { o.region } else if arn.len > 0 { arn } else { "us-west-2" }
+  var base = if o.baseUrl.len > 0 { o.baseUrl } else { "https://bedrock-runtime.{region}.amazonaws.com" }
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  let url = "{base}/model/{encodeComponent(model)}/invoke-with-response-stream"
+  let auth = if sigv4 { "sigv4" } else { "key" }
+  // the agent's anthropic-beta header goes in the body; the rest of its headers are sent
+  var opts = o
+  opts.api = "messages"
+  let sent = match __bedrock_send(opts, req.with("options", __without_beta_header(reqOptions(req))), url, base, model, region, auth, sigv4) {
+    Ok(v) => v,
+    Err(e) => return Err(__anthropic_no_limit(e, __anthropic_limit(req, model, o.maxTokensLimit, () => 0).0, model)),
+  }
+  let res = sent.0
+  var st = anthropicStream(reqOptions(req))
+  var stream = eventStreamReader(res)
+  while true {
+    let next = match stream.next() {
+      Ok(n) => n,
+      Err(e) => {
+        res.close()
+        return Err(modelError("model call failed: bedrock stream: {e}"))
+      }
+    }
+    let msg = match next {
+      None => break,
+      Some(m) => m,
+    }
+    let type_ = msg.headers.getOr(":message-type", "")
+    let text = msg.payload.text().or("")
+    if type_ == "exception" || type_ == "error" {
+      res.close()
+      let kind = msg.headers.getOr(":exception-type", msg.headers.getOr(":error-code", ""))
+      let kl = kind.lower()
+      let status = if kl.contains("throttl") { 429 } else if kl.contains("validation") { 400 } else { 500 }
+      var m = __bedrock_message(text)
+      if m.len == 0 { m = msg.headers.getOr(":error-message", "") }
+      return Err(modelError(describeBedrock(status, kind, m, model, region, auth)))
+    }
+    // each chunk is {"bytes": base64 of one Messages stream event}
+    let chunk = match parseJson(text) {
+      Ok(v) => v,
+      Err(_) => continue,
+    }
+    let raw = match base64Bytes(chunk.field("bytes").asStr().or("")) {
+      Ok(b) => b.text().or(""),
+      Err(_) => continue,
+    }
+    let ev = match parseJson(raw) {
+      Ok(v) => v,
+      Err(_) => continue,
+    }
+    match st.feed(ev, "", onText) {
+      Ok(_) => {}
+      Err(e) => {
+        res.close()
+        return Err(e)
+      }
+    }
+  }
+  var out = st.finish()?
+  if sent.1 > 0 { out = out.with("maxTokensLimit", jint(sent.1)) }
+  Ok(out)
+}
+
+// the options with any anthropic-beta header removed (Bedrock wants betas in the body: bedrockMessagesBody moves them)
+fn __without_beta_header(opts: Json): Json {
+  if !opts.has("headers") { return opts }
+  var hs = Obj([])
+  var betas = opts.field("betas").items()
+  for kv in opts.field("headers").entries() {
+    if kv.0.lower() != "anthropic-beta" { hs = hs.with(kv.0, kv.1) }
+    else { for x in kv.1.asStr().or("").split(",") { if x.trim().len > 0 { betas.push(Str(x.trim())) } } }
+  }
+  var out = opts.with("headers", hs)
+  if betas.len > 0 { out = out.with("betas", Arr(betas)) }
+  out
+}
+
+/// One streamed ConverseStream call. req and the answer are in the JSON shape of src/models.ts;
+/// the answer also carries maxTokensLimit when the model reported a smaller output limit.
+fn bedrockChat(o: BedrockOptions, req: Json, onText: (string) => void): Result<Json, ModelError> {
+  if o.api == "messages" { return bedrockMessagesChat(o, req, onText) }
+  let sigv4 = o.apiKey.len == 0
+  if sigv4 && (o.accessKeyId.len == 0 || o.secretAccessKey.len == 0) { return Err(modelError(__bedrock_no_key())) }
+  let model = req.field("model").asStr().or("")
+  let arn = arnRegion(model)
+  let region = if o.region.len > 0 { o.region } else if arn.len > 0 { arn } else { "us-west-2" }
+  var base = if o.baseUrl.len > 0 { o.baseUrl } else { "https://bedrock-runtime.{region}.amazonaws.com" }
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  let url = "{base}/model/{encodeComponent(model)}/converse-stream"
+  let auth = if sigv4 { "sigv4" } else { "key" }
+  let sent = __bedrock_send(o, req, url, base, model, region, auth, sigv4)?
+  let res = sent.0
+  let learned = sent.1
+
+  // blocks by contentBlockIndex: kind "" (none yet), "text", "tool", "reason"
+  var kinds: string[] = []
+  // the pieces of each block's text, tool input and reasoning, joined once at the end (adding each to a string copies
+  // the string every time)
+  var texts: string[][] = []
+  var toolIds: Json[] = []
+  var toolNames: Json[] = []
+  var toolJson: string[][] = []
+  var hasJson: bool[] = []
+  var reasons: string[][] = []
+  var sigs: string[] = []
+  var hasSig: bool[] = []
+  var hasReasonText: bool[] = []
+  var redacted: Json[] = []
+  var stopReason = ""
+  var inputTokens = 0
+  var outputTokens = 0
+  var usage = Null
+  var stream = eventStreamReader(res)
+  while true {
+    let next = match stream.next() {
+      Ok(n) => n,
+      Err(e) => {
+        res.close()
+        return Err(modelError("model call failed: bedrock stream: {e}"))
+      }
+    }
+    let msg = match next {
+      None => break,
+      Some(m) => m,
+    }
+    let type_ = msg.headers.getOr(":message-type", "")
+    let text = msg.payload.text().or("")
+    if type_ == "exception" || type_ == "error" {
+      res.close()
+      let kind = msg.headers.getOr(":exception-type", msg.headers.getOr(":error-code", ""))
+      let kl = kind.lower()
+      let status = if kl.contains("throttl") { 429 } else if kl.contains("validation") { 400 } else { 500 }
+      var m = __bedrock_message(text)
+      if m.len == 0 { m = msg.headers.getOr(":error-message", "") }
+      return Err(modelError(describeBedrock(status, kind, m, model, region, auth)))
+    }
+    let ev = match parseJson(text) {
+      Ok(v) => v,
+      Err(_) => continue,
+    }
+    let et = msg.headers.getOr(":event-type", "")
+    if et == "contentBlockStart" || et == "contentBlockDelta" {
+      let i = ev.field("contentBlockIndex").asInt().or(0)
+      while kinds.len <= i {
+        kinds.push("")
+        texts.push([])
+        toolIds.push(Null)
+        toolNames.push(Null)
+        toolJson.push([])
+        hasJson.push(false)
+        reasons.push([])
+        sigs.push("")
+        hasSig.push(false)
+        hasReasonText.push(false)
+        redacted.push(Null)
+      }
+      if et == "contentBlockStart" {
+        let tu = ev.field("start").field("toolUse")
+        if !tu.isNull() {
+          kinds[i] = "tool"
+          toolIds[i] = tu.field("toolUseId")
+          toolNames[i] = tu.field("name")
+        }
+      } else {
+        let d = ev.field("delta")
+        match d.field("text") {
+          Str(t) => {
+            if kinds[i] == "" { kinds[i] = "text" }
+            if t.len > 0 {
+              texts[i].push(t)
+              onText(t)
+            }
+          }
+          _ => if !d.field("toolUse").isNull() {
+            let more = d.field("toolUse").field("input").asStr().or("")
+            if more.len > 0 { toolJson[i].push(more) }
+            hasJson[i] = true
+          } else if !d.field("reasoningContent").isNull() {
+            if kinds[i] == "" { kinds[i] = "reason" }
+            let r = d.field("reasoningContent")
+            match r.field("text") { Str(t) => {
+              if t.len > 0 { reasons[i].push(t) }
+              hasReasonText[i] = true
+            }, _ => {} }
+            match r.field("signature") { Str(s) => {
+              sigs[i] = s
+              hasSig[i] = true
+              hasReasonText[i] = true
+            }, _ => {} }
+            if !r.field("redactedContent").isNull() { redacted[i] = r.field("redactedContent") }
+          },
+        }
+      }
+    } else if et == "messageStop" {
+      stopReason = ev.field("stopReason").asStr().or("")
+    } else if et == "metadata" {
+      let u = ev.field("usage")
+      usage = u
+      inputTokens = u.field("inputTokens").asInt().or(0) + u.field("cacheReadInputTokens").asInt().or(0) + u.field("cacheWriteInputTokens").asInt().or(0)
+      outputTokens = u.field("outputTokens").asInt().or(0)
+    }
+  }
+  // a stream that ends before messageStop never finished: none of its calls count
+  if stopReason.len == 0 { return Err(modelError("model call failed: the stream ended before the reply finished (no stop reason)")) }
+  var converse: Json[] = []
+  var content: Json[] = []
+  for i in 0..kinds.len {
+    let k = kinds[i]
+    if k == "text" {
+      let said = join(texts[i], "")
+      converse.push(__text_block(said))
+      if said.len > 0 { content.push(Obj([("type", Str("text")), ("text", Str(said))])) }
+    } else if k == "tool" {
+      let call = __model_call(toolIds[i], toolNames[i], if hasJson[i] { join(toolJson[i], "") } else { "" })
+      converse.push(Obj([("toolUse", Obj([("toolUseId", toolIds[i]), ("name", toolNames[i]), ("input", call.field("input"))]))]))
+      content.push(call)
+    } else if k == "reason" {
+      var rc = Obj([])
+      if hasReasonText[i] {
+        var rt = Obj([("text", Str(join(reasons[i], "")))])
+        if hasSig[i] { rt = rt.with("signature", Str(sigs[i])) }
+        rc = rc.with("reasoningText", rt)
+      }
+      if !redacted[i].isNull() { rc = rc.with("redactedContent", redacted[i]) }
+      converse.push(Obj([("reasoningContent", rc)]))
+    }
+  }
+  let hasTool = any(content, (b) => b.field("type").asStr().or("") == "tool_use")
+  // cut (the context or the output limit) wins over "has tool calls": the calls may be half written, so none runs
+  var stop = if stopReason.contains("context_window") { "context" } else if stopReason.contains("max_tokens") { "max_tokens" } else if hasTool { "tool_use" } else { "end" }
+  var out = Obj([("content", Arr(content)), ("raw", Obj([("converse", Arr(converse))])), ("stop", Str(stop))])
+  if stopReason.contains("guardrail_intervened") || stopReason.contains("content_filtered") {
+    out = out.with("stop", Str("refusal")).with("detail", Str(stopReason.replace("_", " ")))
+  }
+  out = out.with("inputTokens", jint(inputTokens)).with("outputTokens", jint(outputTokens))
+  if stopReason.len > 0 { out = out.with("stopReason", Str(stopReason)) }
+  if !usage.isNull() {
+    out = out.with("usage", usage).with("cacheReadTokens", jint(usage.field("cacheReadInputTokens").asInt().or(0))).with("cacheWriteTokens", jint(usage.field("cacheWriteInputTokens").asInt().or(0)))
+  }
+  if learned > 0 { out = out.with("maxTokensLimit", jint(learned)) }
+  Ok(out)
+}

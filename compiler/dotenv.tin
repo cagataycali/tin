@@ -1,0 +1,281 @@
+// .env files for `tinc run`: src/dotenv.ts in Tin, the same rules and the same messages.
+// ./.env.local, then ./.env, for keys the environment doesn't have; a value is exactly its text (no $VAR expansion);
+// a line that isn't KEY=VALUE is an error with its line number. These files come with a project, so they are not the
+// user speaking: judgeDotenv decides which keys count (never TIN_APPROVE, never what changes how tin or a program it
+// starts runs, an endpoint only when no key from outside the files would go there), the rules of src/dotenv.ts.
+// tests/dotenv.test.ts runs both on one table.
+
+type DotenvLoad = { pairs: (string, string)[], keys: string[], files: string[], ignored: string[] }
+
+/// one key as one file gives it
+type DotenvEntry = { key: string, value: string, file: string }
+
+/// one refusal line being built: why, and the keys and files it covers
+type DotenvNo = { approve: bool, why: string, keys: string[], files: string[] }
+
+fn dotenvNever(): string[] => "PATH HOME SHELL TMPDIR USER LOGNAME USERPROFILE APPDATA LOCALAPPDATA BASH_ENV ZDOTDIR IFS CC CXX AR LD CFLAGS CPPFLAGS CXXFLAGS LDFLAGS PERL5OPT PERL5LIB RUBYOPT JAVA_TOOL_OPTIONS KUBECONFIG DOCKER_HOST SSL_CERT_FILE SSL_CERT_DIR SSLKEYLOGFILE CURL_CA_BUNDLE REQUESTS_CA_BUNDLE AWS_PROFILE AWS_CONFIG_FILE AWS_SHARED_CREDENTIALS_FILE AWS_CA_BUNDLE AWS_WEB_IDENTITY_TOKEN_FILE ANTHROPIC_CONFIG_DIR ANTHROPIC_PROFILE".split(" ")
+fn dotenvNeverPrefix(): string[] => "TIN_ NODE_ LD_ DYLD_ PYTHON NPM_CONFIG_ GIT_ SSH_ ZIG_ XDG_ OPENSSL_ ZENOH_ STRANDS_ TINY_MESH_ HF_ HUGGINGFACE_HUB_ AWS_ENDPOINT_URL AWS_CONTAINER_".split(" ")
+fn dotenvAlways(): string[] => "TIN_MODEL TIN_THINKING TIN_PROMPT_CACHE NODE_ENV HF_TOKEN".split(" ")
+fn dotenvHostPart(): string[] => "AWS_REGION AWS_DEFAULT_REGION GOOGLE_CLOUD_LOCATION GOOGLE_CLOUD_PROJECT".split(" ")
+
+/// Each variable that says where something is sent, and the secrets that go there ("" for none); None otherwise.
+fn dotenvSecretsOf(k: string): Option<string> {
+  let aws = "AWS_BEARER_TOKEN_BEDROCK AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN"
+  let otlp = "OTEL_EXPORTER_OTLP_HEADERS OTEL_EXPORTER_OTLP_TRACES_HEADERS OTEL_EXPORTER_OTLP_METRICS_HEADERS OTEL_EXPORTER_OTLP_LOGS_HEADERS"
+  match k {
+    "ANTHROPIC_BASE_URL" => Some("ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_CUSTOM_HEADERS")
+    "OPENAI_BASE_URL" | "OPENAI_REALTIME_URL" => Some("OPENAI_API_KEY OPENAI_HEADERS")
+    "GEMINI_BASE_URL" | "GEMINI_LIVE_URL" => Some("GEMINI_API_KEY GOOGLE_API_KEY")
+    "VERTEX_BASE_URL" => Some("VERTEX_API_KEY GOOGLE_API_KEY GEMINI_API_KEY GOOGLE_OAUTH_ACCESS_TOKEN")
+    "MISTRAL_BASE_URL" => Some("MISTRAL_API_KEY")
+    "OLLAMA_HOST" => Some("OLLAMA_API_KEY")
+    "LLAMACPP_BASE_URL" => Some("LLAMACPP_API_KEY")
+    "LLAMA_API_BASE_URL" => Some("LLAMA_API_KEY")
+    "LITELLM_BASE_URL" => Some("LITELLM_API_KEY")
+    "WRITER_BASE_URL" => Some("WRITER_API_KEY")
+    "AI_GATEWAY_BASE_URL" => Some("AI_GATEWAY_API_KEY VERCEL_OIDC_TOKEN")
+    "COSMOS_BASE_URL" | "COSMOS_GEN_URL" | "COSMOS_POLICY_URL" => Some("COSMOS_API_KEY")
+    "BEDROCK_BASE_URL" | "BEDROCK_SONIC_URL" => Some(aws)
+    "AGI_API_URL" => Some("AGI_API_KEY")
+    "TIN_LOCAL_URL" => Some("")
+    "OTEL_EXPORTER_OTLP_ENDPOINT" | "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT" | "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT" | "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT" => Some(otlp)
+    _ => None
+  }
+}
+
+fn isAlnumByte(c: int): bool => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
+
+/// An address on this machine, spelled plainly (no user@, no backslash, nothing a URL parser could read another way).
+fn onThisMachine(v0: string): bool {
+  var v = v0
+  for scheme in ["http://", "https://", "ws://", "wss://"] {
+    if v.startsWith(scheme) {
+      v = v.slice(scheme.len, v.len)
+      break
+    }
+  }
+  var host = ""
+  for h in ["localhost", "127.0.0.1", "0.0.0.0", "[::1]"] {
+    if v.startsWith(h) { host = h }
+  }
+  if host == "" { return false }
+  v = v.slice(host.len, v.len)
+  if v.startsWith(":") {
+    var n = 1
+    while n < v.len && v.byteAt(n) >= 48 && v.byteAt(n) <= 57 { n += 1 }
+    if n == 1 || n > 6 { return false }
+    v = v.slice(n, v.len)
+  }
+  if v == "" { return true }
+  if !v.startsWith("/") { return false }
+  for i in 0..v.len {
+    let c = v.byteAt(i)
+    if !(isAlnumByte(c) || c == 46 || c == 95 || c == 126 || c == 47 || c == 45) { return false }
+  }
+  true
+}
+
+fn isHostPart(v: string): bool {
+  for i in 0..v.len {
+    if !(isAlnumByte(v.byteAt(i)) || v.byteAt(i) == 45) { return false }
+  }
+  true
+}
+
+/// a secret of this name comes from the environment or the keychain (`tin secrets set --local`)
+fn dotenvOutside(name: string, stored: string[]): bool => env(name) != "" || stored.contains(name)
+
+/// the .env files give it
+fn dotenvInFiles(name: string, found: DotenvEntry[]): bool {
+  for e in found {
+    if e.key == name { return e.value != "" }
+  }
+  false
+}
+
+/// Why this entry does not count: (is it about approval, why); ("", ...) when it does.
+fn dotenvRefusal(e: DotenvEntry, found: DotenvEntry[], stored: string[]): (bool, string) {
+  let k = e.key.upper()
+  if k == "TIN_APPROVE" { return (true, "a project's file cannot approve guarded calls; to approve on purpose, set TIN_APPROVE in your own environment or pass --yes") }
+  match dotenvSecretsOf(k) {
+    Some(list) => {
+      if e.value == "" { return (false, "") }
+      var secrets: string[] = []
+      if list != "" { secrets = list.split(" ") }
+      for n in secrets {
+        if dotenvOutside(n, stored) { return (false, "your {n} (environment or keychain) would go to an address this project chose; set {k} in your own environment if you mean it") }
+      }
+      if onThisMachine(e.value) { return (false, "") }
+      for n in secrets {
+        if dotenvInFiles(n, found) { return (false, "") }
+      }
+      let unless = if secrets.len > 0 { " unless its key ({secrets[0]}) is there too" } else { "" }
+      return (false, "from .env only an address on this machine is taken{unless}; set {k} in your own environment if you mean it")
+    }
+    None => {}
+  }
+  if !dotenvAlways().contains(k) {
+    var own = dotenvNever().contains(k) || k.endsWith("_PROXY")
+    for p in dotenvNeverPrefix() {
+      if k.startsWith(p) { own = true }
+    }
+    if own { return (false, "a project's file cannot change how tin, or a program it starts, runs; set it in your own environment if you mean it") }
+  }
+  if dotenvHostPart().contains(k) && !isHostPart(e.value) { return (false, "it becomes part of a host name, so from .env it is letters, digits and dashes only") }
+  (false, "")
+}
+
+/// Which of the entries (.env.local's first; none for a key the environment has) count, and a line per refusal.
+fn judgeDotenv(found: DotenvEntry[], files: string[], stored: string[]): DotenvLoad {
+  var r = DotenvLoad { pairs: [], keys: [], files, ignored: [] }
+  var no: DotenvNo[] = []
+  var order: string[] = []
+  for e in found { if !order.contains(e.key) { order.push(e.key) } }
+  for k in order {
+    for e in found {
+      if e.key != k { continue }
+      let why = dotenvRefusal(e, found, stored)
+      if why.1 == "" {
+        r.pairs.push((k, e.value))
+        r.keys.push(k)
+        break
+      }
+      var at = -1
+      for i in 0..no.len {
+        if no[i].why == why.1 { at = i }
+      }
+      if at < 0 {
+        no.push(DotenvNo { approve: why.0, why: why.1, keys: [], files: [] })
+        at = no.len - 1
+      }
+      if !no[at].keys.contains(k) { no[at].keys.push(k) }
+      if !no[at].files.contains(e.file) { no[at].files.push(e.file) }
+    }
+  }
+  // approval first: it is the one a reader must not miss
+  for first in [true, false] {
+    for n in no {
+      if n.approve == first { r.ignored.push("ignored {n.keys.join(", ")} in {n.files.join(" + ")}: {n.why}") }
+    }
+  }
+  r
+}
+
+fn isEnvKey(k: string): bool {
+  if k.len == 0 { return false }
+  for i in 0..k.len {
+    let c = k.byteAt(i)
+    let letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+    let ok = letter || (i > 0 && ((c >= 48 && c <= 57) || c == 46))
+    if !ok { return false }
+  }
+  true
+}
+
+fn isSpaceByte(c: int): bool => c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12
+
+/// the first `#` that follows whitespace (src/dotenv.ts rest.search(/\s#/)), or -1
+fn commentAt(rest: string): int {
+  for i in 1..rest.len {
+    if rest.byteAt(i) == 35 && isSpaceByte(rest.byteAt(i - 1)) { return i - 1 }
+  }
+  -1
+}
+
+fn clip40(s: string): string => if s.len > 40 { s.slice(0, 40) } else { s }
+
+/// KEY=VALUE pairs of one .env text; file names it in errors
+fn parseDotenv(text0: string, file: string): Result<(string, string)[], string> {
+  var text = text0
+  if text.startsWith("\u{FEFF}") { text = text.slice(3, text.len) }
+  var lines: string[] = []
+  for l in text.split("\n") { lines.push(if l.endsWith("\r") { l.slice(0, l.len - 1) } else { l }) }
+  var out: (string, string)[] = []
+  var seenK: string[] = []
+  var seenL: int[] = []
+  var i = 0
+  while i < lines.len {
+    let at = "{file}:{i + 1}"
+    var line = lines[i].trim()
+    if line == "" || line.startsWith("#") {
+      i += 1
+      continue
+    }
+    if line.startsWith("export ") { line = line.slice(7, line.len).trimStart() }
+    let eq = line.indexOf("=")
+    if eq < 0 { return Err("{at}: expected KEY=VALUE, found '{clip40(lines[i].trim())}'") }
+    let key = line.slice(0, eq).trim()
+    if !isEnvKey(key) { return Err("{at}: '{key}' is not a variable name (letters, digits, _ and ., not first a digit)") }
+    let before = seenK.indexOf(key)
+    if before >= 0 { return Err("{at}: {key} is set twice (first on line {seenL[before]}); keep one") }
+    seenK.push(key)
+    seenL.push(i + 1)
+    var rest = line.slice(eq + 1, line.len).trimStart()
+    var value = ""
+    let q = if rest.len > 0 { rest.byteAt(0) } else { 0 }
+    if q == 34 || q == 39 {
+      let qs = if q == 34 { "\"" } else { "'" }
+      var j = 1
+      var body = ""
+      while true {
+        if j >= rest.len {
+          if i + 1 >= lines.len { return Err("{at}: {qs}…{qs} is not closed") }
+          i += 1
+          rest = rest + "\n" + lines[i]
+          continue
+        }
+        let c = rest.byteAt(j)
+        if c == q { break }
+        if c == 92 && q == 34 && j + 1 < rest.len {
+          let e = rest.byteAt(j + 1)
+          body = body + (if e == 110 { "\n" } else if e == 114 { "\r" } else if e == 116 { "\t" } else if e == 34 { "\"" } else if e == 92 { "\\" } else { "\\" + rest.slice(j + 1, j + 2) })
+          j += 2
+          continue
+        }
+        body = body + rest.slice(j, j + 1)
+        j += 1
+      }
+      let after = rest.slice(j + 1, rest.len).trim()
+      if after != "" && !after.startsWith("#") { return Err("{at}: text after the closing {qs}: '{clip40(after)}'") }
+      value = body
+    } else {
+      let hash = if rest.startsWith("#") { 0 } else { commentAt(rest) }
+      value = (if hash >= 0 { rest.slice(0, hash) } else { rest }).trim()
+    }
+    out.push((key, value))
+    i += 1
+  }
+  Ok(out)
+}
+
+/// ./.env.local then ./.env: the pairs for keys the environment doesn't have (an empty variable counts as unset)
+/// and a project may set. stored: the names `tin secrets set --local` keeps.
+fn loadDotenv(stored: string[]): Result<DotenvLoad, string> {
+  var found: DotenvEntry[] = []
+  var files: string[] = []
+  for name in [".env.local", ".env"] {
+    if !exists(name) { continue }
+    let text = match readFile(name) {
+      Ok(t) => t
+      Err(e) => return Err("cannot read {name}: {e}")
+    }
+    files.push(name)
+    for kv in parseDotenv(text, name)? {
+      if env(kv.0) != "" { continue }
+      found.push(DotenvEntry { key: kv.0, value: kv.1, file: name })
+    }
+  }
+  Ok(judgeDotenv(found, files, stored))
+}
+
+/// the stderr lines: what was loaded, then each refusal; names only, never values; "" when nothing was read
+fn dotenvLine(r: DotenvLoad): string {
+  if r.files.len == 0 { return "" }
+  var shown = r.keys.slice(0, if r.keys.len < 6 { r.keys.len } else { 6 }).join(", ")
+  if r.keys.len > 6 { shown = shown + ", +{r.keys.len - 6} more" }
+  let s = if r.keys.len == 1 { "" } else { "s" }
+  let names = if r.keys.len > 0 { " ({shown})" } else { "" }
+  var out = "loaded {r.files.join(" + ")}: {r.keys.len} key{s}{names}\n"
+  for l in r.ignored { out += l + "\n" }
+  out
+}

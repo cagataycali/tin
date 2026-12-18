@@ -1,0 +1,54 @@
+---
+// ref/language (#value-semantics): values, not references. let b = a is a copy; addZero(&a) lends a for the call and
+// changes a alone; b keeps what it had. Each is freed when its scope ends, never shared.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion } from './motion'
+const m = motion('copies', 10)
+const copy = m.show([0.6, 2.0])
+const bRow = m.show([1.8, 2.6])
+const lend = { go: m.show([3.0, 4.0]), fn: m.show([3.8, 5.0]), back: m.show([4.8, 5.8]) }
+const zero = m.show([5.6, 8.8])
+const wide = { copy: m.travel([[52, 84], [52, 108]], 0.8, 1.8, 2.0), lend: m.travel([[244, 50], [340, 50]], 3.0, 3.9, 4.1), back: m.travel([[340, 50], [244, 50]], 4.8, 5.7, 5.9) }
+const narrow = { copy: m.travel([[52, 84], [52, 108]], 0.8, 1.8, 2.0), lend: m.travel([[240, 176], [240, 206]], 3.0, 3.9, 4.1), back: m.travel([[240, 206], [240, 176]], 4.8, 5.7, 5.9) }
+const cells = (x: number, y: number, vals: string[], on?: string) => vals.map((v, i) => ({ x: x + i * 44, y, v, on }))
+---
+<Figure id="copies" motion={m} title="A copy is its own value"
+  desc="a holds 1 and 2. let b = a makes b a copy of it. addZero is lent a for the call and adds 0 to it; when the call returns, a is 1, 2 and 0, and b still holds 1 and 2. Each is freed when its scope ends."
+  wide={[600, 196]} narrow={[340, 330]}>
+  <Fragment slot="wide">
+    <text class="c" x="2" y="54">a</text>
+    {cells(30, 30, ['1', '2']).map((c) => <Box x={c.x} y={c.y} w={40} h={36} r={8} title={c.v} code />)}
+    <Box x={118} y={30} w={40} h={36} r={8} title="0" code tone="ok" />
+    <rect class:list={['on', 'ok', zero]} x="118" y="30" width="40" height="36" rx="8" />
+    <text class="c" x="2" y="152">b</text>
+    {cells(30, 128, ['1', '2']).map((c) => <Box x={c.x} y={c.y} w={40} h={36} r={8} title={c.v} code on={bRow} />)}
+    <Arrow d="M52 66V124" head={[52, 126, 'd']} on={copy} />
+    <text class="c m" x="70" y="102">let b = a: a copy</text>
+    <Arrow d="M180 48H366" head={[366, 48, 'r']} on={lend.go} />
+    <Box x={368} y={20} w={220} h={56} title="addZero(&a)" code sub="lent a for the call" on={lend.fn} />
+    <text class="c ok" x="368" y="146">print → [1, 2, 0] [1, 2]</text>
+    <Token text="1 2" move={wide.copy} />
+    <Token text="&a" move={wide.lend} />
+    <Token text="1 2 0" tone="ok" move={wide.back} />
+  </Fragment>
+  <Fragment slot="narrow">
+    <text class="c" x="2" y="54">a</text>
+    {cells(30, 30, ['1', '2']).map((c) => <Box x={c.x} y={c.y} w={40} h={36} r={8} title={c.v} code />)}
+    <Box x={118} y={30} w={40} h={36} r={8} title="0" code tone="ok" />
+    <rect class:list={['on', 'ok', zero]} x="118" y="30" width="40" height="36" rx="8" />
+    <text class="c" x="2" y="152">b</text>
+    {cells(30, 128, ['1', '2']).map((c) => <Box x={c.x} y={c.y} w={40} h={36} r={8} title={c.v} code on={bRow} />)}
+    <Arrow d="M52 66V124" head={[52, 126, 'd']} on={copy} />
+    <text class="c m" x="70" y="102">let b = a: a copy</text>
+    <Arrow d="M158 48H240V226" head={[240, 228, 'd']} on={lend.go} />
+    <Box x={60} y={230} w={220} h={56} title="addZero(&a)" code sub="lent a for the call" on={lend.fn} />
+    <text class="c ok" x="60" y="316">[1, 2, 0] [1, 2]</text>
+    <Token text="1 2" move={narrow.copy} />
+    <Token text="&a" move={narrow.lend} />
+    <Token text="1 2 0" tone="ok" move={narrow.back} />
+  </Fragment>
+  No value is shared between two names, so changing one never changes another; each is freed at a known point.
+</Figure>

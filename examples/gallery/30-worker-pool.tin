@@ -1,0 +1,48 @@
+// Worker pool: thumbnail-style jobs split across 4 workers with structured concurrency (spawn, await). A job that
+// takes too long is stopped by its deadline (within) instead of holding the batch, and the results come back in
+// the order the jobs were given.
+
+type Job = { id: int, name: string, work: Duration }
+type Done = { id: int, worker: int, note: string }
+
+fn process(j: Job, worker: int): Done {
+  sleep(j.work)
+  Done { id: j.id, worker, note: "{j.name} resized" }
+}
+
+// One worker takes every 4th job, starting at its own index.
+fn worker(w: int, jobs: Job[]): Option<Done>[] {
+  var out: Option<Done>[] = []
+  var i = w
+  while i < jobs.len {
+    out.push(spawn process(jobs[i], w) |> within(200ms))
+    i += 4
+  }
+  out
+}
+
+fn main() {
+  let jobs = range(0, 10).map(i => Job { id: i, name: "photo-{i}.jpg", work: if i == 6 { 5s } else { 10ms * float(i % 3 + 1) } })
+  let t0 = now()
+  let crews = range(0, 4).map(w => spawn worker(w, jobs))
+  var results: Option<Done>[] = range(0, jobs.len).map(_ => None)
+  var timedOut: int[] = []
+  for w in 0..4 {
+    let mine = await crews[w]
+    for k in 0..mine.len {
+      let id = w + k * 4
+      match mine[k] {
+        Some(d) => results[id] = Some(d),
+        None => timedOut.push(id),
+      }
+    }
+  }
+  for r in results {
+    match r {
+      Some(d) => print("job {d.id} on worker {d.worker}: {d.note}"),
+      None => {},
+    }
+  }
+  print("timed out: {timedOut.map(i => jobs[i].name)}")
+  print("finished well under the slow job's 5s: {now() - t0 < 2s}")
+}

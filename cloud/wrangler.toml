@@ -1,0 +1,39 @@
+# tin.ad platform Worker. Deploy ONLY with cloud/deploy.sh (it refuses anything but a clean origin/main). Every resource is tin- prefixed.
+name = "tin-cloud"
+main = "worker.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+# No routes here on purpose: `wrangler deploy` would reconcile custom domains and drop every pooled
+# <name>.tin.ad. api.tin.ad and the pool are attached with `node cloud/pool.mjs` (Workers Custom Domains API).
+# Since 2026-11-16 the zone has a proxied `*` record and a Workers route `*.tin.ad/*` → tin-cloud (made with the API, not here,
+# and `wrangler deploy` keeps it: checked after three deploys). TIN_HOSTNAMES=wildcard is a Worker secret.
+
+[limits]
+# Agent requests mostly wait on the model; CPU is the runtime + the program. Keeps one request's bill small.
+cpu_ms = 1000
+
+# Requests per client IP per minute on tenant hosts (Workers Rate Limiting binding, included in the plan).
+[[ratelimits]]
+name = "IP_LIMIT"
+namespace_id = "8401"
+simple = { limit = 60, period = 60 }
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tin-cloud"
+database_id = "0ac1ff87-053e-4e23-b48a-d9ef3da08d27"
+
+[[kv_namespaces]]
+binding = "BUNDLES"
+id = "1d9551055b664b30b561307d5c16da82"
+
+# The package registry's archives (cloud/pkg-d1.ts): sha256/<hex>.tar, written once, never changed.
+[[r2_buckets]]
+binding = "PKGS"
+bucket_name = "tin-pkgs"
+
+[[worker_loaders]]
+binding = "LOADER"

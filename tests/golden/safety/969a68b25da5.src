@@ -1,0 +1,5 @@
+tool fn t(n: int, body: string): string => match writeFile("notes/{n}.md", body) { Ok(_) => "ok", Err(e) => e }
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

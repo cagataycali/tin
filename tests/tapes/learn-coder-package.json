@@ -1,0 +1,45 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "e210554d08cfdc66",
+   "agent": "Coder",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "55dfc643-4267-45a4-8cea-25d7e60989a3",
+      "name": "memoryList",
+      "input": {}
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 623,
+    "outputTokens": 15,
+    "streamed": true
+   }
+  },
+  {
+   "key": "587b3a14e9e3b1d4",
+   "agent": "Coder",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "No memories saved yet — the list is empty."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 656,
+    "outputTokens": 11,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [
+  "Which memories are saved? Use memoryList.",
+  null
+ ],
+ "random": []
+}

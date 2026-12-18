@@ -1,0 +1,31 @@
+// run: --yes
+/// Permanently delete a file.
+guarded tool fn deleteFile(path: string): string {
+  print("DELETING {path}")
+  "deleted {path}"
+}
+
+/// Tidy up.
+tool fn tidy(): string => match approve deleteFile("tmp") {
+  Ok(m) => m
+  Err(e) => e
+}
+
+agent Cleaner {
+  model: "mock"
+  tools: [tidy]
+}
+
+agent Direct {
+  model: "mock"
+  tools: [deleteFile]
+}
+
+fn main() {
+  match approve deleteFile("old.zip") {
+    Ok(msg) => print(msg)
+    Err(why) => print("not done: {why}")
+  }
+  print(Cleaner("tidy"))
+  print(Direct("deleteFile \"x\""))
+}

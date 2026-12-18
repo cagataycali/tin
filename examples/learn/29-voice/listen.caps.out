@@ -1,0 +1,15 @@
+voice agent FrontDesk
+  tools:           deskTime
+  can call freely: deskTime
+  needs approval:  nothing
+  capabilities:    model
+
+voice agent Spy
+  tools:           listen
+  can call freely: listen
+  needs approval:  nothing
+  capabilities:    model, mic
+
+tools
+  listen    free     mic
+  deskTime  free     pure

@@ -1,0 +1,492 @@
+// `tinc lsp`: a language server on stdin/stdout (src/lsp.ts). Every answer comes from compiler/analysis.tin, which runs
+// the real parser and checker. Documents are synced in full; positions are UTF-16. A program of several files
+// (`import "./x.tin"`) is joined the way the commands join it, so definitions in an imported file open that file.
+// Tin reads stdin by lines and a message's body ends without one, so each message is taken off stdin by a small sh
+// script that reads exactly its headers and its Content-Length bytes into a file (this process reads nothing else).
+
+import "./fmt.tin"
+import "./analysis.tin"
+
+/// a: the analysis of the text as it is; good: the newest one that parsed (hover and the outline survive a half-typed line)
+type LspDoc = { text: string, diags: Json[], path: string, joined: Joined, a: EdAnalysis, good: Option<EdAnalysis> }
+
+type Lsp = { docs: Map<string, LspDoc>, shutdown: bool }
+
+fn lspSend(msg: Json) {
+  let body = msg.stringify()
+  write("Content-Length: {body.len}\r\n\r\n" + body)
+}
+
+fn lspReply(msg: Json, result: Json) {
+  if msg.has("id") { lspSend(Obj([("jsonrpc", Str("2.0")), ("id", msg.field("id")), ("result", result)])) }
+}
+
+fn lspFail(msg: Json, code: int, why: string) {
+  if msg.has("id") { lspSend(Obj([("jsonrpc", Str("2.0")), ("id", msg.field("id")), ("error", Obj([("code", Num(float(code))), ("message", Str(why))]))])) }
+}
+
+/// fileURLToPath: the path of a file: URI, percent escapes decoded; anything else as it is.
+fn lspPath(uri: string): string {
+  if !uri.startsWith("file://") { return uri }
+  let rest = uri.slice(7, uri.len)
+  let slash = rest.indexOf("/")
+  if slash < 0 { return uri }
+  let p = rest.slice(slash, rest.len)
+  var out: int[] = []
+  var i = 0
+  while i < p.len {
+    let c = p.byteAt(i)
+    if c == 37 && i + 2 < p.len {
+      let hi = lspHex(p.byteAt(i + 1))
+      let lo = lspHex(p.byteAt(i + 2))
+      if hi >= 0 && lo >= 0 {
+        out.push(hi * 16 + lo)
+        i += 3
+        continue
+      }
+    }
+    out.push(c)
+    i += 1
+  }
+  bytesOf(out).text().or(p)
+}
+
+fn lspHex(c: int): int => if c >= 48 && c <= 57 { c - 48 } else if c >= 65 && c <= 70 { c - 55 } else if c >= 97 && c <= 102 { c - 87 } else { -1 }
+
+fn lspPos(line: int, character: int): Json => Obj([("line", Num(float(line))), ("character", Num(float(character)))])
+
+fn lspRange(a: Json, b: Json): Json => Obj([("start", a), ("end", b)])
+
+/// A compiler diagnostic as the protocol's (src/lsp.ts toLsp); `mine`: it is in this file.
+fn lspDiag(d: Json, mine: bool): Json {
+  let line = d.field("line").asInt().or(1)
+  let col = d.field("col").asInt().or(1)
+  let range = if mine { lspRange(lspPos(line - 1, col - 1), lspPos(d.field("endLine").asInt().or(line) - 1, max(d.field("endCol").asInt().or(col) - 1, col - 1))) } else { lspRange(lspPos(0, 0), lspPos(0, 0)) }
+  var message = (if mine { "" } else { "{absPath(d.field("file").asStr().or(""))}:{line}:{col}: " }) + d.field("message").asStr().or("")
+  for n in d.field("notes").items() { message += "\nnote: " + n.asStr().or("") }
+  var es = [("range", range), ("severity", Num(1.0)), ("source", Str("tin")), ("message", Str(message))]
+  if mine && d.has("fix") { es.push(("data", Obj([("fix", d.field("fix"))]))) }
+  Obj(es)
+}
+
+fn lspIsImport(line: string): bool => line.startsWith("import") && line.len > 6 && line.slice(6, line.len).trim().startsWith("\"")
+
+/// The program in this file with its imports joined in; an import that cannot be read is a diagnostic of its own, and
+/// the rest of the file is still checked.
+fn lspJoin(path: string, text: string): (Joined, Json[]) {
+  var before: Json[] = []
+  var j = Joined { src: text, segs: [], wide: false, hooks: noHooks(), testing: false, modes: noModes() }
+  var imports = false
+  for l in text.split("\n") { if lspIsImport(l) { imports = true } }
+  if !imports { return (j, before) }
+  match bundle(path, text) {
+    Ok(b) => { j = b }
+    Err(s) => {
+      let lines = text.split("\n")
+      var at = 0
+      for i in 0..lines.len {
+        if lspIsImport(lines[i]) {
+          at = i
+          break
+        }
+      }
+      let colon = s.msg.indexOf(": ")
+      let why = if colon >= 0 { s.msg.slice(colon + 2, s.msg.len) } else { s.msg }
+      before.push(Obj([("message", Str(why)), ("file", Str(path)), ("line", Num(float(at + 1))), ("col", Num(1.0)), ("endLine", Num(float(at + 1))), ("endCol", Num(float(units(lines[at], 0, lines[at].len) + 1))), ("notes", Arr([]))]))
+      j.src = join(map(lines, (l) => if lspIsImport(l) { " ".repeat(l.len) } else { l }), "\n")
+    }
+  }
+  (j, before)
+}
+
+fn lspLoad(st: inout Lsp, uri: string, text: string, version: Json) {
+  let path = lspPath(uri)
+  let r = lspJoin(path, text)
+  let a = analyze(r.0, path)
+  var diags = r.1
+  for d in a.diagnostics { diags.push(d) }
+  var good: Option<EdAnalysis> = None
+  if a.parsed { good = Some(a) } else {
+    match st.docs.get(uri) {
+      Some(prev) => { good = prev.good }
+      None => {}
+    }
+  }
+  var out: Json[] = []
+  for d in diags { out.push(lspDiag(d, d.field("file").asStr().or("") == path || r.0.segs.len == 0)) }
+  st.docs.set(uri, LspDoc { text, diags, path, joined: r.0, a, good })
+  var params = [("uri", Str(uri))]
+  if !version.isNull() { params.push(("version", version)) }
+  params.push(("diagnostics", Arr(out)))
+  lspSend(Obj([("jsonrpc", Str("2.0")), ("method", Str("textDocument/publishDiagnostics")), ("params", Obj(params))]))
+}
+
+/// The position of byte offset `at` of text.
+fn lspAt(text: string, at: int): Json {
+  let lc = lineCol(text, at)
+  lspPos(lc.line - 1, lc.col - 1)
+}
+
+fn lspSpan(text: string, s: int, e: int): Json => lspRange(lspAt(text, s), lspAt(text, e))
+
+/// The byte offset of a position, clamped to its line.
+fn lspOffset(text: string, p: Json): int {
+  let line = p.field("line").asInt().or(0)
+  let character = p.field("character").asInt().or(0)
+  let lines = text.split("\n")
+  let l = max(0, min(line, lines.len - 1))
+  var start = 0
+  for i in 0..l { start += lines[i].len + 1 }
+  start + fixOffset(lines[l], 1, character + 1)
+}
+
+/// pathToFileURL
+fn lspUri(path: string): string {
+  let hex = "0123456789ABCDEF"
+  var out = "file://"
+  var run = 0
+  for i in 0..path.len {
+    let c = path.byteAt(i)
+    if c <= 32 || c >= 127 || c == 34 || c == 35 || c == 37 || c == 60 || c == 62 || c == 63 || c == 96 || c == 123 || c == 125 || c == 91 || c == 93 || c == 94 || c == 124 || c == 92 {
+      if c == 91 || c == 93 || c == 94 || c == 124 { continue }
+      out += path.slice(run, i) + "%" + hex.slice(c / 16, c / 16 + 1) + hex.slice(c % 16, c % 16 + 1)
+      run = i + 1
+    }
+  }
+  out + path.slice(run, path.len)
+}
+
+/// A span of the joined source, in the file it belongs to: (uri, range).
+fn lspWhere(uri: string, doc: LspDoc, s: int, e: int): Option<(string, Json)> {
+  for g in doc.joined.segs {
+    if s >= g.start && s <= g.end {
+      if g.start == 0 { break }
+      let path = absPath(g.file)
+      return match readFile(path) {
+        Ok(text) => Some((lspUri(path), lspSpan(text, s - g.start, e - g.start)))
+        Err(_) => None
+      }
+    }
+  }
+  Some((uri, lspSpan(doc.text, s, e)))
+}
+
+fn lspLocation(l: (string, Json)): Json => Obj([("uri", Str(l.0)), ("range", l.1)])
+
+fn lspSymbolKind(kind: string): int => match kind {
+  "trait" => 11
+  "fn" => 12
+  "method" => 6
+  "tool" => 12
+  "type" => 23
+  "variant" => 22
+  "field" => 8
+  "const" => 14
+  "agent" => 5
+  "test" => 12
+  _ => 13
+}
+
+fn lspCompletionKind(kind: string): int => match kind {
+  "trait" => 8
+  "fn" => 3
+  "method" => 2
+  "tool" => 3
+  "type" => 22
+  "variant" => 20
+  "field" => 5
+  "const" => 21
+  "agent" => 7
+  "param" => 6
+  "let" => 6
+  "var" => 6
+  "test" => 3
+  "keyword" => 14
+  _ => 1
+}
+
+fn lspSymbol(uri: string, doc: LspDoc, a: EdAnalysis, i: int): Json {
+  let d = a.pool[i]
+  let loc = lspWhere(uri, doc, d.s, d.e)
+  var full = loc
+  if d.fs >= 0 { full = lspWhere(uri, doc, d.fs, d.fe) }
+  var es = [("name", Str(d.name)), ("detail", Str(d.sig)), ("kind", Num(float(lspSymbolKind(d.kind))))]
+  match full {
+    Some(f) => es.push(("range", f.1))
+    None => match loc {
+      Some(l) => es.push(("range", l.1))
+      None => {}
+    }
+  }
+  match loc {
+    Some(l) => es.push(("selectionRange", l.1))
+    None => {}
+  }
+  var kids: Json[] = []
+  for c in d.children { if a.pool[c].s >= 0 && a.pool[c].kind != "param" { kids.push(lspSymbol(uri, doc, a, c)) } }
+  es.push(("children", Arr(kids)))
+  Obj(es)
+}
+
+/// The requests about an open document that the analysis answers.
+fn lspAsk(msg: Json, method: string, uri: string, doc: LspDoc, params: Json) {
+  var a = doc.a
+  if !doc.a.parsed {
+    match doc.good {
+      Some(g) => { a = g }
+      None => {}
+    }
+  }
+  let off = if params.has("position") { lspOffset(doc.text, params.field("position")) } else { 0 }
+  if method == "textDocument/hover" {
+    match anHover(a, off) {
+      None => lspReply(msg, Null)
+      Some(h) => lspReply(msg, Obj([("contents", Obj([("kind", Str("markdown")), ("value", Str(h.markdown))])), ("range", lspSpan(doc.text, h.s, h.e))]))
+    }
+  } else if method == "textDocument/definition" {
+    let d = anDefinition(a, off)
+    var out = Null
+    if d >= 0 {
+      match lspWhere(uri, doc, a.pool[d].s, a.pool[d].e) {
+        Some(l) => { out = lspLocation(l) }
+        None => {}
+      }
+    }
+    lspReply(msg, out)
+  } else if method == "textDocument/references" {
+    let d = anDefinition(a, off)
+    let all = params.field("context").field("includeDeclaration").asBool().or(true)
+    var out: Json[] = []
+    for r in anReferences(a, off) {
+      if !all && d >= 0 && r.s == a.pool[d].s { continue }
+      match lspWhere(uri, doc, r.s, r.e) {
+        Some(l) => out.push(lspLocation(l))
+        None => {}
+      }
+    }
+    lspReply(msg, Arr(out))
+  } else if method == "textDocument/prepareRename" {
+    match anRename(a, off, "x") {
+      Err(why) => lspFail(msg, -32602, why)
+      Ok(spans) => {
+        var out = Null
+        for s in spans {
+          if off >= s.0 && off <= s.1 {
+            out = lspSpan(doc.text, s.0, s.1)
+            break
+          }
+        }
+        lspReply(msg, out)
+      }
+    }
+  } else if method == "textDocument/rename" {
+    let to = params.field("newName").asStr().or("")
+    match anRename(a, off, to) {
+      Err(why) => lspFail(msg, -32602, why)
+      Ok(spans) => {
+        var uris: string[] = []
+        var edits: Json[][] = []
+        for s in spans {
+          match lspWhere(uri, doc, s.0, s.1) {
+            Some(l) => {
+              var k = uris.indexOf(l.0)
+              if k < 0 {
+                k = uris.len
+                uris.push(l.0)
+                edits.push([])
+              }
+              var list = edits[k]
+              list.push(Obj([("range", l.1), ("newText", Str(to))]))
+              edits[k] = list
+            }
+            None => {}
+          }
+        }
+        var changes: (string, Json)[] = []
+        for k in 0..uris.len { changes.push((uris[k], Arr(edits[k]))) }
+        lspReply(msg, Obj([("changes", Obj(changes))]))
+      }
+    }
+  } else if method == "textDocument/completion" {
+    let src = doc.joined.src
+    let patched = anCompletionSource(src, off)
+    var base = a
+    if patched != src || !doc.a.parsed {
+      var jp = doc.joined
+      jp.src = patched
+      let b = analyze(jp, doc.path)
+      if b.parsed { base = b }
+    }
+    var items: Json[] = []
+    let found = anComplete(base, off, src)
+    for i in 0..found.len {
+      let c = found[i]
+      var es = [("label", Str(c.label)), ("kind", Num(float(lspCompletionKind(c.kind)))), ("detail", Str(c.detail))]
+      if c.doc != "" { es.push(("documentation", Obj([("kind", Str("markdown")), ("value", Str(c.doc))]))) }
+      es.push(("sortText", Str("{i}".padLeft(4, "0"))))
+      items.push(Obj(es))
+    }
+    lspReply(msg, Obj([("isIncomplete", Bool(false)), ("items", Arr(items))]))
+  } else if method == "textDocument/documentSymbol" {
+    var out: Json[] = []
+    for i in a.defs {
+      let d = a.pool[i]
+      if d.cs >= 0 || d.s < 0 { continue }
+      let here = match lspWhere(uri, doc, d.s, d.e) {
+        Some(l) => l.0
+        None => uri
+      }
+      if here == uri { out.push(lspSymbol(uri, doc, a, i)) }
+    }
+    lspReply(msg, Arr(out))
+  } else {
+    // semantic tokens: only this file's own names (an imported file's sit after it in the joined source)
+    var own = doc.text.len
+    for g in doc.joined.segs { if g.start == 0 { own = g.end } }
+    var data: Json[] = []
+    var line = 0
+    var col = 0
+    for t in anTokens(a) {
+      if t.e > own || t.e > doc.text.len { continue }
+      let p = lineCol(doc.text, t.s)
+      let end = lineCol(doc.text, t.e)
+      if end.line != p.line { continue }
+      let l = p.line - 1
+      let c = p.col - 1
+      for v in [l - line, if l == line { c - col } else { c }, units(doc.text, t.s, t.e), t.ty, t.mods] { data.push(Num(float(v))) }
+      line = l
+      col = c
+    }
+    lspReply(msg, Obj([("data", Arr(data))]))
+  }
+}
+
+fn lspActions(uri: string, doc: LspDoc, params: Json): Json {
+  var actions: Json[] = []
+  for d in params.field("context").field("diagnostics").items() {
+    var fix = d.field("data").field("fix")
+    if fix.isNull() {
+      let start = d.field("range").field("start")
+      for x in doc.diags {
+        if x.has("fix") && x.field("line").asInt().or(0) - 1 == start.field("line").asInt().or(-1) && x.field("col").asInt().or(0) - 1 == start.field("character").asInt().or(-1) {
+          fix = x.field("fix")
+          break
+        }
+      }
+    }
+    if fix.isNull() { continue }
+    let range = lspRange(lspPos(fix.field("line").asInt().or(1) - 1, fix.field("col").asInt().or(1) - 1), lspPos(fix.field("endLine").asInt().or(1) - 1, fix.field("endCol").asInt().or(1) - 1))
+    let label = fix.field("label").asStr().or("")
+    let guess = fix.field("placeholder").asStr().or("") != ""
+    let edit = Obj([("changes", Obj([(uri, Arr([Obj([("range", range), ("newText", fix.field("text"))])]))]))])
+    actions.push(Obj([("title", Str(if guess { "{label} (placeholder: check it)" } else { label })), ("kind", Str("quickfix")), ("diagnostics", Arr([d])), ("isPreferred", Bool(!guess)), ("edit", edit)]))
+  }
+  Arr(actions)
+}
+
+/// Handle one message; the exit status once the client has sent `exit`, else -1.
+fn lspHandle(st: inout Lsp, msg: Json): int {
+  let method = msg.field("method").asStr().or("")
+  if method == "" { return -1 }
+  if st.shutdown && method != "exit" {
+    lspFail(msg, -32600, "the server is shut down")
+    return -1
+  }
+  let params = msg.field("params")
+  let document = params.field("textDocument")
+  let uri = document.field("uri").asStr().or("")
+  if method == "initialize" {
+    let types = ["function", "method", "type", "interface", "enumMember", "property", "variable", "parameter", "tool", "agent"]
+    let modifiers = ["declaration", "readonly", "defaultLibrary", "guarded"]
+    let yes = Bool(true)
+    let caps = Obj([("positionEncoding", Str("utf-16")), ("textDocumentSync", Obj([("openClose", yes), ("change", Num(1.0))])), ("hoverProvider", yes), ("definitionProvider", yes), ("referencesProvider", yes), ("documentSymbolProvider", yes), ("documentFormattingProvider", yes), ("renameProvider", Obj([("prepareProvider", yes)])), ("completionProvider", Obj([("triggerCharacters", Arr([Str(".")]))])), ("codeActionProvider", Obj([("codeActionKinds", Arr([Str("quickfix")]))])), ("semanticTokensProvider", Obj([("legend", Obj([("tokenTypes", Arr(map(types, (t) => Str(t)))), ("tokenModifiers", Arr(map(modifiers, (t) => Str(t))))])), ("full", yes)]))])
+    lspReply(msg, Obj([("capabilities", caps), ("serverInfo", Obj([("name", Str("tin")), ("version", Str(VERSION))]))]))
+  } else if ["initialized", "$/cancelRequest", "$/setTrace", "workspace/didChangeConfiguration", "textDocument/didSave"].contains(method) {
+    return -1
+  } else if method == "shutdown" {
+    st.shutdown = true
+    lspReply(msg, Null)
+  } else if method == "exit" {
+    return if st.shutdown { 0 } else { 1 }
+  } else if method == "textDocument/didOpen" {
+    lspLoad(&st, uri, document.field("text").asStr().or(""), document.field("version"))
+  } else if method == "textDocument/didChange" {
+    let changes = params.field("contentChanges").items()
+    if changes.len > 0 { lspLoad(&st, uri, changes[changes.len - 1].field("text").asStr().or(""), document.field("version")) }
+  } else if method == "textDocument/didClose" {
+    st.docs.remove(uri)
+    lspSend(Obj([("jsonrpc", Str("2.0")), ("method", Str("textDocument/publishDiagnostics")), ("params", Obj([("uri", Str(uri)), ("diagnostics", Arr([]))]))]))
+  } else {
+    match st.docs.get(uri) {
+      None => if method.startsWith("textDocument/") { lspFail(msg, -32602, "not open: {uri}") } else { lspFail(msg, -32601, "unknown method {method}") }
+      Some(doc) => if method == "textDocument/formatting" {
+        match formatSource(doc.text) {
+          Err(e) => lspFail(msg, -32603, "tin fmt: {e.msg}")
+          Ok(after) => if after == doc.text {
+            lspReply(msg, Arr([]))
+          } else {
+            let lines = doc.text.split("\n")
+            let last = lines[lines.len - 1]
+            lspReply(msg, Arr([Obj([("range", lspRange(lspPos(0, 0), lspPos(lines.len - 1, units(last, 0, last.len)))), ("newText", Str(after))])]))
+          }
+        }
+      } else if method == "textDocument/codeAction" {
+        lspReply(msg, lspActions(uri, doc, params))
+      } else if ["textDocument/hover", "textDocument/definition", "textDocument/references", "textDocument/prepareRename", "textDocument/rename", "textDocument/completion", "textDocument/documentSymbol", "textDocument/semanticTokens/full"].contains(method) {
+        lspAsk(msg, method, uri, doc, params)
+      } else {
+        lspFail(msg, -32601, "unknown method {method}")
+      }
+    }
+  }
+  -1
+}
+
+/// Take the next message off stdin into `file`; fails at the end of input.
+fn lspFrame(): string => join([
+  "cr=$(printf '\\r'); len=",
+  "while IFS= read -r h; do",
+  "  h=$\{h%\"$cr\"}",
+  "  if [ -z \"$h\" ]; then if [ -n \"$len\" ]; then break; fi; continue; fi",
+  "  case $h in [Cc]ontent-[Ll]ength:*) len=$(printf %s \"$\{h#*:}\" | tr -cd 0-9) ;; esac",
+  "done",
+  "[ -n \"$len\" ] || exit 1",
+  ": > \"$1\"; got=0",
+  "while [ \"$got\" -lt \"$len\" ]; do",
+  "  dd bs=$((len - got)) count=1 >> \"$1\" 2>/dev/null",
+  "  now=$(($(wc -c < \"$1\")))",
+  "  [ \"$now\" -gt \"$got\" ] || exit 1",
+  "  got=$now",
+  "done",
+], "\n")
+
+fn cmdLsp(): int {
+  let base = if env("TMPDIR") != "" { env("TMPDIR") } else { "/tmp" }
+  let dir = match exec("mktemp", ["-d", base + "/tin-lsp.XXXXXX"]) {
+    Ok(x) => if x.status == 0 { x.stdout.trim() } else { "" }
+    Err(_) => ""
+  }
+  if dir == "" {
+    eprint("{me()} lsp: cannot make a temporary directory in {base}")
+    return 2
+  }
+  let file = dir + "/message.json"
+  var st = Lsp { docs: newMap(), shutdown: false }
+  var status = -1
+  while status < 0 {
+    let got = match command("sh", ["-c", lspFrame(), "sh", file]).runInherit() {
+      Ok(s) => s == 0
+      Err(_) => false
+    }
+    if !got {
+      status = if st.shutdown { 0 } else { 1 }
+      break
+    }
+    match parseJson(readFile(file).or("")) {
+      Ok(msg) => { status = lspHandle(&st, msg) }
+      Err(_) => lspSend(Obj([("jsonrpc", Str("2.0")), ("id", Null), ("error", Obj([("code", Num(-32700.0)), ("message", Str("parse error"))]))]))
+    }
+  }
+  removeAll(dir).or("")
+  status
+}

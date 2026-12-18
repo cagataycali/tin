@@ -1,0 +1,184 @@
+// Ollama's native chat API (/api/chat), streamed as one JSON object per line: the Tin version of
+// src/ollama-provider.ts. Local by default (http://localhost:11434); no key.
+
+/// How to reach Ollama.
+type OllamaOptions = {
+  /// http://host:port ("" = http://localhost:11434)
+  baseUrl: string,
+  /// for a hosted or proxied Ollama; sent as a bearer token
+  apiKey: string,
+  headers: (string, string)[],
+  retries: int,
+  retryDelay: Duration,
+  /// merged into options (temperature, num_ctx, ...): an object, or Null
+  options: Json,
+  /// Ollama's think flag (a bool or "low"/"medium"/"high"), or Null
+  think: Json,
+  /// keep_alive, e.g. "5m" ("" = not sent)
+  keepAlive: string,
+}
+
+fn ollamaOptions(): OllamaOptions => OllamaOptions {
+  baseUrl: "", apiKey: "", headers: [], retries: 2, retryDelay: 500ms, options: Null, think: Null, keepAlive: "",
+}
+
+/// The conversation in /api/chat's shape.
+fn ollamaMessages(system: string, messages: Json): Json[] {
+  var out: Json[] = []
+  var names: Map<string, string> = newMap()
+  if system.len > 0 { out.push(Obj([("role", Str("system")), ("content", Str(system))])) }
+  for m in messages.items() {
+    let blocks = m.field("content").items()
+    if m.field("role").asStr().or("") == "assistant" {
+      var text = ""
+      var calls: Json[] = []
+      for b in blocks {
+        let t = b.field("type").asStr().or("")
+        if t == "text" { text = text + b.field("text").asStr().or("") }
+        else if t == "tool_use" {
+          names[b.field("id").asStr().or("")] = b.field("name").asStr().or("")
+          let input = if b.field("input").isNull() { Obj([]) } else { b.field("input") }
+          calls.push(Obj([("function", Obj([("name", b.field("name")), ("arguments", input)]))]))
+        }
+      }
+      var msg = Obj([("role", Str("assistant")), ("content", Str(text))])
+      if calls.len > 0 { msg = msg.with("tool_calls", Arr(calls)) }
+      out.push(msg)
+      continue
+    }
+    var texts: string[] = []
+    for b in blocks {
+      let t = b.field("type").asStr().or("")
+      if t == "tool_result" {
+        let id = b.field("id").asStr().or("")
+        let body = b.field("text").asStr().or("")
+        out.push(Obj([("role", Str("tool")), ("tool_name", Str(names.getOr(id, ""))), ("content", Str(if b.field("isError").asBool().or(false) { errorText(body) } else { body }))]))
+      } else if t == "text" { texts.push(b.field("text").asStr().or("")) }
+    }
+    if texts.len > 0 { out.push(Obj([("role", Str("user")), ("content", Str(join(texts, "\n")))])) }
+  }
+  out
+}
+
+/// One streamed /api/chat call. The answer also carries generatedIds: the indices in content of
+/// tool calls whose id was made up here (ollama_<n>, counted from 1 per call).
+fn ollamaChat(o: OllamaOptions, req: Json, onText: (string) => void): Result<Json, ModelError> {
+  var base = if o.baseUrl.len > 0 { o.baseUrl } else { "http://localhost:11434" }
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  let url = base + "/api/chat"
+  let model = req.field("model").asStr().or("")
+  var opts = Obj([])
+  // no limit unless one was set: num_predict then is -1, until the model stops
+  if setLimit(req) > 0 { opts = opts.with("num_predict", req.field("maxTokens")) }
+  for kv in o.options.entries() { opts = opts.with(kv.0, kv.1) }
+  var body = Obj([("model", Str(model)), ("messages", Arr(ollamaMessages(req.field("system").asStr().or(""), req.field("messages")))), ("stream", Bool(true)), ("options", opts)])
+  if !o.think.isNull() { body = body.with("think", o.think) }
+  if o.keepAlive.len > 0 { body = body.with("keep_alive", Str(o.keepAlive)) }
+  let tools = req.field("tools").items()
+  if tools.len > 0 { body = body.with("tools", Arr(map(tools, (t) => __function_tool(t)))) }
+  var headers = [("content-type", "application/json")]
+  for h in o.headers { headers = setHeader(headers, h.0, h.1) }
+  if o.apiKey.len > 0 { headers = setHeader(headers, "authorization", "Bearer " + o.apiKey) }
+  textOnly(req, "ollama")?
+  let applied = ollamaApplyOptions(body, headers, reqOptions(req))?
+  body = applied.0
+  headers = applied.1
+  let res = match postJson(url, headers, body, "ollama", model, o.retries, o.retryDelay) {
+    Ok(r) => r,
+    Err(e) => {
+      if e.message.contains("could not reach") { return Err(ModelError { message: e.message + " — is Ollama running? Start it with `ollama serve`, or set OLLAMA_HOST", status: e.status }) }
+      if e.status == 404 { return Err(ModelError { message: "model call failed: ollama has no model '{model}' — pull it with `ollama pull {model}`", status: 404 }) }
+      return Err(e)
+    }
+  }
+  // the reply's pieces as they arrive, joined once at the end
+  var text: string[] = []
+  var finished = false
+  var reason = ""
+  var inputTokens = 0
+  var outputTokens = 0
+  var calls: Json[] = []
+  var generated: Json[] = []
+  var lines = sseReader(res)
+  while true {
+    let next = match __sse_line(&lines) {
+      Ok(n) => n,
+      Err(e) => {
+        res.close()
+        return Err(e)
+      }
+    }
+    let line = match next {
+      None => break,
+      Some(l) => l.trim(),
+    }
+    if line.len == 0 { continue }
+    let ev = match parseJson(line) {
+      Ok(v) => v,
+      Err(_) => continue,
+    }
+    match ev.field("error") {
+      Null => {},
+      Bool(false) => {},
+      Str(s) => if s.len > 0 {
+        res.close()
+        return Err(modelError("model call failed: ollama: {s}"))
+      },
+      other => {
+        res.close()
+        return Err(modelError("model call failed: ollama: {other.stringify()}"))
+      },
+    }
+    let m = ev.field("message")
+    match m.field("content") {
+      Str(s) => if s.len > 0 {
+        text.push(s)
+        onText(s)
+      },
+      _ => {}
+    }
+    for c in m.field("tool_calls").items() {
+      let f = c.field("function")
+      let name = f.field("name").asStr().or("")
+      let id = match c.field("id") {
+        Null => {
+          generated.push(jint(calls.len))
+          Str("ollama_{generated.len}")
+        },
+        v => v,
+      }
+      // arguments are an object, or (some models) the JSON of one as text
+      calls.push(match f.field("arguments") {
+        Str(s) => __model_call(id, Str(name), s),
+        Null => __model_call(id, Str(name), ""),
+        v => Obj([("type", Str("tool_use")), ("id", id), ("name", Str(name)), ("input", v)]),
+      })
+    }
+    if ev.field("done").asBool().or(false) {
+      finished = true
+      reason = ev.field("done_reason").asStr().or("")
+      inputTokens = ev.field("prompt_eval_count").asInt().or(0)
+      outputTokens = ev.field("eval_count").asInt().or(0)
+    }
+  }
+  // a stream that ends without done never finished: none of its calls count
+  if !finished { return Err(modelError("model call failed: the stream ended before the reply finished (no done message)")) }
+  var content: Json[] = []
+  var shift = 0
+  if text.len > 0 {
+    content.push(Obj([("type", Str("text")), ("text", Str(join(text, "")))]))
+    shift = 1
+  }
+  for c in calls { content.push(c) }
+  let at = shift
+  // cut at the output limit wins over "has tool calls": the calls may be half written, so none runs
+  let stop = if reason == "length" { "max_tokens" } else if calls.len > 0 { "tool_use" } else { "end" }
+  Ok(Obj([("content", Arr(content)), ("stop", Str(stop)), ("inputTokens", jint(inputTokens)), ("outputTokens", jint(outputTokens)), ("generatedIds", Arr(map(generated, (g) => jint(g.asInt().or(0) + at))))]))
+}
+
+/// A tool in Chat Completions' shape: {type: function, function: {name, description, parameters}}.
+fn __function_tool(t: Json): Json {
+  var f = Obj([("name", t.field("name"))])
+  if t.has("description") { f = f.with("description", t.field("description")) }
+  Obj([("type", Str("function")), ("function", f.with("parameters", t.field("schema")))])
+}

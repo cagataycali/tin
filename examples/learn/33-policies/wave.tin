@@ -1,0 +1,9 @@
+robot Arm = so101
+
+fn wave(o: Observation): Option<Pose> => Some(Pose { shoulder_pan: 0.5rad * sin(o.t / 1s * 2.0) })
+
+fn main() {
+  var arm = Arm()
+  let r = arm.run(wave, 5s, 50Hz)
+  print("{r.steps} steps, {r.holds} holds, stopped by {r.stoppedBy}")
+}

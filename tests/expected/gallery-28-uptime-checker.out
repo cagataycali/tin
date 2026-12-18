@@ -1,0 +1,9 @@
+  [http] GET https://shop.example.com/health -> 200
+  [http] GET https://api.example.com/v1/ping -> 503
+  [http] GET https://docs.example.com/ -> 200
+  [http] GET https://blog.example.com/ -> 301
+shop      up    200
+api       down  status 503, expected 200
+docs      up    200
+old-blog  down  status 301, expected 200
+2/4 up

@@ -1,0 +1,50 @@
+// The game itself, shared by ttt.tin (the robot plays it in MuJoCo) and ttt-server.tin (the agent as a web service):
+// the board's cells in the words agi.diy's policy was taught, the rules, and the agent that picks O's moves.
+
+type Cell =
+  | TopLeft | TopCenter | TopRight
+  | MiddleLeft | Center | MiddleRight
+  | BottomLeft | BottomCenter | BottomRight
+
+/// The words the policy was taught for a cell ("top left"), which are also the scene's cell names.
+fn Cell.words(c: Cell): string => match c {
+  TopLeft => "top left"
+  TopCenter => "top center"
+  TopRight => "top right"
+  MiddleLeft => "middle left"
+  Center => "center"
+  MiddleRight => "middle right"
+  BottomLeft => "bottom left"
+  BottomCenter => "bottom center"
+  BottomRight => "bottom right"
+}
+
+fn cells(): Cell[] => [TopLeft, TopCenter, TopRight, MiddleLeft, Center, MiddleRight, BottomLeft, BottomCenter, BottomRight]
+
+type Move = {
+  /// An empty cell
+  cell: Cell
+  /// Why this cell, in one short sentence
+  why: string
+}
+
+agent Player {
+  system: "You play O at tic-tac-toe. Win if you can; otherwise block a line X is about to finish; otherwise take the center, then a corner. Only ever choose an empty cell."
+}
+
+fn show(b: string[]): string {
+  let mark = (i: int) => if b[i] == "" { "." } else { b[i] }
+  "{mark(0)} {mark(1)} {mark(2)}\n{mark(3)} {mark(4)} {mark(5)}\n{mark(6)} {mark(7)} {mark(8)}"
+}
+
+fn winner(b: string[]): string {
+  for l in [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]] {
+    if b[l[0]] != "" && b[l[0]] == b[l[1]] && b[l[1]] == b[l[2]] { return b[l[0]] }
+  }
+  ""
+}
+
+fn empty(b: string[]): Cell[] => cells().filter(c => b[cells().indexOf(c)] == "")
+
+/// The words agi.diy's so101-ttt policy was taught for one move.
+fn task(mark: string, c: Cell): string => "pick up the {mark} piece and place it on the {c.words()} cell"

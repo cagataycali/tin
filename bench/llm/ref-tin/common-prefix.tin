@@ -1,0 +1,36 @@
+fn main() {
+  let text = match readFile("/dev/stdin") {
+    Ok(t) => t
+    Err(_) => ""
+  }
+  let lines = text.lines()
+  if lines.len == 0 {
+    print("")
+    return
+  }
+  let n = parseInt(lines[0].trim()).or(0)
+  var words: string[] = []
+  var i = 1
+  while i < lines.len && words.len < n {
+    words.push(lines[i].trim())
+    i += 1
+  }
+  if words.len == 0 {
+    print("")
+    return
+  }
+  var prefix = words[0].chars()
+  for w in words {
+    let cs = w.chars()
+    var k = 0
+    while k < prefix.len && k < cs.len && prefix[k] == cs[k] {
+      k += 1
+    }
+    var np: char[] = []
+    for j in 0..k {
+      np.push(prefix[j])
+    }
+    prefix = np
+  }
+  print(fromChars(prefix))
+}

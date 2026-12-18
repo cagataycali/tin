@@ -1,0 +1,3 @@
+fn encodeUri(s: string): string => s
+agent A { model: "mock" }
+fn main() { match http("GET", encodeUri(A("url?")), [], "".bytes()) { Ok(r) => print("{r.status}"), Err(e) => print(e) } }

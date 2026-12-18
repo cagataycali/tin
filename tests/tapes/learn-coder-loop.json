@@ -1,0 +1,64 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "4cb2b6acfca7918c",
+   "agent": "Coder",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "b5d45678-b95d-4538-8f03-9bc26f9ef9c4",
+      "name": "shell",
+      "input": {
+       "cmd": "echo hello"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 622,
+    "outputTokens": 27,
+    "streamed": true
+   }
+  },
+  {
+   "key": "56321f3b09fc1b84",
+   "agent": "Coder",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "hello"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 671,
+    "outputTokens": 2,
+    "streamed": true
+   }
+  },
+  {
+   "key": "3cae908cfae953bb",
+   "agent": "Coder",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "It printed:\n\n```\nhello\n```"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 683,
+    "outputTokens": 10,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [
+  "Print the word hello with the shell.",
+  "What did it print?",
+  null
+ ],
+ "random": []
+}

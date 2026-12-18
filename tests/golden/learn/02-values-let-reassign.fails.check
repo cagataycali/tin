@@ -1,0 +1,8 @@
+error: 'score' is immutable
+ --> let-reassign.fails.tin:3:3
+  |
+3 |   score = 11
+  |   ^^^^^
+  = note: declare it with `var score = ...` to allow reassignment: only the keyword changes, `let score` becomes `var score`
+  = fix: declare score with var
+[exit 1]

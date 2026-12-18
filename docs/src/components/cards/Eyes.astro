@@ -1,0 +1,30 @@
+---
+// The docs home's card "It watches and listens" (site/snippets/watch.tin, recorded): a clip and a question go to the
+// model as parts of one question; its answer comes back as text.
+import Figure from '../diagrams/Figure.astro'
+import Box from '../diagrams/Box.astro'
+import Token from '../diagrams/Token.astro'
+import Arrow from '../diagrams/Arrow.astro'
+import { motion } from '../diagrams/motion'
+const m = motion('build-eyes', 9)
+const clip = m.travel([[90, 42], [174, 42]], 0.5, 1.5, 1.7)
+const q = m.travel([[106, 78], [158, 78]], 1.1, 2.1, 2.3)
+const answer = m.travel([[188, 108], [188, 116]], 3.7, 4.2, 7.6)
+// a film strip: sprocket holes above and below, and the arm's two links drawn across the frame
+const holes = [0, 1, 2, 3].map((i) => 10 + i * 13)
+---
+<Figure id="build-eyes" motion={m} bare title="A model watches a clip"
+  desc="A video clip of the arm and a question go to the model together, as parts of one question. It watches the frames and answers in a sentence: the arm bends and straightens."
+  wide={[320, 132]}>
+  <Fragment slot="wide">
+    <text class="m mid" x="34" y="18">arm.mp4</text>
+    <rect class="b" x="4" y="26" width="60" height="68" rx="8" />
+    {holes.map((x) => <><rect class="ink-fill" x={x} y="31" width="6" height="6" rx="1.5" /><rect class="ink-fill" x={x} y="83" width="6" height="6" rx="1.5" /></>)}
+    <path class="ln" d="M16 72l12 -14l10 6l12 -16" />
+    <Arrow d="M64 60H198" head={[198, 60, 'r']} />
+    <Box x={200} y={26} w={116} h={68} title="Watcher" sub="gpt-6.3-astra" tone="agent" on={m.show([2.2, 4.0])} />
+    <Token text="clip" move={clip} />
+    <Token text="question" move={q} />
+    <Token text="it bends and straightens" tone="ok" move={answer} />
+  </Fragment>
+</Figure>

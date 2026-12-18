@@ -1,0 +1,464 @@
+// The OpenAI Responses API, streamed: the Tin version of src/openai-responses.ts. Stateless: every
+// call sends the whole conversation with store: false, so save/restore and tapes keep working.
+// Reasoning items come back encrypted and are sent back unchanged. Options: OpenAIOptions
+// (maxTokensField and streamUsage are not used).
+//
+// Media (gpt-6.3-astra):
+// - audio(bytes, type) goes inline as input_audio with a data URL. Raw PCM carries its rate in the media type,
+//   audio(pcm, "audio/pcm;rate=16000"): the rate travels with the part to every provider (it is the string Gemini
+//   Live uses too), and no second function is needed for one format.
+// - video(bytes, type) is uploaded through the Files API (purpose user_data, kept a day), becomes an
+//   input_video_reference the API reads with its own video_read tool (server mode), and the request gains that tool.
+//   videoFile(id) names an upload of your own. There is no video URL input. The API takes no function tools beside a
+//   video (measured: a 400, even with tool_choice none), and every later request still holds it, so a conversation
+//   with a video and an agent with tools (or a typed reply through the answer tool) is refused before any upload.
+// - The provider keeps no state, so an upload is remembered by the content's sha256 in the conversation: the reply's
+//   raw.uploads (sent back every turn, saved by A.save()) and req.uploads (what the host remembers across
+//   conversations; src/tin-models.ts). An id that no longer opens (expired, deleted, another project) shows as a
+//   failed read before any text; that video is uploaded again and the request sent once more.
+// - The API's own reads (video_metadata_call, video_read_call and their outputs, frames inline) are left out of
+//   raw: sent back each turn they would grow every request, and a tape would hold the frames. The video reference
+//   stays, so a later question reads it again.
+// - The upload's http call is written `match http("POST", url, headers, ...` like postJson's: a native recording
+//   keeps that call live and off the tape (compiler/taperun.tin).
+
+/// The media type without its parameters, lower case ("audio/pcm;rate=16000" → "audio/pcm").
+fn __media_base(mt: string): string => mt.split(";")[0].trim().lower()
+
+/// One parameter of a media type ("audio/pcm;rate=16000", "rate" → "16000"), or "".
+fn __media_param(mt: string, name: string): string {
+  let ps = mt.split(";")
+  for i in 1..ps.len {
+    let p = ps[i].trim()
+    let eq = p.indexOf("=")
+    if eq > 0 && p.slice(0, eq).trim().lower() == name { return p.slice(eq + 1, p.len).trim() }
+  }
+  ""
+}
+
+/// An audio part as input_audio: a data URL, with the format a raw PCM recording needs.
+fn __responses_audio(src: Json): Result<Json, ModelError> {
+  let mt = src.field("media_type").asStr().or("audio/wav")
+  let base = __media_base(mt)
+  let item = Obj([("type", Str("input_audio")), ("audio_url", Str("data:{base};base64,{src.field("data").asStr().or("")}"))])
+  if base != "audio/pcm" { return Ok(item) }
+  let rate = match parseInt(__media_param(mt, "rate")) {
+    Some(n) => n,
+    None => return Err(modelError("raw PCM needs its sample rate: audio(samples, \"audio/pcm;rate=16000\") (mono, 16-bit little-endian, 8000 to 48000 Hz)")),
+  }
+  if rate < 8000 || rate > 48000 { return Err(modelError("raw PCM at {rate} Hz: the OpenAI Responses API takes 8000 to 48000 Hz")) }
+  Ok(item.with("format", Obj([("type", Str("audio/pcm")), ("sample_rate", jint(rate))])))
+}
+
+/// What a video part is remembered by: the sha256 of its base64 text.
+fn __video_key(data: string): string => sha256(data.bytes()).hex()
+
+/// A video reference the API reads itself (server mode).
+fn __video_ref(fileId: string): Json => Obj([("type", Str("input_video_reference")), ("execution", Str("server")), ("file_id", Str(fileId))])
+
+// a message part (src/prelude.ts image, imageUrl, imageFile, pdf, pdfUrl, document, documentChunks, documentFile,
+// audio, video, videoFile) as a Responses input content item; files: the uploaded videos by content key
+fn __responses_part(block: Json, files: Map<string, string>): Result<Json, ModelError> {
+  let t = block.field("type").asStr().or("")
+  let src = block.field("source")
+  let st = src.field("type").asStr().or("")
+  if t == "audio" && st == "base64" { return __responses_audio(src) }
+  if t == "video" {
+    if st == "base64" { return Ok(__video_ref(files.getOr(__video_key(src.field("data").asStr().or("")), ""))) }
+    if st == "file" { return Ok(__video_ref(src.field("file_id").asStr().or(""))) }
+    if st == "url" { return Err(modelError("the OpenAI Responses API takes no video URL: download the clip and pass video(bytes, \"video/mp4\"), or upload it yourself and pass videoFile(id)")) }
+  }
+  if t == "image" {
+    if st == "base64" { return Ok(Obj([("type", Str("input_image")), ("image_url", Str("data:{src.field("media_type").asStr().or("image/png")};base64,{src.field("data").asStr().or("")}"))])) }
+    if st == "url" { return Ok(Obj([("type", Str("input_image")), ("image_url", src.field("url"))])) }
+    if st == "file" { return Ok(Obj([("type", Str("input_image")), ("file_id", src.field("file_id"))])) }
+  }
+  if t == "document" {
+    if st == "base64" { return Ok(Obj([("type", Str("input_file")), ("filename", Str("document.pdf")), ("file_data", Str("data:{src.field("media_type").asStr().or("application/pdf")};base64,{src.field("data").asStr().or("")}"))])) }
+    if st == "url" { return Ok(Obj([("type", Str("input_file")), ("file_url", src.field("url"))])) }
+    if st == "file" { return Ok(Obj([("type", Str("input_file")), ("file_id", src.field("file_id"))])) }
+    if st == "text" { return Ok(Obj([("type", Str("input_text")), ("text", src.field("data"))])) }
+    if st == "content" { return Ok(Obj([("type", Str("input_text")), ("text", Str(join(map(src.field("content").items(), (c) => c.field("text").asStr().or("")), "\n")))])) }
+  }
+  Err(modelError("the OpenAI Responses API takes image, document, audio and video parts, not a {t.replace("_", " ")} part"))
+}
+
+/// The video parts given as bytes, once each: (content key, base64 data, media type).
+fn __responses_videos(messages: Json): (string, string, string)[] {
+  var out: (string, string, string)[] = []
+  var seen: string[] = []
+  for m in messages.items() {
+    for b in m.field("content").items() {
+      let blk = b.field("block")
+      if b.field("type").asStr().or("") != "part" || blk.field("type").asStr().or("") != "video" || blk.field("source").field("type").asStr().or("") != "base64" { continue }
+      let data = blk.field("source").field("data").asStr().or("")
+      let key = __video_key(data)
+      if seen.contains(key) { continue }
+      seen.push(key)
+      out.push((key, data, blk.field("source").field("media_type").asStr().or("video/mp4")))
+    }
+  }
+  out
+}
+
+/// Does the conversation show the model a video (bytes or a file id)?
+fn __responses_has_video(messages: Json): bool =>
+  any(messages.items(), (m) => any(m.field("content").items(), (b) => b.field("type").asStr().or("") == "part" && b.field("block").field("type").asStr().or("") == "video"))
+
+/// The videos uploaded before, by content key: what the host remembers (req.uploads), then what this conversation's
+/// earlier replies carried (raw.uploads); a later one wins.
+fn __responses_known(req: Json): Map<string, string> {
+  var known: Map<string, string> = newMap()
+  for kv in req.field("uploads").entries() { match kv.1.asStr() { Some(id) => { known[kv.0] = id }, None => {} } }
+  for m in req.field("messages").items() {
+    if m.field("role").asStr().or("") != "assistant" { continue }
+    for kv in m.field("raw").field("uploads").entries() { match kv.1.asStr() { Some(id) => { known[kv.0] = id }, None => {} } }
+  }
+  known
+}
+
+// the file name an upload is sent under (the API reads the format from it): video/mp4 → video.mp4
+fn __video_name(mt: string): string {
+  let base = __media_base(mt)
+  let sub = if base.contains("/") { base.split("/")[1] } else { "mp4" }
+  let ext = if sub == "quicktime" { "mov" } else if sub == "x-matroska" { "mkv" } else if sub == "x-msvideo" { "avi" } else if sub.len > 0 { sub } else { "mp4" }
+  "video.{ext}"
+}
+
+// one multipart/form-data text field
+fn __form_field(boundary: string, name: string, value: string): string => "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+
+/// Upload one video with the Files API (purpose user_data, expiring a day after): its file id.
+fn __responses_upload(o: OpenAIOptions, url: string, base: (string, string)[], key: string, data: string, mediaType: string): Result<string, ModelError> {
+  let video = match base64Bytes(data) {
+    Ok(b) => b,
+    Err(e) => return Err(modelError("a video part is not valid base64 ({e})")),
+  }
+  // the content's own hash cannot occur in it
+  let boundary = "tin-video-{key.slice(0, 32)}"
+  let head = __form_field(boundary, "purpose", "user_data") + __form_field(boundary, "expires_after[anchor]", "created_at") + __form_field(boundary, "expires_after[seconds]", "86400")
+    + "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{__video_name(mediaType)}\"\r\nContent-Type: {__media_base(mediaType)}\r\n\r\n"
+  let body = head.bytes().concat(video).concat("\r\n--{boundary}--\r\n".bytes())
+  let headers = putHeader(base, "content-type", "multipart/form-data; boundary={boundary}")
+  var attempt = 0
+  while true {
+    match http("POST", url, headers, body) {
+      Ok(res) => {
+        let text = res.text().or("")
+        if res.status >= 200 && res.status < 300 {
+          match parseJson(text).or(Null).field("id").asStr() {
+            Some(id) => if id.len > 0 { return Ok(id) },
+            None => {}
+          }
+          return Err(modelError("model call failed: {o.label} gave no file id for the uploaded video ({__cut(text, 200)})"))
+        }
+        let quota = res.status == 429 && __is_quota(text)
+        if !(res.status == 429 || res.status >= 500) || quota || attempt >= o.retries {
+          let hint = if res.status == 401 || res.status == 403 { " — check your API key" } else { "" }
+          return Err(ModelError { message: "model call failed: {o.label} refused the video upload ({res.status}): {__cut(errorDetail(text), 300)}{hint}", status: res.status })
+        }
+      }
+      Err(e) => {
+        if attempt >= o.retries { return Err(modelError("model call failed: could not reach {o.label} at {url} ({e})")) }
+      }
+    }
+    sleep(o.retryDelay * float(1.shl(attempt)))
+    attempt += 1
+  }
+  Err(modelError("unreachable"))
+}
+
+/// The conversation as Responses input items. files: the uploaded videos by content key.
+fn responsesInput(messages: Json, files: Map<string, string>): Result<Json[], ModelError> {
+  var out: Json[] = []
+  for m in messages.items() {
+    let blocks = m.field("content").items()
+    if m.field("role").asStr().or("") == "assistant" {
+      // a turn this provider produced goes back exactly as it came (reasoning items included)
+      match m.field("raw").field("responses") {
+        Arr(items) => {
+          for it in items { out.push(it) }
+          continue
+        }
+        _ => {}
+      }
+      var text = ""
+      for b in blocks { if b.field("type").asStr().or("") == "text" { text = text + b.field("text").asStr().or("") } }
+      if text.len > 0 { out.push(Obj([("role", Str("assistant")), ("content", Str(text))])) }
+      for b in blocks {
+        if b.field("type").asStr().or("") == "tool_use" {
+          let input = if b.field("input").isNull() { Obj([]) } else { b.field("input") }
+          out.push(Obj([("type", Str("function_call")), ("call_id", b.field("id")), ("name", b.field("name")), ("arguments", Str(input.stringify()))]))
+        }
+      }
+      continue
+    }
+    // a question with parts (image, imageUrl, pdf, document, ...): its content in order
+    if any(blocks, (b) => b.field("type").asStr().or("") == "part") {
+      var parts: Json[] = []
+      for b in blocks {
+        let t = b.field("type").asStr().or("")
+        if t == "text" { parts.push(Obj([("type", Str("input_text")), ("text", b.field("text"))])) }
+        else if t == "part" { parts.push(__responses_part(b.field("block"), files)?) }
+      }
+      for b in blocks {
+        if b.field("type").asStr().or("") == "tool_result" {
+          let body = b.field("text").asStr().or("")
+          out.push(Obj([("type", Str("function_call_output")), ("call_id", b.field("id")), ("output", Str(if b.field("isError").asBool().or(false) { errorText(body) } else { body }))]))
+        }
+      }
+      out.push(Obj([("role", Str("user")), ("content", Arr(parts))]))
+      continue
+    }
+    var texts: string[] = []
+    for b in blocks {
+      let t = b.field("type").asStr().or("")
+      if t == "tool_result" {
+        let body = b.field("text").asStr().or("")
+        out.push(Obj([("type", Str("function_call_output")), ("call_id", b.field("id")), ("output", Str(if b.field("isError").asBool().or(false) { errorText(body) } else { body }))]))
+      } else if t == "text" { texts.push(b.field("text").asStr().or("")) }
+    }
+    if texts.len > 0 { out.push(Obj([("role", Str("user")), ("content", Arr([Obj([("type", Str("input_text")), ("text", Str(join(texts, "\n")))])]))])) }
+  }
+  Ok(out)
+}
+
+// an output item as it goes back: the id and status of a stored item mean nothing with
+// store: false, so they are dropped (a reasoning item keeps its id, moved to the end)
+fn __responses_raw(it: Json): Json {
+  let fs = filter(it.entries(), (kv) => kv.0 != "id" && kv.0 != "status")
+  var out = Obj(fs)
+  // arguments that are not JSON (the call was answered with an error) go back as an empty object
+  if it.field("type").asStr().or("") == "function_call" && __model_call(Null, Null, it.field("arguments").asStr().or("")).has("invalid") { out = out.with("arguments", Str("\{}")) }
+  if it.field("type").asStr().or("") == "reasoning" && it.has("id") && !it.field("id").isNull() { out = out.with("id", it.field("id")) }
+  out
+}
+
+fn __responses_items(items: Json[], final: Json, onText: (string) => void, replay: bool): Result<Json, ModelError> {
+  var content: Json[] = []
+  var refusal = ""
+  // reasoningSummary: the summaries the reasoning items carry (A.lastReply().extra.reasoning_summary)
+  var summary: Json[] = []
+  // built-in tools: web search citations (url_citation annotations) and generated images (base64, as sent)
+  var citations: Json[] = []
+  var images: Json[] = []
+  for it in items {
+    let t = it.field("type").asStr().or("")
+    if t == "image_generation_call" {
+      match it.field("result").asStr() { Some(r) => if r.len > 0 { images.push(Str(r)) }, None => {} }
+    }
+    if t == "reasoning" {
+      for part in it.field("summary").items() { match part.field("text").asStr() { Some(x) => if x.len > 0 { summary.push(Str(x)) }, None => {} } }
+    }
+    if t == "message" {
+      for part in it.field("content").items() {
+        let pt = part.field("type").asStr().or("")
+        let text = part.field("text").asStr().or("")
+        for a in part.field("annotations").items() { citations.push(a) }
+        if pt == "output_text" && text.len > 0 {
+          content.push(Obj([("type", Str("text")), ("text", Str(text))]))
+          if replay { onText(text) }
+        } else if pt == "refusal" { refusal = refusal + part.field("refusal").asStr().or("") }
+      }
+    } else if t == "function_call" {
+      let id = if it.has("call_id") && !it.field("call_id").isNull() { it.field("call_id") } else { it.field("id") }
+      content.push(__model_call(id, it.field("name"), it.field("arguments").asStr().or("")))
+    }
+  }
+  let reason = final.field("incomplete_details").field("reason").asStr().or("")
+  var stop = if any(content, (b) => b.field("type").asStr().or("") == "tool_use") { "tool_use" } else { "end" }
+  var detail = ""
+  // an incomplete response was cut, whatever the reason: its calls may be half written, so none runs
+  if final.field("status").asStr().or("") == "incomplete" { stop = "max_tokens" }
+  if refusal.len > 0 || reason == "content_filter" {
+    stop = "refusal"
+    detail = if refusal.len > 0 { refusal } else { "content filter" }
+  }
+  // the API's own video reads stay out (their outputs hold the frames): a later turn reads the video again
+  let kept = filter(items, (it) => !it.field("type").asStr().or("").startsWith("video_"))
+  var out = Obj([("content", Arr(content)), ("raw", Obj([("responses", Arr(map(kept, (it) => __responses_raw(it))))])), ("stop", Str(stop))])
+  if detail.len > 0 { out = out.with("detail", Str(detail)) }
+  var extra = Obj([])
+  if summary.len > 0 { extra = extra.with("reasoning_summary", Arr(summary)) }
+  if images.len > 0 { extra = extra.with("images", Arr(images)) }
+  if extra.entries().len > 0 { out = out.with("extra", extra) }
+  if citations.len > 0 { out = out.with("citations", Arr(citations)) }
+  // what the API said about this reply (A.lastReply(), telemetry)
+  match final.field("id").asStr() { Some(id) => if id.len > 0 { out = out.with("responseId", Str(id)) }, None => {} }
+  match final.field("model").asStr() { Some(m) => if m.len > 0 { out = out.with("responseModel", Str(m)) }, None => {} }
+  // the API's own stop: completed, or why the response is incomplete (max_output_tokens, content_filter)
+  let status = if reason.len > 0 { reason } else { final.field("status").asStr().or("") }
+  if status.len > 0 { out = out.with("stopReason", Str(status)) }
+  let u = final.field("usage")
+  if u.entries().len > 0 {
+    out = out.with("usage", u)
+    out = out.with("cacheReadTokens", jint(u.field("input_tokens_details").field("cached_tokens").asInt().or(0)))
+    match u.field("output_tokens_details").field("reasoning_tokens").asInt() { Some(n) => { out = out.with("reasoningTokens", jint(n)) }, None => {} }
+  }
+  Ok(out.with("inputTokens", jint(u.field("input_tokens").asInt().or(0))).with("outputTokens", jint(u.field("output_tokens").asInt().or(0))))
+}
+
+/// One streamed Responses call. req and the answer are in the JSON shape of src/models.ts.
+fn responsesChat(o: OpenAIOptions, req: Json, onText: (string) => void): Result<Json, ModelError> {
+  var base = if o.baseUrl.len > 0 { o.baseUrl } else { "https://api.openai.com/v1" }
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  let url = if base.endsWith("/responses") { base } else { base + "/responses" }
+  let official = base.startsWith("https://api.openai.com") && (base.len == 22 || !__alnum(base.byteAt(22)))
+  let needsKey = if o.needsKey.len > 0 { o.needsKey == "yes" } else { official }
+  if needsKey && o.apiKey.len == 0 {
+    return Err(modelError(if o.noKey.len > 0 { o.noKey } else { "no model key: set OPENAI_API_KEY (or OPENAI_BASE_URL for a server that needs none), or run offline with `model: \"mock\"`" }))
+  }
+  var headers = [("content-type", "application/json"), ("accept", "text/event-stream")]
+  for h in o.headers { headers.push(h) }
+  if o.apiKey.len > 0 { headers.push(("authorization", "Bearer " + o.apiKey)) }
+  let tools = req.field("tools").items()
+  if tools.len > 0 && __responses_has_video(req.field("messages")) {
+    let names = join(map(tools, (t) => t.field("name").asStr().or("")), ", ")
+    let typed = if any(tools, (t) => t.field("name").asStr().or("") == "answer") { "; a typed reply needs output: json there" } else { "" }
+    return Err(modelError("the OpenAI Responses API reads a video with its own tool and takes no tools of the program beside it (this request has {names}): ask about the video with an agent that has no tools{typed}"))
+  }
+  // videos given as bytes: each uploaded once (the Files API sits next to /responses)
+  let videos = __responses_videos(req.field("messages"))
+  var files = __responses_known(req)
+  var fresh: string[] = []
+  let filesUrl = url.slice(0, url.len - 10) + "/files"
+  let uploadHeaders = withOptionHeaders(filter(headers, (h) => h.0 != "content-type" && h.0 != "accept"), reqOptions(req).field("headers"))
+  for v in videos {
+    if files.has(v.0) { continue }
+    files[v.0] = __responses_upload(o, filesUrl, uploadHeaders, v.0, v.1, v.2)?
+    fresh.push(v.0)
+  }
+  // ids from before that this call did not upload: one that no longer opens is uploaded again, once
+  var reused: string[] = []
+  for v in videos { if !fresh.contains(v.0) { reused.push(files.at(v.0)) } }
+  var answer = __responses_once(o, url, headers, req, files, reused, onText)?
+  match answer.field("stale").asStr() {
+    Some(_) => {
+      for v in videos {
+        if fresh.contains(v.0) { continue }
+        files[v.0] = __responses_upload(o, filesUrl, uploadHeaders, v.0, v.1, v.2)?
+      }
+      answer = __responses_once(o, url, headers, req, files, [], onText)?
+    }
+    None => {}
+  }
+  if videos.len == 0 { return Ok(answer) }
+  // the uploads this conversation used go back with the reply (raw.uploads), so the next turn sends none again
+  var used = Obj([])
+  for v in videos { used = used.with(v.0, Str(files.at(v.0))) }
+  Ok(answer.with("raw", answer.field("raw").with("uploads", used)))
+}
+
+/// One request. Ok({stale: id}) instead of a reply when a reused upload (one of reused) no longer opens and no
+/// text has streamed yet.
+fn __responses_once(o: OpenAIOptions, url: string, base: (string, string)[], req: Json, files: Map<string, string>, reused: string[], onText: (string) => void): Result<Json, ModelError> {
+  let model = req.field("model").asStr().or("")
+  var body = Obj([
+    ("model", Str(model)),
+    ("input", Arr(responsesInput(req.field("messages"), files)?)),
+    ("stream", Bool(true)),
+    ("store", Bool(false)),
+    ("include", Arr([Str("reasoning.encrypted_content")])),
+  ])
+  if setLimit(req) > 0 { body = body.with("max_output_tokens", req.field("maxTokens")) }
+  for kv in o.params.entries() { body = body.with(kv.0, kv.1) }
+  let system = req.field("system").asStr().or("")
+  if system.len > 0 { body = body.with("instructions", Str(system)) }
+  let tools = req.field("tools").items()
+  if tools.len > 0 {
+    var all = o.params.field("tools").items()
+    for t in tools {
+      var spec = Obj([("type", Str("function")), ("name", t.field("name"))])
+      if t.has("description") { spec = spec.with("description", t.field("description")) }
+      all.push(spec.with("parameters", t.field("schema")))
+    }
+    body = body.with("tools", Arr(all))
+  }
+  // a video is read by the API's own tool (server mode): the request carries it whenever the conversation has one
+  if __responses_has_video(req.field("messages")) && !any(body.field("tools").items(), (t) => t.field("type").asStr().or("") == "video_read") {
+    var all = body.field("tools").items()
+    all.push(Obj([("type", Str("video_read")), ("execution", Str("server"))]))
+    body = body.with("tools", Arr(all))
+  }
+  // typed replies through structured outputs (output: json): the schema the agent loop sends as req.outputSchema
+  if !req.field("outputSchema").isNull() {
+    body = body.with("text", body.field("text").with("format", Obj([("type", Str("json_schema")), ("name", Str("answer")), ("schema", req.field("outputSchema")), ("strict", Bool(true))])))
+  }
+  let applied = responsesApplyOptions(body, base, reqOptions(req), o.label)?
+  body = applied.0
+  let headers = applied.1
+  let res = postWithLimit(url, headers, body, "max_output_tokens", req, o.label, model, o.retries, o.retryDelay)?
+
+  var done: Json[] = []
+  var final = Null
+  var finished = false
+  var streamed = false
+  // the file each of the API's video reads opened, by call id
+  var reads: Map<string, string> = newMap()
+  var sse = sseReader(res)
+  while true {
+    let next = match sse.next() {
+      Ok(n) => n,
+      Err(e) => {
+        res.close()
+        return Err(e)
+      }
+    }
+    let ev = match next {
+      None => break,
+      Some(e) => e,
+    }
+    if ev.data == "[DONE]" {
+      res.close()
+      break
+    }
+    let j = match parseJson(ev.data) {
+      Ok(v) => v,
+      Err(_) => continue,
+    }
+    let type_ = j.field("type").asStr().or(ev.event)
+    if type_ == "response.output_text.delta" {
+      match j.field("delta") {
+        Str(d) => {
+          if d.len > 0 { streamed = true }
+          onText(d)
+        }
+        _ => {}
+      }
+    } else if type_ == "response.output_item.done" && !j.field("item").isNull() {
+      let item = j.field("item")
+      let it = item.field("type").asStr().or("")
+      let call = item.field("call_id").asStr().or("")
+      if it == "video_metadata_call" || it == "video_read_call" { reads[call] = item.field("file_id").asStr().or("") }
+      // a read that answered with an error text instead of the video: an upload from before that is gone
+      if (it == "video_metadata_call_output" || it == "video_read_call_output") && !streamed && reused.contains(reads.getOr(call, "")) {
+        match item.field("output") {
+          Str(_) => {
+            res.close()
+            return Ok(Obj([("stale", Str(reads.getOr(call, "")))]))
+          }
+          _ => {}
+        }
+      }
+      let i = j.field("output_index").asInt().or(done.len)
+      while done.len <= i { done.push(Null) }
+      done[i] = item
+    } else if type_ == "response.completed" || type_ == "response.incomplete" {
+      final = if j.field("response").isNull() { Obj([]) } else { j.field("response") }
+      finished = true
+      res.close()
+      break
+    } else if type_ == "response.failed" {
+      res.close()
+      return Err(modelError("model call failed: {o.label}: {j.field("response").field("error").field("message").asStr().or("the response failed")}"))
+    } else if type_ == "error" {
+      res.close()
+      let m = match j.field("message") { Str(s) => s, _ => match j.field("error").field("message") { Str(s) => s, _ => errorDetail(ev.data) } }
+      return Err(modelError("model call failed: {o.label}: {m}"))
+    }
+  }
+  if !finished { return Err(modelError("model call failed: {o.label}: the stream ended before the response was complete")) }
+  let output = final.field("output").items()
+  let items = if output.len > 0 { output } else { filter(done, (it) => !it.isNull()) }
+  __responses_items(items, final, onText, !streamed)
+}

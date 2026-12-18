@@ -1,0 +1,68 @@
+---
+// A Tin snippet that the real compiler checks while the docs are built.
+// If a snippet stops compiling, or stops failing the way the page says it
+// does, the build fails. So the reference cannot drift from the language.
+//
+//   <Tin code={`print(1 + 1)`} />                 statements: wrapped in fn main, run, output shown
+//   <Tin program code={`fn main() { ... }`} />    a whole program
+//   <Tin fails code={`let x: int = "a"`} />       must be rejected; the compiler's message is shown
+//   <Tin check ... />                             compiled but not run
+//   <Tin with={`type P = { x: int }`} ... />      extra declarations, compiled but not shown
+//   <Tin program code={`import "std/password"…`} /> a program importing a std module: joined as the CLI does
+//                                                 (src/modules.ts bundle) and shown without the Try button
+import { compile, CompileError } from '../../../src/compiler.ts'
+import { describeError, instantiate } from '../../../src/runtime.ts'
+import { highlight } from '../lib/highlight'
+import { bundle } from '../../../src/modules.ts'
+import { standInModels } from '../../../src/stand-in.ts'
+
+interface Props { code: string; program?: boolean; fails?: boolean; check?: boolean; with?: string; panics?: boolean }
+const { code, program, fails, check, panics } = Astro.props
+const text = code.replace(/^\n+/, '').trimEnd()
+const full = (Astro.props.with ? Astro.props.with + '\n' : '') + (program ? text : `fn main() {\n${text}\n}`)
+
+// a program that imports a std module is joined first, as tin run does
+const usesStd = /^import "std\//m.test(full)
+const joined = usesStd ? bundle('snippet.tin', full) : undefined
+
+let output: string | undefined
+// a Tin model is answered by the mock while the docs are built; the output then says so
+let mock = false
+let error: string | undefined
+try {
+  const { wasm } = joined ? compile(joined.src, 'snippet.tin', { segments: joined.segments }) : compile(full, 'snippet.tin')
+  if (fails) throw new Error(`docs: this snippet was expected to be rejected, but it compiles:\n${text}`)
+  if (!check) {
+    let out = ''
+    const instance = await instantiate(wasm, { write: (t) => (out += t), models: standInModels(() => (mock = true)) })
+    try {
+      await instance.run()
+      if (panics) throw new Error(`docs: this snippet was expected to panic, but it ran:\n${text}`)
+    } catch (e) {
+      if (!panics || String((e as Error).message).startsWith('docs:')) throw new Error(`docs: snippet failed at run time: ${describeError(e)}\n${text}`)
+      out += `panic: ${describeError(e)}\n`
+    }
+    output = out.trimEnd()
+  }
+} catch (e) {
+  if (!(e instanceof CompileError)) throw e
+  if (!fails) throw new Error(`docs: snippet does not compile:\n${e.message}\n--- snippet ---\n${text}`)
+  // show the message the way the CLI prints it, minus the wrapper line numbers
+  const offset = (Astro.props.with ? Astro.props.with.split('\n').length : 0) + (program ? 0 : 1)
+  error = e.message
+    .split('\n')
+    .map((line) => line.replace(/^(\s*)(\d+)( \|)/, (_, sp, n, bar) => `${sp}${String(Number(n) - offset).padStart(String(n).length)}${bar}`).replace(/snippet\.tin:(\d+)/, (_, n) => `main.tin:${Number(n) - offset}`))
+    .join('\n')
+}
+// it ran and a model (the mock) answered: it can run in the page (voice needs a microphone: the playground only)
+const answers = output !== undefined && !usesStd && !/\bvoice\s+agent\b/.test(full) && (mock || /\bmodel:\s*"mock"/.test(full))
+---
+<figure class="tin" data-tin-play={usesStd ? undefined : true} data-tin-run={answers ? true : undefined}>
+  {answers && <figcaption />}
+  <pre class="code" tabindex="0"><code set:html={highlight(text)} /></pre>
+  {(mock || answers) && <p class="out-label">mock output</p>}
+  {output !== undefined && output !== '' && <pre tabindex="0" class="out"><code>{output}</code></pre>}
+  {answers && <span class="learn-status" role="status"></span>}
+  {error && <pre tabindex="0" class="out err"><code>{error}</code></pre>}
+  {!usesStd && <script type="text/plain" data-tin-src set:html={full.replace(/<\//g, '<\\/') + '\n'} />}
+</figure>

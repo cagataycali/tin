@@ -1,0 +1,1088 @@
+// Agents without JavaScript (WASI, native), in Tin: the per-program part of src/wasi-agents.ts agentsSource —
+// tool specs (runtime.ts schemaOf), JSON decoders and encoders for the program's types, tool dispatch, typed
+// answers — written as Tin source from the checker's meta, followed by the fixed part (compiler/nojs-data.tin).
+// The text is the same as src/wasi-agents.ts makes, so the compiled module is the same.
+
+import "./nojs-data.tin"
+
+/// What the generator works from: meta.types / tools / agents as the checker writes them (JSON text), the reply
+/// types, and each type id's name as Tin writes it.
+type NoJsMeta = { types: Json[], tools: Json[], agents: Json[], askTypes: int[], tryTypes: int[], decodeTypes: int[], typeNames: string[], imports: string[], externs: Json[] }
+
+type NoJsGen = { meta: NoJsMeta, dec: Map<int, string>, enc: Map<int, string>, fns: string[], err: string, helpers: string[] }
+
+/// JSON.stringify(s) with `{` escaped, as a Tin string literal (src/wasi-agents.ts q)
+fn njQ(s: string): string => jsonStr(s).replace("\{", "\\\{")
+
+/// no character a Tin string literal from njQ might not say as JSON.parse read it (src/wasi-agents.ts jsonExpr plain)
+fn njPlain(t: string): bool {
+  for c in t.chars() {
+    let n = int(c)
+    if n <= 8 || n == 11 || n == 12 || (n >= 14 && n <= 31) || n == 127 || n == 8232 || n == 8233 || (n >= 55296 && n <= 57343) { return false }
+  }
+  true
+}
+
+fn njIndexKey(k: string): bool {
+  if k.len == 0 { return false }
+  if k == "0" { return true }
+  var first = true
+  for c in k.chars() {
+    if !(c >= '0' && c <= '9') || (first && c == '0') { return false }
+    first = false
+  }
+  true
+}
+
+/// A Json value as a Tin expression that builds it (src/wasi-agents.ts jsonExpr), or None
+fn njJsonExpr(v: Json): Option<string> {
+  match v {
+    Null => Some("Null"),
+    Bool(b) => Some(if b { "Bool(true)" } else { "Bool(false)" }),
+    Num(x) => if x == floor(x) && x > -2147483648.0 && x < 2147483648.0 { Some("Num({int(x)}.0)") } else { None },
+    Str(t) => if njPlain(t) { Some("Str(" + njQ(t) + ")") } else { None },
+    Arr(xs) => {
+      var parts: string[] = []
+      for x in xs {
+        match njJsonExpr(x) {
+          Some(e) => parts.push(e)
+          None => return None
+        }
+      }
+      Some("Arr([" + join(parts, ", ") + "])")
+    }
+    Obj(fs) => {
+      var parts: string[] = []
+      for kv in fs {
+        if njIndexKey(kv.0) || !njPlain(kv.0) { return None }
+        match njJsonExpr(kv.1) {
+          Some(e) => parts.push("(" + njQ(kv.0) + ", " + e + ")")
+          None => return None
+        }
+      }
+      Some("Obj([" + join(parts, ", ") + "])")
+    }
+  }
+}
+
+/// a spec list as a Json[] expression: built, or parsed where njJsonExpr can't say it
+fn njSpecsExpr(text: string): string {
+  match njJsonExpr(parseJson(text).or(Null)) {
+    Some(e) => if e.startsWith("Arr(") { e.slice(4, e.len - 1) } else { "parseJson(" + njQ(text) + ").or(Arr([])).items()" }
+    None => "parseJson(" + njQ(text) + ").or(Arr([])).items()"
+  }
+}
+
+fn njK(t: Json): string => t.field("k").asStr().or("")
+fn njInt(j: Json): int => int(j.asNum().or(0.0))
+fn njStr(j: Json, k: string): string => j.field(k).asStr().or("")
+
+fn njFields(t: Json): Json[] => t.field("fields").items()
+
+// ── runtime.ts schemaOf ──
+
+fn njProps(g: NoJsGen, fields: Json[], active: int[]): ((string, OJ)[], OJ[]) {
+  var properties: (string, OJ)[] = []
+  var required: OJ[] = []
+  for f in fields {
+    let name = njStr(f, "name")
+    if name.startsWith("__") { continue }
+    let fid = njInt(f.field("type"))
+    let ft = g.meta.types[fid]
+    let optional = njK(ft) == "enum" && njStr(ft, "base") == "Option"
+    let schema = njSchema(g, fid, active)
+    let doc = njStr(f, "doc")
+    properties.push((name, if doc != "" { njWith(schema, "description", OJStr(doc)) } else { schema }))
+    if !optional { required.push(OJStr(name)) }
+  }
+  (properties, required)
+}
+
+/// `{ ...o, key: v }`
+fn njWith(o: OJ, key: string, v: OJ): OJ => match o {
+  OJObj(es) => {
+    var out = es
+    out.push((key, v))
+    ojObj(out)
+  }
+  _ => o
+}
+
+fn njSchema(g: NoJsGen, id: int, active: int[]): OJ {
+  let t = g.meta.types[id]
+  if active.contains(id) { return OJObj([]) }
+  var next = active
+  next.push(id)
+  let k = njK(t)
+  let ty = (s: string) => ("type", OJStr(s))
+  if k == "int" { return ojObj([ty("integer")]) }
+  if k == "i64" { return ojObj([ty("string"), ("pattern", OJStr("^-?[0-9]+$")), ("description", OJStr("A 64-bit integer, written as a decimal string"))]) }
+  if k == "float" { return ojObj([ty("number")]) }
+  if k == "duration" { return ojObj([ty("number"), ("description", OJStr("A duration in milliseconds"))]) }
+  if k == "frequency" { return ojObj([ty("number"), ("description", OJStr("A frequency in hertz"))]) }
+  if k == "angle" { return ojObj([ty("number"), ("description", OJStr("An angle in radians"))]) }
+  if k == "bool" { return ojObj([ty("boolean")]) }
+  if k == "char" { return ojObj([ty("string"), ("minLength", OJNum(1.0)), ("maxLength", OJNum(2.0)), ("description", OJStr("One character"))]) }
+  if k == "string" { return ojObj([ty("string")]) }
+  if k == "void" { return ojObj([ty("null")]) }
+  if k == "array" { return ojObj([ty("array"), ("items", njSchema(g, njInt(t.field("elem")), next))]) }
+  let doc = njStr(t, "doc")
+  if k == "struct" {
+    let std = njStr(t, "std")
+    if std == "map" {
+      var kt = -1
+      var vt = -1
+      for f in njFields(t) {
+        if njStr(f, "name") == "__keys" { kt = njInt(g.meta.types[njInt(f.field("type"))].field("elem")) }
+        if njStr(f, "name") == "__vals" { vt = njInt(g.meta.types[njInt(f.field("type"))].field("elem")) }
+      }
+      if njK(g.meta.types[kt]) == "string" { return ojObj([ty("object"), ("additionalProperties", njSchema(g, vt, next))]) }
+      return ojObj([ty("array"), ("items", ojObj([ty("array"), ("prefixItems", OJArr([njSchema(g, kt, next), njSchema(g, vt, next)])), ("minItems", OJNum(2.0)), ("maxItems", OJNum(2.0))]))])
+    }
+    if std == "set" {
+      let inner = g.meta.types[njInt(njFields(t)[0].field("type"))]
+      var kt = -1
+      for f in njFields(inner) {
+        if njStr(f, "name") == "__keys" { kt = njInt(g.meta.types[njInt(f.field("type"))].field("elem")) }
+      }
+      return ojObj([ty("array"), ("items", njSchema(g, kt, next)), ("uniqueItems", OJBool(true))])
+    }
+    let pr = njProps(g, njFields(t), next)
+    var es: (string, OJ)[] = [ty("object")]
+    if doc != "" { es.push(("description", OJStr(doc))) }
+    es.push(("properties", ojObj(pr.0)))
+    es.push(("required", OJArr(pr.1)))
+    es.push(("additionalProperties", OJBool(false)))
+    return ojObj(es)
+  }
+  // enum
+  let vs = t.field("variants").items()
+  // a Json value is any JSON, as it is: no shape asked for
+  if njStr(t, "base") == "Json" { return ojObj([("description", OJStr("Any JSON value"))]) }
+  if njStr(t, "base") == "Option" { return njSchema(g, njInt(njFields(vs[0])[0].field("type")), next) }
+  var plain = true
+  for v in vs {
+    if njFields(v).len > 0 { plain = false }
+  }
+  if plain {
+    var names: OJ[] = []
+    for v in vs { names.push(OJStr(njStr(v, "name"))) }
+    var es: (string, OJ)[] = [ty("string"), ("enum", OJArr(names))]
+    if doc != "" { es.push(("description", OJStr(doc))) }
+    return ojObj(es)
+  }
+  var any: OJ[] = []
+  for v in vs {
+    let pr = njProps(g, njFields(v), next)
+    var props: (string, OJ)[] = [("type", ojObj([ty("string"), ("enum", OJArr([OJStr(njStr(v, "name"))]))]))]
+    for p in pr.0 { props.push(p) }
+    var req = [OJStr("type")]
+    for r in pr.1 { req.push(r) }
+    any.push(ojObj([ty("object"), ("properties", ojObj(props)), ("required", OJArr(req)), ("additionalProperties", OJBool(false))]))
+  }
+  var es: (string, OJ)[] = []
+  if doc != "" { es.push(("description", OJStr(doc))) }
+  es.push(("anyOf", OJArr(any)))
+  ojObj(es)
+}
+
+// ── decoders and encoders ──
+
+fn njBad(want: string): string => "Err(\"\{path}: expected " + njEsc(want) + ", got \{j.stringify()}\")"
+
+fn njEsc(s: string): string => s.replace("\"", "\\\"")
+
+// a fixed helper, once, where the first decoder that needs it is generated (src/wasi-agents.ts helper)
+fn njHelper(g: inout NoJsGen, name: string, src: string) {
+  if !g.helpers.contains(name) {
+    g.helpers.push(name)
+    g.fns.push(src)
+  }
+}
+
+// a Map's (or a Set's inner Map's) key and value type ids (src/wasi-agents.ts stdKV)
+fn njStdKV(g: NoJsGen, t: Json): (int, int) {
+  let m = if njStr(t, "std") == "set" { g.meta.types[njInt(njFields(t)[0].field("type"))] } else { t }
+  var kt = -1
+  var vt = -1
+  for f in njFields(m) {
+    if njStr(f, "name") == "__keys" { kt = njInt(g.meta.types[njInt(f.field("type"))].field("elem")) }
+    if njStr(f, "name") == "__vals" { vt = njInt(g.meta.types[njInt(f.field("type"))].field("elem")) }
+  }
+  (kt, vt)
+}
+
+// what runtime.ts fromJS says it expected for a value of type id (src/wasi-agents.ts wantOf)
+fn njWant(g: NoJsGen, id: int): string {
+  let t = g.meta.types[id]
+  let k = njK(t)
+  if k == "int" { return "an integer" }
+  if k == "i64" { return "a 64-bit integer as a decimal string" }
+  if k == "float" || k == "duration" || k == "frequency" || k == "angle" { return "a number" }
+  if k == "bool" { return "true or false" }
+  if k == "char" { return "one character" }
+  if k == "string" { return "a string" }
+  if k == "array" { return "an array" }
+  if k == "struct" {
+    let std = njStr(t, "std")
+    if std == "set" { return "an array (" + njStr(t, "name") + ")" }
+    if std == "map" && njK(g.meta.types[njStdKV(g, t).0]) != "string" { return "a list of [key, value] pairs (" + njStr(t, "name") + ")" }
+    return "an object (" + njStr(t, "name") + ")"
+  }
+  if k == "enum" {
+    if njStr(t, "base") == "Json" { return "any JSON value" }
+    var names: string[] = []
+    var plain = true
+    for v in t.field("variants").items() {
+      names.push(njStr(v, "name"))
+      if njFields(v).len > 0 { plain = false }
+    }
+    var units: string[] = []
+    for v in t.field("variants").items() {
+      if njFields(v).len == 0 { units.push(njStr(v, "name")) }
+    }
+    return if plain { "one of " + join(names, ", ") } else { "an object whose \"type\" is one of " + join(names, ", ") + (if units.len > 0 { " (or the name alone for " + join(units, ", ") + ")" } else { "" }) }
+  }
+  k
+}
+
+// a key that is not there at all: fromJS says "is missing" (src/wasi-agents.ts absent)
+fn njAbsent(g: NoJsGen, obj: string, name: string, ty: int, path: string, pad: string, forTool: bool): string {
+  let t = g.meta.types[ty]
+  if njStr(t, "base") == "Option" || njK(t) == "void" { return "" }
+  let m = "\"" + path + " is missing (expected " + njEsc(njWant(g, ty)) + ")\""
+  let fail = if forTool { "(\"Error: \" + " + m + ", true)" } else { "Err(" + m + ")" }
+  pad + "if !" + obj + ".has(" + njQ(name) + ") \{ return " + fail + " }\n"
+}
+
+/// `  if site == <id> { return <bits> }` for each agent with grants that name things (src/wasi-agents.ts __tin_site_grants)
+fn njSiteGrants(meta: NoJsMeta): string[] {
+  var out: string[] = []
+  for a in meta.agents {
+    if a.has("grants") {
+      let id = njInt(a.field("id"))
+      let bits = njInt(a.field("grants"))
+      if bits != 0 { out.push("  if site == {id} \{ return {bits} }") }
+    }
+  }
+  out
+}
+
+// the fields of a struct or an enum variant (src/wasi-agents.ts fieldLets)
+fn njFieldLets(g: inout NoJsGen, fs: Json[], pad: string, strict: bool): string {
+  njHelper(&g, "fields", njFieldsHelper())
+  var names: string[] = []
+  var opt: string[] = []
+  for f in fs {
+    names.push(njQ(njStr(f, "name")))
+    opt.push(if njStr(g.meta.types[njInt(f.field("type"))], "base") == "Option" { "true" } else { "false" })
+  }
+  var out = [pad + "match __tin_fields(j, path, [" + join(names, ", ") + "], [" + join(opt, ", ") + "]) \{ Ok(_) => \{}, Err(e) => return Err(e) }"]
+  for f in fs {
+    let fname = njStr(f, "name")
+    let ty = njInt(f.field("type"))
+    let a = njAbsent(g, "j", fname, ty, "\{path}." + fname, pad, false)
+    let d = njDecoder(&g, ty, strict)
+    out.push(a + pad + "let f_" + fname + " = match " + d + "(j.field(" + njQ(fname) + "), \"\{path}." + fname + "\") \{\n" + pad + "  Ok(v) => v,\n" + pad + "  Err(e) => return Err(e),\n" + pad + "}")
+  }
+  join(out, "\n")
+}
+
+/// strict: data for fromJson (no numbers from strings, no strings from numbers); else as fromJS reads a model's answer
+fn njDecoder(g: inout NoJsGen, id: int, strict: bool): string {
+  let key = if strict { -1 - id } else { id }
+  match g.dec.get(key) {
+    Some(n) => return n
+    None => {}
+  }
+  let name = if strict { "__tin_ds{id}" } else { "__tin_d{id}" }
+  g.dec.set(key, name)
+  let t = g.meta.types[id]
+  let T = g.meta.typeNames[id]
+  let k = njK(t)
+  // a Json value holds any JSON as it is (runtime.ts fromJS)
+  if k == "enum" && njStr(t, "base") == "Json" {
+    g.fns.push("fn " + name + "(j: Json, path: string): Result<Json, string> => Ok(j)\n")
+    return name
+  }
+  var body = ""
+  if k == "int" {
+    let fit = (x: string) => "if " + x + " > 2147483647.0 || " + x + " < -2147483648.0 \{ " + njBad("a 32-bit integer") + " } else \{ Ok(int(" + x + ")) }"
+    body = "match j \{\n  Num(x) => if x != floor(x) \{ " + njBad("an integer") + " } else \{ " + fit("x") + " },\n" + (if strict { "" } else { "  Str(s) => if !__tin_numtext(s, true) \{ " + njBad("an integer") + " } else \{ match parseFloat(s.trim()) \{ Some(x) => " + fit("x") + ", None => " + njBad("an integer") + " } },\n" }) + "  _ => " + njBad("an integer") + ",\n}"
+    njHelper(&g, "numtext", njNumtextHelper())
+  } else if k == "float" || k == "duration" || k == "frequency" || k == "angle" {
+    let unit = if k == "float" { "" } else if k == "duration" { " * 1ms" } else if k == "angle" { " * 1rad" } else { " * 1Hz" }
+    body = "match j \{\n  Num(x) => Ok(x" + unit + "),\n" + (if strict { "" } else { "  Str(s) => if !__tin_numtext(s, false) \{ " + njBad("a number") + " } else \{ match parseFloat(s.trim()) \{ Some(x) => Ok(x" + unit + "), None => " + njBad("a number") + " } },\n" }) + "  _ => " + njBad("a number") + ",\n}"
+    njHelper(&g, "numtext", njNumtextHelper())
+  } else if k == "i64" {
+    body = "match j \{\n  Str(s) => match __tin_i64(s.trim()) \{\n    Ok(n) => Ok(n),\n    Err(k) => if k == 2 \{ " + njBad("a 64-bit integer") + " } else \{ " + njBad("a 64-bit integer as a decimal string") + " },\n  },\n  Num(x) => if x == floor(x) && abs(x) <= 9007199254740991.0 \{ Ok(i64(x)) } else \{ " + njBad("a 64-bit integer as a decimal string") + " },\n  _ => " + njBad("a 64-bit integer as a decimal string") + ",\n}"
+    njHelper(&g, "i64", njI64Helper())
+  } else if k == "bool" {
+    body = "match j \{\n  Bool(b) => Ok(b),\n" + (if strict { "" } else { "  Str(s) => if s == \"true\" \{ Ok(true) } else if s == \"false\" \{ Ok(false) } else \{ " + njBad("true or false") + " },\n" }) + "  _ => " + njBad("true or false") + ",\n}"
+  } else if k == "char" {
+    body = "match j \{\n  Str(s) => \{\n    let cs = s.chars()\n    if cs.len == 1 \{ Ok(cs[0]) } else \{ " + njBad("one character") + " }\n  }\n  _ => " + njBad("one character") + ",\n}"
+  } else if k == "string" {
+    body = "match j \{\n  Str(s) => Ok(s),\n" + (if strict { "" } else { "  Num(_) => Ok(j.stringify()),\n  Bool(_) => Ok(j.stringify()),\n" }) + "  _ => " + njBad("a string") + ",\n}"
+  } else if k == "array" {
+    let elem = njInt(t.field("elem"))
+    let e = njDecoder(&g, elem, strict)
+    body = "\{\n  var out: " + g.meta.typeNames[elem] + "[] = []\n  match j \{\n    Arr(xs) => \{\n      for i in 0..xs.len \{\n        match " + e + "(xs[i], \"\{path}[\{i}]\") \{\n          Ok(v) => out.push(v),\n          Err(e) => return Err(e),\n        }\n      }\n      Ok(out)\n    }\n    _ => " + njBad("an array") + ",\n  }\n}"
+  } else if k == "enum" {
+    let vs = t.field("variants").items()
+    var plain = true
+    for v in vs {
+      if njFields(v).len > 0 { plain = false }
+    }
+    let base = njStr(t, "base")
+    if base != "Option" && plain {
+      var names: string[] = []
+      var ifs: string[] = []
+      for v in vs {
+        let vn = njStr(v, "name")
+        names.push(vn)
+        ifs.push("    if s == " + njQ(vn) + " \{ return Ok(" + vn + ") }")
+      }
+      let want = "one of " + join(names, ", ")
+      body = "match j \{\n  Str(s) => \{\n" + join(ifs, "\n") + "\n    " + njBad(want) + "\n  }\n  _ => " + njBad(want) + ",\n}"
+    } else if base != "Option" {
+      var arms: string[] = []
+      for v in vs {
+        let vn = njStr(v, "name")
+        let fs = filter(njFields(v), (f) => !njStr(f, "name").startsWith("__"))
+        if fs.len == 0 {
+          arms.push("  if tag == " + njQ(vn) + " \{ return Ok(" + vn + ") }")
+          continue
+        }
+        let lets = njFieldLets(&g, fs, "    ", strict)
+        let vals = map(fs, (f) => "f_" + njStr(f, "name"))
+        let make = if v.field("positional").asBool().or(false) { vn + "(" + join(vals, ", ") + ")" } else { vn + " \{ " + join(map(fs, (f) => njStr(f, "name") + ": f_" + njStr(f, "name")), ", ") + " }" }
+        arms.push("  if tag == " + njQ(vn) + " \{\n" + lets + "\n    return Ok(" + make + ")\n  }")
+      }
+      // a variant without fields may also be its name alone, as fromJS reads it
+      var units: string[] = []
+      for v in vs {
+        if filter(njFields(v), (f) => !njStr(f, "name").startsWith("__")).len == 0 { units.push("s == " + njQ(njStr(v, "name"))) }
+      }
+      let named = if units.len > 0 { "Str(s) => if " + join(units, " || ") + " \{ s } else \{ \"\" }, " } else { "" }
+      body = "\{\n  let tag = match j \{ Obj(_) => j.field(\"type\").asStr().or(\"\"), " + named + "_ => \"\" }\n" + join(arms, "\n") + "\n  " + njBad(njWant(g, id)) + "\n}"
+    } else {
+      var inner = -1
+      for v in vs {
+        if inner < 0 && njFields(v).len > 0 { inner = njInt(njFields(v)[0].field("type")) }
+      }
+      body = "match j \{\n  Null => Ok(None),\n  _ => match " + njDecoder(&g, inner, strict) + "(j, path) \{\n    Ok(v) => Ok(Some(v)),\n    Err(e) => Err(e),\n  },\n}"
+    }
+  } else if k == "struct" {
+    if njStr(t, "std") != "" {
+      let kv = njStdKV(g, t)
+      let kt = kv.0
+      let vt = kv.1
+      let set = njStr(t, "std") == "set"
+      let read = if set {
+        "match j \{\n    Arr(xs) => \{ for x in xs \{ __tin_entry(&rk, &rv, x, Bool(true)) } }\n    _ => return " + njBad(njWant(g, id)) + ",\n  }"
+      } else if njK(g.meta.types[kt]) == "string" {
+        "match j \{\n    Obj(fs) => \{ for kv in __tin_jsobj(fs) \{ rk.push(Str(kv.0)); rv.push(kv.1) } }\n    _ => return " + njBad(njWant(g, id)) + ",\n  }"
+      } else {
+        "match j \{\n    Arr(ps) => \{\n      for p in ps \{ match p \{ Arr(kv) => if kv.len != 2 \{ return " + njBad(njWant(g, id)) + " }, _ => return " + njBad(njWant(g, id)) + " } }\n      for p in ps \{ __tin_entry(&rk, &rv, p.item(0), p.item(1)) }\n    }\n    _ => return " + njBad(njWant(g, id)) + ",\n  }"
+      }
+      let dk = njDecoder(&g, kt, strict)
+      let dv = if set { "" } else { njDecoder(&g, vt, strict) }
+      body = "\{\n  var rk: Json[] = []\n  var rv: Json[] = []\n  " + read + "\n  var ks: " + g.meta.typeNames[kt] + "[] = []\n  for i in 0..rk.len \{\n    match " + dk + "(rk[i], \"\{path}[\{i}]\") \{ Ok(x) => ks.push(x), Err(e) => return Err(e) }\n  }\n"
+      if set {
+        body = body + "  var out: " + T + " = newSet()\n  for k in ks \{ out.add(k) }\n  Ok(out)\n}"
+      } else {
+        body = body + "  var vs: " + g.meta.typeNames[vt] + "[] = []\n  for i in 0..rv.len \{\n    match " + dv + "(rv[i], \"\{path}[\{i}]\") \{ Ok(x) => vs.push(x), Err(e) => return Err(e) }\n  }\n  var out: " + T + " = newMap()\n  for i in 0..ks.len \{ out.set(ks[i], vs[i]) }\n  Ok(out)\n}"
+      }
+    } else {
+      let fs = filter(njFields(t), (f) => !njStr(f, "name").startsWith("__"))
+      let inits = map(fs, (f) => njStr(f, "name") + ": f_" + njStr(f, "name"))
+      // a tuple is written as one: (a, b), read from \{"0": a, "1": b} as toJS writes it
+      let made = if T.startsWith("(") { "(" + join(map(fs, (f) => "f_" + njStr(f, "name")), ", ") + ")" } else { T + " \{ " + join(inits, ", ") + " }" }
+      body = "\{\n  match j \{ Obj(_) => \{}, _ => return " + njBad(njWant(g, id)) + " }\n" + njFieldLets(&g, fs, "  ", strict) + "\n  Ok(" + made + ")\n}"
+    }
+  } else {
+    if g.err == "" { g.err = "a tool parameter of type {T} is not on WASI yet" }
+    return name
+  }
+  g.fns.push("fn " + name + "(j: Json, path: string): Result<" + T + ", string> " + (if body.startsWith("\{") { body } else { "=> " + body }) + "\n")
+  name
+}
+
+fn njEncoder(g: inout NoJsGen, id: int): string {
+  match g.enc.get(id) {
+    Some(n) => return n
+    None => {}
+  }
+  let name = "__tin_e{id}"
+  g.enc.set(id, name)
+  let t = g.meta.types[id]
+  let T = g.meta.typeNames[id]
+  let k = njK(t)
+  // a Json value is the JSON it holds (runtime.ts toJS)
+  if k == "enum" && njStr(t, "base") == "Json" {
+    g.fns.push("fn " + name + "(v: Json): Json => v\n")
+    return name
+  }
+  var body = ""
+  if k == "int" || k == "float" { body = "Num(float(v))" }
+  // a unit value is the number runtime.ts toJS shows: milliseconds, hertz, radians (src/wasi-agents.ts)
+  else if k == "duration" { body = "Num(v / 1ms)" }
+  else if k == "frequency" { body = "Num(v / 1Hz)" }
+  else if k == "angle" { body = "Num(v / 1rad)" }
+  else if k == "i64" || k == "char" { body = "Str(str(v))" }
+  else if k == "bool" { body = "Bool(v)" }
+  else if k == "string" { body = "Str(v)" }
+  else if k == "void" { body = "Null" }
+  else if k == "array" { body = "\{\n  var out: Json[] = []\n  for x in v \{ out.push(" + njEncoder(&g, njInt(t.field("elem"))) + "(x)) }\n  Arr(out)\n}" }
+  else if k == "struct" {
+    let std = njStr(t, "std")
+    if std != "" {
+      // toJS: a Set is an array, a Map an object (string keys, in JavaScript's property order) or [key, value] pairs
+      let kv = njStdKV(g, t)
+      let kt = kv.0
+      let vt = kv.1
+      if std == "set" {
+        body = "\{\n  var out: Json[] = []\n  for x in v.values() \{ out.push(" + njEncoder(&g, kt) + "(x)) }\n  Arr(out)\n}"
+      } else if njK(g.meta.types[kt]) == "string" {
+        body = "\{\n  var out: (string, Json)[] = []\n  for kv in v.entries() \{ out.push((kv.0, " + njEncoder(&g, vt) + "(kv.1))) }\n  Obj(__tin_jsobj(out))\n}"
+      } else {
+        let ek = njEncoder(&g, kt)
+        let ev = njEncoder(&g, vt)
+        body = "\{\n  var out: Json[] = []\n  for kv in v.entries() \{ out.push(Arr([" + ek + "(kv.0), " + ev + "(kv.1)])) }\n  Arr(out)\n}"
+      }
+    } else {
+      var parts: string[] = []
+      for f in njFields(t) {
+        let fname = njStr(f, "name")
+        if fname.startsWith("__") { continue }
+        parts.push("(" + njQ(fname) + ", " + njEncoder(&g, njInt(f.field("type"))) + "(v." + fname + "))")
+      }
+      body = "Obj([" + join(parts, ", ") + "])"
+    }
+  } else if k == "enum" {
+    let vs = t.field("variants").items()
+    if njStr(t, "base") == "Option" {
+      var inner = -1
+      for v in vs {
+        if inner < 0 && njFields(v).len > 0 { inner = njInt(njFields(v)[0].field("type")) }
+      }
+      body = "match v \{\n  Some(x) => " + njEncoder(&g, inner) + "(x),\n  None => Null,\n}"
+    } else {
+      var plain = true
+      for v in vs {
+        if njFields(v).len > 0 { plain = false }
+      }
+      var arms: string[] = []
+      if plain {
+        for v in vs { arms.push("  " + njStr(v, "name") + " => Str(" + njQ(njStr(v, "name")) + "),") }
+      } else {
+        // toJS: {"type": "<Variant>", ...fields}
+        for v in vs {
+          let vn = njStr(v, "name")
+          let fs = njFields(v)
+          if fs.len == 0 {
+            arms.push("  " + vn + " => Obj([(\"type\", Str(" + njQ(vn) + "))]),")
+            continue
+          }
+          var binds: string[] = []
+          var parts: string[] = []
+          var i = 0
+          for f in fs {
+            binds.push(if v.field("positional").asBool().or(false) { "b{i}" } else { njStr(f, "name") + ": b{i}" })
+            parts.push("(" + njQ(njStr(f, "name")) + ", " + njEncoder(&g, njInt(f.field("type"))) + "(b{i}))")
+            i += 1
+          }
+          let pat = if v.field("positional").asBool().or(false) { vn + "(" + join(binds, ", ") + ")" } else { vn + " \{ " + join(binds, ", ") + " }" }
+          arms.push("  " + pat + " => Obj([(\"type\", Str(" + njQ(vn) + ")), " + join(parts, ", ") + "]),")
+        }
+      }
+      body = "match v \{\n" + join(arms, "\n") + "\n}"
+    }
+  } else {
+    if g.err == "" { g.err = "a tool result of type {T} is not on WASI yet" }
+    return name
+  }
+  g.fns.push("fn " + name + "(v: " + T + "): Json " + (if body.startsWith("\{") { body } else { "=> " + body }) + "\n")
+  name
+}
+
+/// runtime.ts toolOutcome: the text the model reads, and whether it failed
+fn njOutcome(g: inout NoJsGen, id: int, call: string): string {
+  let t = g.meta.types[id]
+  if njK(t) == "void" { return call + "\n      (\"ok\", false)" }
+  if njK(t) == "enum" && njStr(t, "base") == "Result" {
+    var ok = -1
+    var er = -1
+    for v in t.field("variants").items() {
+      if njStr(v, "name") == "Ok" { ok = njInt(njFields(v)[0].field("type")) }
+      if njStr(v, "name") == "Err" { er = njInt(njFields(v)[0].field("type")) }
+    }
+    let eo = njEncoder(&g, ok)
+    let ee = njEncoder(&g, er)
+    return "match " + call + " \{\n        Ok(x) => (__tin_text(" + eo + "(x)), false),\n        Err(e) => (__tin_text(" + ee + "(e)), true),\n      }"
+  }
+  "(__tin_text(" + njEncoder(&g, id) + "(" + call + ")), false)"
+}
+
+fn njToolSpec(g: NoJsGen, index: int): OJ {
+  let tm = g.meta.tools[index]
+  var properties: (string, OJ)[] = []
+  var required: OJ[] = []
+  for p in tm.field("params").items() {
+    let pid = njInt(p.field("type"))
+    let pt = g.meta.types[pid]
+    let schema = njSchema(g, pid, [])
+    let doc = njStr(p, "doc")
+    properties.push((njStr(p, "name"), if doc != "" { njWith(schema, "description", OJStr(doc)) } else { schema }))
+    if !(njK(pt) == "enum" && njStr(pt, "base") == "Option") { required.push(OJStr(njStr(p, "name"))) }
+  }
+  let desc = njStr(tm, "description")
+  ojObj([("name", OJStr(njStr(tm, "name"))), ("description", OJStr(if desc != "" { desc } else { njStr(tm, "name") })), ("schema", ojObj([("type", OJStr("object")), ("properties", ojObj(properties)), ("required", OJArr(required)), ("additionalProperties", OJBool(false))]))])
+}
+
+fn njDots(s: string): string => s.replace(".", "_")
+
+/// The Tin source of the agent runtime for this program (src/wasi-agents.ts agentsSource); Err(why) when a part of it
+/// cannot run without JS.
+fn agentsSource(meta: NoJsMeta, providers: bool, mcpDir: Option<string>): Result<string, string> => agentsSourceWith(meta, providers, mcpDir, [])
+
+/// served: tool fns the dispatch also runs though no agent lists them (a server's tools on /mcp, compiler/serve.tin)
+fn agentsSourceWith(meta: NoJsMeta, providers: bool, mcpDir: Option<string>, served: int[]): Result<string, string> {
+  for a in meta.agents {
+    if a.field("code").asBool().or(false) { return Err("agent {njStr(a, "name")} has code: true: the code the model writes is compiled and run while the program runs, which needs the Tin compiler and a wasm engine inside the program; a WASI module or a native executable carries neither") }
+  }
+  var g = NoJsGen { meta, dec: newMap(), enc: newMap(), fns: [], err: "", helpers: [] }
+  var used: int[] = []
+  var subs: string[] = []
+  for a in meta.agents {
+    for t in a.field("tools").items() {
+      if t.has("agent") {
+        let n = njStr(t, "agent")
+        if !subs.contains(n) { subs.push(n) }
+      } else {
+        let n = njInt(t.field("tool"))
+        if !used.contains(n) { used.push(n) }
+      }
+    }
+  }
+  // a robot's verbs, lent to an agent for one question (Robot.ask: A.with { lend: [...] }) though none lists them
+  var lendable: int[] = []
+  for i in 0..meta.tools.len {
+    let tn = njStr(meta.tools[i], "name")
+    if tn == "robot_observe" || tn == "robot_reach" || tn == "robot_hold" || tn == "robot_run" || tn == "robot_estop" { lendable.push(i) }
+  }
+  for i in lendable {
+    if !used.contains(i) { used.push(i) }
+  }
+  for i in served {
+    if !used.contains(i) { used.push(i) }
+  }
+  var toolCases: string[] = []
+  var catchers: string[] = []
+  for i in used {
+    let tm = meta.tools[i]
+    var lets: string[] = []
+    var argNames: string[] = []
+    for p in tm.field("params").items() {
+      let pn = njStr(p, "name")
+      let d = njDecoder(&g, njInt(p.field("type")), false)
+      lets.push(njAbsent(g, "input", pn, njInt(p.field("type")), pn, "      ", true) + "      let a_" + pn + " = match " + d + "(input.field(" + njQ(pn) + "), " + njQ(pn) + ") \{\n        Ok(v) => v,\n        Err(e) => return (\"Error: \" + e, true),\n      }")
+      argNames.push("a_" + pn)
+    }
+    let ex = njStr(tm, "export")
+    let fnName = if ex.startsWith("tool:") { ex.slice(5, ex.len) } else { ex }
+    // the person sees the decoded arguments the tool will run with, not the model's input (as runtime.ts shows them)
+    var guard = ""
+    if tm.field("guarded").asBool().or(false) {
+      var shown: string[] = []
+      for p in tm.field("params").items() {
+        let pn = njStr(p, "name")
+        shown.push("(" + njQ(pn) + ", " + njEncoder(&g, njInt(p.field("type"))) + "(a_" + pn + "))")
+      }
+      guard = "      if !__host_approve_call(" + njQ(njStr(tm, "name")) + ", Obj([" + join(shown, ", ") + "]).stringify()) \{ return (\"Tool call not approved. Do not retry it; continue without it.\", true) }\n"
+    }
+    let oc = njOutcome(&g, njInt(tm.field("ret")), fnName + "(" + join(argNames, ", ") + ")")
+    // the call runs under __catch: a panic in the tool is its error for the model (runtime.ts runTool), not the end
+    var ps: string[] = []
+    for p in tm.field("params").items() { ps.push("a_" + njStr(p, "name") + ": " + meta.typeNames[njInt(p.field("type"))]) }
+    ps.push("out: inout TinToolOut__")
+    catchers.push("fn __tin_tc{i}(" + join(ps, ", ") + ") \{\n  let r = \{\n      " + oc + "\n  }\n  out = TinToolOut__ \{ text: r.0, failed: r.1 }\n}")
+    var cargs = argNames
+    cargs.push("&out")
+    toolCases.push("  if name == " + njQ(njStr(tm, "name")) + " \{\n" + join(lets, "\n") + "\n" + guard + "      var out = TinToolOut__ \{ text: \"\", failed: false }\n      let began = __host_agent_ctl(2, 0, 0, 0)\n      let m = __catch(__tin_tc{i}(" + join(cargs, ", ") + "))\n      if m != 0 \{\n        __host_agent_ctl(3, 0, began, 0)\n        return (\"Error: \" + __tin_unplaced(__str(m)), true)\n      }\n      return (out.text, out.failed)\n  }")
+  }
+  var textId = -1
+  var ti = 0
+  for t in meta.types {
+    if textId < 0 && njK(t) == "string" { textId = ti }
+    ti += 1
+  }
+  // a sub-agent is a tool: a panic under its question (its on handler's) is this tool's error, as on tin run
+  var subCases: string[] = []
+  var sk = 0
+  for name in subs {
+    catchers.push("fn __tin_sc{sk}(prompt: string, out: inout TinToolOut__) \{\n  let raw = __tin_run(" + name + ", prompt, {textId})\n  if raw.startsWith(\"O\") \{\n    out = TinToolOut__ \{ text: raw.slice(1, raw.len), failed: false }\n  } else \{\n    let parts = raw.slice(1, raw.len).split(\"\\n\")\n    out = TinToolOut__ \{ text: \"Error: \" + join(parts.slice(2, parts.len), \"\\n\"), failed: true }\n  }\n}")
+    subCases.push("  if name == " + njQ(njDots(name)) + " \{\n    let prompt = match input.field(\"input\") \{ Str(s) => s, Null => \"\", other => other.stringify() }\n    var out = TinToolOut__ \{ text: \"\", failed: false }\n    let began = __host_agent_ctl(2, 0, 0, 0)\n    let m = __catch(__tin_sc{sk}(prompt, &out))\n    if m != 0 \{\n      __host_agent_ctl(3, 0, began, 0)\n      return (\"Error: \" + __tin_unplaced(__str(m)), true)\n    }\n    return (out.text, out.failed)\n  }")
+    sk += 1
+  }
+  var specs: string[] = []
+  var names: string[] = []
+  var known: string[] = []
+  for a in meta.agents {
+    var list: OJ[] = []
+    var kn: string[] = []
+    for t in a.field("tools").items() {
+      if t.has("agent") {
+        let an = njStr(t, "agent")
+        var desc = ""
+        for m in meta.agents {
+          if njStr(m, "name") == an && desc == "" { desc = njStr(m, "description") }
+        }
+        if desc == "" { desc = "Ask the {an} agent. It answers in text." }
+        list.push(ojObj([("name", OJStr(njDots(an))), ("description", OJStr(desc)), ("schema", ojObj([("type", OJStr("object")), ("properties", ojObj([("input", ojObj([("type", OJStr("string")), ("description", OJStr("What to ask."))]))])), ("required", OJArr([OJStr("input")])), ("additionalProperties", OJBool(false))]))]))
+        kn.push(njDots(an))
+      } else {
+        let n = njInt(t.field("tool"))
+        list.push(njToolSpec(g, n))
+        kn.push(njStr(meta.tools[n], "name"))
+      }
+    }
+    specs.push(ojStringify(OJArr(list)))
+    let an = njStr(a, "name")
+    names.push(if an != "" { an } else { "agent" })
+    known.push(if kn.len > 0 { join(kn, ", ") } else { "none" })
+  }
+  // typed replies and A.try: one answer spec per reply type
+  var replyIds: int[] = []
+  for id in meta.askTypes {
+    if njK(meta.types[id]) != "string" && !replyIds.contains(id) { replyIds.push(id) }
+  }
+  for id in meta.tryTypes {
+    if njK(meta.types[id]) != "string" && !replyIds.contains(id) { replyIds.push(id) }
+  }
+  var answerSpecs: string[] = []
+  var wrappedL: bool[] = []
+  for id in replyIds {
+    let schema = njSchema(g, id, [])
+    let wrapped = njK(meta.types[id]) != "struct"
+    let sch = if wrapped { ojObj([("type", OJStr("object")), ("properties", ojObj([("value", schema)])), ("required", OJArr([OJStr("value")])), ("additionalProperties", OJBool(false))]) } else { schema }
+    answerSpecs.push(ojStringify(ojObj([("name", OJStr("answer")), ("description", OJStr("Give your final answer in the required shape. Call this exactly once, when you are done.")), ("schema", sch)])))
+    wrappedL.push(wrapped)
+  }
+  let slug = (id: int) => njSlug(meta.typeNames[id])
+  var replyFns = ["/// One question to an agent: the loop runs here, in Tin (so a task can wait inside a tool), the agent kept by the\n/// host. The agent is this question's until it ends (agent_begin waits for a busy one, or refuses a call that would\n/// wait for itself)\nfn __tin_run(who: Agent, prompt: string, want: int): string \{\n  // A.with's options belong to this call, whenever it is answered\n  let nextAt = __host_agent_ctl(12, __ptr(who), 0, 0)\n  let next = if nextAt == 0 \{ \"\" } else \{ __raw_string(nextAt) }\n  let st = parseJson(__host_agent_state(who)).or(Null)\n  let code = __host_agent_begin(__ptr(who), st.field(\"maxTokens\").asInt().or(0))\n  if code != 0 \{ return __tin_refused(__tin_label(st.field(\"site\").asInt().or(0)), code) }\n  let out = __raw_conv_ask(who, prompt, want, next)\n  __host_agent_ctl(1, __ptr(who), 0, 0)\n  out\n}\nfn __tin_ask_string(who: Agent, prompt: string): string \{\n  let raw = __tin_run(who, prompt, {textId})\n  if !raw.startsWith(\"O\") \{\n    let parts = raw.slice(1, raw.len).split(\"\\n\")\n    let why = join(parts.slice(2, parts.len), \"\\n\")\n    __host_agent_event(4, why, \"\", 0) // an agent failure: tin run shows it with no backtrace\n    panic(why)\n  }\n  raw.slice(1, raw.len)\n}"]
+  var k = 0
+  while k < replyIds.len {
+    let id = replyIds[k]
+    let d = njDecoder(&g, id, false)
+    replyFns.push("fn __tin_ask_" + slug(id) + "(who: Agent, prompt: string): " + meta.typeNames[id] + " \{\n  let raw = __tin_run(who, prompt, {1000000 + k})\n  if !raw.startsWith(\"O\") \{\n    let parts = raw.slice(1, raw.len).split(\"\\n\")\n    let why = join(parts.slice(2, parts.len), \"\\n\")\n    __host_agent_event(4, why, \"\", 0) // an agent failure: tin run shows it with no backtrace\n    panic(why)\n  }\n  match " + d + "(parseJson(raw.slice(1, raw.len)).or(Null), \"answer\") \{\n    Ok(v) => v,\n    Err(e) => panic(e),\n  }\n}")
+    k += 1
+  }
+  var tried: int[] = []
+  for id in meta.tryTypes {
+    if !tried.contains(id) { tried.push(id) }
+  }
+  for id in tried {
+    let ak = replyIds.indexOf(id)
+    let T = meta.typeNames[id]
+    let ok = if ak < 0 { "Ok(raw.slice(1, raw.len))" } else { "match " + njDecoder(&g, id, false) + "(parseJson(raw.slice(1, raw.len)).or(Null), \"answer\") \{\n      Ok(v) => Ok(v),\n      Err(e) => Err(Failed(e)),\n    }" }
+    let want = if ak < 0 { textId } else { 1000000 + ak }
+    replyFns.push("fn __tin_try_" + slug(id) + "(who: Agent, prompt: string): Result<" + T + ", AgentError> \{\n  let raw = __tin_run(who, prompt, {want})\n  if raw.startsWith(\"O\") \{\n    return " + ok + "\n  }\n  let parts = raw.slice(1, raw.len).split(\"\\n\")\n  let v = parts[0]\n  let d = if parts.len > 1 \{ parts[1] } else \{ \"\" }\n  let n = parseInt(d).or(0)\n  Err(if v == \"TurnLimit\" \{ TurnLimit(n) } else if v == \"OverBudget\" \{ OverBudget(n) } else if v == \"Refused\" \{ Refused(d) } else if v == \"Cut\" \{ Cut } else if v == \"NoAnswer\" \{ NoAnswer } else \{ Failed(d) })\n}")
+  }
+  var answerChecks: string[] = []
+  k = 0
+  while k < replyIds.len {
+    answerChecks.push("  if k == {k} \{\n    match " + njDecoder(&g, replyIds[k], false) + "(v, \"answer\") \{ Ok(_) => return \"\", Err(e) => return e }\n  }")
+    k += 1
+  }
+  if g.err != "" { return Err(g.err) }
+  var out = "\nfn __tin_specs(site: int): string \{\n"
+  var lines: string[] = []
+  for i in 0..specs.len { lines.push("  if site == {i} \{ return " + njQ(specs[i]) + " }") }
+  out += join(lines, "\n") + "\n  \"[]\"\n}\n/// the same tool specs as values, built without parsing them on every question (BEST F3); a spec that a Tin\n/// expression can't say exactly (an odd number or character, a key JSON.parse would reorder) is parsed as before\nfn __tin_specs_json(site: int): Json[] \{\n"
+  lines = []
+  for i in 0..specs.len { lines.push("  if site == {i} \{ return " + njSpecsExpr(specs[i]) + " }") }
+  out += join(lines, "\n") + "\n  []\n}\nfn __tin_label(site: int): string \{\n"
+  lines = []
+  for i in 0..names.len { lines.push("  if site == {i} \{ return " + njQ(names[i]) + " }") }
+  out += join(lines, "\n") + "\n  \"agent\"\n}\nfn __tin_name(site: int): string \{\n"
+  lines = []
+  for i in 0..meta.agents.len { lines.push("  if site == {i} \{ return " + njQ(njStr(meta.agents[i], "name")) + " }") }
+  out += join(lines, "\n") + "\n  \"\"\n}\nfn __tin_known(site: int): string \{\n"
+  lines = []
+  for i in 0..known.len { lines.push("  if site == {i} \{ return " + njQ(known[i]) + " }") }
+  out += join(lines, "\n") + "\n  \"none\"\n}\n\nfn __tin_answer_spec(k: int): string \{\n"
+  lines = []
+  for i in 0..answerSpecs.len { lines.push("  if k == {i} \{ return " + njQ(answerSpecs[i]) + " }") }
+  out += join(lines, "\n") + "\n  \"null\"\n}\nfn __tin_answer_wrapped(k: int): bool \{\n"
+  lines = []
+  for i in 0..wrappedL.len { lines.push("  if k == {i} \{ return " + (if wrappedL[i] { "true" } else { "false" }) + " }") }
+  out += join(lines, "\n") + "\n  false\n}\n/// \"\" when v is a valid answer of reply type k, else why not\nfn __tin_answer_check(k: int, v: Json): string \{\n"
+  out += join(answerChecks, "\n") + "\n  \"no such answer\"\n}\n" + join(replyFns, "\n\n") + "\n\n/// runtime.ts toolOutcome: a string as itself, anything else as JSON\nfn __tin_text(j: Json): string => match j \{ Str(s) => s, _ => j.stringify() }\n\n"
+  let decodes = decodeWrappers(&g)
+  let mcp = match mcpDir {
+    Some(d) => njExterns(&g, d) + "\n"
+    None => ""
+  }
+  var lentSpecs: string[] = []
+  for i in lendable { lentSpecs.push("  if name == " + njQ(njStr(meta.tools[i], "name")) + " \{ return parseJson(" + njQ(ojStringify(njToolSpec(g, i))) + ").or(Null) }") }
+  out += decodes + mcp + join(g.fns, "\n") + "\n" + (if catchers.len > 0 { "type TinToolOut__ = \{ text: string, failed: bool }\n\n" } else { "" }) + join(catchers, "\n\n") + "\n\n/// runtime.ts unplaced: a panic as a model reads it, without the program's \" at line 4:9\"\nfn __tin_unplaced(s: string): string \{\n  let i = s.lastIndexOf(\" at line \")\n  if i < 0 \{ return s }\n  let parts = s.slice(i + 9, s.len).split(\":\")\n  if parts.len == 2 && __tin_digits(parts[0]) && __tin_digits(parts[1]) \{ s.slice(0, i) } else \{ s }\n}\nfn __tin_digits(s: string): bool \{\n  if s.len == 0 \{ return false }\n  for c in s.chars() \{\n    if c < '0' || c > '9' \{ return false }\n  }\n  true\n}\n\n/// the spec of a tool lent for one question, by name (null: not one this program has)\nfn __tin_lent_spec(name: string): Json \{\n" + join(lentSpecs, "\n") + "\n  Null\n}\n\n/// a tool the agent at site calls runs inside its grants too (src/grants.ts)\nfn __tin_tool_granted(site: int, name: string, input: Json): (string, bool) \{\n  let bits = __tin_site_grants(site)\n  if bits == 0 \{ return __tin_tool(site, name, input) }\n  let m = __grants_get()\n  __grants_set(m | bits)\n  let r = __tin_tool(site, name, input)\n  __grants_set(m)\n  r\n}\n\nfn __tin_site_grants(site: int): int \{\n" + join(njSiteGrants(meta), "\n") + "\n  0\n}\n\nfn __tin_tool(site: int, name: string, input: Json): (string, bool) \{\n" + join(toolCases, "\n") + "\n" + join(subCases, "\n") + "\n  (\"Unknown tool: \{name}. Available tools: \{__tin_known(site)}\", true)\n}\n\n"
+  Ok(out + agentsTailSource(providers))
+}
+
+/// fromJson on hosts without JS: one `__tin_decode_<T>(text)` per type the program reads (src/wasi-agents.ts decodeWrappers)
+fn decodeWrappers(g: inout NoJsGen): string {
+  var out: string[] = []
+  for id in g.meta.decodeTypes {
+    let d = njDecoder(&g, id, true)
+    out.push("fn __tin_decode_" + njSlug(g.meta.typeNames[id]) + "(text: string): Result<" + g.meta.typeNames[id] + ", string> \{\n  match parseJson(text) \{\n    Ok(j) => " + d + "(j, \"$\"),\n    Err(e) => Err(e),\n  }\n}\n")
+  }
+  join(out, "\n")
+}
+
+/// fromJson in a program without agents (WASI/native): the decoders alone (src/wasi-agents.ts decodeSource); with
+/// mcpDir, also the MCP client and the functions that answer the program's import mcp externs.
+fn decodeSource(meta: NoJsMeta, mcpDir: Option<string>): string {
+  var g = NoJsGen { meta, dec: newMap(), enc: newMap(), fns: [], err: "", helpers: [] }
+  let w = decodeWrappers(&g)
+  let mcp = match mcpDir {
+    Some(d) => njExterns(&g, d) + "\n"
+    None => ""
+  }
+  w + "\n" + mcp + join(g.fns, "\n") + "\n" + jsobjHelpersSource()
+}
+
+// ── import mcp without JS (src/wasi-mcp.ts: the same text) ──
+
+type NjMcpImport = { k: int, spec: string, externs: Json[] }
+
+/// the extern fns each import mcp answers (src/wasi-mcp.ts mcpImports)
+fn njMcpImports(meta: NoJsMeta): NjMcpImport[] {
+  var out: NjMcpImport[] = []
+  for spec in meta.imports {
+    if !spec.startsWith("mcp:") { continue }
+    var xs: Json[] = []
+    for x in meta.externs {
+      let m = x.field("module")
+      if m.asStr().or("") == spec || (m.isNull() && meta.imports.len == 1) { xs.push(x) }
+    }
+    out.push(NjMcpImport { k: out.len, spec: spec.slice(4, spec.len), externs: xs })
+  }
+  out
+}
+
+/// every extern fn is answered by an MCP server (src/wasi-mcp.ts allMcp)
+fn njAllMcp(meta: NoJsMeta): bool {
+  if meta.externs.len == 0 { return false }
+  var n = 0
+  for imp in njMcpImports(meta) { n += imp.externs.len }
+  n == meta.externs.len
+}
+
+fn njJsonKind(meta: NoJsMeta, id: int): string {
+  let t = meta.types[id]
+  let k = njK(t)
+  if k == "enum" && njStr(t, "base") == "Option" { return njJsonKind(meta, njInt(t.field("variants").item(0).field("fields").item(0).field("type"))) }
+  if k == "int" || k == "i64" { return "integer" }
+  if k == "float" || k == "duration" || k == "frequency" || k == "angle" { return "number" }
+  if k == "bool" { return "boolean" }
+  if k == "string" || k == "array" { return k }
+  if k == "struct" { return "object" }
+  ""
+}
+
+fn njShortName(meta: NoJsMeta, id: int): string {
+  let t = meta.types[id]
+  let k = njK(t)
+  if k == "array" { return njShortName(meta, njInt(t.field("elem"))) + "[]" }
+  if k == "struct" || k == "enum" { return njStr(t, "name") }
+  k
+}
+
+/// src/wasi-mcp.ts mcpExterns: per import its externs' wants, per extern __tin_extern_<name>, then the client
+fn njMcpExterns(g: inout NoJsGen, dir: string): string {
+  var out: string[] = []
+  var specs: string[] = []
+  for imp in njMcpImports(g.meta) {
+    specs.push(imp.spec)
+    var wants: OJ[] = []
+    for x in imp.externs {
+      var w: OJ[] = [OJStr(njStr(x, "name"))]
+      for f in njFields(g.meta.types[njInt(x.field("args"))]) {
+        let ft = njInt(f.field("type"))
+        w.push(OJArr([OJStr(njStr(f, "name")), OJStr(njJsonKind(g.meta, ft)), OJStr(njShortName(g.meta, ft))]))
+      }
+      wants.push(OJArr(w))
+    }
+    out.push("fn __tin_mcp_wants{imp.k}(): string => " + njQ(ojStringify(OJArr(wants))))
+    for x in imp.externs {
+      let name = njStr(x, "name")
+      let fields = njFields(g.meta.types[njInt(x.field("args"))])
+      var ps: string[] = []
+      for f in fields { ps.push(njStr(f, "name") + ": " + g.meta.typeNames[njInt(f.field("type"))]) }
+      let ret = x.field("ret").asInt().or(-1)
+      var result = false
+      var inner = ret
+      if ret >= 0 && njK(g.meta.types[ret]) == "enum" && njStr(g.meta.types[ret], "base") == "Result" {
+        result = true
+        inner = njInt(g.meta.types[ret].field("variants").item(0).field("fields").item(0).field("type"))
+      }
+      let json = inner >= 0 && njK(g.meta.types[inner]) != "string"
+      var enc: string[] = []
+      for f in fields { enc.push("(" + njQ(njStr(f, "name")) + ", " + njEncoder(&g, njInt(f.field("type"))) + "(" + njStr(f, "name") + "))") }
+      let call = "__tin_mcp_ext({imp.k}, " + njQ(imp.spec) + ", " + njQ(dir) + ", " + njQ(name) + ", __tin_mcp_wants{imp.k}(), Obj([" + join(enc, ", ") + "]), " + (if json { "true" } else { "false" }) + ")"
+      var body = ""
+      if ret < 0 {
+        body = "  match " + call + " \{\n    Ok(_) => \{}\n    Err(e) => panic(e)\n  }"
+      } else if result {
+        body = "  match " + call + " \{\n    Ok(j) => match " + njDecoder(&g, inner, true) + "(j, " + njQ(name) + ") \{\n      Ok(v) => Ok(v)\n      Err(e) => panic(e)\n    }\n    Err(e) => Err(e)\n  }"
+      } else {
+        body = "  match " + call + " \{\n    Ok(j) => match " + njDecoder(&g, ret, true) + "(j, " + njQ(name) + ") \{\n      Ok(v) => v\n      Err(e) => panic(e)\n    }\n    Err(e) => panic(e)\n  }"
+      }
+      out.push("fn __tin_extern_" + name + "(" + join(ps, ", ") + ")" + (if ret >= 0 { ": " + g.meta.typeNames[ret] } else { "" }) + " \{\n" + body + "\n}")
+    }
+  }
+  var http = false
+  var stdio = false
+  for s in specs {
+    if s.startsWith("http://") || s.startsWith("https://") { http = true } else { stdio = true }
+  }
+  join(out, "\n") + "\n" + mcpClientCore() + (if stdio { mcpClientStdio() } else { mcpClientNoStdio() }) + (if http { mcpClientHttp() } else { mcpClientNoHttp() })
+}
+
+// ── import py / import js without JS (src/wasi-interop.ts: the same text) ──
+
+/// which import answers an extern natively (src/wasi-interop.ts externKind): "py", "js", "mcp", or ""
+fn njExternKind(meta: NoJsMeta, x: Json): string {
+  let m = x.field("module")
+  if !m.isNull() {
+    let spec = m.asStr().or("")
+    return if spec.startsWith("py:") { "py" } else if spec.startsWith("mcp:") { "mcp" } else { "js" }
+  }
+  if meta.imports.len == 1 && meta.imports[0].startsWith("mcp:") { return "mcp" }
+  for s in meta.imports {
+    if !s.startsWith("py:") && !s.startsWith("mcp:") { return "js" }
+  }
+  ""
+}
+
+/// the program imports Python or JavaScript (src/wasi-interop.ts hasInterop)
+fn njHasInterop(meta: NoJsMeta): bool {
+  for s in meta.imports {
+    if !s.startsWith("mcp:") { return true }
+  }
+  false
+}
+
+/// every extern fn has an answer without JS (src/wasi-interop.ts allAnswered); mcp: MCP servers count
+fn njAllAnswered(meta: NoJsMeta, mcp: bool): bool {
+  for x in meta.externs {
+    let k = njExternKind(meta, x)
+    if !(k == "py" || k == "js" || (mcp && k == "mcp")) { return false }
+  }
+  true
+}
+
+/// src/wasi-interop.ts interopFlags
+fn njInteropFlags(tasks: bool, panics: bool): string => "fn __tin_xb_tasks(): bool => " + (if tasks { "true" } else { "false" }) + "\nfn __tin_xb_panics(): bool => " + (if panics { "true" } else { "false" }) + "\n"
+
+/// src/py.ts floatShape
+fn njFloatShape(meta: NoJsMeta, id: int, depth: int): OJ {
+  if depth > 8 { return OJNull }
+  let t = meta.types[id]
+  let k = njK(t)
+  if k == "float" || k == "duration" || k == "frequency" || k == "angle" { return OJStr("f") }
+  if k == "array" { return OJArr([njFloatShape(meta, njInt(t.field("elem")), depth + 1)]) }
+  if k == "enum" && njStr(t, "base") == "Option" { return njFloatShape(meta, njInt(t.field("variants").item(0).field("fields").item(0).field("type")), depth + 1) }
+  if k == "struct" {
+    var fs: (string, OJ)[] = []
+    for f in njFields(t) { fs.push((njStr(f, "name"), njFloatShape(meta, njInt(f.field("type")), depth + 1))) }
+    return OJObj(fs)
+  }
+  OJNull
+}
+
+/// src/wasi-interop.ts intShape: where an argument holds an i64
+fn njIntShape(meta: NoJsMeta, id: int, depth: int): Option<OJ> {
+  if depth > 8 { return None }
+  let t = meta.types[id]
+  let k = njK(t)
+  if k == "i64" { return Some(OJStr("i")) }
+  if k == "array" {
+    return match njIntShape(meta, njInt(t.field("elem")), depth + 1) {
+      Some(e) => Some(OJArr([e]))
+      None => None
+    }
+  }
+  if k == "enum" && njStr(t, "base") == "Option" { return njIntShape(meta, njInt(t.field("variants").item(0).field("fields").item(0).field("type")), depth + 1) }
+  if k == "struct" && njStr(t, "std").len == 0 {
+    var fs: (string, OJ)[] = []
+    for f in njFields(t) {
+      let n = njStr(f, "name")
+      if n.startsWith("__") { continue }
+      match njIntShape(meta, njInt(f.field("type")), depth + 1) {
+        Some(s) => fs.push((n, s))
+        None => {}
+      }
+    }
+    return if fs.len > 0 { Some(OJObj(fs)) } else { None }
+  }
+  None
+}
+
+/// src/wasi-interop.ts interopExterns: per py / js extern __tin_extern_<name>, the check before main, the client
+fn njInteropExterns(g: inout NoJsGen, dir: string): string {
+  var out: string[] = []
+  let types = g.meta.types
+  for x in g.meta.externs {
+    let kind = njExternKind(g.meta, x)
+    if kind != "py" && kind != "js" { continue }
+    let name = njStr(x, "name")
+    let fields = njFields(types[njInt(x.field("args"))])
+    var ps: string[] = []
+    for f in fields { ps.push(njStr(f, "name") + ": " + g.meta.typeNames[njInt(f.field("type"))]) }
+    let ret = x.field("ret").asInt().or(-1)
+    let rk = if ret >= 0 { njK(types[ret]) } else { "" }
+    let result = rk == "enum" && njStr(types[ret], "base") == "Result"
+    var tail: (string, OJ)[] = [("op", OJStr("call"))]
+    if kind == "py" {
+      var shapes: (string, OJ)[] = []
+      for f in fields { shapes.push((njStr(f, "name"), njFloatShape(g.meta, njInt(f.field("type")), 0))) }
+      let module = njStr(x, "module")
+      tail.push(("module", OJStr(module.slice(3, module.len))))
+      tail.push(("name", OJStr(name)))
+      tail.push(("shapes", OJObj(shapes)))
+    } else {
+      tail.push(("name", OJStr(name)))
+      if rk == "string" { tail.push(("str", OJBool(true))) }
+    }
+    var args: string[] = []
+    for f in fields {
+      let fname = njStr(f, "name")
+      let ft = njInt(f.field("type"))
+      let enc = njEncoder(&g, ft) + "(" + fname + ")"
+      let v = match njIntShape(g.meta, ft, 0) {
+        Some(s) => "__tin_xb_big(" + enc + ", " + njQ(ojStringify(s)) + ")"
+        None => enc
+      }
+      args.push("(" + njQ(fname) + ", " + v + ")")
+    }
+    let call = "__tin_xb_call(" + (if kind == "py" { "0" } else { "1" }) + ", " + njQ(ojStringify(OJObj(tail))) + ", Obj([" + join(args, ", ") + "]))"
+    var body = ""
+    if ret < 0 {
+      body = "  match " + call + " \{\n    Ok(_) => \{}\n    Err(e) => panic(__tin_xb_fail(e))\n  }"
+    } else if result {
+      let ok = njInt(types[ret].field("variants").item(0).field("fields").item(0).field("type"))
+      let err = njInt(types[ret].field("variants").item(1).field("fields").item(0).field("type"))
+      let okDec = njDecoder(&g, ok, true)
+      let errArm = if njK(types[err]) == "string" { "Err(__tin_xb_err(e))" } else { "match " + njDecoder(&g, err, true) + "(Str(__tin_xb_err(e)), " + njQ(name + ".value") + ") \{\n      Ok(v) => Err(v)\n      Err(w) => panic(__tin_xb_bad(w))\n    }" }
+      let j = if njIntShape(g.meta, ok, 0).isSome() { "__tin_xb_ints(j)" } else { "j" }
+      body = "  match " + call + " \{\n    Ok(j) => match " + okDec + "(" + j + ", " + njQ(name + ".value") + ") \{\n      Ok(v) => Ok(v)\n      Err(e) => panic(__tin_xb_bad(e))\n    }\n    Err(e) => " + errArm + "\n  }"
+    } else {
+      let dec = njDecoder(&g, ret, true)
+      let j = if njIntShape(g.meta, ret, 0).isSome() { "__tin_xb_ints(j)" } else { "j" }
+      body = "  match " + call + " \{\n    Ok(j) => match " + dec + "(" + j + ", " + njQ(name) + ") \{\n      Ok(v) => v\n      Err(e) => panic(__tin_xb_bad(e))\n    }\n    Err(e) => panic(__tin_xb_fail(e))\n  }"
+    }
+    out.push("fn __tin_extern_" + name + "(" + join(ps, ", ") + ")" + (if ret >= 0 { ": " + g.meta.typeNames[ret] } else { "" }) + " \{\n" + body + "\n}")
+  }
+  // the check before main: every import in order (src/interop.ts loadImports), then the js externs
+  var checks: string[] = []
+  var py = false
+  var js = false
+  for spec in g.meta.imports {
+    if spec.startsWith("mcp:") { continue }
+    if spec.startsWith("py:") {
+      py = true
+      var wants: OJ[] = []
+      for x in g.meta.externs {
+        if x.field("module").asStr().or("") != spec { continue }
+        var names: OJ[] = []
+        for f in njFields(types[njInt(x.field("args"))]) { names.push(OJStr(njStr(f, "name"))) }
+        wants.push(OJArr([OJStr(njStr(x, "name")), OJArr(names)]))
+      }
+      checks.push("  __tin_xp_check(" + njQ(spec.slice(3, spec.len)) + ", " + njQ(ojStringify(OJArr(wants))) + ")?")
+    } else {
+      js = true
+      checks.push("  __tin_xj_import(" + njQ(spec) + ")?")
+    }
+  }
+  if js {
+    var resolve: OJ[] = []
+    for x in g.meta.externs {
+      if njExternKind(g.meta, x) != "js" { continue }
+      var sig: string[] = []
+      for f in njFields(types[njInt(x.field("args"))]) { sig.push(njStr(f, "name") + ": " + njShortName(g.meta, njInt(f.field("type")))) }
+      let ret = x.field("ret").asInt().or(-1)
+      var e: (string, OJ)[] = [("name", OJStr(njStr(x, "name")))]
+      if !x.field("module").isNull() { e.push(("module", OJStr(njStr(x, "module")))) }
+      e.push(("sig", OJStr("extern fn " + njStr(x, "name") + "(" + join(sig, ", ") + ")" + (if ret >= 0 { ": " + njShortName(g.meta, ret) } else { "" }))))
+      resolve.push(OJObj(e))
+    }
+    var specs: OJ[] = []
+    for s in g.meta.imports { specs.push(OJStr(s)) }
+    checks.push("  __tin_xj_resolve(" + njQ(ojStringify(OJArr(resolve))) + ", " + njQ(ojStringify(OJArr(specs))) + ")?")
+  }
+  out.push("fn __tin_extern_check() \{\n  __tin_xb_check(true)\n}")
+  out.push("fn __tin_xb_imports(): Result<bool, string> \{\n" + join(checks, "\n") + "\n  Ok(true)\n}")
+  out.push("fn __tin_xb_dir(): string => " + njQ(dir))
+  out.push("fn __tin_xp_bridge(): string => " + njQ(if py { pyBridgeText() } else { "" }))
+  out.push("fn __tin_xj_bridge(): string => " + njQ(if js { jsBridgeText() } else { "" }))
+  join(out, "\n") + "\n" + interopClientText()
+}
+
+/// src/wasi-interop.ts externsSource: MCP servers' externs, then Python's and JavaScript's
+fn njExterns(g: inout NoJsGen, dir: string): string {
+  var parts: string[] = []
+  if njMcpImports(g.meta).len > 0 { parts.push(njMcpExterns(&g, dir)) }
+  if njHasInterop(g.meta) { parts.push(njInteropExterns(&g, dir)) }
+  join(parts, "\n")
+}
+
+fn njSlug(s: string): string {
+  var out = ""
+  for i in 0..s.len {
+    let c = s.byteAt(i)
+    let ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+    out += if ok { s.slice(i, i + 1) } else { "_" }
+  }
+  out
+}
+
+// ── voice agents without JS (src/wasi-voice.ts) ──
+
+// (the host imports the voice runtime answers, each as __tin_host_<name>, src/wasi.ts OWN_HOST: compiler/wasi.tin voiceHosts)
+
+fn usesVoice(hosts: string[]): bool {
+  for h in voiceHosts() {
+    if hosts.contains(h) { return true }
+  }
+  false
+}
+
+/// what the module exports for the linker: one function per voice import it has
+fn voiceExports(hosts: string[]): string[] {
+  var out: string[] = []
+  for h in voiceHosts() {
+    if hosts.contains(h) { out.push("__tin_host_" + h) }
+  }
+  out
+}
+
+/// why a native build cannot have this voice agent (src/wasi-voice.ts voiceRefusal), or ""
+fn voiceRefusal(agents: (string, string)[]): string {
+  for a in agents {
+    if a.1.startsWith("bedrock-sonic:") { return "voice agent {a.0} talks to bedrock-sonic, which streams both ways over HTTP/2 with SigV4 signing: only tin run has it" }
+    if a.1.startsWith("gemini-live:") { return "voice agent {a.0} talks to gemini-live, which a native build does not have yet (openai-realtime: and mock do)" }
+  }
+  ""
+}
+
+/// the voice runtime of a native build (src/wasi-voice.ts voiceSource): the core, a program's devices or a server's
+/// socket, the realtime provider unless every voice agent is on mock; the program's guarded tools by name
+fn voiceSource(openai: bool, panics: bool, socket: bool, meta: NoJsMeta): string {
+  var guarded: string[] = []
+  for t in meta.tools {
+    if t.field("guarded").asBool().or(false) { guarded.push("name == " + jsonStr(njStr(t, "name"))) }
+  }
+  voiceCoreText() + (if socket { voiceSocketText() } else { voiceDevicesText() }) + voiceOpenaiText(openai) + "fn __tin_v_panics(): bool => {panics}\nfn __tin_v_asks(name: string): bool => " + (if guarded.len > 0 { join(guarded, " || ") } else { "false" }) + "\n"
+}

@@ -1,0 +1,7 @@
+fn greet(name: string): string => "Hello, {name}!"
+
+fn main() {
+  for name in ["Ada", "Linus"] {
+    print(greet(name))
+  }
+}

@@ -1,0 +1,9 @@
+error: in main: a value from a model's reply chooses a program to run or its arguments without anyone approving it
+ --> a9b730d668ac.tin:2:1
+  |
+2 | fn main() {
+  | ^^^^^^^
+  = note: main gets text from agent.ask / agent.try and passes something computed from it to ExecCommand.run: a prompt can say rm -rf ~
+  = note: run programs and arguments the program chooses (match on the reply and make the call inside each case)
+  = note: or put the call in a `guarded tool fn` and call it with `approve`, so a person sees the exact command first
+[exit 1]

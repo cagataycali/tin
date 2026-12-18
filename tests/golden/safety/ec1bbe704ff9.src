@@ -1,0 +1,8 @@
+robot Arm = so101
+agent D { model: "mock" }
+fn still() { print("no motion") }
+fn main() {
+  var arm = Arm()
+  let d = arm.drive(D, "wave", 2)
+  still()
+}

@@ -1,0 +1,7 @@
+error: no `fn main()` found — every Tin program starts there
+ --> agent.serve.tin:1:1
+  |
+1 | /// Answers support questions.
+  | ^
+  = note: this file only has agents: `tin deploy` or `tin serve` it as is, or add  fn main() { print(Support("hi")) }  to run it
+[exit 1]

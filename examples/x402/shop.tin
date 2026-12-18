@@ -1,0 +1,19 @@
+// A shop that sells jokes for USDC with x402: no payment, 402 and what to pay; a payment, the facilitator checks it, the
+// joke is told, the payment settles and the answer carries the receipt (PAYMENT-RESPONSE).
+//
+//   X402_PAY_TO=0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC X402_FACILITATOR=http://127.0.0.1:8403 \
+//     tin serve examples/x402/shop.tin --port 8402
+//
+// Without X402_FACILITATOR it uses https://x402.org/facilitator (Base Sepolia, test money).
+
+import "std/x402"
+
+server Shop grants [net.listen(8402), net.fetch, env] {
+  get "/" => "jokes: GET /joke for 0.001 USDC, GET /fortune for 0.01 USDC"
+  get "/joke" (req) => x402.paid(req, x402.usd(0.001), () => "Why do robots pay in USDC? Exact change.")
+  get "/fortune" (req) => x402.paidResponse(req, x402.usd(0.01), () => {
+    var r = respond(200, "\{\"text\":\"A small payment brings a large joke.\",\"lucky\":7}")
+    r.headers["content-type"] = "application/json"
+    r
+  })
+}

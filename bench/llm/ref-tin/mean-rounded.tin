@@ -1,0 +1,23 @@
+fn main() {
+  let text = match readFile("/dev/stdin") {
+    Ok(t) => t
+    Err(e) => ""
+  }
+  var total = 0.0
+  var n = 0
+  for w in text.words() {
+    match parseInt(w) {
+      Some(v) => {
+        total = total + float(v)
+        n += 1
+      }
+      None => {}
+    }
+  }
+  if n == 0 {
+    print("0.00")
+  } else {
+    let mean = total / float(n)
+    print("{mean:.2}")
+  }
+}

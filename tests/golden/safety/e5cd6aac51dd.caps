@@ -1,0 +1,7 @@
+error: unknown tool 'files.read'
+ --> e5cd6aac51dd.tin:2:39
+  |
+2 | agent Helper { model: "mock", tools: [files.read] }
+  |                                       ^^^^^^^^^^
+  = note: tools are `tool fn` declarations or other top-level agents
+[exit 1]

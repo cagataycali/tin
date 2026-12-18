@@ -1,0 +1,8 @@
+agent Helper {
+  model: "mock"
+  system: "You help with a to-do list."
+}
+
+fn main() {
+  print(Helper("what should I do first?"))
+}

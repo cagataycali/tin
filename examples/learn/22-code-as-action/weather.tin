@@ -1,0 +1,31 @@
+// run: --replay tests/tapes/agents-09-code.json
+type Reading = { day: int, celsius: float }
+
+/// The cities that have a weather station.
+tool fn cities(): string[] => ["Istanbul", "Oslo", "Cairo", "Lima"]
+
+/// Last week's noon temperatures for a city, one reading per day.
+tool fn readings(
+  /// A city from cities()
+  city: string,
+): Result<Reading[], string> {
+  let base = match city {
+    "Istanbul" => 18.0
+    "Oslo" => 6.5
+    "Cairo" => 31.0
+    "Lima" => 22.0
+    _ => return Err("no station in {city}")
+  }
+  Ok(range(1, 8).map(day => Reading { day, celsius: base + float(day * 7 % 5) - 2.0 }))
+}
+
+agent Meteorologist {
+  system: "You answer questions about the weather stations. For anything that needs several lookups or arithmetic, write one program with run_code. Be brief."
+  tools: [cities, readings]
+  code: true
+  on toolCall(name, input) => print(if name == "run_code" { "  the model wrote a program" } else { "    program calls {name} {input}" })
+}
+
+fn main() {
+  print(Meteorologist("Which city had the warmest average last week, and what was each city's average?"))
+}

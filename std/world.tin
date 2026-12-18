@@ -1,0 +1,102 @@
+// World foundation models: video from text, video from a first frame (NVIDIA Cosmos 3 Generator).
+// import "std/world"   then   let w = world.fromEnv()   let v = w.generate("a robot arm stacks two cubes", world.options())?
+// It speaks vLLM-Omni's /v1/videos/sync (COSMOS_GEN_URL, else http://localhost:8460; tools/cosmos/serve-omni.sh).
+// Every call goes over http(), so a program that uses this needs `net.fetch`.
+
+/// Where the generator runs.
+type World = { baseUrl: string, apiKey: string, timeout: Duration }
+
+/// A generated (or loaded) video: the MP4 bytes and what it was made at.
+type Video = { mp4: Bytes, w: int, h: int, fps: int, frames: int }
+
+/// How to generate. size is "WxH" (Cosmos3-Edge: 320x192 or 832x480 and their 4:3, 1:1, 3:4, 9:16 forms).
+type Options = {
+  size: string, frames: int, fps: int, steps: int, guidance: float, seed: int,
+  /// what the video must not show ("" = none)
+  negative: string,
+  /// run the Cosmos guardrails on the prompt and the video (the server needs nvidia/Cosmos-1.0-Guardrail)
+  guardrails: bool,
+}
+
+fn world(baseUrl: string): World => World { baseUrl: baseUrl, apiKey: "", timeout: 900s }
+
+fn fromEnv(): World {
+  let u = env("COSMOS_GEN_URL")
+  var w = world(if u.len > 0 { u } else { "http://localhost:8460" })
+  w.apiKey = env("COSMOS_API_KEY")
+  w
+}
+
+/// 49 frames of 320×192 at 16 fps, 20 steps: about 7 s on a Jetson AGX Thor.
+fn options(): Options => Options { size: "320x192", frames: 49, fps: 16, steps: 20, guidance: 6.0, seed: 0, negative: "", guardrails: true }
+
+fn Video.seconds(v: Video): float => float(v.frames) / float(v.fps)
+fn Video.save(v: Video, path: string): Result<int, string> => writeBytes(path, v.mp4)
+/// The video as a question part for an agent that watches (cosmos:, gemini:).
+fn Video.part(v: Video): MessagePart => video(v.mp4, "video/mp4")
+
+// "832x480" → (832, 480)
+fn parseSize(s: string): Result<(int, int), string> {
+  let x = s.indexOf("x")
+  if x <= 0 { return Err("world: size must be WxH, like 320x192, not '{s}'") }
+  match (parseInt(s.slice(0, x)), parseInt(s.slice(x + 1, s.len))) {
+    (Some(w), Some(h)) => if w >= 64 && h >= 64 && w <= 4096 && h <= 4096 { Ok((w, h)) } else { Err("world: size {s} is out of range") },
+    _ => Err("world: size must be WxH, like 320x192, not '{s}'"),
+  }
+}
+
+/// The options checked before anything is sent.
+fn Options.check(o: Options): Result<(int, int), string> {
+  let wh = parseSize(o.size)?
+  if o.frames < 5 || o.frames > 300 { return Err("world: frames must be 5–300 (Cosmos3-Edge: 50–150), not {o.frames}") }
+  if o.fps < 10 || o.fps > 30 { return Err("world: fps must be 10–30, not {o.fps}") }
+  if o.steps < 1 || o.steps > 100 { return Err("world: steps must be 1–100, not {o.steps}") }
+  Ok(wh)
+}
+
+fn formField(boundary: string, name: string, value: string): Bytes =>
+  "--{boundary}\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".bytes()
+
+/// The multipart body /v1/videos/sync takes; the first frame, when given, as input_reference.
+fn multipart(boundary: string, prompt: string, o: Options, first: Option<(Bytes, string)>): Bytes {
+  var b = formField(boundary, "prompt", prompt)
+  if o.negative.len > 0 { b = b.concat(formField(boundary, "negative_prompt", o.negative)) }
+  b = b.concat(formField(boundary, "size", o.size)).concat(formField(boundary, "num_frames", "{o.frames}")).concat(formField(boundary, "fps", "{o.fps}"))
+  b = b.concat(formField(boundary, "num_inference_steps", "{o.steps}")).concat(formField(boundary, "guidance_scale", "{o.guidance}")).concat(formField(boundary, "seed", "{o.seed}"))
+  b = b.concat(formField(boundary, "extra_params", Obj([("guardrails", Bool(o.guardrails))]).stringify()))
+  match first {
+    Some(f) => {
+      let ext = if f.1.contains("png") { "png" } else if f.1.contains("webp") { "webp" } else { "jpg" }
+      b = b.concat("--{boundary}\r\ncontent-disposition: form-data; name=\"input_reference\"; filename=\"first.{ext}\"\r\ncontent-type: {f.1}\r\n\r\n".bytes()).concat(f.0).concat("\r\n".bytes())
+    }
+    None => {}
+  }
+  b.concat("--{boundary}--\r\n".bytes())
+}
+
+fn World.videos(w: World, prompt: string, o: Options, first: Option<(Bytes, string)>): Result<Video, string> {
+  let wh = o.check()?
+  if prompt.trim().len == 0 { return Err("world: the prompt is empty") }
+  let boundary = "tinworld7d3f9a2c"
+  var base = w.baseUrl
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  var hs = [("content-type", "multipart/form-data; boundary={boundary}"), ("accept", "video/mp4")]
+  if w.apiKey.len > 0 { hs.push(("authorization", "Bearer " + w.apiKey)) }
+  let res = match http("POST", base + "/v1/videos/sync", hs, multipart(boundary, prompt, o, first)) {
+    Ok(r) => r,
+    Err(e) => return Err("world: could not reach the generator at {base} ({e}) — is it running? Start it with tools/cosmos/serve-omni.sh, or set COSMOS_GEN_URL"),
+  }
+  if res.status != 200 {
+    let t = res.text().or("")
+    return Err("world: the generator answered {res.status}: {t.slice(0, min(t.len, 300))}")
+  }
+  let mp4 = res.body()?
+  if mp4.len < 12 || mp4.slice(4, 8).text().or("") != "ftyp" { return Err("world: the generator did not send an MP4 ({mp4.len} bytes)") }
+  Ok(Video { mp4: mp4, w: wh.0, h: wh.1, fps: o.fps, frames: o.frames })
+}
+
+/// A video from a text prompt (text-to-video).
+fn World.generate(w: World, prompt: string, o: Options): Result<Video, string> => w.videos(prompt, o, None)
+
+/// A video that starts from this frame and follows the prompt (image-to-video: what happens next).
+fn World.predict(w: World, first: Bytes, mediaType: string, prompt: string, o: Options): Result<Video, string> => w.videos(prompt, o, Some((first, mediaType)))

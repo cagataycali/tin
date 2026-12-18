@@ -1,0 +1,45 @@
+/* T3 Chapter in Wind-up: the chapter's sticker and section dots in its toy colour, snippets (file · command · Run · Edit
+   · Playground, the code, what it printed past the dashed cut), tasks on pressed plates, the pager. m.css tokens only;
+   Run and Edit are in run.css, pills and folds in docs.css. */
+.chapter h2 { --dot: var(--tone); }
+.where { margin: 0 0 16px; font-size: var(--s1); color: var(--mute); line-height: 1.6; }
+.where a { color: var(--mute); }
+.goal { font-size: var(--s3); line-height: 1.45; margin-bottom: 32px; }
+.goal strong { font-weight: 600; }
+.tip { padding: 12px 16px; background: var(--wash); border-radius: var(--r); color: var(--mute); }
+
+/* a snippet: one caption line, the code, what it printed hanging under it */
+figure.ex { margin: 24px 0 32px; }
+figure.ex figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 32px; margin-bottom: 8px; font-size: var(--s1); color: var(--mute); }
+figure.ex figcaption .cmd { background: none; padding: 0; color: var(--mute); }
+figure.ex figcaption > :first-child { font-weight: 800; font-variation-settings: "CASL" 1; color: var(--fg); }
+/* Edit and Playground are two ways into an editor: a Learn snippet offers Edit; Playground appears once you are editing */
+figure.learn-ex:not(:has(textarea.learn-edit)):has(.learn-editbtn) .runplay { display: none; }
+figure.ex pre { margin: 0; }
+figure.ex textarea + pre { margin-top: 8px; }
+figure.ex .note { font-size: var(--s1); color: var(--mute); margin: 8px 0 0; }
+@media (max-width: 480px) { figure.ex figcaption .cmd { order: 3; flex-basis: 100%; overflow-wrap: anywhere; white-space: normal; } }
+details.whole { margin: 12px 0; }
+.exname { overflow-wrap: anywhere; }
+
+/* a task: a pressed plate (ink outline, hard shadow); the answer box and the solution sit inside it */
+section.task { margin: 48px 0; padding: 24px; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); }
+section.task h3 { margin-top: 0; }
+@media (max-width: 480px) { section.task { padding: 16px; } }
+.tried-badge { display: inline-block; margin-left: 12px; padding: 0 8px; border: var(--edge); border-radius: var(--r-s); background: var(--tin); color: var(--fg); font-size: var(--s1); font-weight: 800; font-variation-settings: "CASL" 1; line-height: 1.6; letter-spacing: 0; vertical-align: middle; transform: rotate(-2deg); }
+.tried-badge.solved { background: var(--sun); color: var(--on-fill); }
+.task-check { margin: 16px 0; }
+.tc-label { display: block; font-size: var(--s1); font-weight: 700; color: var(--mute); margin-bottom: 8px; }
+.tc-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 12px 0 0; font-size: var(--s1); }
+.tc-go { min-height: 44px; min-width: 96px; padding: 0 24px; border: var(--edge); border-radius: 999px; background: var(--sun); color: var(--on-fill); font-weight: 800; font-variation-settings: "CASL" 1; box-shadow: var(--lift-s); }
+.tc-go:disabled { background: var(--wash); color: var(--mute); border-color: var(--rule); box-shadow: none; cursor: default; }
+.tc-result { color: var(--mute); }
+.tc-result[data-state=solved] { color: var(--ok); font-weight: 700; }
+.tc-result[data-state=not-yet] { color: var(--fg); }
+/* the solution: pressed into the plate (no shadow), on the wash */
+section.task details { margin-top: 16px; }
+section.task details[open] { padding: 16px; margin-left: -8px; margin-right: -8px; background: var(--wash); border-radius: var(--r); }
+section.task details[open] > summary { background: var(--panel); }
+
+.recap { margin-top: 64px; }
+@media (max-width: 480px) { .goal { font-size: var(--s2); } }

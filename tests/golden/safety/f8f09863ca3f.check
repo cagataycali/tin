@@ -1,0 +1,7 @@
+error: the handler of GET / would call exit() (it would stop every request, not just this one; return a Response with a status instead)
+ --> f8f09863ca3f.tin:1:34
+  |
+1 | server Api grants [net.listen] { get "/" => { exit(1); "x" } }
+  |                                  ^^^^^^^
+  = note: path: GET /
+[exit 1]

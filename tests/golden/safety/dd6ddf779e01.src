@@ -1,0 +1,10 @@
+fn main() {
+  match exec("sh", ["-c", "printf 'out\\n'; printf 'err' >&2; exit 4"]) {
+    Ok(r) => print("{r.status} [{r.stdout}] [{r.stderr}]"),
+    Err(e) => print("err {e}"),
+  }
+  match exec("printf", ["%s|", "a b", "", "ü"]) { Ok(r) => print(r.stdout), Err(e) => print("err {e}") }
+  match exec("sh", ["-c", "kill -TERM $$"]) { Ok(r) => print(r.status), Err(e) => print("err {e}") }
+  match exec("no-such-program-tin", []) { Ok(r) => print(r.status), Err(e) => print("err {e}") }
+  match execInherit("sh", ["-c", "exit 7"]) { Ok(n) => print("inherit {n}"), Err(e) => print("err {e}") }
+}

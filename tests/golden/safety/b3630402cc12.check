@@ -1,0 +1,8 @@
+error: in main: data read from the network reaches the URL of fetch
+ --> b3630402cc12.tin:1:1
+  |
+1 | fn main() {
+  | ^^^^^^^
+  = note: what a socket gives (read, readLine, recvFrom) came from whoever is on the other side, like a request’s input
+  = note: write the scheme, the host and a / yourself, then put the value through encodeUri(...) (https://api.example.com/search?q={encodeUri(value)}): encodeUri does not stop a value from being the host name
+[exit 1]

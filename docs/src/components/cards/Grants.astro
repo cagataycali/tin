@@ -1,0 +1,29 @@
+---
+// The docs home's card "Tools held to a folder": a tool under grants [fs.read("notes/")] reads in notes/, and a path
+// that climbs out is refused at the wall.
+import Figure from '../diagrams/Figure.astro'
+import Box from '../diagrams/Box.astro'
+import Token from '../diagrams/Token.astro'
+import { motion } from '../diagrams/motion'
+const m = motion('build-grants', 9)
+const inside = m.travel([[118, 44], [196, 44]], 0.5, 1.6, 2.6)
+const out = m.travel([[140, 92], [184, 92]], 3.4, 4.4, 5.6)
+---
+<Figure id="build-grants" motion={m} bare title="A tool held to its folder"
+  desc="A tool granted fs.read of notes/ reads todo inside that folder. A path that climbs out, ../secret, stops at the folder's wall and is refused, before anything is read."
+  wide={[320, 132]}>
+  <Fragment slot="wide">
+    <Box x={2} y={40} w={84} h={56} title="note()" code sub="your tool" />
+    <rect class="area" x="96" y="12" width="140" height="108" rx="12" />
+    <text class="m" x="106" y="28">notes/</text>
+    <rect class:list={['on', 'ok', m.show([1.6, 2.8])]} x="96" y="12" width="140" height="108" rx="12" />
+    <Box x={110} y={70} w={112} h={34} title="todo.txt" code r={8} on={m.show([1.6, 2.8])} lit="ok" />
+    <Box x={246} y={70} w={72} h={44} title="secret/" tone="off" />
+    <rect class="warm-fill" x="230" y="74" width="10" height="36" rx="5" />
+    <path class="x" d="M228 52l12 12m0 -12l-12 12" />
+    <text class="warm mid" x="282" y="56">refused</text>
+    <rect class:list={['on', 'warm', m.show([4.4, 6.2])]} x="230" y="74" width="10" height="36" rx="5" />
+    <Token text="todo" tone="ok" move={inside} />
+    <Token text="../secret" tone="warm" move={out} />
+  </Fragment>
+</Figure>

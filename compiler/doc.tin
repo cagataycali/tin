@@ -1,0 +1,367 @@
+// `tinc doc`: API documentation from the source and its `///` comments (src/doc.ts, and the doc command of
+// src/cli.ts). Every public declaration with its signature as the compiler reads it; methods sit under their type;
+// the file's leading `//` block is its introduction; names starting with `__` are left out. The pages and the --json
+// are byte for byte the Node tin's.
+
+import "./ast.tin"
+import "./sig.tin"
+import "./regex.tin"
+
+type DocItem = { kind: string, name: string, id: string, sig: string, doc: Option<string>, guarded: bool, children: DocItem[] }
+
+type DocModule = { file: string, name: string, intro: Option<string>, items: DocItem[] }
+
+fn docLeaf(kind: string, name: string, id: string, sig: string, doc: Option<string>): DocItem => DocItem { kind, name, id, sig, doc, guarded: false, children: [] }
+
+fn docHidden(n: string): bool {
+  for p in n.split(".") { if p.startsWith("__") { return true } }
+  false
+}
+
+/// The leading `//` lines (not `///`), their markers removed.
+fn docIntro(src: string): Option<string> {
+  var lines: string[] = []
+  var at = 0
+  while at < src.len {
+    let nl = src.slice(at, src.len).indexOf("\n")
+    if nl < 0 { break }
+    let line = src.slice(at, at + nl)
+    var i = 0
+    while i < line.len && (line.byteAt(i) == 32 || line.byteAt(i) == 9) { i += 1 }
+    let rest = line.slice(i, line.len)
+    if !rest.startsWith("//") || rest.startsWith("///") { break }
+    var body = rest.slice(2, rest.len)
+    if body.startsWith(" ") { body = body.slice(1, body.len) }
+    lines.push(body)
+    at += nl + 1
+  }
+  if lines.len == 0 { return None }
+  Some(join(lines, "\n").trim())
+}
+
+fn docOwner(items: inout DocItem[], name: string): int {
+  var i = 0
+  while i < items.len {
+    if items[i].kind == "type" && items[i].name == name { return i }
+    i += 1
+  }
+  items.push(docLeaf("type", name, "type." + name, "methods on " + name, None))
+  items.len - 1
+}
+
+fn docModuleOf(src: string, file: string, decls: Decl[]): DocModule {
+  let base = baseOf(file)
+  let name = if base.endsWith(".tin") { base.slice(0, base.len - 4) } else { base }
+  var items: DocItem[] = []
+  var methods: FnDecl[] = []
+  for d in decls {
+    match d {
+      DFn(f) => {
+        if docHidden(f.name) { continue }
+        if f.name.contains(".") {
+          methods.push(f)
+          continue
+        }
+        let kind = if f.tool { "tool" } else { "fn" }
+        items.push(DocItem { kind, name: f.name, id: "fn." + f.name, sig: sigFn(f), doc: f.doc, guarded: f.guarded, children: [] })
+      }
+      DType(t) => {
+        if docHidden(t.name) { continue }
+        var kids: DocItem[] = []
+        match t.def {
+          DefStruct(fields) => for f in fields {
+            if !docHidden(f.name) { kids.push(docLeaf("field", f.name, t.name + "." + f.name, f.name + ": " + sigType(f.ty), f.doc)) }
+          }
+          DefEnum(variants) => for v in variants { kids.push(docLeaf("variant", v.name, t.name + "." + v.name, sigVariant(v), None)) }
+        }
+        items.push(DocItem { kind: "type", name: t.name, id: "type." + t.name, sig: sigTypeDecl(t), doc: t.doc, guarded: false, children: kids })
+      }
+      DTrait { name: tn, methods: ms, doc } => {
+        if docHidden(tn) { continue }
+        var kids: DocItem[] = []
+        for m in ms { kids.push(docLeaf("method", m.name, tn + "." + m.name, sigTraitMethod(m), m.doc)) }
+        items.push(DocItem { kind: "trait", name: tn, id: "trait." + tn, sig: sigTrait(tn, ms), doc, guarded: false, children: kids })
+      }
+      DAgent { name: an, body, doc } => {
+        if docHidden(an) { continue }
+        let tools = map(body.tools, (t) => t.name)
+        let sig = "agent " + an + (if tools.len > 0 { " \{ tools: [" + join(tools, ", ") + "] }" } else { "" })
+        items.push(docLeaf("agent", an, "agent." + an, sig, doc))
+      }
+      DConst { name: cn, value } => {
+        if docHidden(cn) { continue }
+        let sp = exprSpan(value)
+        items.push(docLeaf("const", cn, "const." + cn, "let " + cn + " = " + src.slice(sp.s, sp.e), None))
+      }
+      _ => {}
+    }
+  }
+  // methods go under their type; methods on types from elsewhere (string, Array, ...) get a group
+  for m in methods {
+    let recv = m.name.slice(0, m.name.indexOf("."))
+    let at = docOwner(&items, recv)
+    var owner = items[at]
+    owner.children.push(DocItem { kind: "method", name: m.name.slice(recv.len + 1, m.name.len), id: m.name, sig: sigFn(m), doc: m.doc, guarded: m.guarded, children: [] })
+    items[at] = owner
+  }
+  DocModule { file, name, intro: docIntro(src), items }
+}
+
+// ── rendering ──
+
+fn docEsc(s: string): string => s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+/// s.replace(re, g) for a global regex, where each match becomes `to(match)`.
+fn docReplace(re: Regex, s: string, to: (string[]) => string): string {
+  var out = ""
+  var at = 0
+  var last = 0
+  while at <= s.len {
+    match reExecFrom(re, s, at) {
+      Some(m) => {
+        out += s.slice(last, m.s) + to(m.groups)
+        last = m.e
+        at = if m.e > m.s { m.e } else { m.e + 1 }
+      }
+      None => { at = s.len + 1 }
+    }
+  }
+  out + s.slice(last, s.len)
+}
+
+type DocRes = { code: Regex, strong: Regex, link: Regex, gap: Regex, bullet: Regex }
+
+fn docRes(): DocRes => DocRes { code: regex("`([^`]+)`", "g"), strong: regex("\\*\\*([^*]+)\\*\\*", "g"), link: regex("\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+|#[\\w.-]+|\\.\{0,2}\\/[^)\\s]*)\\)", "g"), gap: regex("\\n\\s*\\n", "g"), bullet: regex("^\\s*- ", "") }
+
+fn docInline(r: DocRes, s: string): string {
+  let a = docReplace(r.code, docEsc(s), (g) => "<code>" + docGroup(g, 1) + "</code>")
+  let b = docReplace(r.strong, a, (g) => "<strong>" + docGroup(g, 1) + "</strong>")
+  docReplace(r.link, b, (g) => "<a href=\"" + docGroup(g, 2) + "\">" + docGroup(g, 1) + "</a>")
+}
+
+/// ReMatch.groups: group n (the engine counts the whole match as 0, or not at all)
+fn docGroup(g: string[], n: int): string => g[n]
+
+fn docMarkdown(r: DocRes, text: string): string {
+  let t = text.trim()
+  var blocks: string[] = []
+  var at = 0
+  while true {
+    match reExecFrom(r.gap, t, at) {
+      Some(m) => {
+        blocks.push(t.slice(at, m.s))
+        at = m.e
+      }
+      None => break
+    }
+  }
+  blocks.push(t.slice(at, t.len))
+  var out: string[] = []
+  for block in blocks {
+    let lines = block.split("\n")
+    var list = true
+    for l in lines { if !reTest(r.bullet, l) { list = false } }
+    if list {
+      out.push("<ul>" + join(map(lines, (l) => "<li>" + docInline(r, reReplaceFirst(r.bullet, l, "")) + "</li>"), "") + "</ul>")
+    } else {
+      out.push("<p>" + docInline(r, join(lines, " ")) + "</p>")
+    }
+  }
+  join(out, "\n")
+}
+
+fn docItemHtml(r: DocRes, item: DocItem, depth: int): string {
+  let tag = if depth == 0 { "h3" } else { "h4" }
+  let badge = "<span class=\"kind kind-{item.kind}\">" + (if item.guarded { "guarded " } else { "" }) + item.kind + "</span>"
+  let head = "<{tag} id=\"{docEsc(item.id)}\">{badge} <a class=\"anchor\" href=\"#{docEsc(item.id)}\">{docEsc(item.name)}</a></{tag}>"
+  let sig = if item.sig.startsWith("methods on ") { "" } else { "<pre class=\"doc-sig\"><code>" + docEsc(item.sig) + "</code></pre>" }
+  let doc = match item.doc {
+    Some(d) => if d != "" { "<div class=\"doc\">" + docMarkdown(r, d) + "</div>" } else { "" }
+    None => ""
+  }
+  var kids = ""
+  if item.children.len > 0 {
+    var parts: string[] = []
+    for c in item.children { parts.push(docItemHtml(r, c, depth + 1)) }
+    kids = "<div class=\"members\">" + join(parts, "\n") + "</div>"
+  }
+  "<section class=\"item depth-{depth}\">{head}\n{sig}{doc}{kids}</section>"
+}
+
+fn docModuleHtml(r: DocRes, m: DocModule): string {
+  let intro = match m.intro {
+    Some(i) => if i != "" { "<div class=\"intro\">" + docMarkdown(r, i) + "</div>" } else { "" }
+    None => ""
+  }
+  let toc = if m.items.len > 0 { "<ul class=\"toc\">" + join(map(m.items, (i) => "<li><a href=\"#{docEsc(i.id)}\">{docEsc(i.name)}</a> <span class=\"kind\">{i.kind}</span></li>"), "") + "</ul>" } else { "<p>Nothing public in this file.</p>" }
+  var items: string[] = []
+  for i in m.items { items.push(docItemHtml(r, i, 0)) }
+  "<article class=\"tin-doc\"><h2 id=\"{docEsc(m.name)}\"><code>{docEsc(m.file)}</code></h2>{intro}{toc}" + join(items, "\n") + "</article>"
+}
+
+fn docCss(): string => join([
+  "body\{font:16px/1.55 system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;color:#1d1d1f;background:#fff}",
+  "@media (prefers-color-scheme:dark)\{body\{color:#e8e8ea;background:#151517}pre.doc-sig\{background:#222226!important}a\{color:#8cb4ff}}",
+  "pre.doc-sig\{background:#f4f4f6;padding:.6rem .8rem;border-radius:6px;overflow-x:auto;margin:.3rem 0}code\{font:.92em ui-monospace,Menlo,monospace}",
+  ".kind\{font:600 .7rem ui-monospace,monospace;text-transform:uppercase;letter-spacing:.04em;opacity:.65;margin-right:.35rem}",
+  ".members\{margin-left:1.2rem;border-left:2px solid #8884;padding-left:1rem}.anchor\{color:inherit;text-decoration:none}",
+  "h3\{margin-top:2rem}h4\{margin:1.1rem 0 .2rem}.toc\{columns:2}nav a\{margin-right:1rem}",
+], "\n")
+
+/// A full page: the modules given (or one of them), with links between them.
+fn docPage(r: DocRes, modules: DocModule[], title: string, current: int): string {
+  let nav = if modules.len > 1 { "<nav>" + join(map(modules, (m) => "<a href=\"{docEsc(m.name)}.html\">{docEsc(m.name)}</a>"), "") + "</nav>" } else { "" }
+  var body = ""
+  if current >= 0 {
+    body = docModuleHtml(r, modules[current])
+  } else {
+    var parts: string[] = []
+    for m in modules { parts.push(docModuleHtml(r, m)) }
+    body = join(parts, "\n")
+  }
+  "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{docEsc(title)}</title><style>" + docCss() + "</style></head>\n<body><header><h1>{docEsc(title)}</h1>{nav}</header>\n{body}\n<footer><p>Generated by <code>tin doc</code>.</p></footer></body></html>\n"
+}
+
+fn docItemJson(i: DocItem): OJ {
+  var es: (string, OJ)[] = [("kind", OJStr(i.kind)), ("name", OJStr(i.name)), ("id", OJStr(i.id)), ("sig", OJStr(i.sig))]
+  match i.doc {
+    Some(d) => es.push(("doc", OJStr(d)))
+    None => {}
+  }
+  if i.guarded { es.push(("guarded", OJBool(true))) }
+  var kids: OJ[] = []
+  for c in i.children { kids.push(docItemJson(c)) }
+  es.push(("children", OJArr(kids)))
+  OJObj(es)
+}
+
+fn docModuleJson(m: DocModule): OJ {
+  var es: (string, OJ)[] = [("file", OJStr(m.file)), ("name", OJStr(m.name))]
+  match m.intro {
+    Some(i) => es.push(("intro", OJStr(i)))
+    None => {}
+  }
+  var items: OJ[] = []
+  for i in m.items { items.push(docItemJson(i)) }
+  es.push(("items", OJArr(items)))
+  OJObj(es)
+}
+
+/// [package] name in tin.toml, else the folder's name (src/pkg.ts readManifest)
+fn docPackageName(root: string): string {
+  var inPkg = false
+  for raw in readFile(root + "/tin.toml").or("").split("\n") {
+    let line = raw.trim()
+    if line.startsWith("[") { inPkg = line == "[package]" } else if inPkg && line.startsWith("name") {
+      let v = tomlStr(line, "name")
+      if v != "" { return v }
+    }
+  }
+  baseOf(root)
+}
+
+fn cmdDoc(args: string[]): int {
+  var files: string[] = []
+  var dir = "doc"
+  var json = false
+  var i = 0
+  while i < args.len {
+    let a = args[i]
+    if a == "-o" && i + 1 < args.len {
+      dir = args[i + 1]
+      i += 2
+      continue
+    }
+    if a == "--json" { json = true } else if !a.startsWith("-") { files.push(a) }
+    i += 1
+  }
+  var title = if files.len == 1 { baseOf(files[0]) } else { "API" }
+  if files.len == 0 {
+    // a project: every .tin file next to tin.toml and in src/, except main.tin
+    let root = findRoot("./x")
+    // no tin.toml: a folder tin new made documents its main.tin
+    if root == "" && exists("main.tin") {
+      files.push("main.tin")
+    } else if root == "" {
+      eprint("{me()} doc: which files?  e.g.  {me()} doc lib.tin   (or run it in a folder with a tin.toml or a main.tin)")
+      return 2
+    }
+    if root != "" {
+      title = docPackageName(root)
+      let pwd = absPath(".")
+      for d in [root, root + "/src"] {
+        if !exists(d) { continue }
+        for f in listDir(d).or([]).sort() {
+          if f.endsWith(".tin") && f != "main.tin" { files.push(relativePath(pwd, d + "/" + f)) }
+        }
+      }
+    }
+  }
+  var modules: DocModule[] = []
+  for f in files {
+    let text = match readFile(f) {
+      Ok(t) => t
+      Err(_) => {
+        eprint("{me()}: cannot read {f}")
+        return 2
+      }
+    }
+    match parse(text, false) {
+      Ok(decls) => modules.push(docModuleOf(text, f, decls))
+      Err(e) => {
+        let label = match e.fix {
+          Some(x) => x.label
+          None => ""
+        }
+        eprint(formatDiag(e.msg, e.notes, label, text, f, e.s, e.e))
+        return 1
+      }
+    }
+  }
+  if json {
+    var out: string[] = []
+    var all: OJ[] = []
+    for m in modules { all.push(docModuleJson(m)) }
+    ojPretty(OJArr(all), 0, &out)
+    print(join(out, ""))
+    return 0
+  }
+  // every page is checked before the first is written (compiler/outguard.tin)
+  var names: string[] = []
+  for m in modules { names.push(m.name) }
+  names.push("index")
+  for name in names {
+    match refuseOutput(dir + "/" + name + ".html", files, "page") {
+      Some(why) => {
+        eprint("{me()} doc: {why}")
+        return 2
+      }
+      None => {}
+    }
+  }
+  match mkdirAll(dir) {
+    Ok(_) => {}
+    Err(e) => {
+      eprint("{me()} doc: cannot make the directory {dir}: {e}")
+      return 2
+    }
+  }
+  let r = docRes()
+  var pages: (string, string)[] = []
+  for k in 0..modules.len { pages.push((modules[k].name + ".html", docPage(r, modules, "{title}: {modules[k].name}", k))) }
+  pages.push(("index.html", docPage(r, modules, title, -1)))
+  for p in pages {
+    match writeFile(dir + "/" + p.0, p.1) {
+      Ok(_) => {}
+      Err(e) => {
+        eprint("{me()} doc: cannot write {dir}/{p.0}: {e}")
+        return 2
+      }
+    }
+  }
+  var count = 0
+  for m in modules { count += m.items.len }
+  let n = modules.len
+  print(normPath(dir + "/index.html") + "  {n} file" + (if n == 1 { "" } else { "s" }) + ", {count} item" + (if count == 1 { "" } else { "s" }))
+  0
+}

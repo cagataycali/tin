@@ -1,0 +1,7 @@
+// lib/report.tin: it uses Joint, so it imports joints.tin itself.
+import "./joints.tin"
+
+fn report(joints: Joint[]): string {
+  let bad = overLimit(joints)
+  if bad.isEmpty() { "no joint is over the limit" } else { "over the limit: {join(bad, ", ")}" }
+}

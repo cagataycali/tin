@@ -1,0 +1,6 @@
+server Api grants [net.listen] { get "/r" (req) {
+ let to = req.query.getOr("to", "/")
+ var r = respond(200, "")
+ r.headers[to] = "1"
+ r
+ } }

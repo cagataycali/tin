@@ -1,0 +1,15 @@
+// an item of a match binding, then the Result is replaced
+fn main() {
+  var o: Result<string[], string> = Ok(["a{1}"])
+  if o.isOk() {
+    match o {
+      Ok(v) => {
+        let first = v[0]
+        o = Err("e{2}")
+        var junk = "j{3}" + "k{4}"
+        print((first) + junk)
+      }
+      Err(_) => {}
+    }
+  }
+}

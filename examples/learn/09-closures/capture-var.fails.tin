@@ -1,0 +1,6 @@
+fn main() {
+  var rate = 2
+  let scale = (x: int) => x * rate
+  rate = 10
+  print(scale(1))
+}

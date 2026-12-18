@@ -1,0 +1,30 @@
+---
+// TheYes.astro's drawing, laid out twice (wide and narrow) from one set of positions.
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+interface Props { v: Record<string, any>; t: Record<string, string> }
+const { v, t } = Astro.props
+const call = 'remove("test")'
+---
+{/* one <g> around the drawing: the Astro compiler closes a part's first element at the end of the part */}
+<g>
+<Box x={v.cx - 80} y={0} w={160} h={56} title="Model" sub="asks for a tool" tone="agent" on={t.model} />
+<Arrow d={`M${v.cx} 56V124`} head={[v.cx, 124, 'd']} on={t.down} dim={t.downDim} />
+<Box x={v.gate[0]} y={124} w={v.gate[1]} h={100} tone="warm" r={28} on={t.gate} lit="warm" on2={t.gateYes} lit2="ok">
+  <text class="t mid" x={v.cx} y="152">guarded: stop</text>
+  <text class="c mid" x={v.cx} y="178">allow remove(…)? [y/N]</text>
+  <text class:list={['m', 'mid', t.idle]} x={v.cx} y="206">a person answers</text>
+  <text class:list={['m', 'mid', 'flash', t.waiting]} x={v.cx} y="206">waiting for a person…</text>
+</Box>
+<Token text="y" tone="ok" move={t.y} at={[v.cx, 201]} />
+<Token text="n" tone="warm" move={t.n} at={[v.cx, 201]} />
+<Arrow d={v.yesArrow} head={[v.yesTip, 292, 'd']} tone="ok" on={t.yesPath} dim={t.yesDim} />
+<Box x={v.yes[0]} y={292} w={v.yes[1]} h={88} title="yes: remove runs" sub="the result goes" sub2="to the model" tone="ok" on={t.yesBox} lit="ok" dim={t.yesDim} />
+<Arrow d={v.noArrow} head={[v.noTip, 292, 'd']} tone="warm" on={t.noPath} dim={t.noDim} />
+<Box x={v.no[0]} y={292} w={v.no[1]} h={88} title="no: nothing runs" sub="the model is told" sub2="“not approved”" tone="no" on={t.noBox} lit="warm" dim={t.noDim} />
+<Token text={call} move={v.tok.a} />
+<Token text={call} move={v.tok.b} />
+<Token text={call} tone="ok" move={v.tok.yes} />
+<Token text="not approved" tone="warm" move={v.tok.no} />
+</g>

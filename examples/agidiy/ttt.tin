@@ -1,0 +1,116 @@
+// Tic-tac-toe on agi.diy's board. Tin runs the game, an agent picks O's moves, you play X, and agi.diy's
+// so101-ttt policy moves every piece in MuJoCo. The board is read back from the physics after each move,
+// so a piece that misses its cell is reported as a miss, not counted.
+//
+// Each move leases the policy, and leases cost money: a person approves every one, with its spend cap.
+//
+// Live (needs AGI_API_KEY; a move costs at most $0.064, its 640-action cap):  tin run examples/agidiy/ttt.tin
+// Offline (no key, no spend): tests/agidiy-ttt.test.ts plays it against a local stand-in for api.agi.diy.
+
+import "./board.tin"
+
+robot Arm = so101 { world: mujoco, scene: "agi.diy/ttt-board" }
+
+/// Lease agi.diy's tic-tac-toe policy for one move: at most `tokens` actions, $0.0001 each.
+guarded tool fn lease(task: string, tokens: int): string => "agi-wfm/so101-ttt?task={task}&max_tokens={tokens}"
+
+/// What is on each cell, read from where the pieces are in the world: "x", "o" or "".
+fn board(arm: Robot<Arm>): string[] {
+  var b = cells().map(c => "")
+  for p in ["x0", "x1", "x2", "x3", "o0", "o1", "o2", "o3"] {
+    match arm.body(p) {
+      Some(body) => match body.cell {
+        Some(name) => {
+          for i in 0..9 { if cells()[i].words() == name { b[i] = p.slice(0, 1) } }
+        }
+        None => {}
+      }
+      None => {}
+    }
+  }
+  b
+}
+
+/// Asks the person for X's cell until they name an empty one.
+fn askX(b: string[]): Option<Cell> {
+  let free = empty(b)
+  for _ in 0..3 {
+    let said = input("X to play, one of: {free.map(c => c.words()).join(", ")} > ").trim().lower()
+    for c in free { if c.words() == said { return Some(c) } }
+    print("  '{said}' is not an empty cell")
+  }
+  None
+}
+
+/// O's cell from the agent, checked against the empty cells: an agent that names a taken cell is asked once more.
+/// (It takes text, not the board: a call that gets a model's reply and an array could write the reply into it.)
+fn askO(shown: string, free: string): Option<Cell> {
+  let question = "The board (row by row, top row first; . is empty):\n{shown}\nEmpty cells: {free}. Your move as O."
+  let open = free.split(", ")
+  let m: Move = Player(question)
+  if open.contains(m.cell.words()) {
+    print("  O: {m.cell.words()} ({m.why})")
+    return Some(m.cell)
+  }
+  let again: Move = Player("{question}\n{m.cell.words()} is taken. Choose one of the empty cells.")
+  if open.contains(again.cell.words()) { Some(again.cell) } else { None }
+}
+
+/// One move: lease the policy (a person approves), run it until a piece of that mark rests on the cell (or 30 s).
+fn place(arm: inout Robot<Arm>, mark: string, c: Cell): bool {
+  let t = task(mark, c)
+  match approve lease(t, 640) {
+    Ok(spec) => {
+      // a copy of the robot names the same world, so the stop check reads the pieces as they are now
+      let world = arm
+      let r = arm.runUntil(agidiy(spec), 30s, 15Hz, o => board(world)[cells().indexOf(c)] == mark)
+      let landed = board(arm)[cells().indexOf(c)] == mark
+      print("  {t}: {if landed { "landed" } else { "missed" }} after {r.seconds} ({r.stoppedBy})")
+      landed
+    }
+    Err(why) => {
+      print("  not moved: {why}")
+      false
+    }
+  }
+}
+
+fn main() {
+  var arm = Arm()
+  var turn = "x"
+  for _ in 0..8 {
+    let b = board(arm)
+    if winner(b) != "" || empty(b).len == 0 { break }
+    if turn == "x" {
+      let c = match askX(b) {
+        Some(c) => c
+        None => {
+          print("no move from X: game over")
+          print(show(b))
+          return
+        }
+      }
+      place(&arm, "x", c)
+    } else {
+      // the agent's reply only chooses which of the program's own nine cells to play, so no text from the model
+      // reaches the robot; the compiler checks it (place(&arm, "o", reply) is an error: a reply moves the robot)
+      match askO(show(b), empty(b).map(c => c.words()).join(", ")) {
+        Some(TopLeft) => place(&arm, "o", TopLeft)
+        Some(TopCenter) => place(&arm, "o", TopCenter)
+        Some(TopRight) => place(&arm, "o", TopRight)
+        Some(MiddleLeft) => place(&arm, "o", MiddleLeft)
+        Some(Center) => place(&arm, "o", Center)
+        Some(MiddleRight) => place(&arm, "o", MiddleRight)
+        Some(BottomLeft) => place(&arm, "o", BottomLeft)
+        Some(BottomCenter) => place(&arm, "o", BottomCenter)
+        Some(BottomRight) => place(&arm, "o", BottomRight)
+        None => place(&arm, "o", empty(b)[0])
+      }
+    }
+    turn = if turn == "x" { "o" } else { "x" }
+  }
+  let b = board(arm)
+  print(show(b))
+  let w = winner(b)
+  print(if w == "" { "no winner" } else { "{w} wins" })
+}

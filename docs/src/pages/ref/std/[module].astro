@@ -1,0 +1,36 @@
+---
+// One page per standard-library module: every symbol with its signature and summary,
+// a deep link per symbol, the module's example run at build, and see-also. Generated: see lib/std-modules.ts.
+import Ref from '../../../layouts/Ref.astro'
+import Tin from '../../../components/Tin.astro'
+import { moduleEntries, symbolId } from '../../../lib/std-modules'
+import { highlight } from '../../../lib/highlight'
+export function getStaticPaths() {
+  const all = moduleEntries()
+  return all.map((m, i) => ({ params: { module: m.slug }, props: { m, prev: all[i - 1], next: all[i + 1] } }))
+}
+const { m, prev, next } = Astro.props
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const sections: [string, string][] = [...(m.example ? [['example', 'Example'] as [string, string]] : []), ['symbols', `All ${m.entries.length} symbols`], ['see-also', 'See also']]
+---
+<Ref slug="stdlib" title={m.title} lead={m.summary} crumb={['Standard library', '/ref/stdlib/']} sections={sections}>
+  {m.example && <>
+    <h2 id="example">Example</h2>
+    <Tin code={m.example} />
+  </>}
+  <h2 id="symbols">All {m.entries.length} symbols</h2>
+  <ul class="sym-index">{m.entries.map((e) => <li><a href={`#${symbolId(e.name)}`}><code>{e.name}</code></a></li>)}</ul>
+  {m.entries.map((e) => (
+    <section class="sym" id={symbolId(e.name)} aria-labelledby={`${symbolId(e.name)}-h`}>
+      <h3 id={`${symbolId(e.name)}-h`}><a class="anchor" href={`#${symbolId(e.name)}`}><code>{e.name}</code></a></h3>
+      <pre class="code sig-code" tabindex="0"><code set:html={highlight(e.decl)} /></pre>
+      {e.note && <p>{e.note}</p>}
+    </section>
+  ))}
+  <h2 id="see-also">See also</h2>
+  <ul>{m.seeAlso.map(([t, h]) => <li><a href={`${base}${h}`}>{t}</a></li>)}</ul>
+  <nav class="pager" aria-label="Previous and next module">
+    {prev ? <a class="pill" href={`${base}/ref/std/${prev.slug}/`}>← {prev.title}</a> : <a class="pill" href={`${base}/ref/stdlib/`}>← Standard library</a>}
+    {next ? <a class="pill" rel="next" href={`${base}/ref/std/${next.slug}/`}>{next.title} →</a> : <span />}
+  </nav>
+</Ref>

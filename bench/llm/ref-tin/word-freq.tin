@@ -1,0 +1,21 @@
+type WC = { w: string, c: int }
+
+fn WC.compare(a: WC, b: WC): int {
+  if a.c != b.c { b.c - a.c } else { a.w.compare(b.w) }
+}
+
+fn main() {
+  let line = readLine().or("")
+  var m: Map<string, int> = newMap()
+  for w in line.words() {
+    m[w] = m.get(w).or(0) + 1
+  }
+  var items: WC[] = []
+  for k, v in m {
+    items.push(WC { w: k, c: v })
+  }
+  let sorted = sort(items)
+  for it in sorted {
+    print("{it.w} {it.c}")
+  }
+}

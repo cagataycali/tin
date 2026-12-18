@@ -1,0 +1,16 @@
+fn main() {
+  let text = input("").trim()
+  var out: char[] = []
+  var up = false
+  for c in text.chars() {
+    if c == '_' {
+      up = true
+    } else if up {
+      out.push(c.upper())
+      up = false
+    } else {
+      out.push(c)
+    }
+  }
+  print(fromChars(out))
+}

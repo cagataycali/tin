@@ -1,0 +1,31 @@
+fn main() {
+  let header = match readLine() {
+    Some(h) => h
+    None => {
+      print(0)
+      return
+    }
+  }
+  let cols = header.trim().split(",")
+  var idx = -1
+  for i, c in cols {
+    if c.trim() == "amount" && idx < 0 { idx = i }
+  }
+  var total = 0
+  loop {
+    let line = match readLine() {
+      Some(l) => l
+      None => { break }
+    }
+    let t = line.trim()
+    if t.len == 0 { continue }
+    let fields = t.split(",")
+    if idx >= 0 && idx < fields.len {
+      match parseInt(fields[idx].trim()) {
+        Some(n) => total += n
+        None => {}
+      }
+    }
+  }
+  print(total)
+}

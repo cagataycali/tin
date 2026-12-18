@@ -1,0 +1,6 @@
+/// Delete a job for good.
+guarded tool fn remove(job: string): string => "removed {job}"
+
+fn main() {
+  print(remove("test"))
+}

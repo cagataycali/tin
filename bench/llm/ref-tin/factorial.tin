@@ -1,0 +1,12 @@
+fn main() {
+  let text = match readFile("/dev/stdin") {
+    Ok(t) => t
+    Err(e) => ""
+  }
+  let n = parseInt(text.trim()).or(0)
+  var f: i64 = i64(1)
+  for i in 1..(n + 1) {
+    f = f * i64(i)
+  }
+  print(f)
+}

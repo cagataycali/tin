@@ -1,0 +1,14 @@
+// Two agents working at the same time.
+
+/// Look up the population of a city, in millions.
+tool fn population(city: string): float => if city == "Tokyo" { 14.0 } else { 15.7 }
+
+agent Researcher { model: "mock", tools: [population] }
+
+fn main() {
+  // two copies work at the same time
+  let a = spawn Researcher.fresh().ask("population of 'Istanbul'")
+  let b = spawn Researcher.fresh().ask("population of 'Tokyo'")
+  print(await a)
+  print(await b)
+}

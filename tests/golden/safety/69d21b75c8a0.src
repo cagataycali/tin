@@ -1,0 +1,11 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  arm.validate((p, o) => {
+    print("{p} at {o.t}")
+    None
+  })
+  arm.act(Pose { shoulder_pan: 9rad })
+  arm.act(Pose { gripper: 0.1rad })
+}

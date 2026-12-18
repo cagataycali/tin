@@ -1,0 +1,12 @@
+// a loop over o? and over a match, the var reassigned in the body
+fn go(): Option<int> {
+  var o: Option<string[][]> = Some([["a{1}"], ["b{2}"]])
+  for x in o? { o = None
+    var j = ["j{2}", "k"]
+    print("{x} {j}") }
+  var p: Option<string[][]> = Some([["c{1}"], ["d{2}"]])
+  for x in match p { Some(v) => v, None => [] } { p = None
+    var j = ["j{3}", "k"]
+    print("{x} {j}") }
+  Some(1) }
+fn main() { print(go()) }

@@ -1,0 +1,8 @@
+// Refused: a line read from a TCP connection came from the other side, so it cannot be a program to run.
+fn main() {
+  let c = tcpConnect("127.0.0.1", 9).unwrap()
+  match c.readLine() {
+    Ok(Some(cmd)) => { exec(cmd, []); {} }
+    _ => {}
+  }
+}

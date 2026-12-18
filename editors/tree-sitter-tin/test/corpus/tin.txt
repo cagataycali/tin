@@ -1,0 +1,529 @@
+============================================================
+guarded tool fn with doc
+============================================================
+
+/// Send money. A person says yes first.
+guarded tool fn send(to: string, amount: float): Result<string, string> {
+  approve send(to, amount)
+}
+
+------------------------------------------------------------
+
+(source_file
+  (doc_comment)
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (primitive_type))
+      (parameter
+        (identifier)
+        (primitive_type)))
+    (generic_type
+      (type_identifier)
+      (primitive_type)
+      (primitive_type))
+    (block
+      (expression_statement
+        (approve_expression
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)
+              (identifier))))))))
+
+============================================================
+agent with option object and handler
+============================================================
+
+agent Helper {
+  model: "claude"
+  thinking: { budget: 1000 }
+  tools: [send]
+  on text(t) => print(t)
+}
+
+------------------------------------------------------------
+
+(source_file
+  (agent_declaration
+    (type_identifier)
+    (agent_body
+      (agent_field
+        (field_identifier)
+        (string
+          (string_content)))
+      (agent_field
+        (field_identifier)
+        (option_object
+          (option_entry
+            (field_identifier)
+            (integer))))
+      (agent_field
+        (field_identifier)
+        (array_expression
+          (identifier)))
+      (agent_handler
+        (identifier)
+        (identifier)
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)))))))
+
+============================================================
+server routes and grants
+============================================================
+
+server Api grants [net.listen(8080), model] {
+  get "/hello/:name" (req) => "hi {req.param("name")}"
+  ws "/talk" = Voice
+}
+
+------------------------------------------------------------
+
+(source_file
+  (server_declaration
+    (type_identifier)
+    (grants
+      (grant
+        (identifier)
+        (identifier)
+        (integer))
+      (grant
+        (identifier)))
+    (route
+      (string
+        (string_content))
+      (identifier)
+      (string
+        (string_content)
+        (interpolation
+          (call_expression
+            (member_expression
+              (identifier)
+              (field_identifier))
+            (arguments
+              (string
+                (string_content)))))))
+    (ws_route
+      (string
+        (string_content))
+      (type_identifier))))
+
+============================================================
+newline ends a statement, continuation lines do not
+============================================================
+
+fn f(): int {
+  let x = 1
+  -1
+  xs
+    .map(x => x * 2)
+    |> sum
+  if a { 1 }
+  else { 2 }
+}
+
+------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (primitive_type)
+    (block
+      (let_statement
+        (identifier)
+        (integer))
+      (expression_statement
+        (unary_expression
+          (integer)))
+      (expression_statement
+        (binary_expression
+          (call_expression
+            (member_expression
+              (identifier)
+              (field_identifier))
+            (arguments
+              (lambda
+                (identifier)
+                (binary_expression
+                  (identifier)
+                  (integer)))))
+          (identifier)))
+      (expression_statement
+        (if_expression
+          (identifier)
+          (block
+            (expression_statement
+              (integer)))
+          (block
+            (expression_statement
+              (integer))))))))
+
+============================================================
+struct literal vs block in a head
+============================================================
+
+fn g() {
+  for y in 0..H { x }
+  let p = P { x: 1, y }
+  while i < N { i += 1 }
+}
+
+------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (for_expression
+          (identifier)
+          (integer)
+          (type_identifier)
+          (block
+            (expression_statement
+              (identifier)))))
+      (let_statement
+        (identifier)
+        (struct_literal
+          (type_identifier)
+          (field_initializer
+            (field_identifier)
+            (integer))
+          (shorthand_field
+            (field_identifier))))
+      (expression_statement
+        (while_expression
+          (binary_expression
+            (identifier)
+            (type_identifier))
+          (block
+            (assignment
+              (identifier)
+              (integer))))))))
+
+============================================================
+a struct literal as the object of a call
+============================================================
+
+fn g() {
+  let s = Usdc { atomic: a }.show()
+  return P { x: 1 }.json()
+}
+
+------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (call_expression
+          (member_expression
+            (struct_literal
+              (type_identifier)
+              (field_initializer
+                (field_identifier)
+                (identifier)))
+            (field_identifier))
+          (arguments)))
+      (expression_statement
+        (return_expression
+          (call_expression
+            (member_expression
+              (struct_literal
+                (type_identifier)
+                (field_initializer
+                  (field_identifier)
+                  (integer)))
+              (field_identifier))
+            (arguments)))))))
+
+============================================================
+units, chars and raw strings
+============================================================
+
+let T = 250ms + 1.5s
+let F = 135Hz
+let A = 30deg
+let C = '\u{1F600}'
+let R = r#"raw "quoted""#
+
+------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (type_identifier)
+    (binary_expression
+      (unit_literal)
+      (unit_literal)))
+  (const_declaration
+    (type_identifier)
+    (unit_literal))
+  (const_declaration
+    (type_identifier)
+    (unit_literal))
+  (const_declaration
+    (type_identifier)
+    (char))
+  (const_declaration
+    (type_identifier)
+    (raw_string)))
+
+============================================================
+match with guards and variants
+============================================================
+
+type Shape =
+  | Circle { r: float }
+  /// a square
+  | Square(float)
+
+fn area(s: Shape): float {
+  match s {
+    Circle { r } if r > 0.0 => 3.14 * r * r
+    Square(x) => x * x,
+    _ => 0.0
+  }
+}
+
+------------------------------------------------------------
+
+(source_file
+  (type_declaration
+    (type_identifier)
+    (variant_list
+      (variant
+        (type_identifier)
+        (field_declarations
+          (field_declaration
+            (field_identifier)
+            (primitive_type))))
+      (doc_comment)
+      (variant
+        (type_identifier)
+        (primitive_type))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (primitive_type)
+    (block
+      (expression_statement
+        (match_expression
+          (identifier)
+          (match_arm
+            (variant_pattern
+              (type_identifier)
+              (field_identifier))
+            (binary_expression
+              (identifier)
+              (float))
+            (binary_expression
+              (binary_expression
+                (float)
+                (identifier))
+              (identifier)))
+          (match_arm
+            (variant_pattern
+              (type_identifier)
+              (identifier))
+            (binary_expression
+              (identifier)
+              (identifier)))
+          (match_arm
+            (identifier)
+            (float)))))))
+
+============================================================
+imports
+============================================================
+
+import "./arm.tin" as arm
+import js "./m.mjs"
+import py "statistics" { extern fn mean(xs: float[]): float }
+
+------------------------------------------------------------
+
+(source_file
+  (import_declaration
+    (string
+      (string_content))
+    (identifier))
+  (import_declaration
+    (string
+      (string_content)))
+  (import_declaration
+    (string
+      (string_content))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (array_type
+            (primitive_type))))
+      (primitive_type))))
+
+============================================================
+test, trait, robot, voice agent
+============================================================
+
+trait Show { fn show(x: Self): string }
+test "adds" { assert(1 + 1 == 2) }
+robot Arm = so101 { hz: 50Hz }
+voice agent Talk { model: "nova", voice: "matthew" }
+
+------------------------------------------------------------
+
+(source_file
+  (trait_declaration
+    (type_identifier)
+    (trait_method
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_identifier)))
+      (primitive_type)))
+  (test_declaration
+    (string
+      (string_content))
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (binary_expression
+              (binary_expression
+                (integer)
+                (integer))
+              (integer)))))))
+  (robot_declaration
+    (type_identifier)
+    (identifier)
+    (agent_field
+      (field_identifier)
+      (unit_literal)))
+  (agent_declaration
+    (type_identifier)
+    (agent_body
+      (agent_field
+        (field_identifier)
+        (string
+          (string_content)))
+      (agent_field
+        (field_identifier)
+        (string
+          (string_content))))))
+
+============================================================
+ws routes with handlers
+============================================================
+
+server Echo grants [net.listen(8080)] {
+  ws "/echo" {
+    maxMessage: 4096
+    open(c): Count => Count { n: 0 }
+    message(c, m, k: inout Count) {
+      k.n += 1
+    }
+  }
+}
+
+------------------------------------------------------------
+
+(source_file
+  (server_declaration
+    (type_identifier)
+    (grants
+      (grant
+        (identifier)
+        (identifier)
+        (integer)))
+    (ws_route
+      (string
+        (string_content))
+      (ws_block
+        (agent_field
+          (field_identifier)
+          (integer))
+        (ws_handler
+          (identifier)
+          (ws_parameter
+            (identifier))
+          (type_identifier)
+          (struct_literal
+            (type_identifier)
+            (field_initializer
+              (field_identifier)
+              (integer))))
+        (ws_handler
+          (identifier)
+          (ws_parameter
+            (identifier))
+          (ws_parameter
+            (identifier))
+          (ws_parameter
+            (identifier)
+            (type_identifier))
+          (block
+            (assignment
+              (member_expression
+                (identifier)
+                (field_identifier))
+              (integer))))))))
+
+============================================================
+grants on a fn and an agent
+============================================================
+
+tool fn note(name: string): string grants [fs.read("notes/"), net.listen(8080)] => name
+
+agent Reader grants [fs.read("notes/")] {
+  model: "mock"
+}
+
+------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (primitive_type)))
+    (primitive_type)
+    (grants
+      (grant
+        (identifier)
+        (identifier)
+        (string
+          (string_content)))
+      (grant
+        (identifier)
+        (identifier)
+        (integer)))
+    (identifier))
+  (agent_declaration
+    (type_identifier)
+    (grants
+      (grant
+        (identifier)
+        (identifier)
+        (string
+          (string_content))))
+    (agent_body
+      (agent_field
+        (field_identifier)
+        (string
+          (string_content))))))

@@ -1,0 +1,31 @@
+fn value(c: char): int => match c {
+  'I' => 1
+  'V' => 5
+  'X' => 10
+  'L' => 50
+  'C' => 100
+  'D' => 500
+  'M' => 1000
+  _ => 0
+}
+
+fn roman(s: string): int {
+  let vs = s.chars().map(value)
+  var total = 0
+  for i, v in vs {
+    if i + 1 < vs.len && v < vs[i + 1] {
+      total -= v
+    } else {
+      total += v
+    }
+  }
+  total
+}
+
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  print(roman(line.trim().upper()))
+}

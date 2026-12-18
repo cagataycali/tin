@@ -1,0 +1,96 @@
+// Meta's Llama API (api.llama.com) in its native streamed form: the Tin version of
+// src/llamaapi-provider.ts. Each SSE event is {event: {event_type, delta, stop_reason, metrics}};
+// messages and tools are OpenAI-shaped. Options: OpenAIOptions (apiKey, baseUrl, headers, retries,
+// retryDelay, params).
+
+/// One streamed Llama API call. req and the answer are in the JSON shape of src/models.ts.
+fn llamaApiChat(o: OpenAIOptions, req: Json, onText: (string) => void): Result<Json, ModelError> {
+  if o.apiKey.len == 0 { return Err(modelError("no model key: set LLAMA_API_KEY, or run offline with `model: \"mock\"`")) }
+  var base = if o.baseUrl.len > 0 { o.baseUrl } else { "https://api.llama.com/v1" }
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  let model = req.field("model").asStr().or("")
+  // the Llama API wants "" rather than null for an assistant turn that only calls tools
+  let messages = map(openaiMessages(req.field("system").asStr().or(""), req.field("messages"), "openai"), (m) => if m.has("content") && m.field("content").isNull() { m.with("content", Str("")) } else { m })
+  var body = Obj([("model", Str(model)), ("messages", Arr(messages)), ("stream", Bool(true))])
+  if setLimit(req) > 0 { body = body.with("max_completion_tokens", req.field("maxTokens")) }
+  for kv in o.params.entries() { body = body.with(kv.0, kv.1) }
+  let tools = req.field("tools").items()
+  if tools.len > 0 { body = body.with("tools", Arr(map(tools, (t) => __function_tool(t)))) }
+  var headers = [("content-type", "application/json"), ("accept", "text/event-stream"), ("authorization", "Bearer " + o.apiKey)]
+  for h in o.headers { headers = setHeader(headers, h.0, h.1) }
+  textOnly(req, "llama api")?
+  let applied = openaiApplyOptions(body, headers, reqOptions(req), "llama api")?
+  body = applied.0
+  headers = applied.1
+  let res = postWithLimit(base + "/chat/completions", headers, body, "max_completion_tokens", req, "llama api", model, o.retries, o.retryDelay)?
+  // the reply's pieces as they arrive, joined once at the end
+  var text: string[] = []
+  var stopReason = ""
+  var inputTokens = 0
+  var outputTokens = 0
+  var calls: OpenAIToolCall[] = []
+  var sse = sseReader(res)
+  while true {
+    let next = match sse.next() {
+      Ok(n) => n,
+      Err(e) => {
+        res.close()
+        return Err(e)
+      }
+    }
+    let ev = match next {
+      None => break,
+      Some(e) => e,
+    }
+    if ev.data == "[DONE]" {
+      res.close()
+      break
+    }
+    let j = match parseJson(ev.data) {
+      Ok(v) => v,
+      Err(_) => continue,
+    }
+    if __truthy(j.field("error")) || __truthy(j.field("detail")) {
+      res.close()
+      return Err(modelError("model call failed: llama api: {errorDetail(ev.data)}"))
+    }
+    let e = j.field("event")
+    let d = e.field("delta")
+    let dt = d.field("type").asStr().or("")
+    if dt == "text" {
+      let t = d.field("text").asStr().or("")
+      if t.len > 0 {
+        text.push(t)
+        onText(t)
+      }
+    } else if dt == "tool_call" {
+      // a new id starts a call; later deltas without one continue it
+      let id = d.field("id").asStr().or("")
+      if id.len > 0 || calls.len == 0 { calls.push(OpenAIToolCall { id: if id.len > 0 { id } else { "llama_{calls.len}" }, name: "", args: [] }) }
+      let k = calls.len - 1
+      calls[k].name = calls[k].name + d.field("function").field("name").asStr().or("")
+      let more = d.field("function").field("arguments").asStr().or("")
+      if more.len > 0 { calls[k].args.push(more) }
+    }
+    if e.field("event_type").asStr().or("") == "metrics" || __truthy(e.field("metrics")) {
+      for m in e.field("metrics").items() {
+        let name = m.field("metric").asStr().or("")
+        if name == "num_prompt_tokens" { inputTokens = m.field("value").asInt().or(inputTokens) }
+        else if name == "num_completion_tokens" { outputTokens = m.field("value").asInt().or(outputTokens) }
+      }
+    }
+    let sr = e.field("stop_reason").asStr().or("")
+    if sr.len > 0 && stopReason.len == 0 { stopReason = sr }
+  }
+  // a stream that ends with no stop_reason never finished: none of its calls count
+  if stopReason.len == 0 { return Err(modelError("model call failed: the stream ended before the reply finished (no stop reason)")) }
+  var content: Json[] = []
+  if text.len > 0 { content.push(Obj([("type", Str("text")), ("text", Str(join(text, "")))])) }
+  for c in calls { content.push(__model_call(Str(c.id), Str(c.name), join(c.args, ""))) }
+  // cut at the output limit wins over "has tool calls": the calls may be half written, so none runs
+  let stop = if stopReason == "length" { "max_tokens" } else if calls.len > 0 || stopReason == "tool_calls" { "tool_use" } else { "end" }
+  Ok(Obj([("content", Arr(content)), ("stop", Str(stop)), ("inputTokens", jint(inputTokens)), ("outputTokens", jint(outputTokens))]))
+}
+
+// JavaScript truthiness of a JSON value
+fn __truthy(j: Json): bool => match j { Null => false, Bool(b) => b, Num(x) => x != 0.0, Str(s) => s.len > 0, _ => true }

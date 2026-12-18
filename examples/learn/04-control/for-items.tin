@@ -1,0 +1,8 @@
+fn main() {
+  for word in ["red", "green", "blue"] {
+    print(word.upper())
+  }
+  for i, word in ["red", "green", "blue"] {   // with the position, from 0
+    print("{i}: {word}")
+  }
+}

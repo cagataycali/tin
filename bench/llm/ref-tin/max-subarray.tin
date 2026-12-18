@@ -1,0 +1,32 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  var nums: i64[] = []
+  for w in line.words() {
+    match parseInt(w) {
+      Some(n) => nums.push(i64(n))
+      None => {}
+    }
+  }
+  if nums.len == 0 {
+    return
+  }
+  var best = nums[0]
+  var cur = nums[0]
+  var i = 1
+  while i < nums.len {
+    let x = nums[i]
+    if cur + x > x {
+      cur = cur + x
+    } else {
+      cur = x
+    }
+    if cur > best {
+      best = cur
+    }
+    i += 1
+  }
+  print(best)
+}

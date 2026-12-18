@@ -1,0 +1,12 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let parts = line.trim().words()
+  var total = 0
+  for p in parts {
+    total += parseInt(p).or(0)
+  }
+  print(total)
+}

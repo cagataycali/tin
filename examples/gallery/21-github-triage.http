@@ -1,0 +1,3 @@
+GET https://api.github.com/repos/acme/shop/issues -> 200 [{"number":41,"title":"Checkout crashes on empty cart","body":"Steps: open /cart with nothing in it. TypeError.","labels":[]},{"number":42,"title":"Add Apple Pay","body":null,"labels":[]}]
+POST https://api.github.com/repos/acme/shop/issues/41/labels -> 200 [{"name":"bug"}]
+POST https://api.github.com/repos/acme/shop/issues/42/labels -> 200 [{"name":"enhancement"}]

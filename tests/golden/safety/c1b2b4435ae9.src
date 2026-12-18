@@ -1,0 +1,11 @@
+robot Arm = so101
+type Where = { rad: float, left: bool }
+agent A { model: "mock" }
+fn go<R>(a: inout Robot<R>, x: float) {
+  a.act(Pose { gripper: x * 1rad })
+}
+fn main() {
+  var arm = Arm()
+  let w: Where = A.ask("where?")
+  let r = arm.runUntil(perturb(sequence([step(Pose { shoulder_pan: w.rad * 1rad }, 1s)]), 1, 0.1rad), 2s, 50Hz, o => false)
+}

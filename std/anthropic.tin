@@ -1,0 +1,825 @@
+// The Anthropic API beyond one agent turn: token counts, the model list, Files and Message Batches.
+// import "std/anthropic"   then   let c = anthropic.fromEnv()
+// Every call goes over http(), so a program that uses this needs `net.fetch`; what comes back is
+// remote data, like a fetch() body.
+
+/// Where and how to reach the Anthropic API.
+type Client = {
+  /// sent as x-api-key
+  apiKey: string,
+  /// an OAuth or bearer token, sent as Authorization: Bearer (used when apiKey is "")
+  authToken: string,
+  baseUrl: string,
+  /// the anthropic-version header
+  version: string,
+  /// anthropic-beta values sent on every call
+  betas: string[],
+  /// extra headers sent on every call
+  headers: (string, string)[],
+  /// how often a 429, 5xx or network failure is retried (the delay doubling)
+  retries: int,
+  retryDelay: Duration,
+}
+
+/// A failed API call. kind is the API's error type ("not_found_error", "rate_limit_error", ...),
+/// code its finer error_code when there is one ("file_not_downloadable", "file_expired",
+/// "storage_quota_exceeded"…), requestId the request-id header to quote to Anthropic support;
+/// status 0 means no response.
+type ApiError = { message: string, status: int, kind: string, code: string, requestId: string }
+
+fn apiError(message: string, status: int, requestId: string): ApiError => ApiError { message: message, status: status, kind: "", code: "", requestId: requestId }
+
+/// A client for the API at api.anthropic.com with this key.
+fn client(apiKey: string): Client => Client {
+  apiKey: apiKey, authToken: "", baseUrl: "https://api.anthropic.com", version: "2026-10-21", betas: [], headers: [], retries: 2, retryDelay: 500ms,
+}
+
+/// A client from ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN (and ANTHROPIC_BASE_URL when set). Needs `env`.
+fn fromEnv(): Client {
+  var c = client(env("ANTHROPIC_API_KEY"))
+  c.authToken = env("ANTHROPIC_AUTH_TOKEN")
+  let base = env("ANTHROPIC_BASE_URL")
+  if base.len > 0 { c.baseUrl = base }
+  c
+}
+
+/// The same client with one more anthropic-beta value on every call.
+fn Client.beta(c: Client, name: string): Client {
+  var d = c
+  if !d.betas.contains(name) { d.betas.push(name) }
+  d
+}
+
+/// The same client with one more header on every call.
+fn Client.header(c: Client, name: string, value: string): Client {
+  var d = c
+  d.headers.push((name, value))
+  d
+}
+
+fn ApiError.show(e: ApiError): string => if e.requestId.len > 0 { "{e.message} (request-id {e.requestId})" } else { e.message }
+
+fn errorOf(status: int, text: string, requestId: string): ApiError {
+  var kind = ""
+  var code = ""
+  var msg = text
+  match parseJson(text) {
+    Ok(j) => {
+      kind = j.field("error").field("type").asStr().or("")
+      code = j.field("error").field("details").field("error_code").asStr().or("")
+      msg = j.field("error").field("message").asStr().or(text)
+    }
+    Err(_) => {}
+  }
+  let what = if status == 401 { "not authorised — check the API key" }
+    else if status == 403 { "this key may not do that" }
+    else if status == 404 { "not found" }
+    else if status == 429 { "rate limited, even after retries" }
+    else if status == 529 { "the API is overloaded, even after retries" }
+    else { "failed" }
+  let detail = if msg.len > 0 && msg != what { ": {msg}" } else { "" }
+  ApiError { message: "Anthropic API {status} {what}{detail}", status: status, kind: kind, code: code, requestId: requestId }
+}
+
+/// One HTTP call to the API: path like "/v1/models", the body as bytes with its content type
+/// ("" for none), betas added to the client's own. Retries 429, 5xx and network failures,
+/// waiting retry-after seconds when the API says so.
+fn Client.send(c: Client, method: string, path: string, contentType: string, body: Bytes, betas: string[]): Result<HttpResponse, ApiError> {
+  if c.apiKey.len == 0 && c.authToken.len == 0 { return Err(apiError("no Anthropic API key: set ANTHROPIC_API_KEY or pass one to anthropic.client(key)", 0, "")) }
+  var headers = [("anthropic-version", c.version)]
+  if c.apiKey.len > 0 { headers.push(("x-api-key", c.apiKey)) } else { headers.push(("authorization", "Bearer " + c.authToken)) }
+  if contentType.len > 0 { headers.push(("content-type", contentType)) }
+  var all = c.betas
+  for b in betas { if !all.contains(b) { all.push(b) } }
+  if all.len > 0 { headers.push(("anthropic-beta", all.join(","))) }
+  for h in c.headers { headers.push(h) }
+  var base = c.baseUrl
+  if base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  var attempt = 0
+  while true {
+    var wait = c.retryDelay * float(1.shl(attempt))
+    match http(method, base + path, headers, body) {
+      Ok(res) => {
+        if res.status >= 200 && res.status < 300 { return Ok(res) }
+        let text = res.text().or("")
+        let err = errorOf(res.status, text, res.headers.getOr("request-id", ""))
+        if !(res.status == 429 || res.status >= 500) || attempt >= c.retries { return Err(err) }
+        match parseInt(res.headers.getOr("retry-after", "")) {
+          Some(s) => if s > 0 && s <= 60 { wait = 1s * float(s) },
+          None => {}
+        }
+      }
+      Err(e) => if attempt >= c.retries { return Err(apiError("could not reach the Anthropic API ({e})", 0, "")) },
+    }
+    sleep(wait)
+    attempt += 1
+  }
+  Err(apiError("unreachable", 0, ""))
+}
+
+/// A JSON call: body Null sends no body. The answer parsed as JSON.
+fn Client.call(c: Client, method: string, path: string, body: Json, betas: string[]): Result<Json, ApiError> {
+  let res = if body.isNull() { c.send(method, path, "", "".bytes(), betas)? } else { c.send(method, path, "application/json", body.stringify().bytes(), betas)? }
+  let rid = res.headers.getOr("request-id", "")
+  let text = match res.text() {
+    Ok(t) => t,
+    Err(e) => return Err(apiError("could not read the answer ({e})", res.status, rid)),
+  }
+  if text.len == 0 { return Ok(Null) }
+  match parseJson(text) {
+    Ok(j) => Ok(j),
+    Err(e) => Err(apiError("the answer was not JSON ({e})", res.status, rid)),
+  }
+}
+
+/// s for a URL path or query: everything but A-Z a-z 0-9 - _ . ~ percent-encoded.
+fn pathPart(s: string): string {
+  let hex = "0123456789ABCDEF"
+  var out = ""
+  for i in 0..s.len {
+    let c = s.byteAt(i)
+    let keep = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 95 || c == 46 || c == 126
+    out = out + if keep { s.slice(i, i + 1) } else { "%" + hex.slice(c.shr(4), c.shr(4) + 1) + hex.slice(c & 15, (c & 15) + 1) }
+  }
+  out
+}
+
+// ---- count_tokens ----------------------------------------------------------------------------
+
+/// How many input tokens a Messages request would use (POST /v1/messages/count_tokens).
+/// req is a Messages request body: model, messages, and optionally system, tools, thinking, tool_choice…
+/// (max_tokens and stream are dropped: the endpoint does not take them).
+fn Client.countTokens(c: Client, req: Json): Result<int, ApiError> {
+  var body = Obj([])
+  for kv in req.entries() {
+    if kv.0 != "max_tokens" && kv.0 != "stream" { body = body.with(kv.0, kv.1) }
+  }
+  let j = c.call("POST", "/v1/messages/count_tokens", body, [])?
+  match j.field("input_tokens").asInt() {
+    Some(n) => Ok(n),
+    None => Err(apiError("count_tokens answered without input_tokens: {j}", 200, "")),
+  }
+}
+
+/// The token count of one user message to model, with an optional system prompt.
+fn Client.countText(c: Client, model: string, system: string, text: string): Result<int, ApiError> {
+  var req = Obj([("model", Str(model)), ("messages", Arr([Obj([("role", Str("user")), ("content", Str(text))])]))])
+  if system.len > 0 { req = req.with("system", Str(system)) }
+  c.countTokens(req)
+}
+
+// ---- models ----------------------------------------------------------------------------------
+
+/// One model the key can use (GET /v1/models). raw keeps every field, capabilities included.
+type ModelInfo = {
+  id: string,
+  displayName: string,
+  /// RFC 3339
+  createdAt: string,
+  /// "active", "deprecated" or "retired" ("" when the API did not say)
+  lifecycle: string,
+  /// 0 when the API did not say
+  maxInputTokens: int,
+  maxTokens: int,
+  raw: Json,
+}
+
+fn modelInfoOf(j: Json): ModelInfo => ModelInfo {
+  id: j.field("id").asStr().or(""),
+  displayName: j.field("display_name").asStr().or(""),
+  createdAt: j.field("created_at").asStr().or(""),
+  lifecycle: j.field("lifecycle").asStr().or(""),
+  maxInputTokens: j.field("max_input_tokens").asInt().or(0),
+  maxTokens: j.field("max_tokens").asInt().or(0),
+  raw: j,
+}
+
+/// Whether the model supports a capability by its path in capabilities, e.g. "thinking",
+/// "server_tools.web_search", "context_management.compact_20260112" (false when unknown).
+fn ModelInfo.supports(m: ModelInfo, path: string): bool {
+  var j = m.raw.field("capabilities")
+  for part in path.split(".") { j = j.field(part) }
+  j.field("supported").asBool().or(false)
+}
+
+/// One page of a list endpoint: has_more with first_id/last_id for the next page.
+type Page = { data: Json[], hasMore: bool, firstId: string, lastId: string }
+
+fn pageOf(j: Json): Page => Page {
+  data: j.field("data").items(), hasMore: j.field("has_more").asBool().or(false),
+  firstId: j.field("first_id").asStr().or(""), lastId: j.field("last_id").asStr().or(""),
+}
+
+/// limit (1–1000) and after_id as a query string for list endpoints.
+fn pageQuery(limit: int, afterId: string): string {
+  var q = "?limit={limit}"
+  if afterId.len > 0 { q = q + "&after_id=" + pathPart(afterId) }
+  q
+}
+
+/// Every model, newest first, following pages.
+fn Client.models(c: Client): Result<ModelInfo[], ApiError> {
+  var out: ModelInfo[] = []
+  var after = ""
+  while true {
+    let p = pageOf(c.call("GET", "/v1/models" + pageQuery(1000, after), Null, [])?)
+    for m in p.data { out.push(modelInfoOf(m)) }
+    if !p.hasMore || p.lastId.len == 0 { break }
+    after = p.lastId
+  }
+  Ok(out)
+}
+
+/// One model by id or alias ("claude-haiku-4-5" resolves to its dated id).
+fn Client.model(c: Client, id: string): Result<ModelInfo, ApiError> {
+  Ok(modelInfoOf(c.call("GET", "/v1/models/" + pathPart(id), Null, [])?))
+}
+
+// ---- Files -----------------------------------------------------------------------------------
+// Upload once, then refer to the file by id in messages (fileDocument / fileImage below), in
+// batches, or as code execution input. Older accounts need .beta("files-api-2025-04-14").
+
+/// One stored file (GET /v1/files/{id}).
+type FileInfo = {
+  id: string,
+  filename: string,
+  mimeType: string,
+  sizeBytes: int,
+  /// RFC 3339
+  createdAt: string,
+  /// "" when the file does not expire
+  expiresAt: string,
+  /// only files the API made (code execution output) can be downloaded
+  downloadable: bool,
+}
+
+fn fileInfoOf(j: Json): FileInfo => FileInfo {
+  id: j.field("id").asStr().or(""),
+  filename: j.field("filename").asStr().or(""),
+  mimeType: j.field("mime_type").asStr().or(""),
+  sizeBytes: j.field("size_bytes").asInt().or(0),
+  createdAt: j.field("created_at").asStr().or(""),
+  expiresAt: j.field("expires_at").asStr().or(""),
+  downloadable: j.field("downloadable").asBool().or(false),
+}
+
+/// filename for a multipart header: only its last path part, with no quotes or line breaks.
+fn formName(filename: string): string {
+  let parts = filename.replace("\\", "/").split("/")
+  let name = parts[parts.len - 1]
+  name.replace("\"", "'").replace("\r", " ").replace("\n", " ")
+}
+
+/// Upload bytes as a file (POST /v1/files, multipart/form-data). mimeType "" lets the API guess;
+/// expiresIn 0 keeps it until deleted, else 1h..90d.
+fn Client.upload(c: Client, filename: string, mimeType: string, data: Bytes, expiresIn: Duration): Result<FileInfo, ApiError> {
+  let boundary = "tin-" + sha256(data.concat(filename.bytes())).hex().slice(0, 32)
+  var head = "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{formName(filename)}\"\r\n"
+  if mimeType.len > 0 { head = head + "Content-Type: {mimeType}\r\n" }
+  head = head + "\r\n"
+  var tail = "\r\n"
+  let secs = int(expiresIn / 1s)
+  if secs > 0 {
+    if secs < 3600 || secs > 7776000 { return Err(apiError("expiresIn must be between 1h and 90 days, not {secs}s", 0, "")) }
+    tail = tail + "--{boundary}\r\nContent-Disposition: form-data; name=\"expires_in_seconds\"\r\n\r\n{secs}\r\n"
+  }
+  tail = tail + "--{boundary}--\r\n"
+  let body = head.bytes().concat(data).concat(tail.bytes())
+  let res = c.send("POST", "/v1/files", "multipart/form-data; boundary={boundary}", body, [])?
+  let text = res.text().or("")
+  match parseJson(text) {
+    Ok(j) => Ok(fileInfoOf(j)),
+    Err(e) => Err(apiError("the upload answer was not JSON ({e})", res.status, res.headers.getOr("request-id", ""))),
+  }
+}
+
+/// Upload a file from disk, named after its last path part. Needs `fs.read` as well as `net.fetch`.
+fn Client.uploadPath(c: Client, path: string, mimeType: string): Result<FileInfo, ApiError> {
+  let data = match readBytes(path) {
+    Ok(b) => b,
+    Err(e) => return Err(apiError("cannot read {path}: {e}", 0, "")),
+  }
+  c.upload(path, mimeType, data, 0s)
+}
+
+/// Every stored file, newest first, following pages (GET /v1/files).
+fn Client.files(c: Client): Result<FileInfo[], ApiError> {
+  var out: FileInfo[] = []
+  var page = ""
+  while true {
+    var q = "?limit=1000"
+    if page.len > 0 { q = q + "&page=" + pathPart(page) }
+    let j = c.call("GET", "/v1/files" + q, Null, [])?
+    for f in j.field("data").items() { out.push(fileInfoOf(f)) }
+    page = j.field("next_page").asStr().or("")
+    if page.len == 0 || !j.field("has_more").asBool().or(true) { break }
+  }
+  Ok(out)
+}
+
+/// One file's metadata (GET /v1/files/{id}).
+fn Client.file(c: Client, id: string): Result<FileInfo, ApiError> => Ok(fileInfoOf(c.call("GET", "/v1/files/" + pathPart(id), Null, [])?))
+
+/// A file's bytes (GET /v1/files/{id}/content); Err with code "file_not_downloadable" for files you uploaded.
+fn Client.download(c: Client, id: string): Result<Bytes, ApiError> {
+  let res = c.send("GET", "/v1/files/" + pathPart(id) + "/content", "", "".bytes(), [])?
+  match res.body() {
+    Ok(b) => Ok(b),
+    Err(e) => Err(apiError("could not read {id} ({e})", res.status, res.headers.getOr("request-id", ""))),
+  }
+}
+
+/// Delete a stored file (DELETE /v1/files/{id}); Ok(id) of the deleted file.
+fn Client.deleteFile(c: Client, id: string): Result<string, ApiError> {
+  let j = c.call("DELETE", "/v1/files/" + pathPart(id), Null, [])?
+  Ok(j.field("id").asStr().or(id))
+}
+
+/// A document content block that refers to an uploaded file (PDF or plain text), for a message.
+fn fileDocument(id: string): Json => Obj([("type", Str("document")), ("source", Obj([("type", Str("file")), ("file_id", Str(id))]))])
+
+/// An image content block that refers to an uploaded image, for a message.
+fn fileImage(id: string): Json => Obj([("type", Str("image")), ("source", Obj([("type", Str("file")), ("file_id", Str(id))]))])
+
+/// A container_upload block: puts the file into the code execution container.
+fn containerUpload(id: string): Json => Obj([("type", Str("container_upload")), ("file_id", Str(id))])
+
+// ---- Message Batches -------------------------------------------------------------------------
+// Many Messages requests at half price, answered within 24 hours. Each request has a custom_id
+// you choose; results come back as one line per request, in any order.
+
+/// One request of a batch: custom_id (1–64 of a-z A-Z 0-9 _ -) and a Messages request body.
+fn batchRequest(customId: string, params: Json): Json => Obj([("custom_id", Str(customId)), ("params", params)])
+
+/// The common case: one user message to model.
+fn batchText(customId: string, model: string, maxTokens: int, text: string): Json => batchRequest(customId, Obj([
+  ("model", Str(model)), ("max_tokens", Num(float(maxTokens))), ("messages", Arr([Obj([("role", Str("user")), ("content", Str(text))])])),
+]))
+
+/// A batch and how far it got (GET /v1/messages/batches/{id}).
+type Batch = {
+  id: string,
+  /// "in_progress", "canceling" or "ended"
+  status: string,
+  processing: int,
+  succeeded: int,
+  errored: int,
+  canceled: int,
+  expired: int,
+  /// RFC 3339; "" when not yet
+  createdAt: string,
+  endedAt: string,
+  expiresAt: string,
+  cancelInitiatedAt: string,
+  archivedAt: string,
+  resultsUrl: string,
+}
+
+fn batchOf(j: Json): Batch {
+  let n = j.field("request_counts")
+  Batch {
+    id: j.field("id").asStr().or(""), status: j.field("processing_status").asStr().or(""),
+    processing: n.field("processing").asInt().or(0), succeeded: n.field("succeeded").asInt().or(0),
+    errored: n.field("errored").asInt().or(0), canceled: n.field("canceled").asInt().or(0), expired: n.field("expired").asInt().or(0),
+    createdAt: j.field("created_at").asStr().or(""), endedAt: j.field("ended_at").asStr().or(""),
+    expiresAt: j.field("expires_at").asStr().or(""), cancelInitiatedAt: j.field("cancel_initiated_at").asStr().or(""),
+    archivedAt: j.field("archived_at").asStr().or(""), resultsUrl: j.field("results_url").asStr().or(""),
+  }
+}
+
+/// True once every request has an answer (or was canceled or expired).
+fn Batch.ended(b: Batch): bool => b.status == "ended"
+
+/// Send a batch (POST /v1/messages/batches): requests from batchRequest / batchText.
+fn Client.createBatch(c: Client, requests: Json[]): Result<Batch, ApiError> {
+  if requests.len == 0 { return Err(apiError("a batch needs at least one request", 0, "")) }
+  var ids: string[] = []
+  for r in requests {
+    let id = r.field("custom_id").asStr().or("")
+    if id.len == 0 || id.len > 64 { return Err(apiError("every batch request needs a custom_id of 1 to 64 characters, not '{id}'", 0, "")) }
+    if ids.contains(id) { return Err(apiError("custom_id '{id}' is used twice in one batch", 0, "")) }
+    ids.push(id)
+  }
+  Ok(batchOf(c.call("POST", "/v1/messages/batches", Obj([("requests", Arr(requests))]), [])?))
+}
+
+/// One batch by id.
+fn Client.batch(c: Client, id: string): Result<Batch, ApiError> => Ok(batchOf(c.call("GET", "/v1/messages/batches/" + pathPart(id), Null, [])?))
+
+/// Every batch in the workspace, newest first, following pages.
+fn Client.batches(c: Client): Result<Batch[], ApiError> {
+  var out: Batch[] = []
+  var after = ""
+  while true {
+    let p = pageOf(c.call("GET", "/v1/messages/batches" + pageQuery(1000, after), Null, [])?)
+    for b in p.data { out.push(batchOf(b)) }
+    if !p.hasMore || p.lastId.len == 0 { break }
+    after = p.lastId
+  }
+  Ok(out)
+}
+
+/// Ask to stop a batch (POST …/cancel): status becomes "canceling", then "ended".
+fn Client.cancelBatch(c: Client, id: string): Result<Batch, ApiError> => Ok(batchOf(c.call("POST", "/v1/messages/batches/" + pathPart(id) + "/cancel", Null, [])?))
+
+/// Delete an ended batch (DELETE …); Ok(id).
+fn Client.deleteBatch(c: Client, id: string): Result<string, ApiError> {
+  let j = c.call("DELETE", "/v1/messages/batches/" + pathPart(id), Null, [])?
+  Ok(j.field("id").asStr().or(id))
+}
+
+/// Poll a batch every interval until it ends (at most tries times); the last state either way.
+fn Client.waitBatch(c: Client, id: string, interval: Duration, tries: int): Result<Batch, ApiError> {
+  var b = c.batch(id)?
+  var n = 1
+  while !b.ended() && n < tries {
+    sleep(interval)
+    b = c.batch(id)?
+    n += 1
+  }
+  Ok(b)
+}
+
+/// The answer to one batch request. kind: "succeeded" (message is the Messages response, text its
+/// text blocks joined), "errored" (errorKind/errorMessage from the API), "canceled" or "expired".
+type BatchResult = { customId: string, kind: string, message: Json, text: string, errorKind: string, errorMessage: string }
+
+fn batchResultOf(j: Json): BatchResult {
+  let r = j.field("result")
+  let m = r.field("message")
+  var text = ""
+  for b in m.field("content").items() {
+    if b.field("type").asStr().or("") == "text" { text = text + b.field("text").asStr().or("") }
+  }
+  let e = r.field("error").field("error")
+  BatchResult {
+    customId: j.field("custom_id").asStr().or(""), kind: r.field("type").asStr().or(""), message: m, text: text,
+    errorKind: e.field("type").asStr().or(""), errorMessage: e.field("message").asStr().or(""),
+  }
+}
+
+/// Every result of an ended batch (GET …/results, one JSON object per line).
+fn Client.batchResults(c: Client, id: string): Result<BatchResult[], ApiError> {
+  let res = c.send("GET", "/v1/messages/batches/" + pathPart(id) + "/results", "", "".bytes(), [])?
+  let rid = res.headers.getOr("request-id", "")
+  let text = match res.text() {
+    Ok(t) => t,
+    Err(e) => return Err(apiError("could not read the results of {id} ({e})", res.status, rid)),
+  }
+  var out: BatchResult[] = []
+  for line in text.split("\n") {
+    if line.trim().len == 0 { continue }
+    match parseJson(line) {
+      Ok(j) => out.push(batchResultOf(j)),
+      Err(e) => return Err(apiError("a result line of {id} is not JSON ({e})", res.status, rid)),
+    }
+  }
+  Ok(out)
+}
+
+// ---- the memory tool (memory_20250818) -------------------------------------------------------
+// Claude asks for file operations under /memories; the program runs them. This store keeps the
+// files in a Map (virtual paths, so a path can never leave /memories) and saves them as one
+// JSON file — the same on Node, WASI, native and in the browser. Commands and answers follow
+// platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool.
+
+/// The tool definition to send in a Messages request's tools.
+fn memoryTool(): Json => Obj([("type", Str("memory_20250818")), ("name", Str("memory"))])
+
+/// Files under /memories, by full path ("/memories/notes.txt"), and the directories made so far.
+type MemoryStore = { files: Map<string, string>, dirs: string[], maxFileChars: int }
+
+/// An empty store; files are capped at 100 000 characters.
+fn memoryStore(): MemoryStore => MemoryStore { files: newMap(), dirs: ["/memories"], maxFileChars: 100000 }
+
+/// The store saved at path by MemoryStore.save (an empty store when there is no file yet). Needs `fs.read`.
+fn loadMemory(path: string): Result<MemoryStore, string> {
+  var m = memoryStore()
+  if !exists(path) { return Ok(m) }
+  let j = parseJson(readFile(path)?)?
+  for kv in j.field("files").entries() {
+    match memoryPath(kv.0) {
+      Ok(p) => { m.files[p] = kv.1.asStr().or("") }
+      Err(_) => {}
+    }
+  }
+  for d in j.field("dirs").items() {
+    match memoryPath(d.asStr().or("")) {
+      Ok(p) => if !m.dirs.contains(p) { m.dirs.push(p) },
+      Err(_) => {}
+    }
+  }
+  Ok(m)
+}
+
+/// Save the store as JSON at path. Needs `fs.write`.
+fn MemoryStore.save(m: MemoryStore, path: string): Result<int, string> {
+  var files: (string, Json)[] = []
+  for p in sort(m.files.keys()) { files.push((p, Str(m.files.at(p)))) }
+  writeFile(path, Obj([("files", Obj(files)), ("dirs", Arr(map(sort(m.dirs), (d) => Str(d))))]).stringify())
+}
+
+/// path made canonical under /memories, or the error for Claude. Refuses .., backslashes,
+/// percent-encoding, control characters and anything outside /memories.
+fn memoryPath(path: string): Result<string, string> {
+  if path.contains("\\") || path.contains("%") || path.contains("\u{0}") || path.contains("\n") || path.contains("\r") {
+    return Err("Error: The path {path} is not allowed")
+  }
+  var parts: string[] = []
+  for part in path.split("/") {
+    if part == ".." { return Err("Error: The path {path} is not allowed: it may not contain ..") }
+    if part.len > 0 && part != "." { parts.push(part) }
+  }
+  if parts.len == 0 || parts[0] != "memories" { return Err("Error: The path {path} is not allowed: paths start with /memories") }
+  Ok("/" + join(parts, "/"))
+}
+
+fn memorySize(n: int): string {
+  if n < 1024 { return "{n}" }
+  let k = float(n) / 1024.0
+  if k < 1024.0 { return "{k:.1}K" }
+  "{k / 1024.0:.1}M"
+}
+
+fn MemoryStore.isDir(m: MemoryStore, p: string): bool {
+  if m.dirs.contains(p) { return true }
+  for f in m.files.keys() { if f.startsWith(p + "/") { return true } }
+  false
+}
+
+fn MemoryStore.under(m: MemoryStore, p: string): int {
+  var n = 0
+  for f in m.files.keys() { if f.startsWith(p + "/") { n += m.files.at(f).bytes().len } }
+  n
+}
+
+fn numbered(text: string, from: int, to: int): string {
+  let lines = (if text.endsWith("\n") { text.slice(0, text.len - 1) } else { text }).split("\n")
+  var out: string[] = []
+  var i = max(from, 1)
+  let end = if to < 0 || to > lines.len { lines.len } else { to }
+  while i <= end {
+    out.push("{i}".padLeft(6, " ") + "\t" + lines[i - 1])
+    i += 1
+  }
+  join(out, "\n")
+}
+
+fn lineNumbersOf(text: string, needle: string): string {
+  var nums: string[] = []
+  let lines = text.split("\n")
+  for i in 0..lines.len {
+    if lines[i].contains(needle) { nums.push("{i + 1}") }
+  }
+  join(nums, ", ")
+}
+
+fn countOf(text: string, needle: string): int => if needle.len == 0 { 0 } else { text.split(needle).len - 1 }
+
+/// Run one memory command (the tool_use input); (answer for Claude, isError).
+fn MemoryStore.run(m: inout MemoryStore, input: Json): (string, bool) {
+  let cmd = input.field("command").asStr().or("")
+  if cmd == "rename" {
+    let from = match memoryPath(input.field("old_path").asStr().or("")) { Ok(p) => p, Err(e) => return (e, true) }
+    let to = match memoryPath(input.field("new_path").asStr().or("")) { Ok(p) => p, Err(e) => return (e, true) }
+    if from == "/memories" { return ("Error: The /memories directory itself cannot be renamed", true) }
+    if !m.files.has(from) && !m.isDir(from) { return ("Error: The path {from} does not exist", true) }
+    if m.files.has(to) || m.isDir(to) { return ("Error: The destination {to} already exists", true) }
+    if to.startsWith(from + "/") { return ("Error: {from} cannot be moved into itself", true) }
+    if m.files.has(from) {
+      m.files[to] = m.files.at(from)
+      m.files.remove(from)
+    } else {
+      for f in m.files.keys() {
+        if f.startsWith(from + "/") {
+          m.files[to + f.slice(from.len, f.len)] = m.files.at(f)
+          m.files.remove(f)
+        }
+      }
+      var dirs: string[] = []
+      for d in m.dirs { dirs.push(if d == from || d.startsWith(from + "/") { to + d.slice(from.len, d.len) } else { d }) }
+      m.dirs = dirs
+    }
+    return ("Successfully renamed {from} to {to}", false)
+  }
+  let path = match memoryPath(input.field("path").asStr().or("")) { Ok(p) => p, Err(e) => return (e, true) }
+  if cmd == "view" {
+    if m.files.has(path) {
+      let text = m.files.at(path)
+      let lines = text.split("\n").len
+      if lines > 999999 { return ("File {path} exceeds maximum line limit of 999,999 lines.", true) }
+      let r = input.field("view_range").items()
+      let from = if r.len == 2 { r[0].asInt().or(1) } else { 1 }
+      let to = if r.len == 2 { r[1].asInt().or(0 - 1) } else { 0 - 1 }
+      return ("Here's the content of {path} with line numbers:\n" + numbered(text, from, to), false)
+    }
+    if m.isDir(path) {
+      var rows = ["{memorySize(max(m.under(path), 4096))}\t{path}"]
+      var seen: string[] = []
+      for f in sort(m.files.keys()) {
+        if !f.startsWith(path + "/") { continue }
+        let rest = f.slice(path.len + 1, f.len).split("/")
+        if rest[0].startsWith(".") || rest[0] == "node_modules" { continue }
+        if rest.len == 1 { rows.push("{memorySize(m.files.at(f).bytes().len)}\t{f}") }
+        else {
+          let d = path + "/" + rest[0]
+          if !seen.contains(d) {
+            seen.push(d)
+            rows.push("{memorySize(max(m.under(d), 4096))}\t{d}")
+          }
+          if rest[1].startsWith(".") || rest[1] == "node_modules" { continue }
+          if rest.len == 2 { rows.push("{memorySize(m.files.at(f).bytes().len)}\t{f}") }
+          else {
+            let d2 = d + "/" + rest[1]
+            if !seen.contains(d2) {
+              seen.push(d2)
+              rows.push("{memorySize(max(m.under(d2), 4096))}\t{d2}")
+            }
+          }
+        }
+      }
+      for d in sort(m.dirs) {
+        if d.startsWith(path + "/") && !seen.contains(d) && d.slice(path.len + 1, d.len).split("/").len <= 2 { rows.push("4.0K\t{d}") }
+      }
+      return ("Here're the files and directories up to 2 levels deep in {path}, excluding hidden items and node_modules:\n" + join(rows, "\n"), false)
+    }
+    return ("The path {path} does not exist. Please provide a valid path.", true)
+  }
+  if cmd == "create" {
+    if m.isDir(path) { return ("Error: {path} is a directory", true) }
+    let text = input.field("file_text").asStr().or("")
+    if text.len > m.maxFileChars { return ("Error: File {path} would be {text.len} characters; the limit is {m.maxFileChars}", true) }
+    m.files[path] = text
+    return ("File created successfully at: {path}", false)
+  }
+  if cmd == "str_replace" {
+    if !m.files.has(path) { return ("Error: The path {path} does not exist. Please provide a valid path.", true) }
+    let text = m.files.at(path)
+    let old = input.field("old_str").asStr().or("")
+    let n = countOf(text, old)
+    if n == 0 { return ("No replacement was performed, old_str `{old}` did not appear verbatim in {path}.", true) }
+    if n > 1 { return ("No replacement was performed. Multiple occurrences of old_str `{old}` in lines: {lineNumbersOf(text, old)}. Please ensure it is unique", true) }
+    let next = text.replace(old, input.field("new_str").asStr().or(""))
+    if next.len > m.maxFileChars { return ("Error: File {path} would be {next.len} characters; the limit is {m.maxFileChars}", true) }
+    m.files[path] = next
+    return ("The memory file has been edited.\n" + numbered(next, 1, 0 - 1), false)
+  }
+  if cmd == "insert" {
+    if !m.files.has(path) { return ("Error: The path {path} does not exist", true) }
+    let lines = m.files.at(path).split("\n")
+    let at = input.field("insert_line").asInt().or(0 - 1)
+    if at < 0 || at > lines.len { return ("Error: Invalid `insert_line` parameter: {at}. It should be within the range of lines of the file: [0, {lines.len}]", true) }
+    var ins = input.field("insert_text").asStr().or("")
+    if ins.endsWith("\n") { ins = ins.slice(0, ins.len - 1) }
+    var out: string[] = []
+    for i in 0..at { out.push(lines[i]) }
+    out.push(ins)
+    for i in at..lines.len { out.push(lines[i]) }
+    m.files[path] = join(out, "\n")
+    return ("The file {path} has been edited.", false)
+  }
+  if cmd == "delete" {
+    if path == "/memories" { return ("Error: The /memories directory itself cannot be deleted", true) }
+    if m.files.has(path) {
+      m.files.remove(path)
+      return ("Successfully deleted {path}", false)
+    }
+    if !m.isDir(path) { return ("Error: The path {path} does not exist", true) }
+    for f in m.files.keys() { if f.startsWith(path + "/") { m.files.remove(f) } }
+    var dirs: string[] = []
+    for d in m.dirs { if d != path && !d.startsWith(path + "/") { dirs.push(d) } }
+    m.dirs = dirs
+    return ("Successfully deleted {path}", false)
+  }
+  ("Error: unknown memory command '{cmd}' (expected view, create, str_replace, insert, delete or rename)", true)
+}
+
+// ---- the text editor tool (text_editor_20250728, str_replace_based_edit_tool) ----------------
+// Claude views and edits real files; the program runs the commands, confined to one directory.
+// Answers follow platform.claude.com/docs/en/agents-and-tools/tool-use/text-editor-tool.
+// The confinement is by path (no ..; an absolute path is read from root); a symlink inside root that
+// points out of it is followed, so give the editor a directory you own.
+
+/// The tool definition to send; maxCharacters 0 sends no max_characters.
+fn textEditorTool(maxCharacters: int): Json {
+  var t = Obj([("type", Str("text_editor_20250728")), ("name", Str("str_replace_based_edit_tool"))])
+  if maxCharacters > 0 { t = t.with("max_characters", Num(float(maxCharacters))) }
+  t
+}
+
+/// Files under root that Claude may view and edit; a view shows at most maxViewChars characters.
+type TextEditor = { root: string, maxViewChars: int }
+
+fn textEditor(root: string): TextEditor => TextEditor { root: if root.endsWith("/") && root.len > 1 { root.slice(0, root.len - 1) } else { root }, maxViewChars: 16000 }
+
+/// The real path for a path Claude gave (relative to root; absolute paths are taken from root), or the error.
+fn TextEditor.resolve(e: TextEditor, path: string): Result<string, string> {
+  if path.len == 0 { return Err("Error: no path given") }
+  if path.contains("\u{0}") || path.contains("\n") { return Err("Error: The path {path} is not allowed") }
+  var rel = path
+  if path.startsWith("/") {
+    if path == e.root { rel = "" }
+    else if path.startsWith(e.root + "/") { rel = path.slice(e.root.len + 1, path.len) }
+    // Claude often writes paths from the project root as absolute ("/src/app.py"): they are inside root too
+    else { rel = path.slice(1, path.len) }
+  }
+  var parts: string[] = []
+  for part in rel.replace("\\", "/").split("/") {
+    if part == ".." { return Err("Error: The path {path} is not allowed: it may not contain ..") }
+    if part.len > 0 && part != "." { parts.push(part) }
+  }
+  Ok(if parts.len == 0 { e.root } else { e.root + "/" + join(parts, "/") })
+}
+
+/// Run one text editor command (the tool_use input); (answer for Claude, isError). Needs `fs.read` and `fs.write`.
+fn TextEditor.run(e: TextEditor, input: Json): (string, bool) {
+  let cmd = input.field("command").asStr().or("")
+  let shown = input.field("path").asStr().or("")
+  let path = match e.resolve(shown) { Ok(p) => p, Err(m) => return (m, true) }
+  if cmd == "view" {
+    if isDir(path) {
+      let names = match listDir(path) { Ok(n) => n, Err(m) => return ("Error: {m}", true) }
+      var rows: string[] = []
+      for n in names {
+        if n.startsWith(".") || n == "node_modules" { continue }
+        rows.push(if isDir(path + "/" + n) { n + "/" } else { n })
+      }
+      return ("Here're the files and directories in {shown}:\n" + join(rows, "\n"), false)
+    }
+    if !exists(path) { return ("Error: File not found: {shown}", true) }
+    let text = match readFile(path) { Ok(t) => t, Err(m) => return ("Error: {m}", true) }
+    let r = input.field("view_range").items()
+    let from = if r.len == 2 { r[0].asInt().or(1) } else { 1 }
+    let to = if r.len == 2 { r[1].asInt().or(0 - 1) } else { 0 - 1 }
+    let lines = text.split("\n").len
+    if r.len == 2 && (from < 1 || from > lines || (to != 0 - 1 && to < from)) { return ("Error: Invalid view_range [{from}, {to}]: the file has {lines} lines", true) }
+    var out = numbered(text, from, to)
+    if out.len > e.maxViewChars { out = out.slice(0, e.maxViewChars) + "\n<response clipped: view a smaller view_range>" }
+    return (out, false)
+  }
+  if cmd == "create" {
+    if isDir(path) { return ("Error: {shown} is a directory", true) }
+    match writeFile(path, input.field("file_text").asStr().or("")) {
+      Ok(_) => return ("File created successfully at: {shown}", false),
+      Err(m) => return ("Error: Permission denied. Cannot write to file. ({m})", true),
+    }
+  }
+  if !exists(path) || isDir(path) { return ("Error: File not found: {shown}", true) }
+  let text = match readFile(path) { Ok(t) => t, Err(m) => return ("Error: {m}", true) }
+  var next = ""
+  if cmd == "str_replace" {
+    let old = input.field("old_str").asStr().or("")
+    let n = countOf(text, old)
+    if n == 0 { return ("Error: No match found for replacement. Please check your text and try again.", true) }
+    if n > 1 { return ("Error: Found {n} matches for replacement text. Please provide more context to make a unique match.", true) }
+    next = text.replace(old, input.field("new_str").asStr().or(""))
+  } else if cmd == "insert" {
+    let lines = text.split("\n")
+    let at = input.field("insert_line").asInt().or(0 - 1)
+    if at < 0 || at > lines.len { return ("Error: Invalid `insert_line` parameter: {at}. It should be within the range of lines of the file: [0, {lines.len}]", true) }
+    var ins = input.field("insert_text").asStr().or("")
+    if ins.endsWith("\n") { ins = ins.slice(0, ins.len - 1) }
+    var out: string[] = []
+    for i in 0..at { out.push(lines[i]) }
+    out.push(ins)
+    for i in at..lines.len { out.push(lines[i]) }
+    next = join(out, "\n")
+  } else {
+    return ("Error: unknown command '{cmd}' (expected view, create, str_replace or insert)", true)
+  }
+  match writeFile(path, next) {
+    Ok(_) => ("The file {shown} has been edited.", false),
+    Err(m) => ("Error: Permission denied. Cannot write to file. ({m})", true),
+  }
+}
+
+// ---- the tool fns behind clientTools ---------------------------------------------------------
+//   /// Claude's memory.
+//   tool fn remember(input: string): Result<string, string> => anthropic.memoryAt("memory.json", input)
+// (input is the API's tool input as JSON text)
+//   agent A { model: "claude-haiku-4-5", tools: [remember], clientTools: { memory: remember } }
+
+/// Run one memory command against the store saved at path (loaded, changed, saved). Ok is the answer for
+/// Claude, Err an answer sent with is_error. Needs `fs.read` and `fs.write`.
+fn memoryAt(path: string, input: string): Result<string, string> {
+  let j = match parseJson(input) { Ok(v) => v, Err(e) => return Err("Error: the memory command is not JSON ({e})") }
+  var m = loadMemory(path)?
+  let r = m.run(j)
+  if r.1 { return Err(r.0) }
+  m.save(path)?
+  Ok(r.0)
+}
+
+/// Run one text editor command; Ok is the answer for Claude, Err an answer sent with is_error.
+fn TextEditor.call(e: TextEditor, input: string): Result<string, string> {
+  let j = match parseJson(input) { Ok(v) => v, Err(e) => return Err("Error: the command is not JSON ({e})") }
+  let r = e.run(j)
+  if r.1 { Err(r.0) } else { Ok(r.0) }
+}
+
+/// A screenshot (PNG bytes) as the result of a computer or browser tool call: the agent sends it to Claude
+/// as an image, not text. Use it as the return value of the tool fn behind clientTools: { computer: … }.
+fn screenshot(png: Bytes): string => "data:image/png;base64," + png.base64()
+
+/// The same for another image type, e.g. imageResult("image/jpeg", bytes).
+fn imageResult(mediaType: string, data: Bytes): string => "data:{mediaType};base64," + data.base64()

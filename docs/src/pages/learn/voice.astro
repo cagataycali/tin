@@ -1,0 +1,40 @@
+---
+import LearnPage from '../../components/LearnPage.astro'
+import Learn from '../../components/Learn.astro'
+import { highlight } from '../../lib/highlight'
+import Talk from '../../components/diagrams/Talk.astro'
+---
+<LearnPage slug="voice">
+
+<Talk />
+
+<p>A <code>voice agent</code> talks; the mock sends its words as events.</p>
+<Learn file="29-voice/session" />
+
+<h2 id="handlers">Handlers</h2>
+<Learn file="29-voice/handlers" />
+
+<h2 id="see">A picture</h2>
+<p>The model answers the next thing said about it. With a real model, the mock's note becomes a description.</p>
+<Learn file="29-voice/see" />
+
+<h2 id="call">A call</h2>
+<p>Your microphone and speaker: <code>tin run</code> needs sox for them.</p>
+<pre tabindex="0"><code set:html={highlight('let transcript = Concierge.talk(mic(), speaker())')} /></pre>
+
+<h2 id="socket">On a socket</h2>
+<p>In a server, <code>ws "/talk" = Concierge</code>. A client sends audio, pictures and typed words, and gets the answers back: <a href="../../ref/server/#ws-agent">the messages</a>.</p>
+
+<h2 id="real">A real voice</h2>
+<pre tabindex="0"><code>{`model: "openai-realtime:gpt-realtime-2.1"  // set OPENAI_API_KEY
+model: "gemini-live:gemini-3.8-live"       // set GEMINI_API_KEY
+effort: low                                // openai-realtime: minimal to xhigh`}</code></pre>
+
+<h2 id="not-text">Not one question</h2>
+<Learn file="29-voice/called.fails" />
+
+<h2 id="where">Where it runs</h2>
+<p><code>tin run</code>, and the playground: pick OpenAI Realtime or Gemini Live, enter your key, press Talk.</p>
+<p>More: <a href="../../ref/agents/#voice">voice</a>.</p>
+
+</LearnPage>

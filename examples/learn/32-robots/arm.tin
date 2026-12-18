@@ -1,0 +1,11 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  print(arm.jointNames())
+  arm.act(Pose { shoulder_pan: 0.5rad })
+  print(arm.observe().at("shoulder_pan").rad().fixed(3))
+  arm.reach(Pose { shoulder_pan: 0.5rad, elbow_flex: 30deg }, 1s)
+  let o = arm.observe()
+  print("t={o.t} elbow={o.at("elbow_flex").deg().fixed(1)}deg")
+}

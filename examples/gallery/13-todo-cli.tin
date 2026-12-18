@@ -1,0 +1,42 @@
+// Todo CLI: an interactive prompt — add, done, list, undo and quit — with input() reading one line at a time.
+// Try it with  tin run examples/gallery/13-todo-cli.tin  (npm test types the lines in 13-todo-cli.in).
+
+type Todo = { text: string, done: bool }
+
+fn show(todos: Todo[]) {
+  if todos.isEmpty() {
+    print("  (nothing to do)")
+    return
+  }
+  for i in 0..todos.len { print("  {i + 1}. [{if todos[i].done { "x" } else { " " }}] {todos[i].text}") }
+}
+
+fn main() {
+  var todos: Todo[] = []
+  var history: Todo[][] = []
+  loop {
+    let line = input("> ").trim()
+    let sp = line.indexOf(" ")
+    let (cmd, rest) = if sp < 0 { (line, "") } else { (line.slice(0, sp), line.slice(sp + 1, line.len).trim()) }
+    match cmd {
+      "add" => if rest.isEmpty() { print("add what?") } else {
+        history.push(todos)
+        todos.push(Todo { text: rest, done: false })
+      },
+      "done" => match parseInt(rest) {
+        Some(n) => if n >= 1 && n <= todos.len {
+          history.push(todos)
+          todos[n - 1] = Todo { text: todos[n - 1].text, done: true }
+        } else { print("there is no item {n}") },
+        None => print("done takes a number"),
+      },
+      "list" => show(todos),
+      "undo" => if history.isEmpty() { print("nothing to undo") } else { todos = history.pop() },
+      "quit" | "" => {
+        print("{todos.filter(t => !t.done).len} left. bye")
+        return
+      },
+      other => print("unknown command '{other}': add, done, list, undo, quit"),
+    }
+  }
+}

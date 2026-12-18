@@ -1,0 +1,383 @@
+// The Tin model on this machine, natively (src/local-model.ts, src/local-model-node.ts and src/providers.ts): `tin model
+// ls | pull | serve | stop`, and what `tin run` / `tin test` do when an agent wants it: use the server that answers,
+// else start mlx_lm.server (Apple silicon), detached and left running so the next run finds it loaded. Where the model
+// cannot run (another machine, the build not downloaded, nothing to start it with) the agent answers with the offline
+// mock and one note says why; never when TIN_LOCAL_URL or TIN_LOCAL_MODEL says which server or build to use.
+// A token in HF_TOKEN is only the server's; it is never printed or put on a command line.
+
+/// Host calls of a program that listens or holds a connection open (src/providers.ts HELD_OPEN).
+fn heldOpenHosts(): string[] => ["wsc_open", "wsp_accept", "wsp_next", "tcp_connect", "tcp_listen", "udp_bind", "mesh_sub", "mesh_serve"]
+
+fn tinSizes(): string[] => ["2b", "0.8b", "4b"]
+
+/// The build of each size (src/local-model.ts TIN_BUILDS; a test keeps them equal), "" for none.
+fn tinRepo(size: string): string => match size {
+  "2b" => "cagataydev/tin-2b-v3-4bit"
+  "0.8b" => "cagataydev/tin-0.8b-4bit"
+  "4b" => "cagataydev/tin-4b-4bit"
+  _ => ""
+}
+
+fn tinDefaultUrl(): string => "http://127.0.0.1:8431/v1"
+
+fn tinLocalUrl(): string {
+  var u = env("TIN_LOCAL_URL")
+  if u == "" { return tinDefaultUrl() }
+  while u.endsWith("/") { u = u.slice(0, u.len - 1) }
+  u
+}
+
+/// `tin` / `tin:2b` and nothing more: the size, "" when it is not a plain name of a build that exists.
+fn plainTinSize(name: string): string {
+  let n = name.trim().lower()
+  let size = if n == "tin" { "2b" } else if n.startsWith("tin:") { n.slice(4, n.len) } else { "" }
+  if tinRepo(size) != "" { size } else { "" }
+}
+
+fn modelDir(): string => env("HOME") + "/.tin/models"
+fn modelPidFile(): string => modelDir() + "/server.pid"
+fn modelLog(): string => modelDir() + "/server.log"
+
+/// A test run (node --test) never reaches the Tin model on this machine by accident.
+fn modelTestGuard(): bool => env("NODE_TEST_CONTEXT") != "" && env("TIN_LOCAL_URL") == "" && env("TIN_LIVE_LOCAL") != "1"
+
+/// True if an OpenAI-compatible server answers at base.
+fn modelServerUp(base: string): bool {
+  if modelTestGuard() { return false }
+  match http("GET", base + "/models", [], "".bytes()) {
+    Ok(r) => {
+      r.close()
+      r.status >= 200 && r.status < 300
+    }
+    Err(_) => false
+  }
+}
+
+/// "darwin-arm64", "linux-x64" ...
+fn machine(): string {
+  let os = nvUname("-s")
+  let arch = nvUname("-m")
+  let o = if os == "Darwin" { "darwin" } else if os == "Linux" { "linux" } else { os.lower() }
+  let a = if arch == "arm64" || arch == "aarch64" { "arm64" } else if arch == "x86_64" { "x64" } else { arch }
+  "{o}-{a}"
+}
+
+fn hubDir(): string {
+  if env("HF_HUB_CACHE") != "" { return env("HF_HUB_CACHE") }
+  let home = if env("HF_HOME") != "" { env("HF_HOME") } else { env("HOME") + "/.cache/huggingface" }
+  home + "/hub"
+}
+
+fn modelCached(repo: string): bool {
+  let d = hubDir() + "/models--" + repo.replace("/", "--") + "/snapshots"
+  for s in listDir(d).or([]) { if exists(d + "/" + s + "/config.json") { return true } }
+  false
+}
+
+/// What uv is asked for (src/local-model-node.ts): an mlx-lm that has the Tin builds' model type, on a Python new
+/// enough to get it. With only the system's Python 3.9, uv resolved mlx-lm 0.29.1, which cannot load them.
+fn mlxPin(): string => "mlx-lm>=0.32.2"
+fn mlxPython(): string => "3.12"
+
+/// How to run mlx_lm.server here: its own command if installed, else through uv; empty if neither.
+fn mlxCommand(): string[] {
+  if nvOnPath("mlx_lm.server") != "" { return ["mlx_lm.server"] }
+  var uv = if nvOnPath("uv") != "" { "uv" } else { "" }
+  for p in [env("HOME") + "/.local/bin/uv", env("HOME") + "/.cargo/bin/uv"] { if uv == "" && exists(p) { uv = p } }
+  if uv == "" { return [] }
+  let mlx = if env("TIN_MLX_LM") != "" { env("TIN_MLX_LM") } else { mlxPin() }
+  // --no-project: a pyproject.toml where the program runs has no say; UV_PYTHON, when the person set it, does
+  var args = [uv, "run", "--quiet", "--no-project"]
+  if env("UV_PYTHON") == "" {
+    args.push("--python")
+    args.push(mlxPython())
+  }
+  for a in ["--with", mlx, "mlx_lm.server"] { args.push(a) }
+  args
+}
+
+fn needsUv(): string => "model call failed: the Tin model needs uv (or mlx_lm.server on PATH).\n  fix: curl -LsSf https://astral.sh/uv/install.sh | sh   (then run again; tin fetches mlx-lm through uv)"
+
+/// Why this machine cannot start the server itself, with the fix; "" if it can.
+fn cannotServe(): string {
+  let here = machine()
+  if here != "darwin-arm64" { return "model call failed: the Tin model runs on this machine with MLX, which needs a Mac with Apple silicon (this is {here}).\n  fix: run any OpenAI-compatible server with a Tin build and set TIN_LOCAL_URL=http://<host>:<port>/v1, or name a cloud model (model: \"claude-opus-5-5\", \"openai:gpt-5.1\")" }
+  if mlxCommand().len == 0 { return needsUv() }
+  ""
+}
+
+/// The note when an agent answers with the offline mock instead, "" when the Tin model can run. `who` is "" for agents
+/// without model: (src/providers.ts localModelGap), else what named it (namedTinGap): the same words.
+fn tinGap(size: string, who: string): string {
+  let named = who != ""
+  let real = if named { "set model: \"claude-opus-5-5\" (with ANTHROPIC_API_KEY) or TIN_LOCAL_URL." } else { "set model: \"claude-opus-5-5\" (with ANTHROPIC_API_KEY), TIN_MODEL, or TIN_LOCAL_URL." }
+  let then = if named { "so {who} answers with the offline mock." } else { "so agents without model: answer with the offline mock." }
+  if machine() != "darwin-arm64" { return "note: no Tin model answers on this machine (it runs on Apple-silicon Macs: tin model serve), {then} For a real model, {real}" }
+  if !named && env("TIN_LOCAL_MODEL") != "" { return "" }
+  if !modelCached(tinRepo(size)) {
+    let what = if named { "the Tin model tin:{size} isn't downloaded yet (tin model pull tin:{size}" + (if size == "2b" { ": about 1.75 GB)" } else { ")" }) } else { "the Tin model isn't downloaded yet (tin model pull: about 1.75 GB)" }
+    return "note: {what}, {then} For a real model now, {real}"
+  }
+  if mlxCommand().len == 0 { return "note: the Tin model needs uv to start (curl -LsSf https://astral.sh/uv/install.sh | sh), {then} For a real model now, {real}" }
+  ""
+}
+
+/// The pid of the server tin started, 0 when none runs.
+fn modelPid(): int {
+  let p = parseInt(readFile(modelPidFile()).or("").trim()).or(0)
+  if p > 1 && processAlive(p) { p } else { 0 }
+}
+
+fn processAlive(pid: int): bool => match command("sh", ["-c", "kill -0 {pid}"]).run() {
+  Ok(r) => r.status == 0
+  Err(_) => false
+}
+
+/// The last line of the server's log, with any token cut out.
+fn modelLogTail(): string {
+  let lines = readFile(modelLog()).or("").trim().split("\n")
+  if lines.len == 0 { return "" }
+  var words: string[] = []
+  for w in lines[lines.len - 1].split(" ") {
+    let at = w.indexOf("hf_")
+    words.push(if at >= 0 && w.len - at >= 23 { w.slice(0, at) + "hf_…" } else { w })
+  }
+  let line = join(words, " ")
+  var out = ""
+  var n = 0
+  for c in line.chars() {
+    if n == 300 { break }
+    out += "{c}"
+    n += 1
+  }
+  out
+}
+
+/// Make sure the server at TIN_LOCAL_URL answers, starting mlx_lm.server when it is the default local address.
+fn ensureModelServer(model: string, toStdout: bool): Result<bool, string> {
+  let base = tinLocalUrl()
+  if modelTestGuard() { return Err("model call failed: no model server answers here: tests never use the Tin model on this machine (set TIN_LOCAL_URL, or TIN_LIVE_LOCAL=1)") }
+  if modelServerUp(base) {
+    let stale = if base == tinDefaultUrl() { modelStaleNote(model) } else { "" }
+    if stale != "" { if toStdout { print(stale) } else { eprint(stale) } }
+    return Ok(true)
+  }
+  if base != tinDefaultUrl() { return Err("model call failed: no model server answers at TIN_LOCAL_URL={base}.\n  fix: start it, or unset TIN_LOCAL_URL and tin starts the Tin model itself") }
+  let why = cannotServe()
+  if why != "" { return Err(why) }
+  mkdirAll(modelDir())?
+  var args = mlxCommand()
+  for a in ["--model", model, "--host", "127.0.0.1", "--port", "8431", "--chat-template-args", "\{\"enable_thinking\":false}"] { args.push(a) }
+  // the model's own limit is read from its files, so they are fetched first if they are not here (the server would)
+  if !modelCached(model) && !exists(model + "/config.json") { modelDownload(model, false) }
+  let most = modelContext(model)
+  if most > 0 {
+    args.push("--max-tokens")
+    args.push("{most}")
+  } else {
+    let unknown = "note: {model} does not say its context window (no max_position_embeddings in config.json): the server keeps mlx_lm's own limit of 512 output tokens"
+    if toStdout { print(unknown) } else { eprint(unknown) }
+  }
+  // its own process group (set -m), so `tin model stop` ends it and what it starts; no pipe of ours stays open in it.
+  // The command and its arguments are passed as arguments, never as shell text.
+  let script = "set -m; log=$1; shift; nohup \"$@\" >>\"$log\" 2>&1 </dev/null 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- & echo $!"
+  let started = command("sh", ["-c", script, "tin-model", modelLog()].concat(args)).run()?
+  let pid = parseInt(started.stdout.trim()).or(0)
+  if pid <= 1 { return Err("model call failed: could not start the Tin model server: {started.stderr.trim()}") }
+  writeFile(modelPidFile(), "{pid}")?
+  let said = "\u{1b}[2mstarting the Tin model ({model}) — the first start loads it, later runs reuse it; log: {modelLog()}\u{1b}[0m"
+  if toStdout { print(said) } else { eprint(said) }
+  let wait = parseInt(env("TIN_MODEL_WAIT_MS")).or(180000)
+  var waited = 0
+  while waited < wait {
+    if !processAlive(pid) { break }
+    if modelServerUp(base) { return Ok(true) }
+    // often (src/local-model-node.ts START_POLL_MS): a server that is ready is used at once
+    sleep(50ms)
+    waited += 50
+  }
+  let tail = modelLogTail()
+  Err("model call failed: the Tin model server did not start (see {modelLog()})" + (if tail != "" { "\n  last log line: {tail}" } else { "" }) + "\n  fix: " + modelFix(tail, model, args[0]))
+}
+
+/// What to do about a server that did not start, from the last line it logged (src/local-model-node.ts startFix).
+fn modelFix(tail: string, model: string, runner: string): string {
+  if tail.contains("Model type") && tail.contains("not supported") {
+    let old = "the mlx-lm that ran is too old for this model: "
+    if runner == "mlx_lm.server" { return old + "it is the mlx_lm.server on PATH. Upgrade it (pip install -U '{mlxPin()}'), or take it off PATH and tin gets its own through uv" }
+    if env("UV_PYTHON") != "" || env("TIN_MLX_LM") != "" { return old + "unset UV_PYTHON and TIN_MLX_LM, so tin asks uv for Python {mlxPython()} and {mlxPin()}" }
+    return old + "uv cache clean mlx-lm   (then run again; tin asks uv for Python {mlxPython()} and {mlxPin()})"
+  }
+  if tail.contains("No interpreter found") { return "uv python install {mlxPython()}   (the Python tin runs the model with)" }
+  if !modelCached(model) {
+    var size = ""
+    for s in tinSizes() { if tinRepo(s) == model { size = " tin:{s}" } }
+    return "tin model pull{size}   (downloads {model} from Hugging Face)"
+  }
+  "read {modelLog()} for what went wrong, then run  tin model serve  to try again"
+}
+
+/// The model's own context window, the most it can write: max_position_embeddings in a model folder's config.json, or
+/// the downloaded build's; 0 when neither says. (TS contextWindow)
+fn modelContext(model: string): int {
+  var dirs: string[] = []
+  if exists(model + "/config.json") {
+    dirs = [model]
+  } else {
+    let snapshots = hubDir() + "/models--" + model.replace("/", "--") + "/snapshots"
+    for s in listDir(snapshots).or([]) { dirs.push(snapshots + "/" + s) }
+  }
+  for d in dirs {
+    let c = parseJson(readFile(d + "/config.json").or("")).or(Null)
+    var n = c.field("max_position_embeddings").asInt().or(0)
+    if n <= 0 { n = c.field("text_config").field("max_position_embeddings").asInt().or(0) }
+    if n > 0 { return n }
+  }
+  0
+}
+
+/// Download a build from Hugging Face (huggingface_hub, in the Python that runs mlx_lm); the exit status. say: print
+/// where it is (tin model pull; a run's stdout is the program's).
+fn modelDownload(repo: string, say: bool): int {
+  let cmd = mlxCommand()
+  let python = if cmd[0] == "mlx_lm.server" { ["python3"] } else { cmd.slice(0, cmd.len - 1).concat(["python"]) }
+  let get = if say { "print(d(sys.argv[1]))" } else { "d(sys.argv[1])" }
+  let args = python.slice(1, python.len).concat(["-c", "import sys; from huggingface_hub import snapshot_download as d; {get}", repo])
+  command(python[0], args).runInherit().or(1)
+}
+
+/// What to say about a running server tin started without the model's output limit (an older tin did); "" if nothing.
+fn modelStaleNote(model: string): string {
+  let pid = modelPid()
+  if pid == 0 { return "" }
+  let cmd = match command("ps", ["-ww", "-o", "command=", "-p", "{pid}"]).run() {
+    Ok(r) => r.stdout
+    Err(_) => ""
+  }
+  if !cmd.contains("mlx_lm") || cmd.contains("--max-tokens") || modelContext(model) == 0 { return "" }
+  "note: the Tin model server already running (pid {pid}) was started without the model's output limit and stops replies at 512 tokens. Restart it: tin model stop (the next run starts it again)"
+}
+
+fn modelHelp(): string => join([
+  "tin model — the Tin model on this machine (the default for agents without a model:)",
+  "  tin model ls       sizes, which builds are downloaded, whether the server runs",
+  "  tin model pull [tin:2b|tin:0.8b|tin:4b]   download a build from Hugging Face",
+  "  tin model serve [size]                    start the server now (agents start it on demand anyway)",
+  "  tin model stop                            stop the server tin started",
+], "\n")
+
+/// tin model …
+fn cmdModel(argv: string[]): int {
+  let sub = if argv.len > 1 { argv[1] } else { "ls" }
+  let arg = if argv.len > 2 { argv[2] } else { "" }
+  var size = if arg.startsWith("tin:") { arg.slice(4, arg.len) } else if arg.startsWith("tin") { arg.slice(3, arg.len) } else { arg }
+  if size == "" { size = "2b" }
+  let base = tinLocalUrl()
+  if sub == "ls" {
+    let up = modelServerUp(base)
+    for s in tinSizes() {
+      let name = if s == "2b" { "tin (tin:{s})" } else { "tin:{s}" }
+      let repo = tinRepo(s)
+      print(tinPad(name, 14) + " " + tinPad(repo, 30) + " " + (if modelCached(repo) { "downloaded" } else { "not downloaded" }))
+    }
+    if env("TIN_LOCAL_MODEL") != "" { print("TIN_LOCAL_MODEL={env("TIN_LOCAL_MODEL")} overrides the build") }
+    let pid = modelPid()
+    print("server: " + (if up { "running at {base}" } else { "not running (starts on the first agent call)" }) + (if pid > 0 { " (pid {pid})" } else { "" }))
+    return 0
+  }
+  if sub == "stop" {
+    let pid = modelPid()
+    if pid == 0 {
+      print("no server started by tin is running")
+      return 0
+    }
+    // the whole group it leads
+    command("sh", ["-c", "kill -TERM -- -{pid} 2>/dev/null || kill -TERM {pid}"]).run().isOk()
+    remove(modelPidFile()).or("")
+    print("stopped the Tin model server (pid {pid})")
+    return 0
+  }
+  if tinRepo(size.lower()) == "" {
+    var known: string[] = []
+    for s in tinSizes() { known.push("tin:{s}") }
+    eprint("unknown Tin model size '{size.lower()}': use {join(known, ", ")}, or \"tin\" for tin:2b")
+    return 1
+  }
+  let repo = if env("TIN_LOCAL_MODEL") != "" { env("TIN_LOCAL_MODEL") } else { tinRepo(size.lower()) }
+  if sub == "pull" {
+    let here = machine()
+    if here != "darwin-arm64" {
+      eprint("tin model pull: the Tin model's builds are for MLX, which needs a Mac with Apple silicon (this is {here}): there is nothing to download for this machine.\n  instead: set TIN_LOCAL_URL=http://<host>:<port>/v1 (any OpenAI-compatible server with a Tin build), or name another model: \"ollama:<name>\", or \"claude-opus-5-5\" or \"openai:gpt-5.1\" with its key")
+      return 1
+    }
+    let cmd = mlxCommand()
+    if cmd.len == 0 {
+      eprint(needsUv())
+      return 1
+    }
+    let status = modelDownload(repo, true)
+    if status != 0 { eprint("could not download {repo} (see the error above; is huggingface.co reachable?)") }
+    return status
+  }
+  if sub == "serve" {
+    match ensureModelServer(repo, true) {
+      Ok(_) => {}
+      Err(e) => {
+        eprint(e)
+        return 1
+      }
+    }
+    print("the Tin model is ready at {base}")
+    return 0
+  }
+  eprint(modelHelp())
+  2
+}
+
+/// What a run's or a test's executable asks before an agent on the Tin model speaks (compiler/taperun.tin): 0 a server
+/// answers (started here if need be), 10 answer with the offline mock (the note is printed), 1 it cannot start.
+/// argv: __model-ready <model, "" for none> [strict: a program that holds connections open, where no mock stands in]
+/// [quiet: it asked before, so a server that is already up needs no note]
+fn cmdModelReady(argv: string[]): int {
+  let name = if argv.len > 1 { argv[1] } else { "" }
+  if env("TIN_LOCAL_URL") != "" { return 0 }
+  let size = if name == "" { "2b" } else { plainTinSize(name) }
+  if size == "" { return 0 }
+  // agents without model: on a machine whose server already answers use it, as they did
+  if modelServerUp(tinDefaultUrl()) {
+    if !argv.contains("quiet") {
+      let stale = modelStaleNote(if env("TIN_LOCAL_MODEL") != "" { env("TIN_LOCAL_MODEL") } else { tinRepo(size) })
+      if stale != "" { eprint(stale) }
+    }
+    return 0
+  }
+  let pinned = env("TIN_LOCAL_MODEL") != ""
+  let who = if name == "" { "" } else { "model: \"{name}\"" }
+  let strict = argv.len > 2 && argv[2] == "strict"
+  if name == "" || (!pinned && !strict) {
+    let gap = tinGap(size, who)
+    if gap != "" {
+      eprint(gap)
+      return 10
+    }
+  }
+  match ensureModelServer(if pinned { env("TIN_LOCAL_MODEL") } else { tinRepo(size) }, false) {
+    Ok(_) => 0
+    Err(e) => {
+      eprint(e)
+      1
+    }
+  }
+}
+
+/// Where this binary is, for the executables it makes to call back into.
+fn selfPath(): string {
+  let said = match command("sh", ["-c", "readlink /proc/$PPID/exe 2>/dev/null || ps -o comm= -p $PPID"]).run() {
+    Ok(r) => r.stdout.trim()
+    Err(_) => ""
+  }
+  if said == "" { return "" }
+  if said.contains("/") { absPath(said) } else { nvOnPath(said) }
+}
+
+fn tinPad(s: string, n: int): string => if s.len >= n { s } else { s + " ".repeat(n - s.len) }

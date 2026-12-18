@@ -1,0 +1,15 @@
+agent Forecaster
+  tools:           weather
+  can call freely: weather
+  needs approval:  nothing
+  capabilities:    model, net.fetch
+
+agent Notes
+  tools:           note
+  can call freely: note
+  needs approval:  nothing
+  capabilities:    model, output
+
+tools
+  weather  free     net.fetch
+  note     free     output

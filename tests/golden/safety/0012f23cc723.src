@@ -1,0 +1,4 @@
+agent A { model: "mock" }
+server Api grants [net.listen, model] {
+  get "/r" (req) => respond(200, "hi").setCookie(cookie("sid", "1").path(A("p")))
+}

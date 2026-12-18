@@ -1,0 +1,337 @@
+// The OpenAI API beyond one agent turn: images, speech, transcription, embeddings and moderation.
+// import "std/openai"   then   let c = openai.fromEnv()
+// Every call goes over http(), so a program that uses this needs `net.fetch`; what comes back is
+// remote data, like a fetch() body. Agents talk to OpenAI with `model: "openai:<model>"` instead.
+
+/// Where and how to reach the OpenAI API.
+type Client = {
+  /// sent as Authorization: Bearer
+  apiKey: string,
+  /// https://api.openai.com/v1, or OPENAI_BASE_URL
+  baseUrl: string,
+  /// OpenAI-Organization and OpenAI-Project ("" for none)
+  organization: string,
+  project: string,
+  /// extra headers sent on every call
+  headers: (string, string)[],
+  /// how often a 429 (rate limit, not quota), 5xx or network failure is retried (the delay doubling)
+  retries: int,
+  retryDelay: Duration,
+}
+
+/// A failed API call. kind is the API's error type ("invalid_request_error", "insufficient_quota", ...),
+/// code its error code ("rate_limit_exceeded", "insufficient_quota", "moderation_blocked", ...),
+/// requestId the x-request-id header; status 0 means no response.
+type ApiError = { message: string, status: int, kind: string, code: string, requestId: string }
+
+fn apiError(message: string, status: int, requestId: string): ApiError => ApiError { message: message, status: status, kind: "", code: "", requestId: requestId }
+
+fn ApiError.show(e: ApiError): string => if e.requestId.len > 0 { "{e.message} (request-id {e.requestId})" } else { e.message }
+
+/// A client for api.openai.com with this key.
+fn client(apiKey: string): Client => Client {
+  apiKey: apiKey, baseUrl: "https://api.openai.com/v1", organization: "", project: "", headers: [], retries: 2, retryDelay: 500ms,
+}
+
+/// A client from OPENAI_API_KEY (and OPENAI_BASE_URL, OPENAI_ORG_ID, OPENAI_PROJECT_ID when set). Needs `env`.
+fn fromEnv(): Client {
+  var c = client(env("OPENAI_API_KEY"))
+  if env("OPENAI_BASE_URL").len > 0 { c.baseUrl = env("OPENAI_BASE_URL") }
+  c.organization = env("OPENAI_ORG_ID")
+  c.project = env("OPENAI_PROJECT_ID")
+  c
+}
+
+fn Client.header(c: Client, name: string, value: string): Client {
+  var d = c
+  d.headers.push((name, value))
+  d
+}
+
+fn errorOf(status: int, text: string, requestId: string): ApiError {
+  var kind = ""
+  var code = ""
+  var msg = text
+  match parseJson(text) {
+    Ok(j) => {
+      kind = j.field("error").field("type").asStr().or("")
+      code = j.field("error").field("code").asStr().or("")
+      msg = j.field("error").field("message").asStr().or(text)
+    }
+    Err(_) => {}
+  }
+  let what = if status == 401 { "not authorised — check the API key" }
+    else if status == 403 { "this key may not do that" }
+    else if status == 404 { "not found" }
+    else if status == 429 && (kind == "insufficient_quota" || code == "insufficient_quota" || code == "credit_balance_exhausted") { "out of credits — add credits at platform.openai.com/settings/organization/billing" }
+    else if status == 429 { "rate limited, even after retries" }
+    else { "failed" }
+  let detail = if msg.len > 0 && msg != what { ": {msg}" } else { "" }
+  ApiError { message: "OpenAI API {status} {what}{detail}", status: status, kind: kind, code: code, requestId: requestId }
+}
+
+// a 429 that waiting will not fix: no credits left
+fn quotaGone(text: string): bool => text.contains("insufficient_quota") || text.contains("credit_balance_exhausted")
+
+/// One HTTP call: path like "/images/generations", the body as bytes with its content type ("" for none).
+/// Retries rate limits (not an empty quota), 5xx and network failures, waiting retry-after when the API says.
+fn Client.send(c: Client, method: string, path: string, contentType: string, body: Bytes): Result<HttpResponse, ApiError> {
+  if c.apiKey.len == 0 { return Err(apiError("no OpenAI API key: set OPENAI_API_KEY or pass one to openai.client(key)", 0, "")) }
+  var headers = [("authorization", "Bearer " + c.apiKey)]
+  if contentType.len > 0 { headers.push(("content-type", contentType)) }
+  if c.organization.len > 0 { headers.push(("openai-organization", c.organization)) }
+  if c.project.len > 0 { headers.push(("openai-project", c.project)) }
+  for h in c.headers { headers.push(h) }
+  var base = c.baseUrl
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  var attempt = 0
+  while true {
+    var wait = c.retryDelay * float(1.shl(attempt))
+    match http(method, base + path, headers, body) {
+      Ok(res) => {
+        if res.status >= 200 && res.status < 300 { return Ok(res) }
+        let text = res.text().or("")
+        let err = errorOf(res.status, text, res.headers.getOr("x-request-id", ""))
+        if !(res.status == 429 || res.status >= 500) || (res.status == 429 && quotaGone(text)) || attempt >= c.retries { return Err(err) }
+        match parseInt(res.headers.getOr("retry-after", "")) {
+          Some(s) => if s > 0 && s <= 60 { wait = 1s * float(s) },
+          None => {}
+        }
+      }
+      Err(e) => if attempt >= c.retries { return Err(apiError("could not reach the OpenAI API ({e})", 0, "")) },
+    }
+    sleep(wait)
+    attempt += 1
+  }
+  Err(apiError("unreachable", 0, ""))
+}
+
+/// A JSON call: body Null sends no body. The answer parsed as JSON.
+fn Client.call(c: Client, method: string, path: string, body: Json): Result<Json, ApiError> {
+  let res = if body.isNull() { c.send(method, path, "", "".bytes())? } else { c.send(method, path, "application/json", body.stringify().bytes())? }
+  jsonOf(res)
+}
+
+fn jsonOf(res: HttpResponse): Result<Json, ApiError> {
+  let rid = res.headers.getOr("x-request-id", "")
+  let text = match res.text() {
+    Ok(t) => t,
+    Err(e) => return Err(apiError("could not read the answer ({e})", res.status, rid)),
+  }
+  if text.len == 0 { return Ok(Null) }
+  match parseJson(text) {
+    Ok(j) => Ok(j),
+    Err(e) => Err(apiError("the answer was not JSON ({e})", res.status, rid)),
+  }
+}
+
+// ── multipart/form-data (image edits, transcription) ──
+
+/// One field of a multipart form: a text value, or a file (filename and content type set).
+type FormPart = { name: string, value: Bytes, filename: string, contentType: string }
+
+fn field(name: string, value: string): FormPart => FormPart { name: name, value: value.bytes(), filename: "", contentType: "" }
+fn filePart(name: string, filename: string, contentType: string, data: Bytes): FormPart => FormPart { name: name, value: data, filename: filename, contentType: contentType }
+
+fn formSafe(s: string): string => s.replace("\"", "'").replace("\r", " ").replace("\n", " ")
+
+/// POST a multipart form; the answer parsed as JSON (or Str(text) when the API answers plain text).
+fn Client.postForm(c: Client, path: string, parts: FormPart[]): Result<HttpResponse, ApiError> {
+  var seed = "".bytes()
+  for p in parts { seed = seed.concat(p.name.bytes()).concat(p.value.slice(0, min(p.value.len, 4096))) }
+  let boundary = "tin-" + sha256(seed).hex().slice(0, 32)
+  var body = "".bytes()
+  for p in parts {
+    var head = "--{boundary}\r\nContent-Disposition: form-data; name=\"{formSafe(p.name)}\""
+    if p.filename.len > 0 { head = head + "; filename=\"{formSafe(p.filename)}\"" }
+    head = head + "\r\n"
+    if p.contentType.len > 0 { head = head + "Content-Type: {p.contentType}\r\n" }
+    body = body.concat((head + "\r\n").bytes()).concat(p.value).concat("\r\n".bytes())
+  }
+  body = body.concat("--{boundary}--\r\n".bytes())
+  c.send("POST", path, "multipart/form-data; boundary={boundary}", body)
+}
+
+// ── images: /images/generations and /images/edits (gpt-image-*) ──
+
+/// How to make an image. "" / 0 leaves a setting to the API's default.
+type ImageOptions = {
+  /// gpt-image-2.6-flare, gpt-image-2.6-sunburst, gpt-image-2, gpt-image-1.5, ...
+  model: string,
+  /// "1024x1024", "1536x1024", "1024x1536", "auto"
+  size: string,
+  /// "low", "medium", "high", "auto"
+  quality: string,
+  /// "transparent", "opaque", "auto"
+  background: string,
+  /// "png", "jpeg", "webp"
+  format: string,
+  /// how many images
+  n: int,
+  /// jpeg/webp compression 0..100
+  compression: int,
+  /// "low" or "auto" content moderation
+  moderation: string,
+}
+
+/// The defaults: gpt-image-2.6-flare at the API's default size and quality, one PNG.
+fn imageOptions(): ImageOptions => ImageOptions { model: "gpt-image-2.6-flare", size: "", quality: "", background: "", format: "", n: 0, compression: -1, moderation: "" }
+
+/// An image the API made: its bytes and media type, and the prompt the model actually used (when it says).
+type GeneratedImage = { data: Bytes, mediaType: string, revisedPrompt: string }
+
+/// What an image call made and what it cost in tokens (usage as sent).
+type Images = { images: GeneratedImage[], usage: Json, created: int }
+
+fn imageFields(o: ImageOptions): (string, Json)[] {
+  var fs = [("model", Str(o.model))]
+  if o.size.len > 0 { fs.push(("size", Str(o.size))) }
+  if o.quality.len > 0 { fs.push(("quality", Str(o.quality))) }
+  if o.background.len > 0 { fs.push(("background", Str(o.background))) }
+  if o.format.len > 0 { fs.push(("output_format", Str(o.format))) }
+  if o.n > 0 { fs.push(("n", Num(float(o.n)))) }
+  if o.compression >= 0 { fs.push(("output_compression", Num(float(o.compression)))) }
+  if o.moderation.len > 0 { fs.push(("moderation", Str(o.moderation))) }
+  fs
+}
+
+fn imagesOf(j: Json, o: ImageOptions): Result<Images, ApiError> {
+  let fmt = if o.format.len > 0 { o.format } else { j.field("output_format").asStr().or("png") }
+  var out: GeneratedImage[] = []
+  for d in j.field("data").items() {
+    let b64 = d.field("b64_json").asStr().or("")
+    if b64.len == 0 { return Err(apiError("the image answer had no b64_json (only URLs?): {d.stringify()}", 200, "")) }
+    let data = match base64Bytes(b64) {
+      Ok(b) => b,
+      Err(e) => return Err(apiError("the image was not base64 ({e})", 200, "")),
+    }
+    out.push(GeneratedImage { data: data, mediaType: "image/" + (if fmt == "jpg" { "jpeg" } else { fmt }), revisedPrompt: d.field("revised_prompt").asStr().or("") })
+  }
+  if out.len == 0 { return Err(apiError("the API made no image", 200, "")) }
+  Ok(Images { images: out, usage: j.field("usage"), created: j.field("created").asInt().or(0) })
+}
+
+/// Make images from a prompt (POST /images/generations).
+fn Client.generateImages(c: Client, prompt: string, o: ImageOptions): Result<Images, ApiError> {
+  var body = Obj([("prompt", Str(prompt))])
+  for f in imageFields(o) { body = body.with(f.0, f.1) }
+  imagesOf(c.call("POST", "/images/generations", body)?, o)
+}
+
+/// One image from a prompt, with imageOptions().
+fn Client.image(c: Client, prompt: string): Result<GeneratedImage, ApiError> => Ok(c.generateImages(prompt, imageOptions())?.images[0])
+
+/// Edit images (POST /images/edits): the source images (PNG/JPEG/WebP bytes), an optional PNG mask
+/// (empty Bytes for none; transparent where to paint), and what to do.
+fn Client.editImages(c: Client, sources: Bytes[], mask: Bytes, prompt: string, o: ImageOptions): Result<Images, ApiError> {
+  if sources.len == 0 { return Err(apiError("editImages needs at least one source image", 0, "")) }
+  var parts = [field("prompt", prompt)]
+  for f in imageFields(o) { parts.push(field(f.0, match f.1 { Str(s) => s, other => other.stringify() })) }
+  for i in 0..sources.len {
+    let mt = sniffImage(sources[i])
+    parts.push(filePart(if sources.len == 1 { "image" } else { "image[]" }, "image{i}." + mt.slice(6, mt.len), mt, sources[i]))
+  }
+  if mask.len > 0 { parts.push(filePart("mask", "mask.png", "image/png", mask)) }
+  let res = c.postForm("/images/edits", parts)?
+  imagesOf(jsonOf(res)?, o)
+}
+
+// the media type of image bytes by their magic number (PNG, JPEG, WebP, GIF), else PNG
+fn sniffImage(b: Bytes): string {
+  if b.len >= 4 && b.at(0) == 0x89 && b.at(1) == 0x50 { return "image/png" }
+  if b.len >= 3 && b.at(0) == 0xFF && b.at(1) == 0xD8 { return "image/jpeg" }
+  if b.len >= 12 && b.at(0) == 0x52 && b.at(8) == 0x57 { return "image/webp" }
+  if b.len >= 3 && b.at(0) == 0x47 && b.at(1) == 0x49 { return "image/gif" }
+  "image/png"
+}
+
+// ── speech: /audio/speech (gpt-4o-mini-tts, tts-1-hd) ──
+
+/// How to speak. instructions steer the voice (gpt-4o-mini-tts); speed 0.25..4 (0 = default).
+type SpeechOptions = { model: string, voice: string, format: string, instructions: string, speed: float }
+
+/// gpt-4o-mini-tts, voice "alloy", WAV.
+fn speechOptions(): SpeechOptions => SpeechOptions { model: "gpt-4o-mini-tts", voice: "alloy", format: "wav", instructions: "", speed: 0.0 }
+
+/// Text to audio bytes (POST /audio/speech), in o.format (mp3, opus, aac, flac, wav, pcm).
+fn Client.speech(c: Client, text: string, o: SpeechOptions): Result<Bytes, ApiError> {
+  var body = Obj([("model", Str(o.model)), ("input", Str(text)), ("voice", Str(o.voice)), ("response_format", Str(o.format))])
+  if o.instructions.len > 0 { body = body.with("instructions", Str(o.instructions)) }
+  if o.speed > 0.0 { body = body.with("speed", Num(o.speed)) }
+  let res = c.send("POST", "/audio/speech", "application/json", body.stringify().bytes())?
+  match res.body() {
+    Ok(b) => Ok(b),
+    Err(e) => Err(apiError("could not read the audio ({e})", res.status, res.headers.getOr("x-request-id", ""))),
+  }
+}
+
+// ── transcription: /audio/transcriptions (gpt-transcribe, gpt-4o-transcribe(-diarize), whisper-1) ──
+
+/// How to transcribe. language is an ISO-639-1 hint ("" = detect); prompt steers spelling.
+/// diarize (gpt-4o-transcribe-diarize) labels who spoke each segment.
+type TranscribeOptions = { model: string, language: string, prompt: string, diarize: bool }
+
+fn transcribeOptions(): TranscribeOptions => TranscribeOptions { model: "gpt-transcribe", language: "", prompt: "", diarize: false }
+
+/// One stretch of speech: who said it (diarized; "" otherwise), when (seconds) and what.
+type Segment = { speaker: string, start: float, end: float, text: string }
+
+/// A transcript: the whole text, the segments when the model gives them, usage as sent.
+type Transcript = { text: string, segments: Segment[], usage: Json }
+
+/// Audio bytes (wav, mp3, m4a, webm, ...; filename says which) to text (POST /audio/transcriptions).
+fn Client.transcribe(c: Client, audio: Bytes, filename: string, o: TranscribeOptions): Result<Transcript, ApiError> {
+  let model = if o.diarize && o.model == "gpt-transcribe" { "gpt-4o-transcribe-diarize" } else { o.model }
+  var parts = [field("model", model), filePart("file", filename, "", audio)]
+  if o.language.len > 0 { parts.push(field("language", o.language)) }
+  if o.prompt.len > 0 { parts.push(field("prompt", o.prompt)) }
+  if o.diarize {
+    parts.push(field("response_format", "diarized_json"))
+    parts.push(field("chunking_strategy", "auto"))
+  } else { parts.push(field("response_format", "json")) }
+  let j = jsonOf(c.postForm("/audio/transcriptions", parts)?)?
+  var segs: Segment[] = []
+  for s in j.field("segments").items() {
+    segs.push(Segment { speaker: s.field("speaker").asStr().or(""), start: s.field("start").asNum().or(0.0), end: s.field("end").asNum().or(0.0), text: s.field("text").asStr().or("") })
+  }
+  Ok(Transcript { text: j.field("text").asStr().or(""), segments: segs, usage: j.field("usage") })
+}
+
+// ── embeddings and moderation ──
+
+/// Embeddings of each input, in order (POST /embeddings). dimensions 0 = the model's own.
+fn Client.embed(c: Client, model: string, inputs: string[], dimensions: int): Result<float[][], ApiError> {
+  var body = Obj([("model", Str(model)), ("input", Arr(map(inputs, (s) => Str(s))))])
+  if dimensions > 0 { body = body.with("dimensions", Num(float(dimensions))) }
+  let j = c.call("POST", "/embeddings", body)?
+  var out: float[][] = []
+  for d in j.field("data").items() { out.push(map(d.field("embedding").items(), (x) => x.asNum().or(0.0))) }
+  if out.len != inputs.len { return Err(apiError("asked for {inputs.len} embeddings, got {out.len}", 200, "")) }
+  Ok(out)
+}
+
+/// The cosine similarity of two embeddings (1 = same direction).
+fn cosine(a: float[], b: float[]): float {
+  var dot = 0.0
+  var na = 0.0
+  var nb = 0.0
+  for i in 0..min(a.len, b.len) {
+    dot += a[i] * b[i]
+    na += a[i] * a[i]
+    nb += b[i] * b[i]
+  }
+  if na == 0.0 || nb == 0.0 { 0.0 } else { dot / (sqrt(na) * sqrt(nb)) }
+}
+
+/// What moderation found: flagged, the categories that were (by API name), every score.
+type Moderation = { flagged: bool, categories: string[], scores: Json }
+
+/// Check text (POST /moderations, omni-moderation-latest).
+fn Client.moderate(c: Client, text: string): Result<Moderation, ApiError> {
+  let j = c.call("POST", "/moderations", Obj([("model", Str("omni-moderation-latest")), ("input", Str(text))]))?
+  let r = j.field("results").items()
+  if r.len == 0 { return Err(apiError("the moderation answer had no results", 200, "")) }
+  var cats: string[] = []
+  for kv in r[0].field("categories").entries() { if kv.1.asBool().or(false) { cats.push(kv.0) } }
+  Ok(Moderation { flagged: r[0].field("flagged").asBool().or(false), categories: cats, scores: r[0].field("category_scores") })
+}

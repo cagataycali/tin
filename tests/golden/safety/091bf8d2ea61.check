@@ -1,0 +1,9 @@
+error: in GET /a/*f: the request's input reaches a file path
+ --> 091bf8d2ea61.tin:2:3
+  |
+2 |   get "/a/*f" (req) => readFile(req.params.getOr("f", "")).or("")
+  |   ^^^^^^^^^^^
+  = note: everything in the request (path params, query, headers, body) comes from the client; it gets there through readFile
+  = note: a client can name any file (../../etc/passwd): match on the input and use, inside each case, a name the program writes, or parse it to a number (files/{parseInt(id)}.json)
+  = note: this is how injection (SQL, shell, URL) is stopped at compile time
+[exit 1]

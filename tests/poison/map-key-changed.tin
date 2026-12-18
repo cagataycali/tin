@@ -1,0 +1,132 @@
+// `m[key] = value` and `m[key] += value` where the value changes what the key is read from. The key and then the value
+// run, as written; before this was fixed the map took the key after the value had run, from a string the value had
+// freed (a garbled key, or the result written under it) or from a struct the value had rewritten.
+type S = { f: string }
+type H = { m: Map<string, int>, f: string }
+type K = { a: string, n: int }
+
+fn long(): string => "-0123456789012345678901234567890123456789012345678901234567890123456789"
+
+fn bump(s: inout S): int {
+  s.f = "bumped" + long()
+  1
+}
+
+// blocks freed above are handed out again here: nothing may still point at one
+fn churn(): int {
+  var out: string[] = []
+  for i in 0..8 { out.push("z".repeat(4 + i * 8)) }
+  out.len
+}
+
+fn local() {
+  var m: Map<string, int> = newMap()
+  var k = "ke" + "y"
+  m[k] = { k = k + long()
+    1 }
+  print("{m} {k.len} {churn()}")
+}
+
+fn field() {
+  var m: Map<string, int> = newMap()
+  var s = S { f: "ke" + "y" }
+  m[s.f] = { s.f = "new" + long()
+    1 }
+  print("{m} {s.f.len} {churn()}")
+}
+
+fn item() {
+  var m: Map<string, int> = newMap()
+  var xs = ["ke" + "y"]
+  m[xs[0]] = { xs[0] = "new" + long()
+    1 }
+  var ys = ["ke" + "y2"]
+  m[ys[0]] = { ys = ["new" + long()]
+    2 }
+  print("{m} {xs[0].len} {ys[0].len} {churn()}")
+}
+
+fn inoutCall() {
+  var m: Map<string, int> = newMap()
+  var s = S { f: "ke" + "y" }
+  m[s.f] = bump(&s)
+  s.f = "ke" + "z"
+  m["ke" + "z"] = 10
+  m[s.f] += bump(&s) + 1
+  print("{m.keys().map((k) => k.len)} {m.values()} {churn()}")
+}
+
+fn mapInField() {
+  var h = H { m: newMap(), f: "x" }
+  var k = "ke" + "y"
+  h.m[k] = { k = k + long()
+    1 }
+  print("{h.m} {k.len} {churn()}")
+}
+
+fn compound() {
+  var counts: Map<string, int> = newMap()
+  counts["ke" + "y"] = 5
+  counts["other"] = 100
+  var k = "ke" + "y"
+  counts[k] += { k = "oth" + "er"
+    1 }
+  var words: Map<string, string> = newMap()
+  words["ke" + "y"] = "v" + "0"
+  var w = "ke" + "y"
+  words[w] += { w = w + long()
+    "+" }
+  var z = "ke" + "y"
+  words[z] = words[z] + { z = z + long()
+    "!" }
+  print("{counts} {k} {words} {w.len} {z.len} {churn()}")
+}
+
+fn byTry(): Option<int> {
+  var m: Map<string, int> = newMap()
+  var o: Option<string> = Some("ke" + "y")
+  m[o?] = { o = Some("new" + long())
+    1 }
+  print("{m} {churn()}")
+  Some(1)
+}
+
+fn structKey() {
+  var m: Map<K, int> = newMap()
+  var s = K { a: "ke" + "y", n: 1 }
+  m[s] = { s.a = "new" + long()
+    s.n = 2
+    1 }
+  print("{m} {s.n} {churn()}")
+}
+
+fn twoKeys() {
+  var m: Map<string, Map<string, int>> = newMap()
+  var a = "o" + "uter"
+  var b = "i" + "nner"
+  m["o" + "uter"] = newMap()
+  m[a][b] = { a = a + long()
+    b = b + long()
+    3 }
+  var ms = [newMapOfInts()]
+  var i = 0
+  var k = "ke" + "y"
+  ms[i][k] = { i = 5
+    k = k + long()
+    4 }
+  print("{m} {ms[0]} {i} {a.len} {b.len} {churn()}")
+}
+
+fn newMapOfInts(): Map<string, int> => newMap()
+
+fn main() {
+  local()
+  field()
+  item()
+  inoutCall()
+  mapInField()
+  compound()
+  match byTry() { Some(n) => print(n), None => print("none") }
+  structKey()
+  twoKeys()
+}

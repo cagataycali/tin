@@ -1,0 +1,38 @@
+// Notes in SQLite: a small notes store with tags, full rows read into Tin types, a search, and a summary query.
+// SQL text can only come from the program itself (std/sqlite's SqlText), so user input is always a bound value and
+// injection does not compile. Uses ":memory:" here; pass a file name to keep the notes.
+import "std/sqlite"
+
+type Note = { id: int, title: string, tag: string, words: int }
+type TagCount = { tag: string, n: int }
+
+fn add(db: sqlite.Db, title: string, tag: string, body: string): Result<bool, string> {
+  db.run("INSERT INTO notes (title, tag, body, words) VALUES (?, ?, ?, ?)", [SqlStr(title), SqlStr(tag), SqlStr(body), SqlInt(body.split(" ").len)])?
+  Ok(true)
+}
+
+fn run(): Result<bool, string> {
+  let db = sqlite.open(":memory:")?
+  db.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL, tag TEXT NOT NULL, body TEXT NOT NULL, words INTEGER)")?
+  add(db, "standup", "work", "ship the gallery and gate it before the freeze")?
+  add(db, "groceries", "home", "oats coffee lemons")?
+  add(db, "retro", "work", "fewer flaky tests and smaller pull requests")?
+  add(db, "robert'); DROP TABLE notes;--", "home", "a title is a value, never SQL")?
+
+  let work: Note[] = db.query("SELECT id, title, tag, words FROM notes WHERE tag = ? ORDER BY id", [SqlStr("work")])?
+  for n in work { print("#{n.id} {n.title} ({n.words} words)") }
+  let found: Note[] = db.query("SELECT id, title, tag, words FROM notes WHERE body LIKE ? ORDER BY id", [SqlStr("%tests%")])?
+  print("mentions tests: {found.map(n => n.title)}")
+  let tags: TagCount[] = db.query("SELECT tag, COUNT(*) AS n FROM notes GROUP BY tag ORDER BY tag", [])?
+  for t in tags { print("{t.tag}: {t.n}") }
+  let all: Note[] = db.query("SELECT id, title, tag, words FROM notes ORDER BY id", [])?
+  print("still {all.len} notes; the last title is {all[all.len - 1].title}")
+  Ok(true)
+}
+
+fn main() {
+  match run() {
+    Ok(_) => {},
+    Err(e) => print("db: {e}"),
+  }
+}

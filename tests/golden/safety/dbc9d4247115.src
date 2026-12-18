@@ -1,0 +1,30 @@
+
+type Item = { name: string, cents: int }
+
+/// The price list.
+tool fn catalogue(): Item[] => [Item { name: "tea", cents: 300 }, Item { name: "cake", cents: 450 }, Item { name: "jam", cents: 600 }]
+
+/// How many of an item are in stock.
+tool fn stock(
+  /// The item's name
+  name: string,
+): Result<int, string> => match name {
+  "tea" => Ok(12)
+  "cake" => Ok(0)
+  "jam" => Ok(3)
+  _ => Err("no such item: {name}")
+}
+
+/// Order more of an item.
+guarded tool fn reorder(name: string, quantity: int): string {
+  print("REORDERED {quantity} {name}")
+  "ordered"
+}
+
+agent Buyer {
+  model: "x"
+  tools: [catalogue, stock, reorder]
+  code: true
+  on toolCall(name, input) => print("call {name}")
+}
+fn main() { print(Buyer("go")) }

@@ -1,0 +1,3 @@
+server S grants [net.listen(8080), proc] {
+  get "/run" (req) => match exec("date", []) { Ok(r) => r.stdout, Err(e) => e }
+}

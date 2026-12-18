@@ -1,0 +1,11 @@
+error: '>' is not defined for Point: it has no order
+ --> not-comparable.fails.tin:7:8
+  |
+7 |     if x > best { best = x }
+  |        ^^^^^^^^
+  = note: give it one with a compare method (the Ord trait): negative if a comes first, 0 if equal, positive after
+  = note:   fn Point.compare(a: Point, b: Point): int
+  = note: or compare a field: `a.x < b.x`
+  = note: while compiling largest<Point>
+  = fix: add Point.compare
+[exit 1]

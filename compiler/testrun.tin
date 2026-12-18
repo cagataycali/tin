@@ -1,0 +1,573 @@
+// `tin test`, natively (src/cli.ts test and testProject, src/snapshots.ts). A file's tests are compiled once into a
+// native executable whose main runs the test it is given (src/checker.ts testDispatch), and it runs once per test, so
+// each test has its own memory, as under the Node tin. What a test may do is the same: input() panics, `approve`
+// never asks (only --yes or TIN_APPROVE say yes), and assertSnapshot keeps its files next to the test file.
+
+type TestOpts = { filter: string, hasFilter: bool, json: bool, update: bool, yes: bool, replay: string, envFile: bool }
+
+type TinTest = { name: string, index: int, skip: bool, only: bool }
+
+/// One file's counts; `ran` false: it never got as far as its tests (it did not compile, or has none).
+type TestFileResult = { passed: int, failed: int, skipped: int, ran: bool, code: int, standIn: int }
+
+/// Under a test summary: the offline mock answered in some tests, so their passing says nothing about a model.
+fn standInNote(n: int): string => "note: the offline mock, not a model, answered in {n} test" + (if n == 1 { "" } else { "s" }) + ": a pass there says nothing about a model, and no guarded call was approved"
+
+fn testPaint(colour: bool, code: string, text: string): string => if colour { "\u{1b}[{code}m{text}\u{1b}[0m" } else { text }
+
+/// Is stdout a terminal? (colour, as the Node tin decides it)
+fn stdoutIsTty(): bool => match command("sh", ["-c", "test -t 1"]).runInherit() {
+  Ok(status) => status == 0
+  Err(_) => false
+}
+
+/// A line with a test declaration: /^[ \t]*test(\.skip|\.only)?[ \t]+"/
+fn declaresTest(line: string): bool {
+  var i = 0
+  while i < line.len && (line.byteAt(i) == 32 || line.byteAt(i) == 9) { i += 1 }
+  var rest = line.slice(i, line.len)
+  if !rest.startsWith("test") { return false }
+  rest = rest.slice(4, rest.len)
+  if rest.startsWith(".skip") || rest.startsWith(".only") { rest = rest.slice(5, rest.len) }
+  var k = 0
+  while k < rest.len && (rest.byteAt(k) == 32 || rest.byteAt(k) == 9) { k += 1 }
+  k > 0 && k < rest.len && rest.byteAt(k) == 34
+}
+
+/// The .tin files under root with a test, sorted; not in deps/, node_modules/ or hidden directories.
+fn findTestFiles(root: string, out: inout string[]) {
+  let names = match listDir(root) {
+    Ok(ns) => ns
+    Err(_) => return
+  }
+  for n in names {
+    if n.startsWith(".") { continue }
+    let p = if root == "." { n } else { normPath(root + "/" + n) }
+    if isDir(p) {
+      if n != "deps" && n != "node_modules" { findTestFiles(p, &out) }
+    } else if n.endsWith(".tin") {
+      let text = readFile(p).or("")
+      for line in text.split("\n") {
+        if declaresTest(line) {
+          // as the Node tin names it: relative to the working directory (path.relative)
+          out.push(relativePath(absPath("."), absPath(p)))
+          break
+        }
+      }
+    }
+  }
+}
+
+/// The 1-based line of `test "name"` in the file, 0 when it is not there.
+fn testLine(src: string, name: string): int {
+  let quoted = Str(name).stringify()
+  var n = 0
+  for line in src.split("\n") {
+    n += 1
+    if declaresTest(line) && line.slice(line.indexOf("\""), line.len).startsWith(quoted) { return n }
+  }
+  0
+}
+
+/// Milliseconds with one decimal, as (x).toFixed(1)
+fn fixed1(ms: float): string {
+  let t = int(floor(ms * 10.0 + 0.5))
+  "{t / 10}.{t % 10}"
+}
+
+// ── snapshots (src/snapshots.ts) ──
+
+type Snaps = { keys: string[], vals: Map<string, string> }
+
+fn snapPath(testFile: string): string => normPath(dirOf(testFile) + "/__snapshots__/" + baseOf(testFile) + ".snap")
+
+fn parseSnaps(text: string): Snaps {
+  var s = Snaps { keys: [], vals: newMap() }
+  var key = ""
+  var has = false
+  var lines: string[] = []
+  for line in text.split("\n") {
+    if line.startsWith("== ") {
+      if has { snapPut(&s, key, join(lines, "\n")) }
+      key = line.slice(3, line.len)
+      has = true
+      lines = []
+    } else if has && line.startsWith("| ") { lines.push(line.slice(2, line.len)) } else if has && line == "|" { lines.push("") }
+  }
+  if has { snapPut(&s, key, join(lines, "\n")) }
+  s
+}
+
+fn snapPut(s: inout Snaps, key: string, value: string) {
+  if !s.vals.has(key) { s.keys.push(key) }
+  s.vals[key] = value
+}
+
+fn formatSnaps(s: Snaps, file: string): string {
+  var out = "# tin snapshots: each entry is the text a test passed to assertSnapshot. tin test writes new ones;\n# tin test --update rewrites changed ones. Commit this file.\n# for " + baseOf(file) + "\n"
+  for k in s.keys {
+    var body: string[] = []
+    for l in s.vals.getOr(k, "").split("\n") { body.push(if l.len > 0 { "| " + l } else { "|" }) }
+    out += "\n== " + k + "\n" + join(body, "\n") + "\n"
+  }
+  out
+}
+
+/// What the tests of this run asserted, added to as each one ends.
+type SnapRun = { old: Snaps, now: Snaps, written: int, updated: int, passed: string[] }
+
+/// One test's log ({key, text, state} per assertSnapshot call, written by the test: taperun.tin __tin_snapshot).
+fn snapTake(r: inout SnapRun, log: string) {
+  for line in log.split("\n") {
+    if line.len == 0 { continue }
+    let j = match parseJson(line) {
+      Ok(x) => x
+      Err(_) => continue
+    }
+    let state = j.field("state").asStr().or("")
+    if state == "missing" { continue }
+    if state == "written" { r.written += 1 }
+    if state == "updated" { r.updated += 1 }
+    snapPut(&r.now, j.field("key").asStr().or(""), j.field("text").asStr().or(""))
+  }
+}
+
+/// Write the file when something was added or changed; with --update, old entries a passing test no longer asserts go.
+fn snapSave(r: SnapRun, file: string, update: bool, all: bool): Result<int, string> {
+  var merged = Snaps { keys: [], vals: newMap() }
+  var dropped = 0
+  for k in r.old.keys {
+    let test = k.slice(0, max(0, k.lastIndexOf(" #")))
+    if r.now.vals.has(k) { snapPut(&merged, k, r.now.vals.getOr(k, "")) } else if update && all && r.passed.contains(test) { dropped += 1 } else { snapPut(&merged, k, r.old.vals.getOr(k, "")) }
+  }
+  for k in r.now.keys { if !merged.vals.has(k) { snapPut(&merged, k, r.now.vals.getOr(k, "")) } }
+  if r.written == 0 && r.updated == 0 && dropped == 0 { return Ok(0) }
+  let path = snapPath(file)
+  mkdirAll(dirOf(path))?
+  writeFile(path, formatSnaps(merged, file))
+}
+
+// ── one test's output ──
+
+/// What a test's process said on stderr, taken apart.
+type TestErr = { rest: string, call: string, expected: string, actual: string, hasAssert: bool, passed: bool, replay: string, panic: string, trap: string, standIn: bool }
+
+/// The runner's marker lines (0x1e ...) out of stderr: assertEq's values, a replay that does not match, "passed".
+fn testStderr(err0: string): TestErr {
+  var t = TestErr { rest: "", call: "", expected: "", actual: "", hasAssert: false, passed: false, replay: "", panic: "", trap: "", standIn: false }
+  var err = err0
+  while true {
+    let mark = err.indexOf("\u{1e}tin-assert ")
+    if mark < 0 { break }
+    // <n>:<call><n>:<expected><n>:<actual>, lengths in bytes
+    var at = mark + 12
+    var parts: string[] = []
+    for _ in 0..3 {
+      var n = 0
+      while at < err.len && err.byteAt(at) >= 48 && err.byteAt(at) <= 57 {
+        n = n * 10 + (err.byteAt(at) - 48)
+        at += 1
+      }
+      if at >= err.len || err.byteAt(at) != 58 || at + 1 + n > err.len { break }
+      parts.push(err.slice(at + 1, at + 1 + n))
+      at += 1 + n
+    }
+    if parts.len == 3 {
+      t.call = parts[0]
+      t.expected = parts[1]
+      t.actual = parts[2]
+      t.hasAssert = true
+    }
+    if at < err.len && err.byteAt(at) == 10 { at += 1 }
+    err = err.slice(0, mark) + err.slice(at, err.len)
+  }
+  let stand = err.indexOf("\u{1e}tin-stand-in\n")
+  if stand >= 0 {
+    t.standIn = true
+    err = err.slice(0, stand) + err.slice(stand + 14, err.len)
+  }
+  let done = err.indexOf("\u{1e}tin-passed\n")
+  if done >= 0 {
+    t.passed = true
+    err = err.slice(0, done) + err.slice(done + 12, err.len)
+  }
+  let stop = err.indexOf("\u{1e}tin-replay ")
+  if stop >= 0 {
+    t.replay = err.slice(stop + 12, err.len).trimEnd()
+    err = err.slice(0, stop)
+  }
+  // a trap (division by zero, stack overflow), as src/native/abi.c writes it
+  let trap = err.indexOf("\nruntime error: ")
+  if trap >= 0 {
+    t.trap = err.slice(trap + 1, err.len).split("\n")[0]
+    err = err.slice(0, trap)
+  }
+  // "\npanic: <message>\n  in ..." as the shim writes it
+  var p = if err.startsWith("panic: ") { 0 } else { err.indexOf("\npanic: ") }
+  if p >= 0 {
+    let from = if err.startsWith("panic: ") { 7 } else { p + 8 }
+    var body = err.slice(from, err.len)
+    let frames = body.indexOf("\n  in ")
+    if frames >= 0 { body = body.slice(0, frames) }
+    // only the line end after it: a message's own trailing spaces stay
+    while body.endsWith("\n") { body = body.slice(0, body.len - 1) }
+    t.panic = body
+    err = err.slice(0, p)
+  }
+  t.rest = err
+  t
+}
+
+// ── a file's tests ──
+
+fn testRecord(fields: (string, Json)[]): string => Obj(fields).stringify()
+
+/// Compile one file's tests (the checks first, then the executable) and run them. `header`: the file's name, printed
+/// before its first result in a run over a project; `quiet`: such a run prints its own summary.
+fn testFile(file: string, o: TestOpts, header: string, quiet: bool, env0: (string, string)[]): TestFileResult {
+  let none = TestFileResult { passed: 0, failed: 0, skipped: 0, ran: false, code: 1, standIn: 0 }
+  let src = match readFile(file) {
+    Ok(s) => s
+    Err(_) => {
+      eprint("{me()}: cannot read {file}")
+      return TestFileResult { passed: 0, failed: 0, skipped: 0, ran: false, code: 2, standIn: 0 }
+    }
+  }
+  let compileFailed = (s: Stop) => {
+    let diags = stopJson(s)
+    if o.json && diags != "" {
+      let all = parseJson(diags).or(Null).field("diagnostics")
+      print(testRecord([("type", Str("compile-error")), ("file", Str(file)), ("diagnostics", all)]))
+    } else {
+      if header != "" { print(header) }
+      eprint(stopText(s))
+    }
+  }
+  var j = match load(file) {
+    Ok(x) => x
+    Err(s) => {
+      eprint(stopText(s))
+      return none
+    }
+  }
+  j.testing = true
+  j.wide = true
+  let checked = match checkSource(j, file) {
+    Ok(c) => c
+    Err(s) => {
+      compileFailed(s)
+      return TestFileResult { passed: 0, failed: 0, skipped: 0, ran: false, code: s.code, standIn: 0 }
+    }
+  }
+  if o.replay != "" {
+    match checkTape(o.replay) {
+      Ok(_) => {}
+      Err(s) => {
+        eprint(s.msg)
+        return TestFileResult { passed: 0, failed: 0, skipped: 0, ran: false, code: s.code, standIn: 0 }
+      }
+    }
+  }
+  var all: TinTest[] = []
+  var i = 0
+  for text in checked.ck.metaTests {
+    let m = parseJson(text).or(Null)
+    all.push(TinTest { name: m.field("name").asStr().or(""), index: i, skip: m.has("skip"), only: m.has("only") })
+    i += 1
+  }
+  if all.len == 0 {
+    eprint("{file}: no tests. Declare one with:  test \"name\" \{ assertEq(1 + 1, 2) }")
+    return none
+  }
+  var tests: TinTest[] = []
+  for t in all { if !o.hasFilter || t.name.contains(o.filter) { tests.push(t) } }
+  if tests.len == 0 {
+    if quiet { return TestFileResult { passed: 0, failed: 0, skipped: 0, ran: true, code: 0, standIn: 0 } }
+    var names: string[] = []
+    for t in all { names.push(Str(t.name).stringify()) }
+    eprint("{file}: no test name contains '{o.filter}' (tests: {join(names, ", ")})")
+    return TestFileResult { passed: 0, failed: 0, skipped: 0, ran: true, code: 1, standIn: 0 }
+  }
+  let colour = stdoutIsTty()
+  var failed = 0
+  var skipped = 0
+  var standIns = 0
+  let started = now()
+  if header != "" && !o.json { print(header) }
+  let hooks = Hooks { replay: o.replay != "", record: false, trace: false, yes: o.yes, test: true, local: true, held: false, mcp: false, serve: false }
+  let me_ = selfPath()
+  // built once, if any test is going to run
+  var exe = ""
+  for t in tests {
+    if t.skip { continue }
+    exe = match cmdBuild(file, RUN_OUT(), "native", "abi", "", hooks, noModes()) {
+      Ok(p) => p
+      Err(s) => {
+        // one file named: nothing has run yet, so the whole command can go to the Node tin (cmdTest asks first for many)
+        if !quiet && needsNode(s) && nodeTin() != "" { return TestFileResult { passed: 0, failed: 0, skipped: 0, ran: true, code: handOver(), standIn: 0 } }
+        compileFailed(ranStop(s, "test"))
+        return TestFileResult { passed: 0, failed: 0, skipped: 0, ran: false, code: s.code, standIn: 0 }
+      }
+    }
+    break
+  }
+  let ci = env("CI") != "" && env("CI") != "false" && env("CI") != "0"
+  let snapFile = snapPath(file)
+  var snaps = SnapRun { old: parseSnaps(readFile(snapFile).or("")), now: Snaps { keys: [], vals: newMap() }, written: 0, updated: 0, passed: [] }
+  var only = false
+  for t in tests { if t.only { only = true } }
+  for t in tests {
+    let line = testLine(src, t.name)
+    let base = [("type", Str("test")), ("file", Str(file)), ("name", Str(t.name)), ("line", Num(float(line)))]
+    if t.skip || (only && !t.only) {
+      skipped += 1
+      if o.json { print(testRecord(base.concat([("status", Str("skipped")), ("why", Str(if t.skip { "test.skip" } else { "not test.only" }))]))) } else {
+        print(testPaint(colour, "33", "-") + " {t.name} " + testPaint(colour, "2", if t.skip { "(skipped)" } else { "(not test.only)" }))
+      }
+      continue
+    }
+    let log = runCacheDir() + "/snap-" + randomBytes(8).hex() + ".log"
+    writeFile(log, "").or(0)
+    var cmd = command(exe, ["{t.index}"])
+    for kv in env0 { cmd = cmd.env(kv.0, kv.1) }
+    cmd = cmd.env("TIN_SELF", me_).env("TIN_TEST_ASSERT", "1").env("TIN_SNAP_OLD", snapFile).env("TIN_SNAP_LOG", log).env("TIN_SNAP_TEST", t.name).env("TIN_SNAP_UPDATE", if o.update { "1" } else { "" }).env("TIN_SNAP_CI", if ci { "1" } else { "" })
+    if o.replay != "" { cmd = cmd.env("TIN_TAPE_REPLAY", o.replay) }
+    let t0 = now()
+    let ran = cmd.run()
+    let ms = fixed1((now() - t0) / 1ms)
+    var output = ""
+    var status = 1
+    var err = ""
+    match ran {
+      Ok(r) => {
+        output = r.stdout
+        status = r.status
+        err = r.stderr
+      }
+      Err(e) => { err = "panic: {e}" }
+    }
+    snapTake(&snaps, readFile(log).or(""))
+    remove(log).or("")
+    let said = testStderr(err)
+    if said.standIn { standIns += 1 }
+    // what the test wrote on stderr itself goes to stderr, as it does under the Node tin
+    if said.rest.len > 0 { __testErr(said.rest) }
+    var entry = base
+    if status == 0 && said.passed {
+      snaps.passed.push(t.name)
+      if o.json {
+        entry = entry.concat([("status", Str("pass")), ("ms", Num(parseFloat(ms).or(0.0)))])
+        if output != "" { entry.push(("output", Str(output))) }
+        print(testRecord(entry))
+      } else { print(testPaint(colour, "32", "✔") + " {t.name} " + testPaint(colour, "2", "({ms} ms)")) }
+      continue
+    }
+    failed += 1
+    var message = ""
+    if said.replay != "" { message = "runtime error: " + said.replay } else if said.panic != "" { message = said.panic } else if said.trap != "" { message = said.trap } else if status == 0 || status < 128 {
+      // it stopped without finishing and without a panic: exit(n)
+      message = "runtime error: exit({status})"
+    } else { message = "runtime error: stopped by signal {status - 128}" }
+    if o.json {
+      entry = entry.concat([("status", Str("fail")), ("ms", Num(parseFloat(ms).or(0.0))), ("message", Str(message))])
+      if said.hasAssert && said.panic != "" && said.replay == "" { entry.push(("assertion", Obj([("call", Str(said.call)), ("expected", Str(said.expected)), ("actual", Str(said.actual))]))) }
+      if output != "" { entry.push(("output", Str(output))) }
+      print(testRecord(entry))
+    } else {
+      print(testPaint(colour, "31", "✖") + " {t.name}")
+      for l in message.split("\n") { print("    " + l) }
+      if output != "" { for l in output.trimEnd().split("\n") { print("    | " + l) } }
+    }
+  }
+  let total = fixed1((now() - started) / 1ms).split(".")[0]
+  match snapSave(snaps, file, o.update, !o.hasFilter) {
+    Ok(_) => {}
+    Err(e) => {
+      eprint("{me()} test: cannot write the snapshots: {e}")
+      return TestFileResult { passed: 0, failed: 0, skipped: 0, ran: false, code: 1, standIn: 0 }
+    }
+  }
+  if (snaps.written > 0 || snaps.updated > 0) && !o.json {
+    var note: string[] = []
+    if snaps.written > 0 { note.push("{snaps.written} snapshot" + (if snaps.written == 1 { "" } else { "s" }) + " written") }
+    if snaps.updated > 0 { note.push("{snaps.updated} updated") }
+    print("  {join(note, ", ")} ({snapFile})")
+  }
+  let passed = tests.len - failed - skipped
+  if !quiet {
+    if o.json {
+      var sum: (string, Json)[] = [("type", Str("summary")), ("passed", Num(float(passed))), ("failed", Num(float(failed))), ("skipped", Num(float(skipped))), ("files", Num(1.0)), ("ms", Num(float(parseInt(total).or(0))))]
+      if standIns > 0 { sum.push(("standIn", Num(float(standIns)))) }
+      print(testRecord(sum))
+    } else {
+      print("\n{passed} passed, {failed} failed" + (if skipped > 0 { ", {skipped} skipped" } else { "" }) + " " + testPaint(colour, "2", "({total} ms)"))
+      if standIns > 0 { print(standInNote(standIns)) }
+    }
+  }
+  TestFileResult { passed, failed, skipped, ran: true, code: if failed > 0 { 1 } else { 0 }, standIn: standIns }
+}
+
+/// Text on stderr exactly as it is (eprint adds the line end)
+fn __testErr(text: string) {
+  eprint(if text.endsWith("\n") { text.slice(0, text.len - 1) } else { text })
+}
+
+/// The environment a test gets besides its own: .env.local / .env, and an approval policy that never asks.
+fn testEnv(o: TestOpts): Result<(string, string)[], Stop> {
+  var out: (string, string)[] = []
+  if o.envFile {
+    match loadDotenv(clLocalNames()) {
+      Ok(r) => {
+        if r.files.len > 0 { eprint(dotenvLine(r).trimEnd()) }
+        for kv in r.pairs {
+          out.push(kv)
+        }
+      }
+      Err(why) => return Err(Stop { msg: "{me()} test: {why}  (or skip it: --no-env-file)", code: 2 })
+    }
+  }
+  // a test never asks anybody: with no policy it is the empty one, which approves nothing (--yes is in the build)
+  if !envSet("TIN_APPROVE") { out.push(("TIN_APPROVE", "")) }
+  Ok(out)
+}
+
+/// Is the variable set, even to nothing?
+fn envSet(name: string): bool => match command("sh", ["-c", "test -n \"$\{{name}+x}\""]).run() {
+  Ok(r) => r.status == 0
+  Err(_) => false
+}
+
+/// Does this file's test build stop only because the native tin cannot run it? (The build is the one testFile makes.)
+fn testNeedsNode(file: string, o: TestOpts): bool {
+  let hooks = Hooks { replay: o.replay != "", record: false, trace: false, yes: o.yes, test: true, local: true, held: false, mcp: false, serve: false }
+  match cmdBuild(file, RUN_OUT(), "native", "abi", "", hooks, noModes()) {
+    Ok(_) => false
+    Err(s) => needsNode(s)
+  }
+}
+
+/// tin test [file | directory] [flags]
+fn cmdTest(argv: string[]): int {
+  let bad = badFlag("test", argv, ["--filter", "--json", "--update", "--yes", "--replay", "--no-env-file", "--native"], ["--target", "--preview1"])
+  if bad != 0 { return bad }
+  var o = TestOpts { filter: "", hasFilter: false, json: false, update: false, yes: false, replay: "", envFile: true }
+  var file = ""
+  var i = 1
+  while i < argv.len {
+    let a = argv[i]
+    if a == "--" { break }
+    if a == "--json" { o.json = true } else if a == "--update" { o.update = true } else if a == "--yes" { o.yes = true } else if a == "--no-env-file" { o.envFile = false } else if a == "--filter" {
+      o.filter = argv[i + 1]
+      o.hasFilter = true
+      i += 1
+    } else if a == "--replay" {
+      o.replay = argv[i + 1]
+      i += 1
+    } else if !a.startsWith("-") && file == "" { file = a }
+    i += 1
+  }
+  if file != "" && !isDir(file) {
+    if readFile(file).isErr() {
+      eprint("{me()}: cannot read {file}")
+      return 2
+    }
+    let vars = match testEnv(o) {
+      Ok(v) => v
+      Err(s) => {
+        eprint(s.msg)
+        return s.code
+      }
+    }
+    return testFile(file, o, "", false, vars).code
+  }
+  // a project or a directory: every .tin file with tests under it
+  var root = if file == "" { "." } else { file }
+  if file == "" {
+    var d = absPath(".")
+    let pwd = d
+    while true {
+      if exists(d + "/tin.toml") {
+        root = if d == pwd { "." } else { relativeUp(pwd, d) }
+        break
+      }
+      let up = dirOf(d)
+      if up == d { break }
+      d = up
+    }
+  }
+  var files: string[] = []
+  findTestFiles(root, &files)
+  if files.len == 0 {
+    eprint("{me()} test: no .tin file under {root} has a test. Declare one with:  test \"name\" \{ assertEq(1 + 1, 2) }")
+    return 1
+  }
+  let vars = match testEnv(o) {
+    Ok(v) => v
+    Err(s) => {
+      eprint(s.msg)
+      return s.code
+    }
+  }
+  // a file only the Node tin can run sends the whole command there, before any test of any file has run
+  if nodeTin() != "" {
+    for f in files {
+      if testNeedsNode(f, o) { return handOver() }
+    }
+  }
+  let started = now()
+  var passed = 0
+  var failed = 0
+  var skipped = 0
+  var ran = 0
+  var broken = 0
+  var standIns = 0
+  for f in files {
+    let r = testFile(f, o, "\n{f}", true, vars)
+    if !r.ran {
+      broken += 1
+      continue
+    }
+    passed += r.passed
+    failed += r.failed
+    skipped += r.skipped
+    standIns += r.standIn
+    if r.passed + r.failed + r.skipped > 0 { ran += 1 }
+  }
+  let ms = fixed1((now() - started) / 1ms).split(".")[0]
+  if o.hasFilter && passed + failed == 0 {
+    eprint("{me()} test: no test name contains '{o.filter}' in {files.len} file" + (if files.len == 1 { "" } else { "s" }))
+    return 1
+  }
+  if o.json {
+    var sum: (string, Json)[] = [("type", Str("summary")), ("passed", Num(float(passed))), ("failed", Num(float(failed))), ("skipped", Num(float(skipped))), ("files", Num(float(ran))), ("broken", Num(float(broken))), ("ms", Num(float(parseInt(ms).or(0))))]
+    if standIns > 0 { sum.push(("standIn", Num(float(standIns)))) }
+    print(testRecord(sum))
+    return if failed > 0 || broken > 0 { 1 } else { 0 }
+  }
+  print("\n{passed} passed, {failed} failed" + (if skipped > 0 { ", {skipped} skipped" } else { "" }) + (if broken > 0 { ", {broken} file" + (if broken == 1 { "" } else { "s" }) + " did not compile" } else { "" }) + " in {ran} file" + (if ran == 1 { "" } else { "s" }) + " ({ms} ms)")
+  if standIns > 0 { print(standInNote(standIns)) }
+  if failed > 0 || broken > 0 { 1 } else { 0 }
+}
+
+/// path.relative(from, to) for two absolute paths
+fn relativePath(from: string, to: string): string {
+  let a = normPath(from).split("/")
+  let b = normPath(to).split("/")
+  var same = 0
+  while same < a.len && same < b.len && a[same] == b[same] { same += 1 }
+  var parts: string[] = []
+  for i in same..a.len { if a[i] != "" { parts.push("..") } }
+  for i in same..b.len { parts.push(b[i]) }
+  if parts.len == 0 { to } else { join(parts, "/") }
+}
+
+/// A directory above `from`, as a relative path (../..)
+fn relativeUp(from: string, to: string): string {
+  var parts: string[] = []
+  var d = from
+  while d != to && d != dirOf(d) {
+    parts.push("..")
+    d = dirOf(d)
+  }
+  join(parts, "/")
+}

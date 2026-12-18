@@ -1,0 +1,7 @@
+import js "./shapes.mjs"
+
+extern fn hypot(a: float, b: float): float
+
+fn main() {
+  print(hypot(3.0, 4.0))
+}

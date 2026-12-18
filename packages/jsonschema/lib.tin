@@ -1,0 +1,152 @@
+// JSON Schema validation for the keywords most schemas use (draft 2020-12 meanings): type (one or a list), enum,
+// const, properties, required, additionalProperties (bool or schema), items, minItems, maxItems, uniqueItems,
+// minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, minLength, maxLength, pattern, allOf, anyOf,
+// oneOf, not, and $ref to "#/$defs/name". Unknown keywords are ignored, as the spec says. Pure.
+import "std/regex"
+
+fn typeOf(j: Json): string => match j {
+  Null => "null", Bool(_) => "boolean", Str(_) => "string", Arr(_) => "array", Obj(_) => "object"
+  Num(n) => if n == float(int(n)) && n < 2147483647.0 && n > 0.0 - 2147483647.0 { "integer" } else { "number" }
+}
+
+fn isType(j: Json, t: string): bool {
+  let k = typeOf(j)
+  k == t || (t == "number" && k == "integer")
+}
+
+fn ptr(path: string): string => if path == "" { "/" } else { path }
+
+fn len(s: string): int => s.chars().len
+
+fn check(root: Json, schema: Json, v: Json, path: string, errs: inout string[]) {
+  match schema {
+    Bool(b) => { if !b { errs.push("{ptr(path)}: no value is allowed here") }; return }
+    _ => {}
+  }
+  if schema.has("$ref") {
+    let r = schema.field("$ref").asStr().or("")
+    if r.startsWith("#/$defs/") && root.field("$defs").has(r.slice(8, r.len)) {
+      check(root, root.field("$defs").field(r.slice(8, r.len)), v, path, &errs)
+    } else if r == "#" { check(root, root, v, path, &errs) }
+    else { errs.push("{ptr(path)}: cannot resolve $ref {r}") }
+  }
+  if schema.has("type") {
+    let t = schema.field("type")
+    let ts = match t { Arr(xs) => xs.map((x) => x.asStr().or("")), _ => [t.asStr().or("")] }
+    var any = false
+    for x in ts { if isType(v, x) { any = true } }
+    if !any { errs.push("{ptr(path)}: expected {join(ts, " or ")}, found {typeOf(v)}"); return }
+  }
+  if schema.has("enum") {
+    var found = false
+    for x in schema.field("enum").items() { if x == v { found = true } }
+    if !found { errs.push("{ptr(path)}: {v.stringify()} is not one of {schema.field("enum").stringify()}") }
+  }
+  if schema.has("const") && schema.field("const") != v { errs.push("{ptr(path)}: must be {schema.field("const").stringify()}") }
+  match v {
+    Num(n) => {
+      match schema.field("minimum").asNum() { Some(m) => if n < m { errs.push("{ptr(path)}: {n} is below the minimum {m}") }, None => {} }
+      match schema.field("maximum").asNum() { Some(m) => if n > m { errs.push("{ptr(path)}: {n} is above the maximum {m}") }, None => {} }
+      match schema.field("exclusiveMinimum").asNum() { Some(m) => if n <= m { errs.push("{ptr(path)}: {n} must be above {m}") }, None => {} }
+      match schema.field("exclusiveMaximum").asNum() { Some(m) => if n >= m { errs.push("{ptr(path)}: {n} must be below {m}") }, None => {} }
+      match schema.field("multipleOf").asNum() {
+        Some(m) => {
+          let q = n / m
+          if q != float(int(q)) { errs.push("{ptr(path)}: {n} is not a multiple of {m}") }
+        }
+        None => {}
+      }
+    }
+    Str(s) => {
+      match schema.field("minLength").asInt() { Some(m) => if len(s) < m { errs.push("{ptr(path)}: shorter than {m} characters") }, None => {} }
+      match schema.field("maxLength").asInt() { Some(m) => if len(s) > m { errs.push("{ptr(path)}: longer than {m} characters") }, None => {} }
+      match schema.field("pattern").asStr() {
+        Some(p) => match regex.compile(p) {
+          Ok(re) => if !re.test(s) { errs.push("{ptr(path)}: does not match the pattern {p}") }
+          Err(e) => errs.push("{ptr(path)}: bad pattern {p}: {e}")
+        }
+        None => {}
+      }
+    }
+    Arr(xs) => {
+      match schema.field("minItems").asInt() { Some(m) => if xs.len < m { errs.push("{ptr(path)}: fewer than {m} items") }, None => {} }
+      match schema.field("maxItems").asInt() { Some(m) => if xs.len > m { errs.push("{ptr(path)}: more than {m} items") }, None => {} }
+      if schema.field("uniqueItems").asBool() == Some(true) {
+        for i in 0..xs.len { for k in (i + 1)..xs.len { if xs[i] == xs[k] { errs.push("{path}/{k}: repeats item {i}") } } }
+      }
+      if schema.has("items") { for i in 0..xs.len { check(root, schema.field("items"), xs[i], "{path}/{i}", &errs) } }
+    }
+    Obj(fs) => {
+      for r in schema.field("required").items() {
+        let name = r.asStr().or("")
+        if !v.has(name) { errs.push("{ptr(path)}: missing required property '{name}'") }
+      }
+      let props = schema.field("properties")
+      for kv in fs {
+        if props.has(kv.0) { check(root, props.field(kv.0), kv.1, "{path}/{kv.0}", &errs) }
+        else if schema.has("additionalProperties") { check(root, schema.field("additionalProperties"), kv.1, "{path}/{kv.0}", &errs) }
+      }
+    }
+    _ => {}
+  }
+  for s in schema.field("allOf").items() { check(root, s, v, path, &errs) }
+  if schema.has("anyOf") {
+    var ok = false
+    for s in schema.field("anyOf").items() { if errorsIn(root, s, v).len == 0 { ok = true } }
+    if !ok { errs.push("{ptr(path)}: matches none of anyOf") }
+  }
+  if schema.has("oneOf") {
+    var n = 0
+    for s in schema.field("oneOf").items() { if errorsIn(root, s, v).len == 0 { n = n + 1 } }
+    if n != 1 { errs.push("{ptr(path)}: matches {n} of oneOf, expected exactly 1") }
+  }
+  if schema.has("not") && errorsIn(root, schema.field("not"), v).len == 0 { errs.push("{ptr(path)}: must not match the 'not' schema") }
+}
+
+fn errorsIn(root: Json, schema: Json, v: Json): string[] {
+  var errs: string[] = []
+  check(root, schema, v, "", &errs)
+  errs
+}
+
+/// Every problem with `value` under `schema`, each starting with its JSON pointer path ("/items/2/name: …").
+fn errors(schema: Json, value: Json): string[] => errorsIn(schema, schema, value)
+
+/// Ok(value) when valid; otherwise Err with all problems, one per line (good to send back to a model to fix).
+fn validate(schema: Json, value: Json): Result<Json, string> {
+  let es = errors(schema, value)
+  if es.len == 0 { Ok(value) } else { Err(join(es, "\n")) }
+}
+
+/// Parse JSON text and validate it.
+fn parseValid(schema: Json, text: string): Result<Json, string> => validate(schema, parseJson(text)?)
+
+fn j(s: string): Json => parseJson(s).unwrap()
+
+fn user(): Json => j("\{\"type\":\"object\",\"required\":[\"name\",\"age\"],\"additionalProperties\":false,\"properties\":\{\"name\":\{\"type\":\"string\",\"minLength\":1,\"pattern\":\"^[A-Z]\"\},\"age\":\{\"type\":\"integer\",\"minimum\":0\},\"tags\":\{\"type\":\"array\",\"items\":\{\"enum\":[\"a\",\"b\"]\},\"uniqueItems\":true\},\"pet\":\{\"$ref\":\"#/$defs/pet\"\}\},\"$defs\":\{\"pet\":\{\"oneOf\":[\{\"type\":\"string\"\},\{\"type\":\"null\"\}]\}\}\}")
+
+test "valid" {
+  assertEq(errors(user(), j("\{\"name\":\"Ada\",\"age\":36,\"tags\":[\"a\"],\"pet\":null\}")), [])
+}
+
+test "every error with its path" {
+  assertEq(errors(user(), j("\{\"name\":\"ada\",\"age\":1.5,\"tags\":[\"a\",\"c\",\"a\"],\"pet\":3,\"x\":1\}")), [
+    "/name: does not match the pattern ^[A-Z]",
+    "/age: expected integer, found number",
+    "/tags/2: repeats item 0",
+    "/tags/1: \"c\" is not one of [\"a\",\"b\"]",
+    "/pet: matches 0 of oneOf, expected exactly 1",
+    "/x: no value is allowed here",
+  ])
+  assertEq(errors(user(), j("[]")), ["/: expected object, found array"])
+  assertEq(errors(user(), j("\{\}")), ["/: missing required property 'name'", "/: missing required property 'age'"])
+}
+
+test "numbers, anyOf, not" {
+  let s = j("\{\"anyOf\":[\{\"type\":\"number\",\"exclusiveMaximum\":10,\"multipleOf\":0.5\},\{\"const\":\"many\"\}],\"not\":\{\"const\":0\}\}")
+  assertEq(errors(s, j("2.5")), [])
+  assertEq(errors(s, j("\"many\"")), [])
+  assertEq(errors(s, j("10")), ["/: matches none of anyOf"])
+  assertEq(errors(s, j("0")), ["/: must not match the 'not' schema"])
+  assert(parseValid(s, "2.25").isErr())
+}

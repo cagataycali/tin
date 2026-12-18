@@ -1,0 +1,12 @@
+plan: filament on the bench, cracked spool gone
+  1. rover: drive to the Shelves and check the filament stock
+  2. arm: pick 2 filament spools onto the bench
+  3. rover: drive back to the Dock
+  4. arm: scrap the cracked spool
+    rover  drive {"to":"Shelves"}
+    rover  stock {"item":"filament"}
+    arm    pick {"item":"filament","quantity":2}
+    rover  drive {"to":"Dock"}
+    arm    scrap {"item":"cracked spool","reason":"cracked"}
+rover: Back home, arrived at Dock after 40s.
+arm:   Done: scrapped cracked spool (cracked).

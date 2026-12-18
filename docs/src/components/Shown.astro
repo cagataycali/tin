@@ -1,0 +1,11 @@
+---
+// A checked file and what it printed: the build already ran it (or tests/ checks its expected output). Not run in the page.
+import { highlight } from '../lib/highlight'
+interface Props { code: string; cmd?: string; out?: string }
+const { code, cmd, out } = Astro.props
+---
+<figure class="tin">
+  <pre class="code" tabindex="0"><code set:html={highlight(code.trimEnd())} /></pre>
+  {cmd && <pre tabindex="0"><code>{cmd}</code></pre>}
+  {out && <pre tabindex="0" class="out" aria-label="output"><code>{out.trimEnd()}</code></pre>}
+</figure>

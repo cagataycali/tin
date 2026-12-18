@@ -1,0 +1,61 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "7a62b3193e4f30de",
+   "agent": "Clerk",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I'll extract the invoice information for you."
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_HqqntdjDmTXjWQ1Y9kDtcp",
+      "name": "answer",
+      "input": {
+       "vendor": "Northwind Coffee Roasters",
+       "number": "INV-2026-0419",
+       "due": "2026-12-15",
+       "lines": [
+        {
+         "item": "Ethiopia Guji 1kg bags",
+         "quantity": 3,
+         "unitCents": 2450
+        },
+        {
+         "item": "Grinder burr set",
+         "quantity": 1,
+         "unitCents": 8900
+        },
+        {
+         "item": "Descaler",
+         "quantity": 2,
+         "unitCents": 725
+        }
+       ],
+       "statedTotalCents": 17700
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 908,
+    "outputTokens": 264,
+    "stopReason": "tool_use",
+    "usage": {
+     "inputTokens": 908,
+     "outputTokens": 264,
+     "serverToolUsage": {},
+     "totalTokens": 1172
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

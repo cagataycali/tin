@@ -1,0 +1,20 @@
+// run: --replay tests/tapes/gallery-47-robot-agent.json --yes
+// An agent drives a robot arm: Claude gets the SO-101's joints (where they are, their safe ranges, their speeds)
+// and a goal, and answers joint targets each turn. Every step passes Tin's safety gate first: a target outside
+// the software limit set here is refused, not clipped, and the agent is told why. A person approves the drive once
+// (npm test: --yes). Simulated arm; replays a recorded Claude Haiku run.
+robot Arm = so101
+
+agent Driver {
+  model: "bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  system: "You move a robot arm. Keep every joint inside its range. Be brief in notes."
+}
+
+fn main() {
+  var arm = Arm()
+  arm.safe("shoulder_pan", -0.6rad, 0.6rad)
+  let d = arm.drive(Driver, "turn the base (shoulder_pan) to 1.0 rad, or as close as it may go, then lift the elbow (elbow_flex) to 0.5 rad", 6)
+  for n in d.notes { print("  agent: {n}") }
+  print("approved {d.approved}, {d.turns} turns, {d.moved} moves, {d.refused} refused, done {d.done}")
+  print("shoulder_pan {d.final.at("shoulder_pan").rad().fixed(2)} rad (limit 0.6), elbow_flex {d.final.at("elbow_flex").rad().fixed(2)} rad")
+}

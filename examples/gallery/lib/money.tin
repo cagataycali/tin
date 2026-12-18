@@ -1,0 +1,16 @@
+// Money in integer minor units with its currency, shared by 39-money-module.tin through import "./lib/money.tin".
+// Amounts in different currencies never add up by accident: plus is an Err for them.
+
+type Money = { cents: int, currency: string }
+
+fn money(units: int, cents: int, currency: string): Money => Money { cents: units * 100 + cents, currency }
+
+fn Money.plus(a: Money, b: Money): Result<Money, string> {
+  if a.currency != b.currency { return Err("cannot add {a.currency} and {b.currency}") }
+  Ok(Money { cents: a.cents + b.cents, currency: a.currency })
+}
+
+/// Split an amount into n parts that differ by at most one cent and add up exactly.
+fn Money.split(m: Money, n: int): Money[] => range(0, n).map(i => Money { cents: m.cents / n + if i < m.cents % n { 1 } else { 0 }, currency: m.currency })
+
+fn Money.show(m: Money): string => "{m.cents / 100}.{m.cents % 100:02} {m.currency}"

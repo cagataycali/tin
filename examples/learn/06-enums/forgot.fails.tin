@@ -1,0 +1,10 @@
+type Light = | Red | Amber | Green
+
+fn action(l: Light): string => match l {
+  Red => "stop"
+  Green => "go"
+}
+
+fn main() {
+  print(action(Amber))
+}

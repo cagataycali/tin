@@ -1,0 +1,11 @@
+guarded fn send(to: string): string =>
+  "sent money to {to}"
+
+guarded tool fn pay(shop: string): string =>
+  send(shop)
+
+agent Helper { model: "mock", tools: [pay] }
+
+fn main() {
+  print(Helper("pay 'power co'"))
+}

@@ -1,0 +1,19 @@
+// A WebSocket client that walks its messages with `for`, like any other sequence.
+//   tin serve examples/net/echo-ws.tin     (in one terminal)
+//   tin run examples/net/ws-client.tin     (in another)
+
+fn main() {
+  let ws = wsConnect("ws://localhost:8080/echo", []).unwrap()
+  for word in ["thinks", "moves", "talks"] { ws.send(word).unwrap() }
+  for i, msg in ws {
+    match msg {
+      WsText(t) => print(t)
+      WsBinary(b) => print("{b.len} bytes")
+    }
+    if i == 2 { ws.close() }
+  }
+  match ws.error() {
+    Some(why) => eprint("the connection failed: {why}")
+    None => {}
+  }
+}

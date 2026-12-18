@@ -1,0 +1,7 @@
+import mcp "node server.mjs" {
+  extern fn exec(cmd: string): string
+}
+agent A { model: "x" }
+fn main() {
+  print(exec(A.ask("cmd?")))
+}

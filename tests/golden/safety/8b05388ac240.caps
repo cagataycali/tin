@@ -1,0 +1,9 @@
+agent A
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model
+
+main
+  capabilities:    model, net.fetch, output
+[exit 0]

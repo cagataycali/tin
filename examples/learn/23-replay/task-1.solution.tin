@@ -1,0 +1,6 @@
+// run: --replay examples/learn/23-replay/coins.tape.json
+fn flip(): string => if random() < 0.5 { "heads" } else { "tails" }
+
+fn main() {
+  print([flip(), flip(), flip()].join(" "))
+}

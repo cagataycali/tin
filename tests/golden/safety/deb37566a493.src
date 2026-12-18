@@ -1,0 +1,6 @@
+fn sh(c: string): Result<ExecResult, string> => exec("sh", ["-c", c])
+tool fn t(c: string): Result<ExecResult, string> => sh(c.trim())
+agent Bot { model: "mock", tools: [t] }
+fn main() {
+  print(Bot("hi"))
+}

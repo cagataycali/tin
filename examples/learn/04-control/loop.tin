@@ -1,0 +1,11 @@
+fn main() {
+  // loop runs until a break (or a return)
+  var guess = 1.0
+  var steps = 0
+  loop {
+    guess = (guess + 2.0 / guess) / 2.0   // Newton's method for the square root of 2
+    steps += 1
+    if steps == 5 { break }
+  }
+  print("sqrt(2) is about {guess.fixed(6)} after {steps} steps")
+}

@@ -1,0 +1,5 @@
+fn main() {
+  let line = readLine().or("")
+  let parts = line.split(" ").filter((p) => p.len > 0)
+  print(parts.join(" "))
+}

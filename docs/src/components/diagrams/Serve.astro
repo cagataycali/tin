@@ -1,0 +1,50 @@
+---
+// ref/server: what a server does with requests. A route, an agent's address and the MCP tools each answer; every request
+// runs in a fresh instance of the program, inside the server's grants. Example values (the mock answers).
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion } from './motion'
+const m = motion('serve', 13)
+const lanes = [
+  { req: 'GET /hello/ada', short: 'GET /hello', to: 'route', sub: 'get "/hello/:name"', tok: 'ada', back: '200 hi ada', at: 0.4 },
+  { req: 'POST /agents/Support', short: 'POST /agents', to: 'agent address', sub: 'Support answers', tok: 'hi', back: 'mock: hi', at: 4.4 },
+  { req: 'POST /mcp', short: 'POST /mcp', to: 'tools over MCP', sub: 'tools: [add]', tok: 'add', back: '5', at: 8.4 },
+]
+const lit = lanes.map((l) => ({ go: m.show([l.at, l.at + 1.2]), dim: m.dim([l.at, l.at + 3.4]), box: m.show([l.at + 1.1, l.at + 2.4]), back: m.show([l.at + 2.2, l.at + 3.4]) }))
+const ys = [60, 140, 220]
+const wide = lanes.map((l, i) => {
+  const wa = Math.max(44, Math.ceil(l.tok.length * 7.9) + 20) / 2 + 6, wb = Math.max(44, Math.ceil(l.back.length * 7.9) + 20) / 2 + 6
+  return { go: m.travel([[181 + wa, ys[i] - 8], [378 - wa, ys[i] - 8]], l.at, l.at + 1.1, l.at + 1.3), back: m.travel([[378 - wb, ys[i] + 18], [181 + wb, ys[i] + 18]], l.at + 2.2, l.at + 3.2, l.at + 3.5) }
+})
+const xs = [58, 170, 282]
+const narrow = lanes.map((l, i) => ({ go: m.travel([[xs[i], 66], [xs[i], 96]], l.at, l.at + 1.1, l.at + 1.3), back: m.travel([[xs[i], 96], [xs[i], 66]], l.at + 2.2, l.at + 3.2, l.at + 3.5) }))
+---
+<Figure id="serve" motion={m} title="A server answering three kinds of request"
+  desc="Requests reach the server: GET /hello/ada goes to a route and answers hi ada; POST /agents/Support asks the agent, which answers; POST /mcp calls a tool, add, which gives 5. Each request runs in a fresh instance of the program, inside what the server's grants allow."
+  wide={[600, 270]} narrow={[340, 236]}>
+  <Fragment slot="wide">
+    <rect class="area" x="226" y="6" width="373" height="262" rx="14" />
+    <text class="c" x="238" y="26">server Api grants [net.listen, model]</text>
+    {lanes.map((l, i) => (<>
+      <Box x={1} y={ys[i] - 17} w={180} h={34} r={17} title={l.req} code />
+      <Arrow d={`M181 ${ys[i] - 2}H376`} head={[376, ys[i] - 2, 'r']} on={lit[i].go} dim={lit[i].dim} />
+      <Arrow d={`M378 ${ys[i] + 12}H183`} head={[183, ys[i] + 12, 'l']} tone="ok" on={lit[i].back} dim={lit[i].dim} />
+      <Box x={378} y={ys[i] - 22} w={210} h={48} title={l.to} sub={l.sub} on={lit[i].box} />
+    </>))}
+    {lanes.map((l, i) => <><Token text={l.tok} move={wide[i].go} /><Token text={l.back} tone="ok" move={wide[i].back} /></>)}
+  </Fragment>
+  <Fragment slot="narrow">
+    {lanes.map((l, i) => <Box x={xs[i] - 54} y={1} w={108} h={34} r={17} title={l.short} code />)}
+    <rect class="area" x="2" y="110" width="336" height="124" rx="14" />
+    <text class="c" x="12" y="226">server Api grants [...]</text>
+    {lanes.map((l, i) => (<>
+      <Arrow d={`M${xs[i] - 10} 35V124`} head={[xs[i] - 10, 126, 'd']} on={lit[i].go} dim={lit[i].dim} />
+      <Arrow d={`M${xs[i] + 10} 126V37`} head={[xs[i] + 10, 35, 'u']} tone="ok" on={lit[i].back} dim={lit[i].dim} />
+      <Box x={xs[i] - 52} y={128} w={104} h={52} title={l.to.split(' ')[0]} sub="fresh" on={lit[i].box} />
+    </>))}
+    {lanes.map((l, i) => <><Token text={l.tok} move={narrow[i].go} /><Token text={l.back.length > 8 ? '200' : l.back} tone="ok" move={narrow[i].back} /></>)}
+  </Fragment>
+  A request is untrusted input: it cannot choose a program, a file or a URL until it is parsed or approved.
+</Figure>

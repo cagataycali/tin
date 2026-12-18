@@ -1,0 +1,140 @@
+---
+import { highlight } from '../../lib/highlight'
+import Ref from '../../layouts/Ref.astro'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+const sections: [string, string][] = [
+  ['usage', 'Commands'], ['run', 'run'], ['test', 'test'], ['check', 'check'], ['tools', 'tools, caps'], ['add', 'Packages'], ['build', 'build'], ['tinc', 'tinc'], ['mcp', 'mcp'], ['model', 'model'], ['env', 'Keys'],
+]
+
+// Every output below comes from the real CLI, run while the docs are built.
+const root = resolve(process.cwd(), '..')
+const dir = mkdtempSync(join(tmpdir(), 'tin-docs-'))
+function tin(args: string[], files: Record<string, string> = {}): string {
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text)
+  try {
+    return execFileSync(process.execPath, [join(root, 'bin/tin'), ...args], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd()
+  } catch (e: any) {
+    return ((e.stdout ?? '') + (e.stderr ?? '')).trimEnd()
+  }
+}
+const help = tin(['help'])
+const broken = `fn main() {
+  let total = 0
+  for n in [1, 2, 3] {
+    total = total + n
+  }
+  print("total: " + total)
+}
+`
+const checkText = tin(['check', 'sum.tin'], { 'sum.tin': broken })
+const fixText = tin(['fix', 'sum.tin'])
+const fixedRun = tin(['run', 'sum.tin'])
+const testFile = `fn half(n: int): int => n / 2
+
+test "even numbers" {
+  assertEq(half(10), 5)
+}
+
+test "odd numbers round down" {
+  print("checking 9")
+  assertEq(half(9), 5)
+}
+`
+const testShown = '$ tin test half.tin\n' + tin(['test', 'half.tin'], { 'half.tin': testFile }).replace(/\(\d+(\.\d+)? ms\)/g, '').replace(/ +$/gm, '')
+const hello = `fn main() {\n  print("Hello from Tin!")\n}\n`
+const wasiText = tin(['build', 'hello.tin', '--target', 'wasi'], { 'hello.tin': hello })
+const shown1 = `$ tin help\n` + help
+const shown2 = `$ tin check sum.tin\n` + checkText
+const shown4 = `$ tin fix sum.tin\n` + fixText + `\n$ tin run sum.tin\n` + fixedRun
+const mcpSession = (() => {
+  const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} }
+  const input = [
+    { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'convert', arguments: { value: 212, unit: 'F' }, _meta: meta } },
+    { jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'docs', version: '1' } } },
+  ].map((m) => JSON.stringify(m)).join('\n') + '\n'
+  const out = execFileSync(process.execPath, [join(root, 'bin/tin'), 'mcp', join(root, 'examples/mcp/units.tin')], { input, encoding: 'utf8' })
+  return input.trim().split('\n').map((l, i) => '→ ' + l + '\n← ' + out.trim().split('\n')[i]).join('\n')
+})()
+const shownWasi = `$ tin build hello.tin --target wasi\n` + wasiText + `\n$ wasmtime run hello.wasm\nHello from Tin!`
+---
+<Ref slug="cli" sections={sections}>
+
+<h2 id="usage">Commands</h2>
+<table>
+  <thead><tr><th>Command</th><th>Does</th></tr></thead>
+  <tbody>
+    <tr><td><code>tin new name</code></td><td>start a project</td></tr>
+    <tr><td><code>tin run app.tin</code></td><td>run it</td></tr>
+    <tr><td><code>tin test</code></td><td>run the tests</td></tr>
+    <tr><td><code>tin check app.tin</code></td><td>find mistakes</td></tr>
+    <tr><td><code>tin fix app.tin</code></td><td>apply the safe fixes</td></tr>
+    <tr><td><code>tin fmt app.tin</code></td><td>tidy the layout</td></tr>
+    <tr><td><code>tin repl</code></td><td>type Tin, see results</td></tr>
+    <tr><td><code>tin tools app.tin</code></td><td>show what the model sees</td></tr>
+    <tr><td><code>tin caps app.tin</code></td><td>show what each part can reach</td></tr>
+    <tr><td><code>tin serve app.tin</code></td><td>run it as a web server</td></tr>
+    <tr><td><code>tin build app.tin</code></td><td>make a file to ship</td></tr>
+    <tr><td><code>tin deploy app.tin</code></td><td>put it online</td></tr>
+    <tr><td><code>tin lsp</code></td><td>editor support, for any editor</td></tr>
+    <tr><td><code>tin doc</code></td><td>API docs from <code>///</code> comments</td></tr>
+  </tbody>
+</table>
+<details>
+  <summary><code>tin help</code></summary>
+  <pre class="out" tabindex="0"><code>{shown1}</code></pre>
+</details>
+
+<h2 id="run">tin run</h2>
+<pre tabindex="0"><code>{`tin run app.tin --trace          # each agent step
+tin run app.tin --yes            # approve every guarded call
+tin run app.tin --record t.json  # save a run
+tin run app.tin --replay t.json  # play it offline`}</code></pre>
+
+<h2 id="test">tin test</h2>
+<pre class="code" tabindex="0"><code set:html={highlight(testFile.trimEnd())} /></pre>
+<pre class="out" tabindex="0"><code>{testShown}</code></pre>
+
+<h2 id="check">tin check and fix</h2>
+<p><code>sum.tin</code>:</p>
+<pre class="code" tabindex="0"><code set:html={highlight(broken.trimEnd())} /></pre>
+<pre class="out" tabindex="0"><code>{shown2}</code></pre>
+<pre class="out" tabindex="0"><code>{shown4}</code></pre>
+<p>A fix is offered only where the code has one reading, so applying it does not change what the program means. Where there is a choice (a unit, a value, a number to cut off), the error says what the choices are. <code>tin check --json</code> and editors get the same fixes.</p>
+
+<h2 id="tools">tin tools and tin caps</h2>
+<pre tabindex="0"><code>{`tin tools app.tin
+tin caps app.tin`}</code></pre>
+
+<h2 id="add">Packages</h2>
+<pre tabindex="0"><code>{`tin add @scope/name
+tin publish`}</code></pre>
+
+<h2 id="build">tin build</h2>
+<pre tabindex="0"><code>{`tin build app.tin
+tin build app.tin --native
+tin build app.tin --target cloudflare`}</code></pre>
+<pre class="out" tabindex="0"><code>{shownWasi}</code></pre>
+<p>Cloud targets such as <code>cloudflare</code> need Node 24.</p>
+<h2 id="tinc">tinc</h2>
+<p>The compiler, written in Tin.</p>
+
+<h2 id="mcp">tin mcp</h2>
+<p>MCP over stdin and stdout: 2026-07-28 requests, and older clients that start with <code>initialize</code>. A guarded tool asks the person behind the client in a form when the client can show one; otherwise <code>--yes</code> and <code>TIN_APPROVE</code> decide, as for <code>tin run</code>. A question has five minutes. <code>tinc mcp</code> does the same.</p>
+<pre class="out" tabindex="0"><code>{mcpSession}</code></pre>
+
+<h2 id="model">tin model</h2>
+<p>Apple silicon and <a href="https://docs.astral.sh/uv/">uv</a>.</p>
+<p><a href="../../model/">The model, its sizes and scores</a></p>
+<pre tabindex="0"><code>tin model pull</code></pre>
+
+<h2 id="env">Keys</h2>
+<div id="dotenv"></div>
+<p><code>run</code>, <code>test</code> and <code>serve</code> read <code>.env</code>.</p>
+<p>It cannot set <code>TIN_APPROVE</code>, proxies, <code>PATH</code>, <code>NODE_OPTIONS</code> or other <code>TIN_</code> settings (<code>TIN_MODEL</code>, <code>TIN_THINKING</code> and <code>TIN_PROMPT_CACHE</code> are fine).</p>
+<p>It sets an endpoint such as <code>OPENAI_BASE_URL</code> only if your environment and keychain hold no key for it, and the key is in <code>.env</code> too or the address is this machine. Each ignored name is printed with the reason.</p>
+
+</Ref>

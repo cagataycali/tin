@@ -1,0 +1,13 @@
+// NVIDIA's Cosmos3-Edge-Policy-DROID drives a Franka Panda in MuJoCo: each chunk of joint positions the policy sends
+// (32 rows at 15 Hz) passes the robot's gate like any other target. The server: tools/cosmos/serve-policy.sh on a
+// Jetson Thor; COSMOS_POLICY_URL=ws://<thor>:8462.
+robot Arm = panda { world: mujoco }
+
+fn main() {
+  var arm = Arm()
+  // DROID's home pose first (the policy was trained from there)
+  arm.reach(Pose { joint1: 0rad, joint2: -0.785rad, joint3: 0rad, joint4: -2.356rad, joint5: 0rad, joint6: 1.571rad, joint7: 0.785rad }, 2s)
+  let r = arm.run(cosmos("edge-policy?task=pick+up+the+red+cube&steps=4&blend=8&fps=5&seed=0"), 8s, 15Hz)
+  print("{r.steps} steps, {r.holds} held, stopped by {r.stoppedBy}")
+  print(arm.endEffector().unwrap())
+}

@@ -1,0 +1,45 @@
+---
+import Ref from '../../layouts/Ref.astro'
+import Tin from '../../components/Tin.astro'
+import Shown from '../../components/Shown.astro'
+import { expected, source } from '../../lib/learn-files'
+import { ROBOTS } from '../../../../src/robots.ts'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import RobotGate from '../../components/diagrams/RobotGate.astro'
+import EntryTable from '../../components/EntryTable.astro'
+import { ROBOT_FIELDS, ROBOT_WORLDS } from '../../data/reference'
+
+const read = (f: string) => readFileSync(resolve(process.cwd(), '..', 'examples/learn', f + '.tin'), 'utf8')
+const sections: [string, string][] = [
+  ['declare', 'A robot'], ['run', 'Control loop'], ['gate', 'Safety gate'], ['drive', 'Agents'], ['observe', 'Watch'],
+]
+---
+<Ref slug="robot" sections={sections}>
+
+<h2 id="declare">A robot</h2>
+<p>These examples run in simulation.</p>
+<Tin program code={read('32-robots/arm')} />
+<p>Robots: {ROBOTS.map((r) => r.id).join(", ")}.</p>
+<EntryTable head={['Declaration', 'Field']} rows={ROBOT_FIELDS} />
+<table>
+  <thead><tr><th><code>world:</code></th><th>Is</th><th>Runs under</th></tr></thead>
+  <tbody>{ROBOT_WORLDS.map((w) => <tr><td><code set:text={w.name} /></td><td>{w.note}</td><td>{w.runs}</td></tr>)}</tbody>
+</table>
+
+<h2 id="run">The control loop</h2>
+<Tin program code={read('33-policies/wave')} />
+
+<h2 id="gate">The safety gate</h2>
+<RobotGate />
+
+<h2 id="drive">Let an agent drive</h2>
+<p>Without the model a mock answers and the arm does not move: <code>tin model pull tin:2b</code> (Apple silicon, uv).</p>
+<Shown code={source('34-robot-safety/drive-yes').replace(/^\/\/ run:[^\n]*\n/, '')} cmd="tin run drive.tin --yes" out={expected('34-robot-safety/drive-yes')!.trimEnd()} />
+<p class="out-label">recorded from tin:2b</p>
+<Tin fails program code={read('34-robot-safety/reply.fails')} />
+
+<h2 id="observe">Watch a run</h2>
+<pre tabindex="0"><code>tin run --console arm.tin</code></pre>
+
+</Ref>

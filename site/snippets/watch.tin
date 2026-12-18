@@ -1,0 +1,11 @@
+agent Watcher {
+  model: "openai:gpt-6.3-astra"
+  system: "Answer in one short sentence."
+}
+
+fn main() {
+  let mp4 = readBytes("arm.mp4").unwrap()
+  let clip = video(mp4, "video/mp4")
+  let q = text("What does the arm do?")
+  print(Watcher.ask([clip, q]))
+}

@@ -1,0 +1,7 @@
+error: clientTools: server tools, Anthropic-defined tools, MCP servers and containers are Anthropic Messages API features, not openai's
+ --> 91c63a281393.tin:8:3
+  |
+8 |   clientTools: { bash: m }
+  |   ^^^^^^^^^^^
+  = note: use an anthropic: model, or give the agent tool fns
+[exit 1]

@@ -1,0 +1,51 @@
+// Declarations as one line of Tin each, as the compiler reads them (src/analysis.ts typeText, fnSig, typeSig,
+// traitMethodSig, traitSig): what `tin doc` prints and the language server shows on hover.
+
+import "./ast.tin"
+
+fn sigTypes(ts: TypeExpr[]): string => join(map(ts, (t) => sigType(t)), ", ")
+
+fn sigType(t: TypeExpr): string => match t {
+  TArray { elem } => (match elem {
+    TFn { params } => "(" + sigType(elem) + ")"
+    _ => sigType(elem)
+  }) + "[]"
+  TFn { params, ret } => "(" + sigTypes(params) + ") => " + sigType(ret)
+  TName { name, args } => if name == "()" { "(" + sigTypes(args) + ")" } else { name + (if args.len > 0 { "<" + sigTypes(args) + ">" } else { "" }) }
+}
+
+fn sigParams(ps: Param[]): string => join(map(ps, (p) => (if p.inout { "inout " } else { "" }) + p.name + ": " + sigType(p.ty)), ", ")
+
+fn sigRet(r: Option<TypeExpr>): string => match r {
+  Some(t) => ": " + sigType(t)
+  None => ""
+}
+
+fn sigGenerics(ps: string[]): string => if ps.len > 0 { "<" + join(ps, ", ") + ">" } else { "" }
+
+fn sigFn(d: FnDecl): string {
+  let pre = (if d.extern { "extern " } else { "" }) + (if d.guarded { "guarded " } else { "" }) + (if d.tool { "tool " } else { "" }) + "fn "
+  pre + d.name + sigGenerics(d.typeParams) + "(" + sigParams(d.params) + ")" + sigRet(d.ret)
+}
+
+fn sigVariant(v: VariantDecl): string {
+  if v.fields.len == 0 { return v.name }
+  if v.positional { return v.name + "(" + join(map(v.fields, (f) => sigType(f.ty)), ", ") + ")" }
+  v.name + " \{ " + join(map(v.fields, (f) => f.name + ": " + sigType(f.ty)), ", ") + " }"
+}
+
+fn sigTypeDecl(d: TypeDecl): string {
+  let head = "type " + d.name + sigGenerics(d.typeParams) + " = "
+  match d.def {
+    DefStruct(fields) => {
+      var parts: string[] = []
+      for f in fields { if !f.name.startsWith("__") { parts.push(f.name + ": " + sigType(f.ty)) } }
+      head + "\{ " + join(parts, ", ") + " }"
+    }
+    DefEnum(variants) => head + join(map(variants, (v) => sigVariant(v)), " | ")
+  }
+}
+
+fn sigTraitMethod(m: TraitMethod): string => "fn " + m.name + "(" + sigParams(m.params) + ")" + sigRet(m.ret)
+
+fn sigTrait(name: string, methods: TraitMethod[]): string => "trait " + name + " \{ " + join(map(methods, (m) => sigTraitMethod(m)), "; ") + " }"

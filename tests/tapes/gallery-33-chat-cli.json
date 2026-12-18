@@ -1,0 +1,145 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "8b16fc5d2dabd698",
+   "agent": "Assistant",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I can answer questions, provide information, and save notes for you in this terminal environment."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 605,
+    "outputTokens": 21,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 605,
+     "outputTokens": 21,
+     "serverToolUsage": {},
+     "totalTokens": 626
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  },
+  {
+   "key": "e30b8a257a73f2b1",
+   "agent": "Assistant",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "tooluse_vnbHMlgbSW0fwhOgOyrdJs",
+      "name": "note",
+      "input": {
+       "text": "buy oat milk"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 636,
+    "outputTokens": 55,
+    "stopReason": "tool_use",
+    "usage": {
+     "inputTokens": 636,
+     "outputTokens": 55,
+     "serverToolUsage": {},
+     "totalTokens": 691
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  },
+  {
+   "key": "fa328c79e3e31b4f",
+   "agent": "Assistant",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Done! I've saved your note."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 710,
+    "outputTokens": 11,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 710,
+     "outputTokens": 11,
+     "serverToolUsage": {},
+     "totalTokens": 721
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  },
+  {
+   "key": "fe93c85c156ffac8",
+   "agent": "Assistant",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "You asked me to note: \"buy oat milk\""
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 732,
+    "outputTokens": 15,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 732,
+     "outputTokens": 15,
+     "serverToolUsage": {},
+     "totalTokens": 747
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  },
+  {
+   "key": "51a90c30ce4e238c",
+   "agent": "Assistant",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I haven't taken any notes for you yet. This is the start of our conversation, so there's nothing to recall. If you'd like me to save a note, just let me know what you'd like me to remember!"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 602,
+    "outputTokens": 50,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 602,
+     "outputTokens": 50,
+     "serverToolUsage": {},
+     "totalTokens": 652
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [
+  "hi! in one sentence, what can you do?",
+  "please note: buy oat milk",
+  "what did I ask you to note?",
+  "/calls",
+  "/reset",
+  "what did I ask you to note?",
+  "/quit"
+ ],
+ "random": []
+}

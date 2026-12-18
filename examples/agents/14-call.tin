@@ -1,0 +1,30 @@
+// A phone call with an agent: microphone in, speaker out, until the call ends.
+//
+// In the playground, press Talk; speak, and press Stop to hang up. Booking a wake-up call asks you first.
+// On the CLI:  tin run examples/agents/14-call.tin --mic question.wav --speaker reply.wav
+// (or with sox installed, no flags: the default microphone and speaker).
+//
+// "mock" hears how long you spoke and answers with a tone. For a real voice, switch the
+// model to "openai-realtime:gpt-realtime-2.1" and give an OpenAI key (checked live: it calls deskTime
+// and says "It's 9:41 at the front desk").
+
+/// What time it is at the front desk.
+tool fn deskTime(): string => "it is 9:41 at the front desk"
+
+/// Book a wake-up call for a room.
+guarded tool fn wakeUpCall(room: int, time: string): string => "wake-up call booked: room {room} at {time}"
+
+voice agent FrontDesk {
+  model: "mock"
+  system: "You are the front desk of a small hotel. Be warm and brief."
+  tools: [deskTime, wakeUpCall]
+  on heard(text) => print("guest: {text}")
+  on said(text) => print("desk:  {text}")
+  on bargeIn() => print("  (interrupted)")
+}
+
+fn main() {
+  let transcript = FrontDesk.talk(mic(), speaker())
+  print("--- call over ---")
+  print(transcript)
+}

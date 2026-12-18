@@ -1,0 +1,7 @@
+error: this agent calls the tool 'peek', but it was not given that tool
+ --> 83b32109a9e2.tin:8:22
+  |
+8 |  on text(t) => print(peek(t)) }
+  |                      ^^^^^^^
+  = note: add it to the agent: tools: [peek]
+[exit 1]

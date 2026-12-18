@@ -1,0 +1,44 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      TIN_MESH_SCOUTING: 'off'   # no test joins a real mesh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26   # the repo is developed on Node 26; Node 24 treats `node --test tests/` as one module
+      - run: npm ci --no-audit --no-fund
+      - name: wasmtime (pinned, checksum-checked)   # tests/wasi.test.ts runs tin build --target wasi under wasmtime
+        run: |
+          v=50.0.1; f=wasmtime-v$v-x86_64-linux
+          curl -sSfL -o /tmp/wt.tar.xz https://github.com/bytecodealliance/wasmtime/releases/download/v$v/$f.tar.xz
+          echo "685466455dd42a14774a86c36c8f2e45cbb9bd6d92a850139315df60a75498a5  /tmp/wt.tar.xz" | sha256sum -c -
+          tar xJf /tmp/wt.tar.xz -C "$HOME" && echo "$HOME/$f" >> "$GITHUB_PATH"
+      - run: npm --prefix editors/tree-sitter-tin ci --no-audit --no-fund   # the pinned tree-sitter CLI, so tests/tree-sitter.test.ts runs instead of skipping
+      - run: sh scripts/install-native.sh   # wabt (wasm2c) + Mbed TLS into ~/.tin, checksum-pinned, for tests/native*.test.ts (tin build --native)
+      - run: sh bootstrap.sh   # build/tin and build/tinc.wasm from the committed seed with cc alone
+      - run: sh tests/golden.sh --jobs 4   # the tests that need no Node: examples, learn chapters, safety programs, approval
+        timeout-minutes: 20
+        continue-on-error: true   # recorded and run on macOS only so far: remove this line after a green run on Linux
+      - run: npm test
+        timeout-minutes: 30
+      - run: npm run site:build   # the tin.ad landing (site/)
+      - run: node cloud/build.mjs   # the tin.ad Worker's generated runtime + console CSS
+      - run: npm run docs:install
+      - run: cd docs && npx playwright install --with-deps chromium   # browser checks in docs:build (check-ui.mjs)
+      - run: npm run docs:build

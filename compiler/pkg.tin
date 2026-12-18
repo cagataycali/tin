@@ -1,0 +1,2178 @@
+// The package commands of the native tin: add, install, remove, why, outdated, update, search, info, publish, yank.
+// A port of src/pkg.ts, src/toml.ts, src/pkg-archive.ts, src/pkg-manifest.ts, src/pkg-registry.ts,
+// src/pkg-hygiene.ts, src/pkg-publish.ts and their branches of src/cli.ts; those files say what the rules are.
+// tin.toml, tin.lock, archives and messages are the same bytes (tests/tinc-pkg.test.ts compares the two).
+// What a package can reach and its public API are compiler/pkganalyze.tin; versions are compiler/semver.tin;
+// the registry's signatures are compiler/ed25519.tin. git is the `git` command; HTTPS is the native client, which
+// verifies certificates and follows no redirect (a session token never goes anywhere but the registry asked).
+
+import "./semver.tin"
+import "./ed25519.tin"
+import "./pkganalyze.tin"
+
+// ── paths ────────────────────────────────────────────────────────────────────
+
+/// process.cwd(): the real directory (symlinks resolved), as the Node tin sees it.
+fn pkCwd(): string {
+  match exec("pwd", ["-P"]) {
+    Ok(r) => if r.status == 0 && r.stdout.trim() != "" { return r.stdout.trim() }
+    Err(_) => {}
+  }
+  normPath(env("PWD"))
+}
+
+/// path.resolve(base, p), base absolute
+fn pkResolve(base: string, p: string): string => if p.startsWith("/") { normPath(p) } else if p == "" { normPath(base) } else { normPath(base + "/" + p) }
+
+/// path.relative(from, to), both absolute
+fn pkRelative(from: string, to: string): string {
+  let a = normPath(from).split("/").slice(1, normPath(from).split("/").len)
+  let b = normPath(to).split("/").slice(1, normPath(to).split("/").len)
+  var af: string[] = []
+  for x in a { if x != "" { af.push(x) } }
+  var bf: string[] = []
+  for x in b { if x != "" { bf.push(x) } }
+  var i = 0
+  while i < af.len && i < bf.len && af[i] == bf[i] { i += 1 }
+  var out: string[] = []
+  for _ in i..af.len { out.push("..") }
+  for k in i..bf.len { out.push(bf[k]) }
+  join(out, "/")
+}
+
+fn pkBasename(p: string): string {
+  var e = p.len
+  while e > 1 && p.byteAt(e - 1) == 47 { e -= 1 }
+  baseOf(p.slice(0, e))
+}
+
+/// s.toLowerCase().replace(/[^a-z0-9_]/g, '_'), which replaces each UTF-16 unit
+fn pkIdentName(s: string): string {
+  var out: string[] = []
+  var i = 0
+  while i < s.len {
+    let c = s.byteAt(i)
+    if (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 { out.push(s.slice(i, i + 1)) } else if c >= 65 && c <= 90 { out.push(s.slice(i, i + 1).lower()) } else if c < 128 || c >= 192 { out.push(if c >= 240 { "__" } else { "_" }) }
+    i += 1
+  }
+  join(out, "")
+}
+
+fn pkRandom(): string => randomBytes(6).hex()
+
+fn pkWrite(file: string, text: string): Result<bool, string> {
+  writeFile(file, text)?
+  Ok(true)
+}
+
+fn pkMkdir(dir: string): Result<bool, string> {
+  if !isDir(dir) { mkdirAll(dir)? }
+  Ok(true)
+}
+
+fn pkRemove(path: string) { removeAll(path).or("") }
+
+// ── TOML: the subset tin.toml and tin.lock use (src/toml.ts), as Json ───────
+
+fn pkTomlSpace(c: int): bool => c == 32 || (c >= 9 && c <= 13)
+
+fn pkStripComment(line: string): string {
+  var inStr = false
+  var i = 0
+  while i < line.len {
+    let c = line.byteAt(i)
+    if c == 92 && inStr { i += 1 } else if c == 34 { inStr = !inStr } else if c == 35 && !inStr { return line.slice(0, i) }
+    i += 1
+  }
+  line
+}
+
+fn pkSplitTop(s: string): string[] {
+  var out: string[] = []
+  var start = 0
+  var inStr = false
+  var i = 0
+  while i < s.len {
+    let c = s.byteAt(i)
+    if c == 92 && inStr {
+      i += 2
+      continue
+    }
+    if c == 34 { inStr = !inStr }
+    if c == 44 && !inStr {
+      out.push(s.slice(start, i))
+      start = i + 1
+    }
+    i += 1
+  }
+  let last = s.slice(start, s.len)
+  if last.trim() != "" { out.push(last) }
+  out
+}
+
+fn pkKeyChar(c: int): bool => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || c == 45
+
+fn pkBareKey(s: string): bool {
+  if s.len == 0 { return false }
+  for c in s.bytes().toArray() { if !pkKeyChar(c) { return false } }
+  true
+}
+
+/// -?\d+(\.\d+)?
+fn pkIsNumber(s: string): bool {
+  let t = if s.startsWith("-") { s.slice(1, s.len) } else { s }
+  let parts = t.split(".")
+  if parts.len > 2 { return false }
+  for p in parts { if !svDigits(p) { return false } }
+  true
+}
+
+/// The `"..."` that is the whole of v: every inner quote escaped.
+fn pkQuotedWhole(v: string): bool {
+  if v.len < 2 || !v.startsWith("\"") || !v.endsWith("\"") { return false }
+  var i = 1
+  while i < v.len - 1 {
+    let c = v.byteAt(i)
+    if c == 34 { return false }
+    if c == 92 {
+      i += 2
+      if i > v.len - 1 { return false }
+      continue
+    }
+    i += 1
+  }
+  true
+}
+
+fn pkTomlValue(v: string, n: int, file: string): Result<Json, string> {
+  let at = "{file}:{n}: "
+  if v.startsWith("\"") {
+    if !pkQuotedWhole(v) { return Err(at + "unterminated string: " + v) }
+    return match parseJson(v) {
+      Ok(j) => Ok(j)
+      Err(why) => Err(at + why)
+    }
+  }
+  if v == "true" || v == "false" { return Ok(Bool(v == "true")) }
+  if pkIsNumber(v) {
+    return match parseJson(v) {
+      Ok(j) => Ok(j)
+      Err(_) => Ok(Num(parseFloat(v).or(0.0)))
+    }
+  }
+  if v.startsWith("[") {
+    if !v.endsWith("]") { return Err(at + "a list must be on one line: [\"a\", \"b\"]") }
+    var body = v.slice(1, v.len - 1).trim()
+    if body.endsWith(",") { body = body.slice(0, body.len - 1) }
+    var items: Json[] = []
+    if body != "" { for part in pkSplitTop(body) { items.push(pkTomlValue(part.trim(), n, file)?) } }
+    return Ok(Arr(items))
+  }
+  if v.startsWith("\{") {
+    if !v.endsWith("}") { return Err(at + "an inline table must be on one line: \{ git = \"...\" }") }
+    var out: Json = Obj([])
+    let body = v.slice(1, v.len - 1).trim()
+    if body == "" { return Ok(out) }
+    for part in pkSplitTop(body) {
+      let eq = part.indexOf("=")
+      let key = if eq < 0 { "" } else { part.slice(0, eq).trim() }
+      let val = if eq < 0 { "" } else { part.slice(eq + 1, part.len).trim() }
+      if !pkBareKey(key) || val == "" { return Err(at + "expected key = value inside \{ }, found: " + part.trim()) }
+      out = out.with(key, pkTomlValue(val, n, file)?)
+    }
+    return Ok(out)
+  }
+  Err(at + "unsupported value: " + v + " (use \"strings\", numbers, true/false or \{ inline tables })")
+}
+
+/// \[\s*([A-Za-z0-9_.-]+)\s*\] between `open` brackets
+fn pkTableName(line: string, open: int): string {
+  if line.len <= 2 * open { return "" }
+  let o = if open == 2 { "[[" } else { "[" }
+  let c = if open == 2 { "]]" } else { "]" }
+  if !line.startsWith(o) || !line.endsWith(c) { return "" }
+  let name = line.slice(open, line.len - open).trim()
+  if name == "" { return "" }
+  for b in name.bytes().toArray() { if !(pkKeyChar(b) || b == 46) { return "" } }
+  name
+}
+
+fn pkSetPath(t: Json, path: string[], i: int, key: string, v: Json): Json {
+  if i == path.len { return t.with(key, v) }
+  let sub = if t.has(path[i]) { t.field(path[i]) } else { Obj([]) }
+  t.with(path[i], pkSetPath(sub, path, i + 1, key, v))
+}
+
+fn pkIsTable(j: Json): bool => match j {
+  Obj(_) => true
+  _ => false
+}
+
+fn pkParseToml(text: string, file: string): Result<Json, string> {
+  var root: Json = Obj([])
+  var path: string[] = []
+  var list = ""
+  var n = 0
+  for raw in text.split("\n") {
+    n += 1
+    let line = pkStripComment(raw).trim()
+    if line == "" { continue }
+    let arr = pkTableName(line, 2)
+    if arr != "" {
+      let cur = if root.has(arr) { root.field(arr) } else { Arr([]) }
+      match cur {
+        Arr(xs) => {
+          var items: Json[] = []
+          for x in xs { items.push(x) }
+          items.push(Obj([]))
+          root = root.with(arr, Arr(items))
+        }
+        _ => return Err("{file}:{n}: {arr} is not a list of tables")
+      }
+      list = arr
+      path = []
+      continue
+    }
+    let tab = pkTableName(line, 1)
+    if tab != "" {
+      list = ""
+      path = []
+      var t = root
+      for part in tab.split(".") {
+        let next = if t.has(part) { t.field(part) } else { Obj([]) }
+        if !pkIsTable(next) { return Err("{file}:{n}: {tab} is not a table") }
+        if !t.has(part) {
+          root = pkSetPath(root, path, 0, part, next)
+        }
+        path.push(part)
+        t = next
+      }
+      continue
+    }
+    // key = value: a bare key or "quoted"
+    var key = ""
+    var after = 0
+    if line.startsWith("\"") {
+      var e = 1
+      while e < line.len && line.byteAt(e) != 34 { e += 1 }
+      if e < line.len {
+        key = line.slice(1, e)
+        after = e + 1
+      }
+    } else {
+      var e = 0
+      while e < line.len && pkKeyChar(line.byteAt(e)) { e += 1 }
+      key = line.slice(0, e)
+      after = e
+    }
+    while after < line.len && pkTomlSpace(line.byteAt(after)) { after += 1 }
+    if after == 0 || after >= line.len || line.byteAt(after) != 61 || line.slice(after + 1, line.len).trim() == "" { return Err("{file}:{n}: expected key = value, found: {line}") }
+    let v = pkTomlValue(line.slice(after + 1, line.len).trim(), n, file)?
+    if list != "" {
+      var items: Json[] = []
+      for x in root.field(list).items() { items.push(x) }
+      if items.len > 0 {
+        items[items.len - 1] = items[items.len - 1].with(key, v)
+        root = root.with(list, Arr(items))
+      }
+    } else if path.len > 0 {
+      root = pkSetPath(root, path, 0, key, v)
+    } else {
+      root = root.with(key, v)
+    }
+  }
+  Ok(root)
+}
+
+/// String(value), as the manifest and lock readers take their fields
+fn pkJsString(j: Json): string => match j {
+  Str(s) => s
+  Bool(b) => if b { "true" } else { "false" }
+  Num(_) => j.stringify()
+  Obj(_) => "[object Object]"
+  Arr(xs) => {
+    var parts: string[] = []
+    for x in xs { parts.push(pkJsString(x)) }
+    join(parts, ",")
+  }
+  Null => ""
+}
+
+fn pkFieldOr(t: Json, key: string, fallback: string): string => if t.has(key) { pkJsString(t.field(key)) } else { fallback }
+
+// ── manifest and lock (src/pkg.ts) ──────────────────────────────────────────
+
+/// Exactly one of registry, git or path is set ("" = absent).
+type PkDep = { name: string, registry: string, git: string, rev: string, path: string }
+
+type PkManifest = { name: string, version: string, deps: PkDep[] }
+
+/// "" = absent (commit, version, sha); hasCaps: the entry lists caps (even none)
+type PkLocked = { name: string, source: string, commit: string, checksum: string, version: string, sha: string, caps: string[], hasCaps: bool }
+
+fn pkIsLocalName(n: string): bool {
+  if n.len == 0 || !(n.byteAt(0) >= 97 && n.byteAt(0) <= 122) { return false }
+  for c in n.bytes().toArray() { if !(isLowerDigit(c) || c == 95) { return false } }
+  true
+}
+
+/// @scope/name or name (REGISTRY_NAME). Never a path.
+fn isRegistryName(n: string): bool {
+  if n.len == 0 || n.len > 104 { return false }
+  if n.startsWith("@") {
+    let parts = n.slice(1, n.len).split("/")
+    if parts.len != 2 || parts[0].len == 0 || parts[0].len > 39 || parts[0].byteAt(0) == 45 { return false }
+    for c in parts[0].bytes().toArray() { if !(isLowerDigit(c) || c == 45) { return false } }
+    return isBareName(parts[1])
+  }
+  isBareName(n)
+}
+
+fn isBareName(n: string): bool {
+  if n.len == 0 || n.len > 64 || !(n.byteAt(0) >= 97 && n.byteAt(0) <= 122) { return false }
+  for c in n.bytes().toArray() { if !(isLowerDigit(c) || c == 95 || c == 45) { return false } }
+  true
+}
+
+fn pkReadManifest(root: string): Result<PkManifest, string> {
+  let file = root + "/tin.toml"
+  let text = match readFile(file) {
+    Ok(t) => t
+    Err(why) => return Err("{file}: {why}")
+  }
+  let t = pkParseToml(text, file)?
+  let pkg = t.field("package")
+  var deps: PkDep[] = []
+  for kv in t.field("dependencies").entries() {
+    let name = kv.0
+    match kv.1 {
+      Str(spec) => {
+        if !isRegistryName(name) { return Err("{file}: dependency name '{name}' is not a registry package name (@scope/name or name)") }
+        parseRange(spec)?
+        deps.push(PkDep { name, registry: spec, git: "", rev: "", path: "" })
+      }
+      _ => {
+        let d = kv.1
+        if !pkIsLocalName(name) { return Err("{file}: dependency name '{name}' must be lowercase letters, digits and _ (it is how you import it)") }
+        if !pkIsTable(d) { return Err("{file}: dependency '{name}' needs \"^1.0\" (registry), \{ git = \"url\" } or \{ path = \"dir\" }") }
+        let git = pkFieldOr(d, "git", "")
+        let path = pkFieldOr(d, "path", "")
+        if (git == "") == (path == "") { return Err("{file}: dependency '{name}' needs exactly one of git or path") }
+        deps.push(PkDep { name, registry: "", git, rev: pkFieldOr(d, "rev", ""), path })
+      }
+    }
+  }
+  Ok(PkManifest { name: pkFieldOr(pkg, "name", pkBasename(root)), version: pkFieldOr(pkg, "version", "0.1.0"), deps })
+}
+
+fn pkWriteManifest(root: string, m: PkManifest): Result<bool, string> {
+  var lines = ["[package]", "name = " + jsonQuote(m.name), "version = " + jsonQuote(m.version), "", "[dependencies]"]
+  for d in m.deps {
+    if d.registry != "" {
+      let key = if pkIsLocalName(d.name) { d.name } else { jsonQuote(d.name) }
+      lines.push(key + " = " + jsonQuote(d.registry))
+      continue
+    }
+    var parts: string[] = []
+    if d.git != "" {
+      parts.push("git = " + jsonQuote(d.git))
+      if d.rev != "" { parts.push("rev = " + jsonQuote(d.rev)) }
+    } else {
+      parts.push("path = " + jsonQuote(d.path))
+    }
+    lines.push(d.name + " = \{ " + join(parts, ", ") + " }")
+  }
+  pkWrite(root + "/tin.toml", join(lines, "\n") + "\n")
+}
+
+fn pkReadLock(root: string): Result<PkLocked[], string> {
+  let file = root + "/tin.lock"
+  var none: PkLocked[] = []
+  if !exists(file) { return Ok(none) }
+  let text = match readFile(file) {
+    Ok(t) => t
+    Err(why) => return Err("{file}: {why}")
+  }
+  let t = pkParseToml(text, file)?
+  var out: PkLocked[] = []
+  // a tin.lock comes with the repository you cloned: every name and hash is checked before it can become a path
+  for p in t.field("package").items() {
+    let name = pkFieldOr(p, "name", "undefined")
+    let source = pkFieldOr(p, "source", "undefined")
+    let ok = if source.startsWith("registry+") { isRegistryName(name) } else { pkIsLocalName(name) }
+    if !ok { return Err("tin.lock: package name {jsonQuote(name)} is not a package name; was the lock edited by hand? Delete the entry and run tin install") }
+    if p.has("sha256") && !isSha256Hex(pkJsString(p.field("sha256"))) { return Err("tin.lock: {name} has no valid sha256; was the lock edited by hand? Delete the entry and run tin install") }
+    var caps: string[] = []
+    var hasCaps = false
+    match p.field("caps") {
+      Arr(xs) => {
+        hasCaps = true
+        for x in xs { caps.push(pkJsString(x)) }
+      }
+      _ => {}
+    }
+    out.push(PkLocked { name, source, commit: pkFieldOr(p, "commit", ""), checksum: pkFieldOr(p, "checksum", "undefined"), version: pkFieldOr(p, "version", ""), sha: pkFieldOr(p, "sha256", ""), caps: pkCapNames(caps), hasCaps })
+  }
+  Ok(out)
+}
+
+/// localeCompare's order over the characters of a package name: _ - @ / then digits then letters.
+fn pkNameRank(c: int): int => if c == 95 { 1 } else if c == 45 { 2 } else if c == 64 { 3 } else if c == 47 { 4 } else { 10 + c }
+
+fn pkNameLess(a: string, b: string): bool {
+  var i = 0
+  while i < a.len && i < b.len {
+    let x = pkNameRank(a.byteAt(i))
+    let y = pkNameRank(b.byteAt(i))
+    if x != y { return x < y }
+    i += 1
+  }
+  a.len < b.len
+}
+
+fn pkWriteLock(root: string, locked: PkLocked[]): Result<bool, string> {
+  var out = ["# Written by tin add / tin install. Commit it: it pins every package to what was fetched.", ""]
+  for p in sortBy(locked, (a: PkLocked, b: PkLocked) => pkNameLess(a.name, b.name)) {
+    out.push("[[package]]")
+    out.push("name = " + jsonQuote(p.name))
+    out.push("source = " + jsonQuote(p.source))
+    if p.commit != "" { out.push("commit = " + jsonQuote(p.commit)) }
+    if p.version != "" { out.push("version = " + jsonQuote(p.version)) }
+    if p.sha != "" { out.push("sha256 = " + jsonQuote(p.sha)) }
+    out.push("checksum = " + jsonQuote(p.checksum))
+    if p.hasCaps {
+      var qs: string[] = []
+      for c in p.caps { qs.push(jsonQuote(c)) }
+      out.push("caps = [" + join(qs, ", ") + "]")
+    }
+    out.push("")
+  }
+  pkWrite(root + "/tin.lock", join(out, "\n"))
+}
+
+fn pkFindLocked(xs: PkLocked[], name: string): int {
+  for i in 0..xs.len { if xs[i].name == name { return i } }
+  -1
+}
+
+fn pkFindDep(xs: PkDep[], name: string): int {
+  for i in 0..xs.len { if xs[i].name == name { return i } }
+  -1
+}
+
+/// The nearest folder at or above `dir` with a tin.toml, or "".
+fn pkFindRoot(dir: string): string {
+  var d = normPath(dir)
+  while true {
+    if exists(d + "/tin.toml") { return d }
+    let up = dirOf(d)
+    if up == d { return "" }
+    d = up
+  }
+  ""
+}
+
+fn pkDir(root: string, name: string): string => root + "/.tin/pkgs/" + name
+
+// ── git ─────────────────────────────────────────────────────────────────────
+
+fn pkLastLine(s: string): string {
+  var last = ""
+  for l in s.trim().split("\n") { if l != "" { last = l } }
+  last
+}
+
+/// git <args> (in `cwd` when given), never prompting: the trimmed output.
+fn pkGit(args: string[], cwd: string): Result<string, string> {
+  var a = ["GIT_TERMINAL_PROMPT=0", "git"]
+  if cwd != "" {
+    a.push("-C")
+    a.push(cwd)
+  }
+  for x in args { a.push(x) }
+  let r = match exec("env", a) {
+    Ok(r) => r
+    Err(why) => return Err("git {args[0]} failed: {why}")
+  }
+  if r.status != 0 { return Err("git {args[0]} failed: {pkLastLine(r.stderr)}") }
+  Ok(r.stdout.trim())
+}
+
+/// A URL or revision from a tin.toml is never an option to git.
+fn pkNotOption(what: string, v: string): Result<bool, string> {
+  if v.startsWith("-") { return Err("git {what} {jsonQuote(v)} starts with '-'; refusing it") }
+  Ok(true)
+}
+
+fn pkSchemeUrl(s: string): bool {
+  let at = s.indexOf("://")
+  if at <= 0 { return false }
+  for c in s.slice(0, at).bytes().toArray() { if !((c >= 97 && c <= 122) || c == 43) { return false } }
+  true
+}
+
+fn pkWordDot(c: int): bool => pkKeyChar(c) || c == 46
+
+/// ^[\w.-]+@
+fn pkUserAt(s: string): bool {
+  var i = 0
+  while i < s.len && pkWordDot(s.byteAt(i)) { i += 1 }
+  i > 0 && i < s.len && s.byteAt(i) == 64
+}
+
+/// Is this argument to `tin add` a git source (as opposed to a folder)?
+fn pkIsGitSource(s: string): bool {
+  for p in ["http://", "https://", "git://", "ssh://", "file://"] { if s.startsWith(p) { return true } }
+  if pkUserAt(s) {
+    var i = s.indexOf("@") + 1
+    let start = i
+    while i < s.len && pkWordDot(s.byteAt(i)) { i += 1 }
+    if i > start && i < s.len && s.byteAt(i) == 58 { return true }
+  }
+  s.endsWith(".git")
+}
+
+fn pkAbsUrl(root: string, url: string): string => if pkSchemeUrl(url) || pkUserAt(url) { url } else { pkResolve(root, url) }
+
+fn pkIsCommit(s: string): bool {
+  if s.len != 40 { return false }
+  for c in s.bytes().toArray() { if !((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) { return false } }
+  true
+}
+
+/// Clone (or reuse) a git dependency at `want` (a rev, or a locked commit). Returns the commit.
+fn pkFetchGit(root: string, name: string, url: string, want: string): Result<string, string> {
+  pkNotOption("url", url)?
+  pkNotOption("revision", want)?
+  let dir = pkDir(root, name)
+  let absUrl = pkAbsUrl(root, url)
+  if exists(dir) {
+    let origin = pkGit(["config", "--get", "remote.origin.url"], dir)?
+    if origin != absUrl { pkRemove(dir) }
+  }
+  let existed = exists(dir)
+  if !existed {
+    pkMkdir(dirOf(dir))?
+    let tmp = dir + ".tmp-" + pkRandom()
+    pkRemove(tmp)
+    match pkGit(["clone", "--quiet", "--", absUrl, tmp], "") {
+      Ok(_) => {}
+      Err(why) => {
+        pkRemove(tmp)
+        return Err(why)
+      }
+    }
+    rename(tmp, dir)?
+  }
+  if want != "" && pkIsCommit(want) {
+    // a locked commit: offline when the cache has it
+    match pkGit(["checkout", "--quiet", "--detach", want], dir) {
+      Ok(_) => {}
+      Err(_) => {
+        pkGit(["fetch", "--quiet", "origin"], dir)?
+        pkGit(["checkout", "--quiet", "--detach", want], dir)?
+      }
+    }
+  } else if want != "" {
+    // a branch or tag: its newest commit upstream (a cached clone's own branch would be stale: tin update)
+    if existed { pkGit(["fetch", "--quiet", "--tags", "--force", "origin"], dir)? }
+    match pkGit(["checkout", "--quiet", "--detach", "origin/" + want], dir) {
+      Ok(_) => {}
+      Err(_) => { pkGit(["checkout", "--quiet", "--detach", want], dir)? }
+    }
+  } else if existed {
+    // the default branch, newest commit
+    pkGit(["fetch", "--quiet", "origin", "HEAD"], dir)?
+    pkGit(["checkout", "--quiet", "--detach", "FETCH_HEAD"], dir)?
+  }
+  pkGit(["rev-parse", "HEAD"], dir)
+}
+
+// ── the archive (src/pkg-archive.ts): a deterministic ustar of source files ─
+
+type PkFile = { path: string, data: Bytes }
+
+fn pkMaxBytes(): int => 10485760
+
+/// Why a path may not be in a package, or "" (badPath).
+fn pkgBadPath(p: string): string {
+  if p.len == 0 { return "an empty path" }
+  if p.len > 255 { return "a path longer than 255 bytes" }
+  let drive = p.len >= 2 && p.byteAt(1) == 58 && ((p.byteAt(0) >= 65 && p.byteAt(0) <= 90) || (p.byteAt(0) >= 97 && p.byteAt(0) <= 122))
+  if p.startsWith("/") || drive { return "an absolute path" }
+  if p.contains("\\") { return "a backslash" }
+  for part in p.split("/") {
+    if part == "" || part == "." || part == ".." { return "a '{if part == "" { "//" } else { part }}' path segment" }
+    var i = 0
+    while i < part.len {
+      let c = part.byteAt(i)
+      if !(pkKeyChar(c) || c == 46) { return "the segment {jsonQuote(part)} (only ASCII letters, digits, '.', '-' and '_' are allowed)" }
+      i += 1
+    }
+    if part.startsWith(".") { return "the hidden segment {jsonQuote(part)}" }
+    if part.endsWith(".") { return "the segment {jsonQuote(part)} ending in '.' (Windows drops it)" }
+    let stem = part.split(".")[0].lower()
+    if ["con", "prn", "aux", "nul"].contains(stem) || (stem.len == 4 && (stem.startsWith("com") || stem.startsWith("lpt")) && stem.byteAt(3) >= 48 && stem.byteAt(3) <= 57) { return "the segment {jsonQuote(part)} (a Windows device name)" }
+  }
+  ""
+}
+
+fn pkCheckSet(files: PkFile[]): Result<bool, string> {
+  if files.len > 2000 { return Err("a package has at most 2000 files; this one has {files.len}") }
+  var seen: Map<string, bool> = newMap()
+  var total = 0
+  for f in files {
+    let why = pkgBadPath(f.path)
+    if why != "" { return Err("package file {jsonQuote(f.path)}: {why} is not allowed") }
+    let key = f.path.lower()
+    if seen.has(key) { return Err("package file {jsonQuote(f.path)} appears twice (paths may not differ only in case)") }
+    seen[key] = true
+    total += f.data.len
+  }
+  if total > pkMaxBytes() {
+    let over = total - pkMaxBytes()
+    return Err("a package is at most 10 MB of files; this one is {over} byte{if over == 1 { "" } else { "s" }} over")
+  }
+  Ok(true)
+}
+
+/// width - 1 octal digits (more if the number needs them)
+fn pkOctal(n: int, width: int): string {
+  var v = n
+  var s = ""
+  while v > 0 {
+    s = "{v % 8}" + s
+    v = v / 8
+  }
+  if s == "" { s = "0" }
+  while s.len < width - 1 { s = "0" + s }
+  s
+}
+
+fn pkSplitPath(p: string): Result<(string, string), string> {
+  if p.len <= 100 { return Ok(("", p)) }
+  var i = p.len - 1
+  while i > 0 {
+    if p.byteAt(i) == 47 && i <= 155 && p.len - i - 1 <= 100 { return Ok((p.slice(0, i), p.slice(i + 1, p.len))) }
+    i -= 1
+  }
+  Err("package file {jsonQuote(p)}: the path is too long for the archive (split it into shorter folders)")
+}
+
+fn pkPut(h: inout int[], s: string, at: int) {
+  let b = s.bytes()
+  for i in 0..b.len { h[at + i] = b.at(i) }
+}
+
+/// The archive of these files: sorted, deterministic bytes.
+fn pkPack(files: PkFile[]): Result<Bytes, string> {
+  let sorted = sortBy(files, (a: PkFile, b: PkFile) => svCompareStr(a.path, b.path) < 0)
+  pkCheckSet(sorted)?
+  var blocks: Bytes[] = []
+  for f in sorted {
+    var h = filled(512, 0)
+    let split = pkSplitPath(f.path)?
+    pkPut(&h, split.1, 0)
+    pkPut(&h, pkOctal(420, 8), 100)
+    pkPut(&h, pkOctal(0, 8), 108)
+    pkPut(&h, pkOctal(0, 8), 116)
+    pkPut(&h, pkOctal(f.data.len, 12), 124)
+    pkPut(&h, pkOctal(0, 12), 136)
+    pkPut(&h, "        ", 148)
+    h[156] = 48
+    pkPut(&h, "ustar", 257)
+    pkPut(&h, "00", 263)
+    pkPut(&h, split.0, 345)
+    var sum = 0
+    for b in h { sum += b }
+    pkPut(&h, pkOctal(sum, 7), 148)
+    h[154] = 0
+    h[155] = 32
+    blocks.push(bytesOf(h))
+    blocks.push(f.data)
+    let pad = (512 - f.data.len % 512) % 512
+    if pad > 0 { blocks.push(bytesOf(filled(pad, 0))) }
+  }
+  blocks.push(bytesOf(filled(1024, 0)))
+  Ok(pkConcat(blocks))
+}
+
+/// Joined pairwise, so many blocks are not copied once per block.
+fn pkConcat(parts: Bytes[]): Bytes {
+  if parts.len == 0 { return bytesOf([]) }
+  var xs = parts.slice(0, parts.len)
+  while xs.len > 1 {
+    var next: Bytes[] = []
+    var i = 0
+    while i < xs.len {
+      next.push(if i + 1 < xs.len { xs[i].concat(xs[i + 1]) } else { xs[i] })
+      i += 2
+    }
+    xs = next
+  }
+  xs[0]
+}
+
+fn tarField(b: Bytes, at: int, n: int): string {
+  var end = at
+  while end < at + n && b.at(end) != 0 { end += 1 }
+  b.slice(at, end).textLossy()
+}
+
+fn tarOctal(b: Bytes, at: int, n: int): int {
+  let s = tarField(b, at, n).trim()
+  if s.len == 0 { return -1 }
+  var v = 0
+  var i = 0
+  while i < s.len {
+    let c = s.byteAt(i)
+    // past any real size or checksum: stop before an int overflows
+    if c < 48 || c > 55 || v > 100000000 { return -1 }
+    v = v * 8 + (c - 48)
+    i += 1
+  }
+  v
+}
+
+/// The files of a package archive: plain files only, every header checked (unpack).
+fn pkUnpack(tar: Bytes): Result<PkFile[], string> {
+  if tar.len > pkMaxBytes() + 2002 * 1024 { return Err("a package archive is at most about 10 MB") }
+  if tar.len % 512 != 0 { return Err("not a package archive: its size is not a multiple of 512 bytes") }
+  var out: PkFile[] = []
+  var at = 0
+  while true {
+    if at + 512 > tar.len { return Err("not a package archive: it ends without the two empty end blocks") }
+    var zero = true
+    var sum = 0
+    var i = 0
+    while i < 512 {
+      let c = tar.at(at + i)
+      if c != 0 { zero = false }
+      sum += if i >= 148 && i < 156 { 32 } else { c }
+      i += 1
+    }
+    if zero {
+      // the end: two empty blocks, then nothing but zeros
+      if at + 1024 > tar.len { return Err("not a package archive: a lone empty block") }
+      var k = at + 512
+      while k < tar.len {
+        if tar.at(k) != 0 { return Err(if k < at + 1024 { "not a package archive: a lone empty block" } else { "not a package archive: bytes after the end blocks" }) }
+        k += 1
+      }
+      break
+    }
+    if tarField(tar, at + 257, 6) != "ustar" { return Err("not a package archive: only ustar entries are read") }
+    let want = tarOctal(tar, at + 148, 8)
+    if want < 0 { return Err("not a package archive: bad checksum field") }
+    if want != sum { return Err("not a package archive: a header checksum does not match") }
+    let prefix = tarField(tar, at + 345, 155)
+    let path = if prefix != "" { prefix + "/" + tarField(tar, at, 100) } else { tarField(tar, at, 100) }
+    let kind = tar.at(at + 156)
+    if kind != 48 && kind != 0 { return Err("package entry {jsonQuote(path)}: only plain files are allowed (links, folders and devices are not)") }
+    let size = tarOctal(tar, at + 124, 12)
+    if size < 0 { return Err("not a package archive: bad size field") }
+    let why = pkgBadPath(path)
+    if why != "" { return Err("package file {jsonQuote(path)}: {why} is not allowed") }
+    if size > tar.len || at + 512 + size > tar.len { return Err("package file {jsonQuote(path)}: the archive is cut short") }
+    out.push(PkFile { path, data: tar.slice(at + 512, at + 512 + size) })
+    if out.len > 2000 { return Err("a package has at most 2000 files; this one has more") }
+    at = at + 512 + ((size + 511) / 512) * 512
+  }
+  pkCheckSet(out)?
+  for i in 1..out.len {
+    if svCompareStr(out[i - 1].path, out[i].path) >= 0 { return Err("not a package archive: files are not in sorted order (tin publish writes them sorted)") }
+  }
+  Ok(out)
+}
+
+/// `*` is one segment, `**` any number, `?` one byte of a segment (globMatch).
+fn pkGlobSeg(g: string, s: string): bool {
+  var gi = 0
+  var si = 0
+  var star = -1
+  var mark = 0
+  while si < s.len {
+    if gi < g.len && g.byteAt(gi) == 42 {
+      star = gi
+      mark = si
+      gi += 1
+    } else if gi < g.len && (g.byteAt(gi) == 63 || g.byteAt(gi) == s.byteAt(si)) {
+      gi += 1
+      si += 1
+    } else if star >= 0 {
+      gi = star + 1
+      mark += 1
+      si = mark
+    } else { return false }
+  }
+  while gi < g.len && g.byteAt(gi) == 42 { gi += 1 }
+  gi == g.len
+}
+
+fn pkGlobAt(g: string[], gi: int, p: string[], pi: int): bool {
+  if gi == g.len { return pi == p.len }
+  if g[gi] == "**" {
+    if gi == g.len - 1 {
+      if pi >= p.len { return false }
+      for k in pi..p.len { if p[k] == "" { return false } }
+      return true
+    }
+    var k = pi
+    while k <= p.len {
+      if pkGlobAt(g, gi + 1, p, k) { return true }
+      if k == p.len || p[k] == "" { return false }
+      k += 1
+    }
+    return false
+  }
+  pi < p.len && pkGlobSeg(g[gi], p[pi]) && pkGlobAt(g, gi + 1, p, pi + 1)
+}
+
+fn pkHiddenPart(path: string): bool {
+  for p in path.split("/") { if p.startsWith(".") || p == "node_modules" { return true } }
+  false
+}
+
+/// Files a package may contain: tin.toml, .tin sources, README/LICENSE, and what tin.toml's include lists.
+fn pkPackable(path: string, include: string[]): bool {
+  if path == "tin.toml" || path.endsWith(".tin") { return !pkHiddenPart(path) }
+  for base in ["README", "LICENSE", "LICENCE", "COPYING", "NOTICE"] {
+    if path == base { return true }
+    if path.startsWith(base + ".") {
+      let ext = path.slice(base.len + 1, path.len)
+      var letters = ext.len > 0
+      for c in ext.bytes().toArray() { if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) { letters = false } }
+      if letters { return true }
+    }
+  }
+  for g in include { if pkGlobAt(g.split("/"), 0, path.split("/"), 0) { return true } }
+  false
+}
+
+// ── the registry (src/pkg-registry.ts) ──────────────────────────────────────
+
+fn pkRegistryKey(): string => "sAK3arOJrdS0xaIkVpFyMOipwYlekirACYaOkNm_A-s"
+
+fn pkTrimSlashes(s: string): string {
+  var e = s.len
+  while e > 0 && s.byteAt(e - 1) == 47 { e -= 1 }
+  s.slice(0, e)
+}
+
+fn pkRegistryUrl(): string => pkTrimSlashes(if env("TIN_REGISTRY") != "" { env("TIN_REGISTRY") } else { "https://api.tin.ad" })
+
+fn tinHomeDir(): string => if env("TIN_HOME") != "" { env("TIN_HOME") } else { env("HOME") + "/.tin" }
+
+fn pkCacheDir(): string => tinHomeDir() + "/cache/pkg"
+
+/// name.split('/').map(encodeURIComponent).join('/')
+fn pkEncSeg(s: string): string => encodeUri(s).replace("%21", "!").replace("%27", "'").replace("%28", "(").replace("%29", ")").replace("%2A", "*")
+
+fn pkEncName(name: string): string {
+  var out: string[] = []
+  for p in name.split("/") { out.push(pkEncSeg(p)) }
+  join(out, "/")
+}
+
+type PkReply = { status: int, body: Bytes }
+
+fn pkHttp(method: string, url: string, headers: (string, string)[], body: Bytes): Result<PkReply, string> {
+  let r = http(method, url, headers, body)?
+  let status = r.status
+  let b = r.body()?
+  Ok(PkReply { status, body: b })
+}
+
+fn pkGet(path: string): Result<PkReply, string> {
+  match pkHttp("GET", pkRegistryUrl() + path, [("user-agent", "tin"), ("accept", "application/json")], bytesOf([])) {
+    Ok(r) => Ok(r)
+    Err(why) => Err("cannot reach the registry at {pkRegistryUrl()} ({why}); use tin install --offline to install from ~/.tin/cache")
+  }
+}
+
+fn pkJsonBody(r: PkReply): Json => parseJson(r.body.textLossy()).or(Null)
+
+fn pkOk(status: int): bool => status >= 200 && status < 300
+
+fn pkBase64Url(s: string): Result<Bytes, string> {
+  var t = s.replace("-", "+").replace("_", "/")
+  while t.len % 4 != 0 { t = t + "=" }
+  base64Bytes(t)
+}
+
+/// A signature over `signed`, and `signed` names this name, version, sha256 and capabilities (verifyRow).
+fn pkVerifyRow(name: string, v: Json): Result<bool, string> {
+  let version = v.field("version").asStr().or("")
+  let signed = v.field("signed").asStr().or("")
+  let lines = signed.split("\n")
+  var caps: string[] = []
+  for c in v.field("caps").items() { caps.push(jsonQuote(pkJsString(c))) }
+  let capsText = "[" + join(caps, ",") + "]"
+  if lines.len < 10 || lines[0] != "tinpm-v1" || lines[1] != name || lines[2] != version || lines[3] != v.field("sha256").asStr().or("") || lines[9] != capsText || version == "" { return Err("{name}@{version}: the registry's signed record does not match what it lists; refusing it") }
+  let bad = "{name}@{version}: the registry signature does not verify (wrong registry key, or the record was changed in transit); refusing it"
+  let key = pkBase64Url(if env("TIN_REGISTRY_KEY") != "" { env("TIN_REGISTRY_KEY") } else { pkRegistryKey() })
+  let sig = pkBase64Url(v.field("signature").asStr().or(""))
+  match (key, sig) {
+    (Ok(k), Ok(s)) => if ed25519Verify(k, signed.bytes(), s) { Ok(true) } else { Err(bad) }
+    _ => Err(bad)
+  }
+}
+
+fn pkMetaFile(name: string): string {
+  let at = name.indexOf("/")
+  let flat = if at < 0 { name } else { name.slice(0, at) + "__" + name.slice(at + 1, name.len) }
+  pkCacheDir() + "/meta/" + flat + ".json"
+}
+
+/// A saved copy is checked like a fresh one: nothing unsigned is believed.
+fn pkSavedInfo(name: string): Result<Json, string> {
+  let file = pkMetaFile(name)
+  if !exists(file) { return Err("{name}: not in the offline cache (~/.tin/cache); run tin install once with the network") }
+  let j = match parseJson(readFile(file).or("")) {
+    Ok(j) => j
+    Err(why) => return Err("{file}: {why}")
+  }
+  for v in j.field("versions").items() { pkVerifyRow(name, v)? }
+  Ok(j)
+}
+
+/// A package's versions: from the registry (and saved for offline use), or the saved copy when offline.
+fn pkPackageInfo(name: string, offline: bool): Result<Json, string> {
+  if !isRegistryName(name) { return Err("'{name}' is not a registry package name: @scope/name or name (lowercase letters, digits, - and _)") }
+  if offline { return pkSavedInfo(name) }
+  let r = match pkGet("/pkg/v1/p/" + pkEncName(name)) {
+    Ok(r) => r
+    Err(why) => {
+      if exists(pkMetaFile(name)) { return pkSavedInfo(name) }
+      return Err(why)
+    }
+  }
+  let url = pkRegistryUrl()
+  if r.status == 404 {
+    // a 404 for the package, or a server with no registry at all (an older or self-hosted tin.ad): tell them apart
+    let why = pkJsonBody(r).field("error").asStr().or("")
+    if why == "" || why.contains("no route") || why.contains("no registry route") { return Err("{url} has no package registry (it answered 404 for /pkg/v1); set TIN_REGISTRY to one that has") }
+    var host = url
+    for p in ["https://", "http://"] { if host.startsWith(p) { host = host.slice(p.len, host.len) } }
+    return Err("no package named {name} on {host}; tin search <words> finds packages")
+  }
+  if !pkOk(r.status) {
+    let t = r.body.textLossy()
+    return Err("the registry answered {r.status} for {name}: {t.slice(0, min(t.len, 300))}")
+  }
+  let body = match parseJson(r.body.textLossy()) {
+    Ok(j) => j
+    Err(why) => return Err("{name}: the registry's answer is not JSON ({why})")
+  }
+  for v in body.field("versions").items() {
+    pkVerifyRow(name, v)?
+    // a version and a hash become a request and a file name
+    let ver = v.field("version").asStr().or("")
+    if parseVersion(ver).isNone() { return Err("{name}: the registry lists {jsonQuote(ver)}, which is not a version; refusing it") }
+  }
+  let file = pkMetaFile(name)
+  pkMkdir(dirOf(file))?
+  pkWrite(file, body.stringify())?
+  Ok(body)
+}
+
+fn isSha256Hex(s: string): bool {
+  if s.len != 64 { return false }
+  for c in s.bytes().toArray() { if !((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) { return false } }
+  true
+}
+
+/// The archive with this sha256: from the cache, or downloaded (then checked and cached).
+fn pkArchive(name: string, sha: string, offline: bool): Result<Bytes, string> {
+  if !isSha256Hex(sha) { return Err("{name}: {sha} is not a sha256") }
+  let file = pkCacheDir() + "/" + sha + ".tar"
+  if exists(file) {
+    match readBytes(file) {
+      Ok(b) => if sha256(b).hex() == sha { return Ok(b) }
+      Err(_) => {}
+    }
+    // a damaged cache entry: fetch it again
+    pkRemove(file)
+  }
+  if offline { return Err("{name}: archive {sha.slice(0, 12)} is not in ~/.tin/cache; run tin install once with the network") }
+  let r = pkGet("/pkg/v1/blob/" + sha + "?for=" + pkEncSeg(name))?
+  if !pkOk(r.status) { return Err("{name}: the registry answered {r.status} for archive {sha.slice(0, 12)}") }
+  if sha256(r.body).hex() != sha { return Err("{name}: the archive downloaded does not have sha256 {sha.slice(0, 12)}…; refusing it (try again; if it repeats, report it)") }
+  pkMkdir(pkCacheDir())?
+  writeBytes(file + ".part", r.body)?
+  rename(file + ".part", file)?
+  Ok(r.body)
+}
+
+fn pkInclude(t: Json): string[] {
+  var out: string[] = []
+  for x in t.field("package").field("include").items() { out.push(pkJsString(x)) }
+  out
+}
+
+/// Write an archive's files into `dir` (replacing it): every entry checked again, nothing run. Returns the .tin sources.
+fn pkExtract(tar: Bytes, dir: string): Result<(string, string)[], string> {
+  let files = pkUnpack(tar)?
+  var include: string[] = []
+  for f in files { if f.path == "tin.toml" { include = pkInclude(pkParseToml(f.data.textLossy(), "tin.toml")?) } }
+  // every name is checked before anything is written
+  for f in files { if !pkPackable(f.path, include) { return Err("archive entry {f.path} is not a package file; refusing it") } }
+  let tmp = dir + ".tmp-" + pkRandom()
+  pkRemove(tmp)
+  var sources: (string, string)[] = []
+  for f in files {
+    let out = tmp + "/" + f.path
+    pkMkdir(dirOf(out))?
+    writeBytes(out, f.data)?
+    if f.path.endsWith(".tin") { sources.push((f.path, f.data.textLossy())) }
+  }
+  pkMkdir(tmp)?
+  pkRemove(dir)
+  pkMkdir(dirOf(dir))?
+  rename(tmp, dir)?
+  Ok(sources)
+}
+
+// ── install (src/pkg.ts) ────────────────────────────────────────────────────
+
+/// update: names whose locked version or commit may move; allow: registry packages allowed to gain capabilities
+type PkOpts = { update: string[], frozen: bool, offline: bool, allow: string[] }
+
+fn pkNoOpts(): PkOpts => PkOpts { update: [], frozen: false, offline: false, allow: [] }
+
+/// moved: the packages an update would give more reach ("" log then), for tin update
+type PkInstalled = { locked: PkLocked[], log: string[] }
+
+/// more: the capability gate stopped it: (name, from, to, added, had) for each package
+type PkErr = { why: string, more: PkMore[] }
+type PkMore = { name: string, from: string, to: string, added: string[] }
+
+fn pkErr(why: string): PkErr => PkErr { why, more: [] }
+
+fn pkLift<T>(r: Result<T, string>): Result<T, PkErr> => match r {
+  Ok(x) => Ok(x)
+  Err(why) => Err(pkErr(why))
+}
+
+type PkQueued = { dep: PkDep, base: string, via: string }
+
+/// The path and git dependencies, fetched; `wanted` is what is left for the registry.
+type PkLocal = { locked: PkLocked[], log: string[], wanted: SvReq[], old: PkLocked[] }
+
+fn pkInstallLocal(root: string, o: PkOpts): Result<PkLocal, PkErr> {
+  let manifest = pkLift(pkReadManifest(root))?
+  let old = pkLift(pkReadLock(root))?
+  var locked: PkLocked[] = []
+  var from: Map<string, string> = newMap()
+  var log: string[] = []
+  var wanted: SvReq[] = []
+  var queue: PkQueued[] = []
+  for dep in manifest.deps { queue.push(PkQueued { dep, base: root, via: "tin.toml" }) }
+  var qi = 0
+  while qi < queue.len {
+    let item = queue[qi]
+    qi += 1
+    let dep = item.dep
+    if dep.registry != "" {
+      wanted.push(SvReq { name: dep.name, range: dep.registry, by: item.via })
+      continue
+    }
+    // a path is relative to the tin.toml that names it; locks store it relative to the root
+    let rel = if dep.git != "" { "" } else { pkRelative(root, pkResolve(item.base, dep.path)) }
+    let source = if dep.git != "" { "git+" + dep.git } else { "path+" + (if rel == "" { "." } else { rel }) }
+    let seen = pkFindLocked(locked, dep.name)
+    if seen >= 0 {
+      if locked[seen].source != source { return Err(pkErr("two sources for package '{dep.name}': {locked[seen].source} (from {from.get(dep.name).or("")}) and {source} (from {item.via}); one name has one source")) }
+      continue
+    }
+    var entry = PkLocked { name: dep.name, source, commit: "", checksum: "", version: "", sha: "", caps: [], hasCaps: false }
+    var dir = ""
+    if dep.git != "" {
+      let pi = pkFindLocked(old, dep.name)
+      let keep = pi >= 0 && old[pi].source == source && old[pi].commit != "" && !o.update.contains(dep.name)
+      if o.frozen && !keep { return Err(pkErr("tin.lock has no commit for '{dep.name}' from {dep.git}; run tin install without --frozen")) }
+      var commit = pkLift(pkFetchGit(root, dep.name, dep.git, if keep { old[pi].commit } else { dep.rev }))?
+      dir = pkDir(root, dep.name)
+      entry.commit = commit
+      entry.checksum = packageChecksum(dir)
+      if keep && old[pi].checksum != entry.checksum {
+        // the cache was edited or is stale: fetch the pinned commit again (unless frozen)
+        if o.frozen { return Err(pkErr("package '{dep.name}' in .tin/pkgs/{dep.name} does not match its checksum in tin.lock (its files were changed); run tin install to fetch {commit.slice(0, min(12, commit.len))} again")) }
+        pkRemove(dir)
+        commit = pkLift(pkFetchGit(root, dep.name, dep.git, old[pi].commit))?
+        entry.commit = commit
+        entry.checksum = packageChecksum(dir)
+        if old[pi].checksum != entry.checksum {
+          let rev = if dep.rev != "" { " --rev " + dep.rev } else { "" }
+          return Err(pkErr("package '{dep.name}' at {commit.slice(0, min(12, commit.len))}, fetched again from {dep.git}, still does not match tin.lock: the repository's history was rewritten, or tin.lock was edited. If you trust the new content: tin add {dep.git} --name {dep.name}{rev}"))
+        }
+        log.push("{dep.name}: the cache did not match tin.lock; fetched {commit.slice(0, min(12, commit.len))} again")
+      }
+      log.push("{dep.name} {commit.slice(0, min(12, commit.len))} {dep.git}" + (if keep { "" } else { " (new)" }))
+    } else {
+      dir = pkResolve(item.base, dep.path)
+      if !exists(dir) { return Err(pkErr("package '{dep.name}': no folder {dep.path} (from {item.via})")) }
+      entry.checksum = packageChecksum(dir)
+      log.push("{dep.name} {source.slice(5, source.len)}")
+    }
+    locked.push(entry)
+    from[dep.name] = item.via
+    if exists(dir + "/tin.toml") {
+      for sub in pkLift(pkReadManifest(dir))?.deps { queue.push(PkQueued { dep: sub, base: dir, via: dep.name + "/tin.toml" }) }
+    }
+  }
+  Ok(PkLocal { locked, log, wanted, old })
+}
+
+/// Make `.tin/pkgs` match tin.toml, then rewrite tin.lock. Two steps that share no value: what the registry answers
+/// never reaches the paths and URLs given to git (the compiler checks that: src/taint.ts).
+fn pkInstall(root: string, o: PkOpts): Result<PkInstalled, PkErr> {
+  let local = pkInstallLocal(root, o)?
+  pkFinishInstall(root, local, o)
+}
+
+/// A copy of its own: the list below also holds what the registry answered, and shares nothing with `l`.
+fn pkCopyLocked(l: PkLocked): PkLocked {
+  var caps: string[] = []
+  for c in l.caps { caps.push(c) }
+  PkLocked { name: l.name, source: l.source, commit: l.commit, checksum: l.checksum, version: l.version, sha: l.sha, caps, hasCaps: l.hasCaps }
+}
+
+fn pkFinishInstall(root: string, local: PkLocal, o: PkOpts): Result<PkInstalled, PkErr> {
+  var all: PkLocked[] = []
+  var lines: string[] = []
+  for l in local.locked { all.push(pkCopyLocked(l)) }
+  for l in local.log { lines.push(l) }
+  if local.wanted.len > 0 {
+    var taken: (string, string)[] = []
+    for l in local.locked { taken.push((l.name, l.source)) }
+    let got = pkInstallRegistry(root, local.wanted, taken, local.old, o)?
+    for l in got.locked { all.push(l) }
+    for l in got.log { lines.push(l) }
+  }
+  pkLift(pkWriteLock(root, all))?
+  Ok(PkInstalled { locked: all, log: lines })
+}
+
+fn pkReadSources(dir: string, rel: string): (string, string)[] {
+  var out: (string, string)[] = []
+  for n in listDir(if rel == "" { dir } else { dir + "/" + rel }).or([]) {
+    let r = if rel == "" { n } else { rel + "/" + n }
+    if isDir(dir + "/" + r) {
+      for x in pkReadSources(dir, r) { out.push(x) }
+    } else if n.endsWith(".tin") { out.push((r, readFile(dir + "/" + r).or(""))) }
+  }
+  out
+}
+
+fn pkRow(info: Json, version: string): Json {
+  for v in info.field("versions").items() { if v.field("version").asStr().or("") == version { return v } }
+  Null
+}
+
+fn pkStrList(j: Json): string[] {
+  var out: string[] = []
+  for x in j.items() { out.push(pkJsString(x)) }
+  out
+}
+
+/// Records written before the one name (tin.lock, registry rows) say `net` for net.fetch (src/caps.ts capNames).
+fn pkCapNames(caps: string[]): string[] {
+  var out: string[] = []
+  for c in caps {
+    let name = if c == "net" { "net.fetch" } else { c }
+    if !out.contains(name) { out.push(name) }
+  }
+  out
+}
+
+type PkPlan = { name: string, version: string, sha: string, prev: int, fresh: bool, registryCaps: string[] }
+
+/// Registry packages: minimal version selection, then each archive by sha256 (cache first), checked and unpacked.
+fn pkInstallRegistry(root: string, wanted: SvReq[], taken: (string, string)[], old: PkLocked[], o: PkOpts): Result<PkInstalled, PkErr> {
+  let source = "registry+" + pkRegistryUrl()
+  for w in wanted {
+    for t in taken { if t.0 == w.name { return Err(pkErr("two sources for package '{w.name}': {t.1} and the registry (from {w.by}); one name has one source")) } }
+  }
+  var pins: Map<string, string> = newMap()
+  for l in old { if l.source == source && l.version != "" && !o.update.contains(l.name) { pins[l.name] = l.version } }
+  var infos: Map<string, Json> = newMap()
+  var src: Map<string, SvPackage> = newMap()
+  var picked: (string, string)[] = []
+  while true {
+    match svSelect(wanted, src, pins) {
+      Ok(p) => {
+        picked = p
+        break
+      }
+      Err(stop) => {
+        if stop.missing == "" { return Err(pkErr(stop.why)) }
+        let info = pkLift(pkPackageInfo(stop.missing, o.offline))?
+        var versions: SvAvail[] = []
+        var deps: Map<string, (string, string)[]> = newMap()
+        for v in info.field("versions").items() {
+          let ver = v.field("version").asStr().or("")
+          versions.push(SvAvail { version: ver, yanked: v.field("yanked").asBool().or(false) })
+          var ds: (string, string)[] = []
+          for kv in v.field("deps").entries() {
+            if !isRegistryName(kv.0) { return Err(pkErr("{stop.missing}@{ver}: the registry lists the dependency {jsonQuote(kv.0)}, which is not a package name; refusing it")) }
+            ds.push((kv.0, pkJsString(kv.1)))
+          }
+          deps[ver] = ds
+        }
+        src[stop.missing] = SvPackage { versions, deps }
+        infos[stop.missing] = info
+      }
+    }
+  }
+  let stage = root + "/.tin/stage-" + pkRandom()
+  pkRemove(stage)
+  let r = pkPlace(root, stage, source, picked, infos, old, o)
+  pkRemove(stage)
+  r
+}
+
+fn pkPlace(root: string, stage: string, source: string, picked: (string, string)[], infos: Map<string, Json>, old: PkLocked[], o: PkOpts): Result<PkInstalled, PkErr> {
+  var locked: PkLocked[] = []
+  var log: string[] = []
+  var sources: (string, (string, string)[])[] = []
+  var plan: PkPlan[] = []
+  for pk in picked {
+    let name = pk.0
+    let version = pk.1
+    let rv = pkRow(infos.get(name).or(Null), version)
+    let sha = rv.field("sha256").asStr().or("")
+    let registryCaps = pkStrList(rv.field("caps"))
+    let prev = pkFindLocked(old, name)
+    let same = prev >= 0 && old[prev].source == source && old[prev].version == version
+    if o.frozen && !same {
+      let has = if prev >= 0 && old[prev].version != "" { "{name} {old[prev].version}" } else { "no {name}" }
+      return Err(pkErr("tin.lock has {has}, but tin.toml now needs {name} {version}; run tin install without --frozen"))
+    }
+    if same && old[prev].sha != "" && old[prev].sha != sha { return Err(pkErr("the registry lists a different archive for {name}@{version} than tin.lock pins ({old[prev].sha.slice(0, 12)}…); published versions never change, so refusing it")) }
+    if rv.field("yanked").asBool().or(false) { log.push("{name} {version} is yanked" + (if same { " (kept: tin.lock has it)" } else { "" })) }
+    let dir = pkDir(root, name)
+    if same && exists(dir) && packageChecksum(dir) == old[prev].checksum {
+      sources.push((name, pkReadSources(dir, "")))
+      plan.push(PkPlan { name, version, sha, prev, fresh: false, registryCaps })
+      continue
+    }
+    let tar = pkLift(pkArchive(name, sha, o.offline))?
+    sources.push((name, pkLift(pkExtract(tar, stage + "/" + name))?))
+    // the lock pins the files too: for the version it names, what the archive unpacks to must be them (nothing is
+    // replaced, here or in tin.lock, when it is not)
+    if same && packageChecksum(stage + "/" + name) != old[prev].checksum { return Err(pkErr("{name} {version} does not match tin.lock after unpacking; refusing it")) }
+    plan.push(PkPlan { name, version, sha, prev, fresh: true, registryCaps })
+  }
+  // what each package can reach, computed here from the bytes just checked (not taken from the registry)
+  var stops: string[] = []
+  var more: PkMore[] = []
+  var caps: Map<string, string[]> = newMap()
+  for i in 0..plan.len {
+    let p = plan[i]
+    let a = pkAnalyze(sources[i].1, p.name, sources)
+    let mine = if a.errors.len > 0 { pkCapNames(p.registryCaps) } else { a.caps }
+    caps[p.name] = mine
+    if a.errors.len > 0 { log.push("{p.name}: this tin could not check it ({a.errors[0]}); using the registry's signed capabilities") }
+    if p.prev >= 0 && old[p.prev].source == source && old[p.prev].hasCaps {
+      let before = old[p.prev].caps
+      var added: string[] = []
+      for c in mine { if !before.contains(c) { added.push(c) } }
+      if added.len > 0 && !o.allow.contains(p.name) {
+        let had = if before.len > 0 { join(before, ", ") } else { "nothing" }
+        stops.push("  {p.name} {old[p.prev].version} → {p.version} would add: {join(added, ", ")}  (it had: {had})")
+        more.push(PkMore { name: p.name, from: old[p.prev].version, to: p.version, added })
+      }
+    }
+  }
+  if stops.len > 0 {
+    var names: string[] = []
+    for m in more { names.push(m.name) }
+    return Err(PkErr { why: "an update would give packages more reach than they had:\n{join(stops, "\n")}\nnothing was changed. If that is expected: tin update {join(names, " ")} --yes  (or tin install --allow {join(names, ",")})", more })
+  }
+  for p in plan {
+    let dir = pkDir(root, p.name)
+    if p.fresh {
+      pkRemove(dir)
+      pkLift(pkMkdir(dirOf(dir)))?
+      pkLift(rename(stage + "/" + p.name, dir))?
+    }
+    let c = caps.get(p.name).or([])
+    let entry = PkLocked { name: p.name, source, commit: "", checksum: packageChecksum(dir), version: p.version, sha: p.sha, caps: c, hasCaps: true }
+    locked.push(entry)
+    let was = if p.prev >= 0 && old[p.prev].source == source && old[p.prev].version != p.version { " (was {old[p.prev].version})" } else if p.prev < 0 { " (new)" } else { "" }
+    log.push("{p.name} {p.version}{was}  can reach: " + (if c.len > 0 { join(c, ", ") } else { "nothing (pure)" }))
+  }
+  Ok(PkInstalled { locked, log })
+}
+
+// ── add ─────────────────────────────────────────────────────────────────────
+
+fn pkIgnoreTinDir(root: string): Result<bool, string> {
+  let file = root + "/.gitignore"
+  let text = if exists(file) { readFile(file)? } else { "" }
+  for l in text.split("\n") {
+    let t = if l.endsWith("\r") { l.slice(0, l.len - 1) } else { l }
+    if t == ".tin" || t == "/.tin" || t == ".tin/" || t == "/.tin/" { return Ok(true) }
+  }
+  pkWrite(file, text + (if text != "" && !text.endsWith("\n") { "\n" } else { "" }) + ".tin/\n")
+}
+
+type PkAdded = { name: string, result: PkInstalled, created: bool, registry: string }
+
+fn pkNewProject(root: string): Result<bool, string> => pkWriteManifest(root, PkManifest { name: pkIdentName(pkBasename(root)), version: "0.1.0", deps: [] })
+
+fn pkWithout(deps: PkDep[], name: string): PkDep[] {
+  var out: PkDep[] = []
+  for d in deps { if d.name != name { out.push(d) } }
+  out
+}
+
+/// Write `dep` into tin.toml and install; leave tin.toml as it was when that fails.
+fn pkAddDep(root: string, created: bool, dep: PkDep, o: PkOpts, newAllowed: bool): Result<PkAdded, string> {
+  var manifest = pkReadManifest(root)?
+  let bi = pkFindDep(manifest.deps, dep.name)
+  let before = manifest.deps
+  var next = pkWithout(manifest.deps, dep.name)
+  next.push(dep)
+  manifest.deps = next
+  pkWriteManifest(root, manifest)?
+  var allow: string[] = []
+  for a in o.allow { allow.push(a) }
+  if newAllowed && bi < 0 { allow.push(dep.name) }
+  let done: Result<PkInstalled, string> = match pkInstall(root, PkOpts { update: [dep.name], frozen: false, offline: o.offline, allow }) {
+    Ok(r) => match pkIgnoreTinDir(root) {
+      Ok(_) => Ok(r)
+      Err(why) => Err(why)
+    }
+    Err(e) => Err(e.why)
+  }
+  match done {
+    Ok(result) => Ok(PkAdded { name: dep.name, result, created, registry: dep.registry })
+    Err(why) => {
+      var back = pkWithout(manifest.deps, dep.name)
+      if bi >= 0 { back.push(before[bi]) }
+      manifest.deps = back
+      pkWriteManifest(root, manifest)?
+      Err(why)
+    }
+  }
+}
+
+fn pkAddRegistry(cwd: string, spec: string, o: PkOpts): Result<PkAdded, string> {
+  let at = spec.lastIndexOf("@")
+  let name = if at > 0 { spec.slice(0, at) } else { spec }
+  if !isRegistryName(name) { return Err("'{name}' is not a registry package name: @scope/name or name (lowercase letters, digits, - and _)") }
+  var range = if at > 0 { spec.slice(at + 1, spec.len) } else { "" }
+  if range == "" {
+    let info = pkPackageInfo(name, o.offline)?
+    range = "^" + info.field("latest").asStr().or("undefined")
+  }
+  parseRange(range)?
+  var root = pkFindRoot(cwd)
+  var created = false
+  if root == "" {
+    root = cwd
+    pkNewProject(root)?
+    created = true
+  }
+  pkAddDep(root, created, PkDep { name, registry: range, git: "", rev: "", path: "" }, o, true)
+}
+
+fn pkIsRegistrySpec(cwd: string, source: string): bool {
+  if exists(pkResolve(cwd, source)) || pkIsGitSource(source) { return false }
+  let at = source.lastIndexOf("@")
+  isRegistryName(if at > 0 { source.slice(0, at) } else { source })
+}
+
+/// The repository or folder name as a package name.
+fn pkSourceName(source: string): string {
+  var s = pkTrimSlashes(source)
+  s = pkBasename(s)
+  if s.endsWith(".git") { s = s.slice(0, s.len - 4) }
+  s = pkIdentName(s)
+  if s.startsWith("tin_") { s = s.slice(4, s.len) }
+  s
+}
+
+fn pkBadName(name: string): string => "'{name}' cannot be a package name (lowercase letters, digits and _); pass --name"
+
+/// `tin add <git url|path|@scope/name[@range]>`
+fn pkAdd(cwd: string, source: string, name0: string, rev: string, o: PkOpts): Result<PkAdded, string> {
+  if pkIsRegistrySpec(cwd, source) { return pkAddRegistry(cwd, source, o) }
+  var root = pkFindRoot(cwd)
+  var created = false
+  if root == "" {
+    root = cwd
+    pkNewProject(root)?
+    created = true
+  }
+  pkReadManifest(root)?
+  let there = exists(pkResolve(cwd, source))
+  let git = pkIsGitSource(source) || (!there && (source.contains(":") || source.contains("/")) && !source.startsWith("."))
+  var name = name0
+  if name == "" {
+    // the package's own tin.toml names it; else the repository or folder name
+    var own = ""
+    var hasOwn = false
+    if git {
+      let probe = pkDir(root, ".probe")
+      pkRemove(probe)
+      pkFetchGit(root, ".probe", source, rev)?
+      if exists(probe + "/tin.toml") {
+        own = pkReadManifest(probe)?.name
+        hasOwn = true
+      }
+      // the name comes from the repository: it becomes a path only once it is a package name
+      let chosen = if hasOwn { own } else { pkSourceName(source) }
+      if !pkIsLocalName(chosen) {
+        pkRemove(probe)
+        return Err(pkBadName(chosen))
+      }
+      let target = pkDir(root, chosen)
+      pkRemove(target)
+      rename(probe, target)?
+    } else if exists(pkResolve(cwd, source) + "/tin.toml") {
+      own = pkReadManifest(pkResolve(cwd, source))?.name
+      hasOwn = true
+    }
+    name = if hasOwn { own } else { pkSourceName(source) }
+  }
+  if !pkIsLocalName(name) { return Err(pkBadName(name)) }
+  let rel = pkRelative(root, pkResolve(cwd, source))
+  let dep = if git { PkDep { name, registry: "", git: source, rev, path: "" } } else { PkDep { name, registry: "", git: "", rev: "", path: if rel == "" { "." } else { rel } } }
+  pkAddDep(root, created, dep, pkNoOpts(), false)
+}
+
+// ── why, remove, outdated, update (src/pkg-hygiene.ts) ──────────────────────
+
+fn pkWhyWalk(root: string, name: string, base: string, chain: string[], seen: string[], out: inout string[][]): Result<bool, string> {
+  if !exists(base + "/tin.toml") { return Ok(true) }
+  for d in pkReadManifest(base)?.deps {
+    if seen.contains(d.name) { continue }
+    var next = chain.slice(0, chain.len)
+    next.push(d.name)
+    if d.name == name {
+      out.push(next)
+    } else {
+      let dir = if d.path != "" { pkResolve(base, d.path) } else { pkDir(root, d.name) }
+      if exists(dir) {
+        var s = seen.slice(0, seen.len)
+        s.push(d.name)
+        pkWhyWalk(root, name, dir, next, s, &out)?
+      }
+    }
+  }
+  Ok(true)
+}
+
+/// Why a package is installed: each chain from tin.toml to it.
+fn pkWhy(root: string, name: string): Result<string[][], string> {
+  var out: string[][] = []
+  pkWhyWalk(root, name, root, ["tin.toml"], [], &out)?
+  Ok(out)
+}
+
+type PkRemoved = { result: PkInstalled, stillNeeded: string[][] }
+
+fn pkRemoveDep(root: string, name: string): Result<PkRemoved, string> {
+  var m = pkReadManifest(root)?
+  if pkFindDep(m.deps, name) < 0 {
+    let chains = pkWhy(root, name)?
+    if chains.len == 0 { return Err("no package '{name}' in tin.toml") }
+    var via: string[] = []
+    for c in chains { via.push(join(c.slice(1, c.len - 1), " → ")) }
+    return Err("'{name}' is not in tin.toml: it comes with {join(via, " and ")}; remove that instead")
+  }
+  m.deps = pkWithout(m.deps, name)
+  pkWriteManifest(root, m)?
+  let result = match pkInstall(root, pkNoOpts()) {
+    Ok(r) => r
+    Err(e) => return Err(e.why)
+  }
+  let stillNeeded = pkWhy(root, name)?
+  // the name was a dependency in tin.toml, so it is a package name
+  if pkFindLocked(result.locked, name) < 0 { pkRemove(pkDir(root, name)) }
+  Ok(PkRemoved { result, stillNeeded })
+}
+
+fn pkCmdOutdated(root: string): Result<int, string> {
+  let lock = pkReadLock(root)?
+  var behind = 0
+  for d in pkReadManifest(root)?.deps {
+    let li = pkFindLocked(lock, d.name)
+    if d.git == "" {
+      print("{d.name}  path")
+      continue
+    }
+    let locked = if li >= 0 { lock[li].commit } else { "" }
+    if d.rev != "" && pkIsCommit(d.rev) {
+      print("{d.name}  pinned")
+      continue
+    }
+    let ref = if d.rev != "" { d.rev } else { "HEAD" }
+    let asked: Result<string, string> = match pkNotOption("url", d.git) {
+      Ok(_) => match pkNotOption("revision", ref) {
+        Ok(_) => pkGit(["ls-remote", "--", pkAbsUrl(root, d.git), ref], "")
+        Err(why) => Err(why)
+      }
+      Err(why) => Err(why)
+    }
+    match asked {
+      // git's own last line, as the Node tin shows it
+      Err(why) => print("{d.name}  " + why.replace("git ls-remote failed: ", ""))
+      Ok(text) => {
+        var latest = ""
+        var first = ""
+        for l in text.split("\n") {
+          if l == "" { continue }
+          let p = l.split("\t")
+          if first == "" { first = p[0] }
+          // a tag: its peeled commit (refs/tags/x^{}) if annotated
+          if latest == "" && p.len > 1 && p[1].endsWith("^\{}") { latest = p[0] }
+        }
+        if latest == "" { latest = first }
+        if latest == "" { print("{d.name}  no ref {ref}") } else if latest == locked { print("{d.name}  {locked.slice(0, min(7, locked.len))}  up to date") } else {
+          behind += 1
+          print("{d.name}  {locked.slice(0, min(7, locked.len))} → {latest.slice(0, min(7, latest.len))}  (tin update {d.name})")
+        }
+      }
+    }
+  }
+  Ok(if behind > 0 { 1 } else { 0 })
+}
+
+/// gained: (capability, where it is first reached)
+type PkChange = { name: string, from: string, to: string, gained: (string, string)[], lost: string[] }
+
+type PkUpdated = { changes: PkChange[], applied: bool }
+
+fn pkDescribe(c: PkChange): string {
+  var parts: string[] = []
+  for g in c.gained { parts.push("NEW {g.0} ({g.1})") }
+  for l in c.lost { parts.push("no more {l}") }
+  "{c.name} {c.from}→{c.to}: " + (if parts.len > 0 { join(parts, ", ") } else { "same capabilities" })
+}
+
+fn pkOnInstall(caps: string[]): (string, string)[] {
+  var out: (string, string)[] = []
+  for c in caps { out.push((c, "its code, checked on install")) }
+  out
+}
+
+fn pkMinus(a: string[], b: string[]): string[] {
+  var out: string[] = []
+  for x in a { if !b.contains(x) { out.push(x) } }
+  out
+}
+
+/// The newest version on the same line (not yanked), or "" when none is above the range's minimum.
+fn pkRaise(name: string, range: string): Result<string, string> {
+  let info = pkPackageInfo(name, false)?
+  let r = parseRange(range)?
+  var best = r.min
+  var found = false
+  for v in info.field("versions").items() {
+    if v.field("yanked").asBool().or(false) { continue }
+    let ver = mustVersion(v.field("version").asStr().or(""), "version")?
+    if svSatisfies(ver, r) && svCompare(ver, best) > 0 {
+      best = ver
+      found = true
+    }
+  }
+  if !found || r.exact { return Ok("") }
+  Ok((if range.trim().startsWith("~") { "~" } else { "^" }) + showVersion(best))
+}
+
+/// tin update [names]: move packages to the newest commit or version, with a capability diff of each. When a package
+/// gains a capability and `yes` is not set, the old tin.lock, tin.toml and checkouts are put back.
+fn pkUpdate(root: string, names: string[], yes: bool): Result<PkUpdated, string> {
+  var m = pkReadManifest(root)?
+  let before = pkReadLock(root)?
+  for n in names { if pkFindDep(m.deps, n) < 0 && pkFindLocked(before, n) < 0 { return Err("no package '{n}' in tin.toml") } }
+  let hadLock = exists(root + "/tin.lock")
+  let lockText = if hadLock { readFile(root + "/tin.lock")? } else { "" }
+  var targets: string[] = []
+  if names.len > 0 { targets = names } else { for l in before { if l.commit != "" || l.version != "" { targets.push(l.name) } } }
+  var oldCaps: Map<string, (string, string)[]> = newMap()
+  for l in before { if targets.contains(l.name) && l.version == "" { oldCaps[l.name] = pkPackageCaps(root, l.name).or([]) } }
+  // registry packages: minimal version selection never moves on its own, so tin update raises the minimum in
+  // tin.toml to the newest version on the same line; install then compares capabilities and stops unless --yes
+  let manifestText = readFile(root + "/tin.toml")?
+  var raised = false
+  var deps: PkDep[] = []
+  for d in m.deps {
+    var next = d
+    if d.registry != "" && targets.contains(d.name) {
+      let r = pkRaise(d.name, d.registry)?
+      if r != "" {
+        next.registry = r
+        raised = true
+      }
+    }
+    deps.push(next)
+  }
+  m.deps = deps
+  if raised { pkWriteManifest(root, m)? }
+  let result = match pkInstall(root, PkOpts { update: targets, frozen: false, offline: false, allow: if yes { targets } else { [] } }) {
+    Ok(r) => r
+    Err(e) => {
+      pkWrite(root + "/tin.toml", manifestText)?
+      if e.more.len > 0 {
+        // the registry gate stopped it: report it as a change, like a git package's, and keep everything as it was
+        var changes: PkChange[] = []
+        for x in e.more { changes.push(PkChange { name: x.name, from: x.from, to: x.to, gained: pkOnInstall(x.added), lost: [] }) }
+        return Ok(PkUpdated { changes, applied: false })
+      }
+      return Err(e.why)
+    }
+  }
+  var changes: PkChange[] = []
+  let judged: Result<bool, string> = pkChanges(root, targets, before, result.locked, oldCaps, &changes)
+  var risky = false
+  for c in changes { if c.gained.len > 0 { risky = true } }
+  let unchecked = match judged {
+    Ok(_) => ""
+    Err(why) => why
+  }
+  // a package whose capabilities could not be shown is not accepted either
+  if (risky || unchecked != "") && !yes {
+    if hadLock { pkWrite(root + "/tin.lock", lockText)? }
+    pkWrite(root + "/tin.toml", manifestText)?
+    match pkInstall(root, pkNoOpts()) {
+      Ok(_) => {}
+      Err(e) => return Err(e.why)
+    }
+    if unchecked != "" { return Err(unchecked) }
+    return Ok(PkUpdated { changes, applied: false })
+  }
+  if unchecked != "" { return Err(unchecked) }
+  Ok(PkUpdated { changes, applied: true })
+}
+
+fn pkChanges(root: string, targets: string[], before: PkLocked[], now: PkLocked[], oldCaps: Map<string, (string, string)[]>, changes: inout PkChange[]): Result<bool, string> {
+  for l in now {
+    let pi = pkFindLocked(before, l.name)
+    let moved = pi < 0 || before[pi].commit != l.commit || before[pi].version != l.version
+    if !moved || (!targets.contains(l.name) && pi >= 0) { continue }
+    if l.version != "" {
+      var had: string[] = []
+      if pi >= 0 { had = before[pi].caps }
+      changes.push(PkChange { name: l.name, from: if pi >= 0 && before[pi].version != "" { before[pi].version } else { "new" }, to: l.version, gained: pkOnInstall(pkMinus(l.caps, had)), lost: pkMinus(had, l.caps) })
+      continue
+    }
+    let caps = pkPackageCaps(root, l.name)?
+    let old = oldCaps.get(l.name).or([])
+    var oldNames: string[] = []
+    for x in old { oldNames.push(x.0) }
+    var newNames: string[] = []
+    for x in caps { newNames.push(x.0) }
+    var gained: (string, string)[] = []
+    for x in caps { if !oldNames.contains(x.0) { gained.push(x) } }
+    let from = if pi >= 0 && before[pi].commit != "" { before[pi].commit.slice(0, min(7, before[pi].commit.len)) } else { "new" }
+    changes.push(PkChange { name: l.name, from, to: l.commit.slice(0, min(7, l.commit.len)), gained: sortBy(gained, (a: (string, string), b: (string, string)) => svCompareStr(a.0, b.0) < 0), lost: pkMinus(oldNames, newNames).sort() })
+  }
+  Ok(true)
+}
+
+// ── publish, yank, search, info (src/pkg-publish.ts, src/pkg-manifest.ts) ───
+
+type PkPackageToml = { name: string, version: string, include: string[], deps: (string, string)[] }
+
+fn pkRepoUrl(s: string): bool {
+  if !s.startsWith("https://") { return false }
+  var i = 8
+  let start = i
+  while i < s.len && (isLowerDigit(s.byteAt(i)) || (s.byteAt(i) >= 65 && s.byteAt(i) <= 90) || s.byteAt(i) == 46 || s.byteAt(i) == 45) { i += 1 }
+  if i == start { return false }
+  if i < s.len && s.byteAt(i) == 58 {
+    let e = svSkipDigits(s, i + 1)
+    if e == i + 1 { return false }
+    i = e
+  }
+  if i == s.len { return true }
+  if s.byteAt(i) != 47 { return false }
+  let ok = "._~%!$&'()*+,;=:@/-"
+  while i < s.len {
+    let c = s.byteAt(i)
+    if !(isLowerDigit(c) || (c >= 65 && c <= 90) || ok.contains(s.slice(i, i + 1))) { return false }
+    i += 1
+  }
+  true
+}
+
+/// The package's tin.toml, checked: [package] with name/version, registry ranges only, and nothing that could run.
+fn pkReadPackageToml(text: string): Result<PkPackageToml, string> {
+  let t = pkParseToml(text, "tin.toml")?
+  var extra: string[] = []
+  for kv in t.entries() { if kv.0 != "package" && kv.0 != "dependencies" { extra.push(kv.0) } }
+  if extra.len > 0 { return Err("tin.toml: [{join(extra, "], [")}] {if extra.len > 1 { "are" } else { "is" }} not allowed in a package; a package has only [package] and [dependencies] (nothing runs at install: there are no scripts or build steps)") }
+  let p = t.field("package")
+  var odd: string[] = []
+  for kv in p.entries() { if !["name", "version", "description", "license", "repository", "include"].contains(kv.0) { odd.push(kv.0) } }
+  if odd.len > 0 { return Err("tin.toml [package]: {join(odd, ", ")} {if odd.len > 1 { "are" } else { "is" }} not a package field (known: name, version, description, license, repository, include); nothing runs at install") }
+  let name = pkFieldOr(p, "name", "")
+  if !isRegistryName(name) { return Err("tin.toml: package name {jsonQuote(name)} must be @scope/name or name (lowercase letters, digits, - and _; it starts with a letter)") }
+  let version = pkFieldOr(p, "version", "")
+  mustVersion(version, "tin.toml: package version")?
+  var deps: (string, string)[] = []
+  for kv in t.field("dependencies").entries() {
+    let dep = kv.0
+    let spec = match kv.1 {
+      Str(s) => s
+      _ => return Err("tin.toml: dependency '{dep}' is a git or path dependency; a published package can only depend on registry packages (\"{dep}\" = \"^1.0\")")
+    }
+    if !isRegistryName(dep) { return Err("tin.toml: dependency name '{dep}' is not a package name") }
+    let r = parseRange(spec)?
+    // a published package asks for minimums only: ~ and = would cap what its users can pick
+    if r.hasBelow {
+      var bare = spec
+      if bare.startsWith("~") || bare.startsWith("=") { bare = bare.slice(1, bare.len).trimStart() }
+      return Err("tin.toml: dependency '{dep}' = \"{spec}\": a published package gives a minimum (\"^{bare}\"); ~ and = are for your own project's tin.toml")
+    }
+    deps.push((dep, spec))
+  }
+  let repo = pkFieldOr(p, "repository", "")
+  let cut = repo.slice(0, min(repo.len, 300))
+  if cut != "" && !pkRepoUrl(cut) { return Err("tin.toml: repository {jsonQuote(cut)} must be an https:// URL, like \"https://github.com/you/project\"") }
+  Ok(PkPackageToml { name, version, include: pkInclude(t), deps })
+}
+
+/// The project's packable files (what the archive will hold).
+fn pkPackageFiles(root: string, rel: string, include: string[], out: inout PkFile[]): Result<bool, string> {
+  for n in listDir(if rel == "" { root } else { root + "/" + rel })? {
+    if n.startsWith(".") || n == "node_modules" || n == "doc" { continue }
+    let r = if rel == "" { n } else { rel + "/" + n }
+    if isDir(root + "/" + r) {
+      pkPackageFiles(root, r, include, &out)?
+    } else if pkPackable(r, include) {
+      out.push(PkFile { path: r, data: readBytes(root + "/" + r)? })
+      if out.len > 20000 { return Err("a package has at most 2000 files") }
+    }
+  }
+  Ok(true)
+}
+
+fn pkSources(files: PkFile[]): (string, string)[] {
+  var out: (string, string)[] = []
+  for f in files { if f.path.endsWith(".tin") { out.push((f.path, f.data.textLossy())) } }
+  out
+}
+
+/// The tin.ad session for this registry: TIN_SESSION, or the one `tin login` saved.
+fn pkSession(): string {
+  if env("TIN_SESSION") != "" { return env("TIN_SESSION") }
+  let s = match parseJson(readFile(tinHomeDir() + "/session.json").or("")) {
+    Ok(j) => j
+    Err(_) => return ""
+  }
+  if pkTrimSlashes(s.field("api").asStr().or("")) == pkRegistryUrl() { s.field("session").asStr().or("") } else { "" }
+}
+
+/// (repository, commit) of a clean git folder, "" where there is none.
+fn pkProvenance(root: string): (string, string) {
+  // uncommitted changes: the commit would not describe these files
+  match pkGit(["status", "--porcelain", "--", "."], root) {
+    Ok(s) => if s != "" { return ("", "") }
+    Err(_) => return ("", "")
+  }
+  var url = match pkGit(["config", "--get", "remote.origin.url"], root) {
+    Ok(u) => u
+    Err(_) => return ("", "")
+  }
+  if url.startsWith("git@github.com:") { url = "https://github.com/" + url.slice(15, url.len) }
+  if url.endsWith(".git") { url = url.slice(0, url.len - 4) }
+  match pkGit(["rev-parse", "HEAD"], root) {
+    Ok(c) => (if url.startsWith("https://") { url } else { "" }, c)
+    Err(_) => ("", "")
+  }
+}
+
+fn pkOneDecimal(n: int, per: int): string {
+  // (n / per).toFixed(1)
+  let tenths = (i64(n) * i64(20) + i64(per)) / (i64(per) * i64(2))
+  "{tenths / i64(10)}.{tenths % i64(10)}"
+}
+
+fn pkPlural(n: int): string => if n == 1 { "" } else { "s" }
+
+fn pkTargetsText(targets: (string, string)[]): string {
+  var out: string[] = []
+  for t in targets { out.push(if t.1 == "" { t.0 } else { "{t.0} ({t.1})" }) }
+  join(out, ", ")
+}
+
+fn pkPublishFail(why: string): int {
+  eprint("{me()} publish: {why}")
+  1
+}
+
+fn pkPublish(root: string, dryRun: bool): int {
+  let head: Result<(PkPackageToml, PkFile[]), string> = match readFile(root + "/tin.toml") {
+    Ok(text) => match pkReadPackageToml(text) {
+      Ok(man) => {
+        var files: PkFile[] = []
+        match pkPackageFiles(root, "", man.include, &files) {
+          Ok(_) => Ok((man, sortBy(files, (a: PkFile, b: PkFile) => svCompareStr(a.path, b.path) < 0)))
+          Err(why) => Err(why)
+        }
+      }
+      Err(why) => Err(why)
+    }
+    Err(why) => Err(why)
+  }
+  let got = match head {
+    Ok(x) => x
+    Err(why) => return pkPublishFail(why)
+  }
+  let man = got.0
+  let files = got.1
+  var size = 0
+  for f in files { size += f.data.len }
+  if size > pkMaxBytes() { return pkPublishFail("the package is {pkOneDecimal(size, 1048576)} MB of files; the limit is 10 MB. Leave large data out of include = [...]") }
+  let lock = match pkReadLock(root) {
+    Ok(x) => x
+    Err(why) => return pkPublishFail(why)
+  }
+  var missing: string[] = []
+  for d in man.deps {
+    var have = false
+    for l in lock { if l.name == d.0 && l.source.startsWith("registry+") { have = true } }
+    if !have { missing.push(d.0) }
+  }
+  if missing.len > 0 { return pkPublishFail("{join(missing, ", ")} {if missing.len > 1 { "are" } else { "is" }} in [dependencies] but not installed; run tin install first (the package is checked against them)") }
+  // the installed registry dependencies' sources
+  var deps: (string, (string, string)[])[] = []
+  for l in lock {
+    if !l.source.startsWith("registry+") { continue }
+    let dir = pkDir(root, l.name)
+    if !exists(dir) { continue }
+    var fs: PkFile[] = []
+    match pkPackageFiles(dir, "", [], &fs) {
+      Ok(_) => deps.push((l.name, pkSources(fs)))
+      Err(why) => return pkPublishFail(why)
+    }
+  }
+  let a = pkAnalyze(pkSources(files), man.name, deps)
+  if a.errors.len > 0 {
+    var es: string[] = []
+    for e in a.errors { es.push("  " + e) }
+    return pkPublishFail("{man.name} does not compile:\n{join(es, "\n")}")
+  }
+  var published: string[] = []
+  match pkPackageInfo(man.name, false) {
+    Ok(info) => for v in info.field("versions").items() { published.push(v.field("version").asStr().or("")) }
+    Err(why) => if !why.contains("no package named") { return pkPublishFail(why) }
+  }
+  if published.contains(man.version) { return pkPublishFail("{man.name}@{man.version} is already published, and published versions never change; bump version in tin.toml") }
+  let v = match mustVersion(man.version, "version") {
+    Ok(v) => v
+    Err(why) => return pkPublishFail(why)
+  }
+  var below = ""
+  var belowV = v
+  for x in published {
+    match parseVersion(x) {
+      Some(xv) => if svCompare(xv, v) < 0 && (below == "" || svCompare(xv, belowV) > 0) {
+        below = x
+        belowV = xv
+      }
+      None => {}
+    }
+  }
+  if below != "" {
+    match pkHttp("GET", pkRegistryUrl() + "/pkg/v1/p/" + pkEncName(man.name) + "/" + pkEncSeg(below), [("user-agent", "tin")], bytesOf([])) {
+      Ok(r) => if pkOk(r.status) {
+        var prev: Map<string, string> = newMap()
+        for kv in pkJsonBody(r).field("api").entries() { prev[kv.0] = pkJsString(kv.1) }
+        let problem = semverProblem(belowV, v, diffApi(prev, a.api), published)
+        if problem != "" { return pkPublishFail(problem) }
+      }
+      Err(why) => return pkPublishFail("cannot reach {pkRegistryUrl()} ({why})")
+    }
+  }
+  let tar = match pkPack(files) {
+    Ok(t) => t
+    Err(why) => return pkPublishFail(why)
+  }
+  let sha = sha256(tar).hex()
+  print("{man.name}@{man.version}  {files.len} file{pkPlural(files.len)}, {pkOneDecimal(tar.len, 1024)} KB, sha256 {sha.slice(0, 12)}…")
+  print("  can reach: " + (if a.caps.len > 0 { join(a.caps, ", ") } else { "nothing (pure)" }))
+  print("  targets:   {pkTargetsText(a.targets)}")
+  print("  public:    {a.api.len} item{pkPlural(a.api.len)}" + (if below != "" { " (checked against {below})" } else { "" }))
+  if dryRun {
+    print("dry run: nothing was uploaded. Publish with: tin publish")
+    return 0
+  }
+  let token = pkSession()
+  if token == "" { return pkPublishFail("publishing needs a tin.ad account; run tin login, then tin publish") }
+  let prov = pkProvenance(root)
+  var pv: Json = Obj([])
+  if prov.0 != "" { pv = pv.with("repository", Str(prov.0)) }
+  if prov.1 != "" { pv = pv.with("commit", Str(prov.1)) }
+  let r = match pkHttp("POST", pkRegistryUrl() + "/pkg/v1/publish", [("authorization", "Bearer " + token), ("content-type", "application/x-tar"), ("x-tin-provenance", pv.stringify())], tar) {
+    Ok(r) => r
+    Err(why) => return pkPublishFail("cannot reach {pkRegistryUrl()} ({why})")
+  }
+  let body = pkJsonBody(r)
+  if !pkOk(r.status) {
+    let fix = body.field("fix").asStr().or("")
+    return pkPublishFail(body.field("error").asStr().or("the registry answered {r.status}") + (if fix != "" { "\n  " + fix } else { "" }))
+  }
+  print("published {man.name}@{man.version}" + (if prov.1 != "" { " (commit {prov.1.slice(0, min(12, prov.1.len))})" } else { "" }))
+  print("  {pkFieldOr(body, "page", "undefined")}")
+  print("  others add it with: tin add {man.name}")
+  0
+}
+
+fn pkYank(spec: string, undo: bool, reason: Option<string>): int {
+  let at = spec.lastIndexOf("@")
+  if at <= 0 {
+    eprint("{me()} yank: which version?  e.g.  tin yank @you/pkg@1.2.3")
+    return 2
+  }
+  let name = spec.slice(0, at)
+  let version = spec.slice(at + 1, spec.len)
+  let token = pkSession()
+  if token == "" {
+    eprint("{me()} yank: needs a tin.ad session; run tin login")
+    return 1
+  }
+  if !isRegistryName(name) || parseVersion(version).isNone() {
+    eprint("{me()} yank: {spec} is not a package version (name@1.2.3)")
+    return 2
+  }
+  var b: Json = Obj([("undo", Bool(undo))])
+  match reason {
+    Some(why) => b = b.with("reason", Str(why))
+    None => {}
+  }
+  let r = match pkHttp("POST", pkRegistryUrl() + "/pkg/v1/p/" + pkEncName(name) + "/" + pkEncSeg(version) + "/yank", [("authorization", "Bearer " + token), ("content-type", "application/json")], b.stringify().bytes()) {
+    Ok(r) => r
+    Err(why) => {
+      eprint("{me()} yank: cannot reach {pkRegistryUrl()} ({why})")
+      return 1
+    }
+  }
+  let body = pkJsonBody(r)
+  if !pkOk(r.status) {
+    let fix = body.field("fix").asStr().or("")
+    eprint("{me()} yank: " + body.field("error").asStr().or("{r.status}") + (if fix != "" { "\n  " + fix } else { "" }))
+    return 1
+  }
+  print("{if undo { "un-yanked" } else { "yanked" }} {name}@{version}: {pkFieldOr(body, "note", "undefined")}")
+  0
+}
+
+fn pkSearch(words: string[]): int {
+  let q = join(words, " ")
+  let url = pkRegistryUrl()
+  let r = match pkHttp("GET", url + "/pkg/v1/search?q=" + pkEncSeg(q), [("user-agent", "tin")], bytesOf([])) {
+    Ok(r) => r
+    Err(why) => {
+      eprint("{me()} search: cannot reach {url} ({why})")
+      return 1
+    }
+  }
+  let body = pkJsonBody(r)
+  let isList = match body.field("results") {
+    Arr(_) => true
+    _ => false
+  }
+  if !pkOk(r.status) || !isList {
+    let why = if r.status == 404 && !body.has("results") { "{url} has no package registry (it answered 404 for /pkg/v1/search)" } else { body.field("error").asStr().or("the registry answered {r.status}") }
+    let fix = body.field("fix").asStr().or("")
+    eprint("{me()} search: {why}" + (if fix != "" { "\n  " + fix } else { "" }))
+    return 1
+  }
+  let results = body.field("results").items()
+  if results.len == 0 {
+    print("no packages match \"{q}\"")
+    return 0
+  }
+  var w = 0
+  for x in results { w = max(w, "{pkFieldOr(x, "name", "undefined")} {pkFieldOr(x, "latest", "undefined")}".len) }
+  for x in results {
+    let head = "{pkFieldOr(x, "name", "undefined")} {pkFieldOr(x, "latest", "undefined")}"
+    print(head + " ".repeat(w - head.len) + "  " + pkFieldOr(x, "description", "undefined"))
+  }
+  0
+}
+
+fn pkInfo(spec: string): int {
+  let at = spec.lastIndexOf("@")
+  let name = if at > 0 { spec.slice(0, at) } else { spec }
+  let want = if at > 0 { spec.slice(at + 1, spec.len) } else { "" }
+  let p = match pkPackageInfo(name, false) {
+    Ok(p) => p
+    Err(why) => {
+      eprint("{me()} info: {why}")
+      return 1
+    }
+  }
+  let wanted = if want != "" { want } else { p.field("latest").asStr().or("") }
+  let v = pkRow(p, wanted)
+  if v.isNull() {
+    var all: string[] = []
+    for x in p.field("versions").items() { all.push(x.field("version").asStr().or("")) }
+    eprint("{me()} info: {name} has no version {want}; published: {join(all, ", ")}")
+    return 1
+  }
+  let version = v.field("version").asStr().or("")
+  var full: Json = Obj([])
+  match pkHttp("GET", pkRegistryUrl() + "/pkg/v1/p/" + pkEncName(name) + "/" + pkEncSeg(version), [("user-agent", "tin")], bytesOf([])) {
+    Ok(r) => if pkOk(r.status) { full = pkJsonBody(r) }
+    Err(_) => {}
+  }
+  print("{name} {version}" + (if v.field("yanked").asBool().or(false) { "  (yanked)" } else { "" }) + "  " + pkFieldOr(p, "description", "undefined"))
+  let caps = pkCapNames(pkStrList(v.field("caps")))
+  print("  can reach: " + (if caps.len > 0 { join(caps, ", ") } else { "nothing (pure)" }))
+  var targets: (string, string)[] = []
+  for kv in full.field("targets").entries() { targets.push((kv.0, match kv.1 { Bool(true) => "", other => pkJsString(other) })) }
+  print("  targets:   {pkTargetsText(targets)}")
+  var needs: string[] = []
+  for kv in v.field("deps").entries() { needs.push("{kv.0} {pkJsString(kv.1)}") }
+  if needs.len > 0 { print("  needs:     {join(needs, ", ")}") }
+  let repo = full.field("repository").asStr().or("")
+  let commit = full.field("provenance").field("commit").asStr().or("")
+  let license = full.field("license").asStr().or("")
+  print("  published: by @{pkFieldOr(v, "publisher", "undefined")}" + (if repo != "" { ", " + repo } else { "" }) + (if commit != "" { " @ " + commit.slice(0, min(12, commit.len)) } else { "" }) + (if license != "" { ", " + license } else { "" }))
+  var versions: string[] = []
+  for x in p.field("versions").items() { versions.push(x.field("version").asStr().or("") + (if x.field("yanked").asBool().or(false) { " (yanked)" } else { "" })) }
+  print("  versions:  {join(versions, ", ")}")
+  print("  add it:    tin add {name}")
+  0
+}
+
+// ── the commands (src/cli.ts) ───────────────────────────────────────────────
+
+fn isPkgCommand(cmd: string): bool => ["add", "install", "remove", "why", "outdated", "update", "search", "info", "publish", "yank"].contains(cmd)
+
+/// The word after a flag, or "".
+fn pkFlagValue(rest: string[], flag: string): string {
+  let at = rest.indexOf(flag)
+  if at >= 0 && at + 1 < rest.len { rest[at + 1] } else { "" }
+}
+
+/// The words that are neither flags nor the value of one of `valued`.
+fn pkWords(rest: string[], valued: string[]): string[] {
+  var out: string[] = []
+  for i in 0..rest.len {
+    if !rest[i].startsWith("-") && !(i > 0 && valued.contains(rest[i - 1])) { out.push(rest[i]) }
+  }
+  out
+}
+
+fn pkSayInstalled(n: int) { print("{n} package{pkPlural(n)} installed, tin.lock up to date") }
+
+fn cmdPkg(argv: string[]): int {
+  let cmd = argv[0]
+  let ok = if cmd == "add" { ["--name", "--rev", "--allow", "--offline"] } else if cmd == "install" { ["--offline", "--frozen", "--allow"] } else if cmd == "update" { ["--yes"] } else if cmd == "publish" { ["--dry-run"] } else if cmd == "yank" { ["--undo", "--reason"] } else { [] }
+  let bad = badFlag(cmd, argv, ok, [])
+  if bad != 0 { return bad }
+  let rest = argv.slice(1, argv.len)
+  let offline = rest.contains("--offline")
+  var allow: string[] = []
+  if pkFlagValue(rest, "--allow") != "" { allow = pkFlagValue(rest, "--allow").split(",") }
+  if cmd == "search" { return pkSearch(pkWords(rest, ["--reason"])) }
+  if cmd == "info" || cmd == "yank" {
+    let words = pkWords(rest, ["--reason"])
+    if words.len == 0 {
+      eprint("{me()} {cmd}: which package?  e.g.  tin {cmd} @tin/tools{if cmd == "yank" { "@0.1.0" } else { "" }}")
+      return 2
+    }
+    let reason: Option<string> = if rest.contains("--reason") { Some(pkFlagValue(rest, "--reason")) } else { None }
+    return if cmd == "info" { pkInfo(words[0]) } else { pkYank(words[0], rest.contains("--undo"), reason) }
+  }
+  let cwd = pkCwd()
+  if cmd == "add" {
+    let words = pkWords(rest, ["--name", "--rev", "--allow"])
+    if words.len == 0 {
+      eprint("{me()} add: what should be added?  e.g.  tin add https://github.com/you/geometry.git  or  tin add ../geometry")
+      return 2
+    }
+    match pkAdd(cwd, words[0], pkFlagValue(rest, "--name"), pkFlagValue(rest, "--rev"), PkOpts { update: [], frozen: false, offline, allow }) {
+      Ok(r) => {
+        if r.created { print("created tin.toml") }
+        for line in r.result.log { print("  {line}") }
+        let range = if r.registry != "" { " = \"{r.registry}\"" } else { "" }
+        print("added {r.name}{range}: import \"{r.name}/<file>\" (its <file>.tin), or import \"{r.name}\" (its lib.tin)")
+        return 0
+      }
+      Err(why) => {
+        eprint("{me()} add: {why}")
+        return 1
+      }
+    }
+  }
+  let root = pkFindRoot(cwd)
+  if root == "" {
+    let how = if cmd == "publish" { "a package needs one with [package] name = \"@you/name\" and version = \"0.1.0\"" } else { "create one with tin add <git url|path>" }
+    eprint("{me()} {cmd}: no tin.toml here or above; {how}")
+    return 2
+  }
+  if cmd == "publish" { return pkPublish(root, rest.contains("--dry-run")) }
+  if cmd == "install" {
+    match pkInstall(root, PkOpts { update: [], frozen: rest.contains("--frozen"), offline, allow }) {
+      Ok(r) => {
+        for line in r.log { print("  {line}") }
+        pkSayInstalled(r.locked.len)
+        return 0
+      }
+      Err(e) => {
+        eprint("{me()} install: {e.why}")
+        return 1
+      }
+    }
+  }
+  let names = pkWords(rest, [])
+  if (cmd == "why" || cmd == "remove") && names.len != 1 {
+    eprint("{me()} {cmd}: which package?  e.g.  tin {cmd} geometry")
+    return 2
+  }
+  let r: Result<int, string> = if cmd == "why" { pkCmdWhy(root, names[0]) } else if cmd == "remove" { pkCmdRemove(root, names[0]) } else if cmd == "outdated" { pkCmdOutdated(root) } else { pkCmdUpdate(root, names, rest.contains("--yes")) }
+  match r {
+    Ok(status) => status
+    Err(why) => {
+      eprint("{me()} {cmd}: {why}")
+      1
+    }
+  }
+}
+
+fn pkCmdWhy(root: string, name: string): Result<int, string> {
+  let chains = pkWhy(root, name)?
+  if chains.len == 0 {
+    eprint("{me()} why: nothing needs '{name}'")
+    return Ok(1)
+  }
+  for c in chains { print(join(c, " → ")) }
+  Ok(0)
+}
+
+fn pkCmdRemove(root: string, name: string): Result<int, string> {
+  let r = pkRemoveDep(root, name)?
+  print("removed {name} from tin.toml")
+  if r.stillNeeded.len > 0 {
+    var via: string[] = []
+    for c in r.stillNeeded { via.push(join(c, " → ")) }
+    print("  still installed: {join(via, "; ")}")
+  }
+  pkSayInstalled(r.result.locked.len)
+  Ok(0)
+}
+
+fn pkCmdUpdate(root: string, names: string[], yes: bool): Result<int, string> {
+  let r = pkUpdate(root, names, yes)?
+  if r.changes.len == 0 {
+    print("everything is up to date")
+    return Ok(0)
+  }
+  for c in r.changes { print("  {pkDescribe(c)}") }
+  if !r.applied {
+    eprint("{me()} update: a package can now do more than before; tin.lock is unchanged. Read the change, then: tin update {join(names, " ")}{if names.len > 0 { " " } else { "" }}--yes")
+    return Ok(1)
+  }
+  print("tin.lock updated")
+  Ok(0)
+}

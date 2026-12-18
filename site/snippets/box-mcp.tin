@@ -1,0 +1,11 @@
+/// Celsius to Fahrenheit.
+tool fn toF(c: float): float =>
+  c * 9.0 / 5.0 + 32.0
+
+/// How many words a text has.
+tool fn words(text: string): int =>
+  text.split(" ").len
+
+server Tools grants [net.listen(8080)] {
+  tools: [toF, words]
+}

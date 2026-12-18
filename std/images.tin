@@ -1,0 +1,164 @@
+// One way to make and edit images, whichever provider draws them.
+// import "std/images"   then   let r = images.generate("a tin robot waving", images.options("gpt-image-2.6-flare"))
+//
+// The model picks the provider: OpenAI's gpt-image-* / chatgpt-image-* (or "openai:<model>") over /v1/images
+// (std/openai, OPENAI_API_KEY), Google's gemini-*-image (or "gemini:<model>") over generateContent
+// (GEMINI_API_KEY or GOOGLE_API_KEY; GEMINI_BASE_URL). Every call needs `net.fetch` (and `env` for the key);
+// the image comes back as bytes you can writeBytes() or show.
+import "std/openai"
+
+/// How to make an image. "" / 0 leaves a setting to the provider's default.
+type ImageOptions = {
+  /// gpt-image-2.6-flare (the default), gpt-image-2.6-sunburst, gemini-3.1-flash-image, gemini-3-pro-image, ...
+  model: string,
+  /// "1024x1024", "1536x1024", "1024x1536" (OpenAI); for Gemini it picks the aspect ratio
+  size: string,
+  /// "1:1", "3:2", "2:3", "16:9", ... (Gemini; for OpenAI it picks the size)
+  aspectRatio: string,
+  /// "low", "medium", "high" (OpenAI)
+  quality: string,
+  /// "transparent", "opaque" (OpenAI)
+  background: string,
+  /// "png", "jpeg", "webp" (OpenAI)
+  format: string,
+  /// how many images (OpenAI; Gemini makes one per call)
+  n: int,
+}
+
+/// The options for a model, everything else at the provider's default.
+fn options(model: string): ImageOptions => ImageOptions { model: model, size: "", aspectRatio: "", quality: "", background: "", format: "", n: 0 }
+
+/// An image: its bytes and media type, the model that made it, and any words that came with it
+/// (OpenAI's revised prompt, Gemini's text part).
+type Image = { data: Bytes, mediaType: string, model: string, text: string }
+
+/// Which provider draws for a model name, and the model id it takes: ("openai" | "gemini", id).
+fn provider(model: string): Result<(string, string), string> {
+  let m = if model.len > 0 { model } else { "gpt-image-2.6-flare" }
+  if m.startsWith("openai:") { return Ok(("openai", m.slice(7, m.len))) }
+  if m.startsWith("gemini:") { return Ok(("gemini", m.slice(7, m.len))) }
+  if m.startsWith("gpt-image") || m.startsWith("chatgpt-image") || m.startsWith("dall-e") { return Ok(("openai", m)) }
+  if m.startsWith("gemini-") || m.startsWith("imagen") { return Ok(("gemini", m)) }
+  Err("no image provider for '{m}': use an OpenAI image model (gpt-image-2.6-flare, ...) or a Gemini one (gemini-3.1-flash-image, ...), or prefix it openai: / gemini:")
+}
+
+/// Make images from a prompt.
+fn generate(prompt: string, o: ImageOptions): Result<Image[], string> {
+  let p = provider(o.model)?
+  if p.0 == "openai" { openaiImages(prompt, o, p.1) } else { geminiImages(prompt, [], o, p.1) }
+}
+
+/// One image from a prompt with the default model.
+fn image(prompt: string): Result<Image, string> => Ok(generate(prompt, options(""))?[0])
+
+/// Edit: the source images (PNG/JPEG/WebP bytes) and what to change. mask (OpenAI only; empty for none)
+/// is a PNG that is transparent where the model may paint.
+fn edit(sources: Bytes[], mask: Bytes, prompt: string, o: ImageOptions): Result<Image[], string> {
+  if sources.len == 0 { return Err("edit needs at least one source image") }
+  let p = provider(o.model)?
+  if p.0 == "openai" {
+    let r = match openai.fromEnv().editImages(sources, mask, prompt, openaiOptions(o, p.1)) {
+      Ok(r) => r,
+      Err(e) => return Err(e.show()),
+    }
+    return Ok(map(r.images, (i) => Image { data: i.data, mediaType: i.mediaType, model: p.1, text: i.revisedPrompt }))
+  }
+  if mask.len > 0 { return Err("{p.1}: Gemini edits from the prompt; it takes no mask (say where in the prompt)") }
+  geminiImages(prompt, sources, o, p.1)
+}
+
+/// The OpenAI image options for o (aspectRatio → size when no size is given).
+fn openaiOptions(o: ImageOptions, model: string): openai.ImageOptions {
+  var x = openai.imageOptions()
+  x.model = model
+  x.size = if o.size.len > 0 { o.size } else if o.aspectRatio == "1:1" { "1024x1024" } else if o.aspectRatio == "3:2" { "1536x1024" } else if o.aspectRatio == "2:3" { "1024x1536" } else { "" }
+  x.quality = o.quality
+  x.background = o.background
+  x.format = o.format
+  x.n = o.n
+  x
+}
+
+fn openaiImages(prompt: string, o: ImageOptions, model: string): Result<Image[], string> {
+  let r = match openai.fromEnv().generateImages(prompt, openaiOptions(o, model)) {
+    Ok(r) => r,
+    Err(e) => return Err(e.show()),
+  }
+  Ok(map(r.images, (i) => Image { data: i.data, mediaType: i.mediaType, model: model, text: i.revisedPrompt }))
+}
+
+/// The aspect ratio Gemini takes for o (size WxH → its ratio, kept to the ones Gemini lists).
+fn geminiAspect(o: ImageOptions): Result<string, string> {
+  if o.aspectRatio.len > 0 { return Ok(o.aspectRatio) }
+  if o.size.len == 0 || o.size == "auto" { return Ok("") }
+  let wh = o.size.split("x")
+  let w = if wh.len == 2 { parseInt(wh[0]).or(0) } else { 0 }
+  let h = if wh.len == 2 { parseInt(wh[1]).or(0) } else { 0 }
+  if w <= 0 || h <= 0 { return Err("size is WxH, like 1024x1024, not '{o.size}'") }
+  if w == h { return Ok("1:1") }
+  if w * 2 == h * 3 { return Ok("3:2") }
+  if w * 3 == h * 2 { return Ok("2:3") }
+  if w * 9 == h * 16 { return Ok("16:9") }
+  if w * 16 == h * 9 { return Ok("9:16") }
+  if w * 3 == h * 4 { return Ok("4:3") }
+  if w * 4 == h * 3 { return Ok("3:4") }
+  Err("Gemini takes aspect ratios (1:1, 3:2, 2:3, 4:3, 3:4, 16:9, 9:16); {o.size} is none of them")
+}
+
+/// Gemini image models over generateContent: the prompt and any source images in, the image parts out.
+fn geminiImages(prompt: string, sources: Bytes[], o: ImageOptions, model: string): Result<Image[], string> {
+  if o.quality.len > 0 || o.background.len > 0 || o.format.len > 0 || o.n > 1 { return Err("{model}: quality, background, format and n are OpenAI image options; Gemini takes size or aspectRatio") }
+  let key = if env("GEMINI_API_KEY").len > 0 { env("GEMINI_API_KEY") } else { env("GOOGLE_API_KEY") }
+  if key.len == 0 { return Err("no Gemini API key: set GEMINI_API_KEY (or GOOGLE_API_KEY)") }
+  var base = if env("GEMINI_BASE_URL").len > 0 { env("GEMINI_BASE_URL") } else { "https://generativelanguage.googleapis.com/v1beta" }
+  while base.endsWith("/") { base = base.slice(0, base.len - 1) }
+  var parts = [Obj([("text", Str(prompt))])]
+  for s in sources { parts.push(Obj([("inline_data", Obj([("mime_type", Str(openai.sniffImage(s))), ("data", Str(s.base64()))]))])) }
+  var cfg = Obj([("responseModalities", Arr([Str("TEXT"), Str("IMAGE")]))])
+  let aspect = geminiAspect(o)?
+  if aspect.len > 0 { cfg = cfg.with("imageConfig", Obj([("aspectRatio", Str(aspect))])) }
+  let body = Obj([("contents", Arr([Obj([("role", Str("user")), ("parts", Arr(parts))])])), ("generationConfig", cfg)])
+  let headers = [("x-goog-api-key", key), ("content-type", "application/json")]
+  var attempt = 0
+  while true {
+    match http("POST", "{base}/models/{model}:generateContent", headers, body.stringify().bytes()) {
+      Ok(res) => {
+        let text = res.text().or("")
+        if res.status == 200 { return geminiImagesOf(text, model) }
+        let msg = match parseJson(text) { Ok(j) => j.field("error").field("message").asStr().or(text), Err(_) => text }
+        if !(res.status == 429 || res.status >= 500) || attempt >= 2 { return Err("Gemini API {res.status}: {msg}") }
+      }
+      Err(e) => if attempt >= 2 { return Err("could not reach the Gemini API ({e})") },
+    }
+    sleep(500ms * float(1.shl(attempt)))
+    attempt += 1
+  }
+  Err("unreachable")
+}
+
+/// A generateContent answer → its image parts (text parts, thoughts left out, become each image's text).
+fn geminiImagesOf(text: string, model: string): Result<Image[], string> {
+  let j = match parseJson(text) {
+    Ok(j) => j,
+    Err(e) => return Err("{model}: the answer was not JSON ({e})"),
+  }
+  var words = ""
+  var out: Image[] = []
+  for p in j.field("candidates").item(0).field("content").field("parts").items() {
+    if !p.field("thought").asBool().or(false) { words = words + p.field("text").asStr().or("") }
+    let d = if p.has("inlineData") { p.field("inlineData") } else { p.field("inline_data") }
+    match d.field("data").asStr() {
+      Some(b64) => match base64Bytes(b64) {
+        Ok(b) => out.push(Image { data: b, mediaType: d.field("mimeType").asStr().or(d.field("mime_type").asStr().or("image/png")), model: model, text: "" }),
+        Err(e) => return Err("{model}: the image was not base64 ({e})"),
+      },
+      None => {}
+    }
+  }
+  if out.len == 0 {
+    let why = j.field("candidates").item(0).field("finishReason").asStr().or(j.field("promptFeedback").field("blockReason").asStr().or("no image part"))
+    return Err("{model} made no image ({why}){if words.len > 0 { ": " + words } else { "" }}")
+  }
+  let said = words
+  Ok(map(out, (i) => Image { data: i.data, mediaType: i.mediaType, model: i.model, text: said }))
+}

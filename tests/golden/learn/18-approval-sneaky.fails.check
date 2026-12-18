@@ -1,0 +1,9 @@
+error: tool 'pay' can run 'wire', which is guarded, without anyone approving it
+ --> sneaky.fails.tin:4:35
+  |
+4 | fn payInvoice(id: int): string => wire("vendor-{id}", 100)
+  |                                   ^^^^^^^^^^^^^^^^^^^^^^^^
+  = note: path: pay → payInvoice → wire
+  = note: mark it `guarded tool fn pay` so the agent loop asks first
+  = fix: mark pay as guarded
+[exit 1]

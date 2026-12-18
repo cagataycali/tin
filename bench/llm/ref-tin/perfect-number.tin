@@ -1,0 +1,19 @@
+fn main() {
+  let text = input("").trim()
+  let n = parseInt(text).or(0)
+  if n <= 1 {
+    print("no")
+    return
+  }
+  var total = 1
+  var i = 2
+  while i * i <= n {
+    if n % i == 0 {
+      total += i
+      let j = n / i
+      if j != i { total += j }
+    }
+    i += 1
+  }
+  if total == n { print("yes") } else { print("no") }
+}

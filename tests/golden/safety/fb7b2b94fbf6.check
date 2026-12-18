@@ -1,0 +1,9 @@
+error: in main: a value from a model's reply reaches extern fn execSync without anyone approving it
+ --> fb7b2b94fbf6.tin:7:1
+  |
+7 | fn main() { var m: Map<string, string> = newMap(); keep(&m); print(execSync(m.get("c").or("ls"))) }
+  | ^^^^^^^
+  = note: main gets text from agent.ask / agent.try and passes something computed from it to execSync
+  = note: put the call in a `guarded tool fn` and call it with `approve`, so a person sees the exact arguments first
+  = note: or match on the reply and call inside each case with values the program writes
+[exit 1]

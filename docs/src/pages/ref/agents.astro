@@ -1,0 +1,331 @@
+---
+import Ref from '../../layouts/Ref.astro'
+import Tin from '../../components/Tin.astro'
+import { highlight } from '../../lib/highlight'
+import { compile } from '../../../../src/compiler.ts'
+import { instantiate } from '../../../../src/runtime.ts'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import AgentLoop from '../../components/diagrams/AgentLoop.astro'
+import Reply from '../../components/diagrams/Reply.astro'
+import Grants from '../../components/diagrams/Grants.astro'
+import OsWall from '../../components/diagrams/OsWall.astro'
+import ApiTable from '../../components/ApiTable.astro'
+import Shown from '../../components/Shown.astro'
+import { PRELUDE } from '../../../../src/prelude.ts'
+import { VOICE_PROVIDER_PREFIXES } from '../../../../src/voice-models.ts'
+import { example, output } from '../../lib/examples'
+import { bare, fns, type } from '../../lib/ref-api'
+import EntryTable from '../../components/EntryTable.astro'
+import Fold from '../../components/Fold.astro'
+import { AGENT_CALLS, AGENT_ERRORS, AGENT_EVENTS, AGENT_FIELDS, AGENT_OPTIONS, VOICE_EVENTS, VOICE_FIELDS } from '../../data/reference'
+
+const sections: [string, string][] = [
+  ['agents', 'Agents'], ['calls', 'Calls'], ['options', 'Options'], ['tools', 'Tools'], ['typed', 'Typed replies'], ['approve', 'Guarded tools'], ['taint', 'What a reply may reach'], ['grants', 'Grants'], ['teams', 'Teams'], ['code', 'Code as action'], ['voice', 'Voice'],
+]
+const repo = resolve(process.cwd(), '..')
+const read = (p: string) => readFileSync(resolve(repo, p), 'utf8')
+
+// the schema, made by the compiler while this page is built
+const weatherSrc = `type Unit = | Celsius | Fahrenheit
+
+/// Look up the weather for a city.
+tool fn weather(
+  /// City name, for example "Istanbul"
+  city: string,
+  unit: Unit,
+  /// How many days ahead; today if missing
+  days: Option<int>,
+): string => "sunny in {city}"
+
+fn main() {}`
+const weatherSchema = JSON.stringify((await instantiate(compile(weatherSrc).wasm)).toolSpecs()[0], null, 2)
+
+// a recorded session with a real model: the program it wrote, and what the replay prints
+const codeSource = read('examples/agents/09-code.tin')
+const codeTape = JSON.parse(read('tests/tapes/agents-09-code.json'))
+const written: string = codeTape.model[0].response.content.find((b: any) => b.type === 'tool_use').input.code
+let codeOut = ''
+await (await instantiate(compile(codeSource).wasm, { write: (t: string) => (codeOut += t), replay: codeTape, compile })).run()
+const codeTrace = '$ tin run examples/agents/09-code.tin\n\n── the program the model wrote ──\n' + written.trimEnd() + '\n\n── what the run printed ──\n' + codeOut.trimEnd()
+const voice = read('examples/learn/29-voice/session.tin')
+
+// voice model strings, one example and its keys per provider
+const voiceProviders: Record<(typeof VOICE_PROVIDER_PREFIXES)[number], { example: string; key: string }> = {
+  'openai-realtime': { example: 'gpt-realtime-2.1', key: 'OPENAI_API_KEY' },
+  'gemini-live': { example: 'gemini-3.8-live', key: 'GEMINI_API_KEY or GOOGLE_API_KEY' },
+  'bedrock-sonic': { example: 'amazon.nova-sonic-v1:0', key: 'AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (tin run only)' },
+}
+---
+<Ref slug="agents" sections={sections}>
+
+<h2 id="agents">Agents</h2>
+<AgentLoop />
+<pre tabindex="0"><code set:html={highlight(`agent Helper {
+  model: "mock"
+  system: "Be short."
+  tools: [add]
+}`)} /></pre>
+<Fold label="Fields and handlers">
+<EntryTable head={['Field', 'Left out', 'Holds']} rows={AGENT_FIELDS.map((f) => ({ code: f.code, extra: f.without, note: f.note }))} />
+<EntryTable head={['Handler', 'Runs when']} rows={AGENT_EVENTS} />
+</Fold>
+<p><code>{'agent { … }'}</code> without a name makes a new agent each time.</p>
+
+<h2 id="calls">Calls</h2>
+<EntryTable head={['In a function', 'Does']} rows={AGENT_CALLS} />
+<ul>
+  <li>An agent answers one question at a time; later ones wait their turn.</li>
+  <li>A question that fails or is stopped keeps what its tools did, so the next one does not do it again.</li>
+  <li>A question that would wait for itself is an error: ask <code>A.fresh()</code>.</li>
+</ul>
+<h3 id="parts">Pictures, documents, sound and video</h3>
+<pre tabindex="0"><code set:html={highlight('print(A.ask([text("What is this?"), image(png, "image/png")]))')} /></pre>
+<Fold label="Which provider takes which part">
+<table>
+  <thead><tr><th>Part</th><th>Taken by</th></tr></thead>
+  <tbody>
+    <tr><td><code>image</code>, <code>imageUrl</code></td><td>Claude, OpenAI, Gemini, Cosmos and Chat Completions servers</td></tr>
+    <tr><td><code>pdf</code>, <code>pdfUrl</code>, <code>document</code>, <code>documentChunks</code></td><td>Claude, OpenAI (Responses), Gemini</td></tr>
+    <tr><td><code>imageFile</code>, <code>documentFile</code></td><td>Claude and OpenAI (Responses), by a Files API id of that provider</td></tr>
+    <tr><td><code>audio</code></td><td><code>openai:gpt-6.3-astra</code> (raw PCM as <code>"audio/pcm;rate=16000"</code>), Gemini, audio models on Chat Completions (wav, mp3)</td></tr>
+    <tr><td><code>video</code></td><td><code>openai:gpt-6.3-astra</code> (uploaded once; the agent has no tools), Gemini, Cosmos, vLLM</td></tr>
+    <tr><td><code>videoFile</code></td><td><code>openai:gpt-6.3-astra</code></td></tr>
+    <tr><td><code>videoUrl</code></td><td>Gemini, Cosmos, vLLM</td></tr>
+    <tr><td><code>searchResult</code>, <code>containerUpload</code></td><td>Claude</td></tr>
+  </tbody>
+</table>
+<p>A provider refuses a part it has no form for, by name. Bedrock Converse, Ollama and the Llama API take text only. More: <a href="../providers/#openai-media">sound and video</a>.</p>
+</Fold>
+<p>A model request with no reply after 10 minutes fails the question; <code>TIN_MODEL_TIMEOUT</code> sets the seconds (<code>0</code>: no limit; <code>tin run</code>, servers and the browser).</p>
+<Fold label="What A.try gives">
+<pre tabindex="0"><code set:html={highlight(type(PRELUDE, 'AgentError'))} /></pre>
+<EntryTable head={['A.try gives', 'Why']} rows={AGENT_ERRORS.map((e) => ({ code: e.name, note: e.note }))} />
+</Fold>
+
+<h2 id="options">Options</h2>
+<p>Fields of the agent. Not every provider takes every one: the compiler says so.</p>
+<Fold label="All options">
+<EntryTable head={['Option', 'Values']} rows={AGENT_OPTIONS} />
+</Fold>
+
+<h2 id="tools">Tools</h2>
+<p>The schema comes from types and <code>///</code> comments. A call whose arguments are not valid JSON does not run: the model gets an error and can call again (with Claude under <code>tin run</code>, the question fails instead). A tool's name is its fn's (<code>web.search</code> is <code>web_search</code>); no two may share one, and <code>answer</code> and <code>run_code</code> are the runtime's.</p>
+<pre tabindex="0"><code set:html={highlight(weatherSrc.replace('\nfn main() {}', ''))} /></pre>
+<Fold label="The schema">
+<pre class="out" tabindex="0"><code>{weatherSchema}</code></pre>
+</Fold>
+
+<h2 id="typed">Typed replies</h2>
+<Tin program code={`
+type Order = { item: string, quantity: int }
+
+agent Clerk { model: "mock" }
+
+fn main() {
+  let order: Order = Clerk("2 of the 'oat latte', please")
+  print(order)
+}
+`} />
+
+<h2 id="approve">Guarded tools</h2>
+<Tin program code={`
+/// Delete a file for good.
+guarded tool fn remove(path: string): string => "removed {path}"
+
+fn main() {
+  print(approve remove("draft.md"))
+}
+`} />
+<Tin fails program code={`
+/// Delete a file for good.
+guarded tool fn remove(path: string): string => "removed {path}"
+
+fn main() {
+  print(remove("draft.md"))
+}
+`} />
+
+<table>
+  <thead><tr><th>Who says yes</th><th>When</th></tr></thead>
+  <tbody>
+    <tr><td>you, asked <code>y/N</code></td><td><code>tin run</code> in a terminal</td></tr>
+    <tr><td><code>tin run --yes</code></td><td>every guarded call</td></tr>
+    <tr><td><code>TIN_APPROVE=remove,send</code> (or <code>all</code>, <code>none</code>)</td><td>those tools, without asking; on a server too</td></tr>
+    <tr><td>the client, over the agent's WebSocket</td><td>a server: <a href="../server/#approve">Approvals</a></td></tr>
+    <tr><td>the person behind an MCP client, in a form</td><td><code>tin mcp</code>, and a server's <code>/mcp</code>, when the client can show one (elicitation)</td></tr>
+    <tr><td>nobody: denied</td><td>none of these</td></tr>
+  </tbody>
+</table>
+<p>Served over MCP, a tool carries hints from what it can reach: read-only when it only reads, destructive when it is guarded or writes (files, a database, a program, a robot), open-world when it reaches the network, a model or an <code>extern fn</code>, idempotent only when it is pure.</p>
+<p>A project's <code>.env</code> cannot say yes: <code>TIN_APPROVE</code> there is ignored. A guarded fn of a module is approved by its full name: <code>approve x402.pay(w, offer)</code>, <code>TIN_APPROVE=x402.pay</code> (<a href="../payments/">Payments</a>).</p>
+
+<h2 id="taint">What a reply may reach</h2>
+<Reply />
+<table>
+  <thead><tr><th>It may not choose, unapproved</th><th>Model reply</th><th>Tool input</th><th>Server request</th></tr></thead>
+  <tbody>
+    <tr><td>an <code>extern fn</code> call (JavaScript, Python, MCP)</td><td>refused</td><td>refused</td><td>refused</td></tr>
+    <tr><td>a program to run</td><td>refused</td><td>refused</td><td>refused</td></tr>
+    <tr><td>the path of a file write</td><td>refused</td><td>refused</td><td>refused</td></tr>
+    <tr><td>a socket address; a response header</td><td>refused</td><td>refused</td><td>refused</td></tr>
+    <tr><td>the URL of <code>fetch</code>, <code>http</code> or <code>wsConnect</code></td><td>refused</td><td>refused</td><td>refused</td></tr>
+  </tbody>
+</table>
+<Tin fails program code={`
+agent Planner { model: "mock" }
+
+fn main() {
+  print(exec(Planner("which program?"), []))
+}
+`} />
+<ul>
+  <li>Mark a tool <code>guarded</code> to make it wait for a yes.</li>
+  <li>A number from a tool or a request is harmless as a number. Made into text (<code>char(n)</code>, <code>fromChars</code>) or used to pick text (<code>xs[i]</code>, <code>s.slice(i, j)</code>) it is refused: compare it and use your own values. An array written at such a position is outside data too.</li>
+  <li>A file read tool reads any path the model names: hold it to a folder with <a href="#grants">grants</a>.</li>
+  <li>Taint is not followed through a file: check text read from a file before you run it.</li>
+  <li>A URL host built across two functions is not checked: write it in the same string as <code>https://</code>.</li>
+</ul>
+
+<h2 id="grants">Grants</h2>
+<Grants />
+<p><code>grants [...]</code> after a signature, or after an agent's name, lists all it may reach, with everything it calls. What it does not list does not build. The paths, hosts, commands and variables it names are checked as it runs, and a call outside them is an <code>Err</code>.</p>
+<Tin program code={`
+/// Read one of my notes.
+tool fn note(name: string): string grants [fs.read("notes/")] {
+  match readFile("notes/{name}.txt") {
+    Ok(text) => text
+    Err(why) => why
+  }
+}
+
+agent Reader grants [fs.read("notes/")] {
+  model: "mock"
+  tools: [note]
+}
+
+fn main() {
+  print(note("../secret"))
+  print(Reader("call note with \\"../../etc/passwd\\""))
+}
+`} />
+<Tin fails program code={`
+fn tidy(): string grants [fs.read("notes/")] {
+  let _ = remove("notes/old.txt")
+  "done"
+}
+
+fn main() {
+  print(tidy())
+}
+`} />
+<table>
+  <thead><tr><th>Grant</th><th>Names</th><th>Allows</th></tr></thead>
+  <tbody>
+    <tr><td><code>fs.read</code>, <code>fs.write</code></td><td><code>"notes/"</code>, <code>"/etc/hosts"</code></td><td>those files and what is under those folders, compared with links and <code>..</code> resolved</td></tr>
+    <tr><td><code>net.fetch</code></td><td><code>"api.example.com"</code>, <code>"*.github.com"</code>, <code>"localhost:8080"</code></td><td>fetch, http and wsConnect to those hosts; <code>*.</code> is subdomains, a port only that port</td></tr>
+    <tr><td><code>net.connect</code>, <code>net.listen</code></td><td><code>"db.internal:5432"</code>; <code>8080</code></td><td>sockets to those hosts; listening on those ports</td></tr>
+    <tr><td><code>proc</code></td><td><code>"git"</code>, <code>"/usr/bin/rg"</code></td><td>exec and command of exactly those programs</td></tr>
+    <tr><td><code>env</code></td><td><code>"HOME"</code></td><td>those variables; another reads as <code>""</code></td></tr>
+    <tr><td><code>model</code>, <code>db</code>, <code>js</code>, <code>py</code>, <code>mcp</code>, <code>mesh</code>, <code>code</code>, <code>input</code>, <code>exit</code>, <code>mic</code>, <code>speaker</code>, <code>robot</code></td><td></td><td>all of it, or nothing</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>Output, the clock, random numbers and tasks need no grant. Without a name a grant is all of it: <code>grants [fs.read, model]</code>.</li>
+  <li>Grants nest and narrow: code inside two is held to both. A task it spawns and a tool its agent calls start inside it.</li>
+  <li>An agent's own model calls are its; its grants hold the tools it calls, and the agents among them need <code>model</code>.</li>
+  <li>The check is Tin, before the host is asked, so it is the same under <code>tin run</code>, natively and under WASI. Under WASI a path through a link is refused: the preopens bound the rest.</li>
+  <li>A program whose grants name nothing carries no check at run time. <code>tin caps</code> lists every grant.</li>
+  <li>On macOS, grants on <code>fn main()</code> are held by the OS too: a native build locks itself to them as it starts, and <code>tin run</code> starts each program under them. A program it runs with <code>exec</code> then reads only the system's folders, its own install and the paths granted, writes only those granted, reaches the network and starts others only if a grant allows it.</li>
+</ul>
+<OsWall />
+
+<h2 id="teams">Teams</h2>
+<Tin program code={`
+agent Writer { model: "mock" }
+agent Boss { model: "mock", tools: [Writer] }
+
+fn main() {
+  let a = spawn Writer.fresh().ask("One short line about tin.")
+  let b = spawn Writer.fresh().ask("One short line about copper.")
+  print(await a)
+  print(await b)
+}
+`} />
+
+<h2 id="code">Code as action</h2>
+<p>With <code>code: true</code> the model writes a checked program. It calls the agent's tool fns and nothing else: a program that declares an <code>extern fn</code> of its own is refused. One question has 20 million loop passes and calls for all its programs, and agents its tool calls ask come out of its <code>tokenBudget</code>.</p>
+<Fold label="A recorded run">
+<p class="out-label">recorded with Claude</p>
+<pre class="out" tabindex="0"><code>{codeTrace}</code></pre>
+</Fold>
+
+<h2 id="voice">Voice</h2>
+<p>Runs under <code>tin run</code> and in the playground.</p>
+<Tin program code={voice} />
+
+<h3 id="voice-fields">Fields</h3>
+<Fold label="A program with every field">
+<Tin program check code={`
+/// The time at the desk.
+tool fn deskTime(): string => "9:41"
+
+voice agent FrontDesk {
+  model: "openai-realtime:gpt-realtime-2.1"
+  system: "You are the front desk. Be brief."
+  voice: "marin"
+  tools: [deskTime]
+  restartAfter: 8min
+  effort: low
+  on heard(text) => print("you:  {text}")
+  on said(text) => print("desk: {text}")
+}
+
+fn main() {
+  FrontDesk.talk(mic(), speaker())
+}
+`} />
+<EntryTable head={['Field', 'Holds']} rows={VOICE_FIELDS} />
+<EntryTable head={['Handler', 'Runs when']} rows={VOICE_EVENTS} />
+</Fold>
+
+<h3 id="voice-models">Models</h3>
+<table>
+  <thead><tr><th>Model</th><th>Needs</th></tr></thead>
+  <tbody>
+    <tr><td><code>mock</code></td><td>nothing: offline</td></tr>
+    {VOICE_PROVIDER_PREFIXES.map((p) => <tr><td><code>{p}:{voiceProviders[p].example}</code></td><td>{voiceProviders[p].key}</td></tr>)}
+  </tbody>
+</table>
+
+<h3 id="voice-call">A call</h3>
+<Fold label="A call with files">
+<p>Without the two flags, sox records and plays.</p>
+<Shown code={bare(example('agents/14-call'))} cmd="tin run 14-call.tin --mic question.wav --speaker reply.wav" out={output('agents/14-call')} />
+<p class="out-label">output from a scripted microphone and the mock</p>
+<p>A native build runs the same call with no Node (<code>mock</code> and <code>openai-realtime:</code>): it reads the files from <code>TIN_MIC</code> and <code>TIN_SPEAKER</code>, which the native <code>tin run --mic</code> and <code>--speaker</code> set.</p>
+</Fold>
+
+<h3 id="voice-session">Sessions</h3>
+<Fold label="Session calls and events">
+<pre tabindex="0"><code set:html={highlight(`A.open()                      // a Session
+A.talk(mic(), speaker())      // one whole call; returns the transcript`)} /></pre>
+<ApiTable calls={[...fns(PRELUDE, /^Session\.\w+$/), ...fns(PRELUDE, /^(mic|speaker|AudioIn\.read|AudioOut\.\w+)$/)]} />
+<pre tabindex="0"><code set:html={highlight(type(PRELUDE, 'VoiceEvent'))} /></pre>
+</Fold>
+
+<h3 id="voice-see">Pictures</h3>
+<p><code>s.see(image(png, "image/png"))</code> shows the model a picture; it answers the next thing said. A robot's camera frame: <code>image(frame.png(), "image/png")</code>.</p>
+<Tin program code={read('examples/learn/29-voice/see.tin')} />
+<p><code>openai-realtime:</code> and <code>gemini-live:</code> take pictures (PNG, JPEG, WebP; <code>openai-realtime:</code> refuses GIF); <code>bedrock-sonic:</code> refuses them. A picture is not kept for a reconnect: show the current one again. No video stream: send frames one by one.</p>
+
+<h3 id="voice-server">On a server</h3>
+<p><code>ws "/voice" = FrontDesk</code>: a client sends audio, pictures and typed words; <a href="../server/#ws-agent">an agent on a socket</a>.</p>
+
+<h3 id="voice-refused">Refused</h3>
+<Fold label="Two programs the compiler refuses">
+<Tin fails program code={read('examples/learn/29-voice/called.fails.tin')} />
+<Tin fails program code={read('examples/learn/29-voice/model.fails.tin')} />
+</Fold>
+
+</Ref>

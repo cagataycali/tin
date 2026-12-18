@@ -1,0 +1,3 @@
+server S grants [net.listen, fs.read] {
+  get "/a/*f" (req) => readFile(req.params.getOr("f", "")).or("")
+}

@@ -1,0 +1,34 @@
+// live-targets: anthropic
+// Files API files inside a question: a text document Claude reads (documentFile) and a CSV put into the code
+// execution container (containerUpload → a container_upload block). Both files are deleted afterwards.
+import "std/anthropic"
+
+agent Reader {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 300
+}
+
+agent Coder {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 3000
+  serverTools: { codeExecution: {} }
+}
+
+fn check(name: string, pass: bool, why: string) {
+  if pass { print("ok {name}") } else { print("not ok {name}: {why}") }
+}
+
+fn main() {
+  let api = anthropic.fromEnv()
+  let doc = api.upload("note.txt", "text/plain", "Tin live test. The secret word is PERIWINKLE.\n".bytes(), 0s).unwrap()
+  let a = Reader([documentFile(doc.id), text("What is the secret word in the document? Reply with just the word.")])
+  check("anthropic.files.in_message", a.contains("PERIWINKLE"), a)
+  api.deleteFile(doc.id).unwrap()
+
+  let csv = api.upload("nums.csv", "text/csv", "n\n3\n5\n7\n11\n".bytes(), 0s).unwrap()
+  let s = Coder([containerUpload(csv.id), text("With code execution, read the uploaded nums.csv and sum column n. Reply with just the sum.")])
+  check("anthropic.container_upload", s.contains("26"), s)
+  api.deleteFile(csv.id).unwrap()
+}

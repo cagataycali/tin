@@ -1,0 +1,7 @@
+error: GET "/a/:y" is declared twice
+ --> ce0f8e6f9bd1.tin:2:2
+  |
+2 |  get "/a/:y" => "b" }
+  |  ^^^^^^^^^^^
+  = note: each method and path pair has one handler
+[exit 1]

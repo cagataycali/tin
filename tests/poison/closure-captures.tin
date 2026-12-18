@@ -1,0 +1,235 @@
+// What a closure captures stays what it was when the closure was made, whatever happens to the storage it came from.
+// A closure copies its captures, and has to: a plain let or a parameter can be another name for a var's storage (through
+// a match binding, `?`, a field of either, a loop item). An optimisation that lends captures instead of copying them
+// reads freed memory in every function below. Run with freed memory poisoned.
+type Doc = { name: string, tags: string[], score: int }
+type Held = { f: (int) => string }
+
+fn apply(f: (int) => string, n: int): string => f(n)
+
+fn keep(fs: inout Held[], xs: string[]) {
+  let held = (i: int) => xs[i % xs.len]
+  // passed on: it copies
+  fs.push(Held { f: held })
+}
+
+fn lend(d: Doc): string {
+  let tag = (i: int) => d.tags[i % d.tags.len] + d.name
+  tag(0) + tag(1) + tag(5)
+}
+
+fn build(n: int): (int) => string {
+  let word = "w{n}"
+  let words = [word, word + "!"]
+  let pick = (i: int) => words[i % 2]
+  // returned: it copies (the words die with this call)
+  pick
+}
+
+fn values() {
+  var total = ""
+  for round in 0..50 {
+    let d = Doc { name: "d{round}", tags: ["a{round}", "b{round}"], score: round }
+    let m: Map<string, int> = newMap()
+    var counts = m
+    counts.set("k{round}", round)
+    let snap = counts
+    let sizes = [round, round + 1]
+    let inner = (i: int) => "x{i}{d.name}"
+    let show = (i: int) => "{inner(i)}:{sizes[i % 2]}:{snap.len}:{d.tags}"
+    total += show(0) + show(1)
+    total += lend(d)
+    var later = [round]
+    later.push(round)
+    total += "{later.len}"
+  }
+  print(total.len)
+  print(total.slice(0, 60))
+  var fs: Held[] = []
+  for k in 0..20 {
+    let xs = ["p{k}", "q{k}"]
+    keep(&fs, xs)
+    fs.push(Held { f: build(k) })
+    let direct = (i: int) => xs[i % 2] + "{k}"
+    print("{direct(1)} {apply((i) => xs[i % 2], 1)}")
+  }
+  var all = ""
+  for i, h in fs { all += h.f(i) + " " }
+  print(all)
+  // a name a match bound is copied, though the closure is only called here
+  var o: Option<string[]> = Some(["m", "n"])
+  match o {
+    Some(v) => {
+      let first = () => v[0]
+      o = None
+      print(first() + first())
+    }
+    None => {}
+  }
+  print(o)
+  // a var is not captured at all; a let copy of it is, and the var may change after
+  var changing = [1, 2]
+  let then = changing
+  let count = () => then.len
+  changing.push(3)
+  print("{count()} {changing}")
+  // called through its own name inside a block value and an interpolation
+  let base = "base".repeat(3)
+  let twice = (s: string) => s + base
+  print({ let r = twice("a")
+    r + twice("b") })
+  print("{twice("c")} {base}")
+}
+
+// a1
+fn case_a1() {
+  var o: Option<string[]> = Some(["m{1}", "n{2}"])
+  match o {
+    Some(v) => {
+      let w = v
+      let first = () => w[0]
+      o = None
+      print(first())
+    }
+    None => {}
+  }
+  print(o)
+}
+
+// a3
+fn go_a3(): Result<int, string> {
+  var r: Result<string[], string> = Ok(["a{1}", "b{2}"])
+  let y = r?
+  let f = () => "{y}"
+  r = Err("gone{3}")
+  var junk = ["j{4}", "k{5}"]
+  junk.push("l")
+  print(f())
+  Ok(junk.len)
+}
+fn case_a3() { print(go_a3()) }
+
+// b3
+type D_b3 = { tags: string[] }
+fn case_b3() {
+  var o: Option<D_b3> = Some(D_b3 { tags: ["t{1}"] })
+  match o {
+    Some(d) => {
+      let tags = d.tags
+      let f = () => "{tags}"
+      o = None
+      var junk = ["j{2}"]
+      junk.push("k")
+      print(f())
+    }
+    None => {}
+  }
+}
+
+// b4
+fn case_b4() {
+  var o: Option<string[]> = Some(["m{1}", "n{2}"])
+  match o {
+    Some(v) => {
+      let a = v
+      let b = a
+      let f = () => b.len
+      print(f())
+      o = Some(["x{3}", "y{4}", "z{5}"])
+      print(f())
+    }
+    None => {}
+  }
+}
+
+// b5
+fn case_b5() {
+  var o: Option<string> = Some("hello{1}")
+  match o {
+    Some(v) => {
+      let w = v
+      let f = () => w + "!"
+      o = Some("other{2}")
+      var s = "filler{3}"
+      s += "more"
+      print(f() + s)
+    }
+    None => {}
+  }
+}
+
+// b7
+fn case_b7() {
+  var o: Result<string[], string> = Ok(["a{1}"])
+  if o.isOk() {
+    match o {
+      Ok(v) => {
+        let first = v[0]
+        let f = () => first
+        o = Err("e{2}")
+        var junk = "j{3}" + "k{4}"
+        print(f() + junk)
+      }
+      Err(_) => {}
+    }
+  }
+}
+
+// c1
+type H_c1 = { o: Option<string[]> }
+fn g_c1(p: string[], h: inout H_c1) {
+  let f = () => "{p}"
+  h.o = None
+  var junk = ["j{1}", "k{2}"]
+  junk.push("l")
+  print(f())
+}
+fn case_c1() {
+  var h = H_c1 { o: Some(["m{1}", "n{2}"]) }
+  match h.o {
+    Some(v) => g_c1(v, &h)
+    None => {}
+  }
+  print(h.o)
+}
+
+// c6
+type Box_c6 = { items: Option<string[]> }
+fn Box_c6.clear_c6(self: inout Box_c6) { self.items = None }
+fn case_c6() {
+  var b = Box_c6 { items: Some(["x{1}"]) }
+  match b.items {
+    Some(v) => {
+      let w = v
+      let f = () => "{w}"
+      b.clear_c6()
+      var junk = ["j{2}"]
+      junk.push("k")
+      print(f())
+    }
+    None => {}
+  }
+}
+
+// g4
+type Held_g4 = { f: () => string }
+fn run_g4(f: () => string): string => f()
+fn case_g4() { var o: Option<string[]> = Some(["m{1}"])
+  match o { Some(v) => { let w = v
+      let f = () => w.len
+      o = None
+      print(f()) }
+    None => {} } }
+
+fn main() {
+  values()
+  case_a1()
+  case_a3()
+  case_b3()
+  case_b4()
+  case_b5()
+  case_b7()
+  case_c1()
+  case_c6()
+  case_g4()
+}

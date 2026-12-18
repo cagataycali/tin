@@ -1,0 +1,14 @@
+// a loop over r?.items(), and a spawned argument matched from a var it clears
+fn go(): Result<int, string> {
+  var r: Result<Json, string> = Ok(parseJson("[\"a1\",\"b2\"]")?)
+  for x in r?.items() { r = Err("e{1}")
+    var j = ["j{2}"]
+    print("{x} {j}") }
+  var o: Option<string[]> = Some(["m{1}"])
+  var ts: Task<void>[] = []
+  ts.push(spawn print(match o { Some(v) => { o = None
+          v }
+    None => [] }))
+  for t in ts { await t }
+  Ok(1) }
+fn main() { print(go()) }

@@ -1,0 +1,7 @@
+// Refused at compile time: one device's observation may not choose another device's pose (a peer's data is mesh taint).
+import "std/mesh"
+
+fn main() {
+  let o = mesh.observe("lab", "arm2").unwrap()
+  print(mesh.act("lab", "arm1", o.field("positions"), 1).isOk())
+}

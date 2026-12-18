@@ -1,0 +1,38 @@
+// Config check: a service's TOML config read into Tin types with fromToml, then checked for the mistakes that
+// cause outages (a port out of range, a timeout shorter than the retry budget, no replicas); each error names the
+// key it is about.
+
+type Database = { url: string, pool: int }
+type Http = { port: int, timeoutMs: int, retries: int, retryDelayMs: int }
+type Config = { name: string, replicas: int, http: Http, database: Database, tags: string[] }
+
+fn check(c: Config): string[] {
+  var problems: string[] = []
+  if c.http.port < 1 || c.http.port > 65535 { problems.push("http.port: {c.http.port} is not a port") }
+  if c.http.retries * c.http.retryDelayMs >= c.http.timeoutMs { problems.push("http.timeoutMs: {c.http.timeoutMs} ms is used up by {c.http.retries} retries of {c.http.retryDelayMs} ms") }
+  if c.replicas < 1 { problems.push("replicas: at least 1") }
+  if !c.database.url.startsWith("postgres://") { problems.push("database.url: expected postgres://") }
+  problems
+}
+
+fn load(name: string, text: string) {
+  let c: Result<Config, string> = fromToml(text)
+  match c {
+    Err(e) => print("{name}: does not read: {e}"),
+    Ok(c) => {
+      let p = check(c)
+      if p.isEmpty() { print("{name}: ok ({c.name}, {c.replicas} replicas, :{c.http.port})") } else {
+        print("{name}: {p.len} problem(s)")
+        for x in p { print("  {x}") }
+      }
+    },
+  }
+}
+
+fn main() {
+  let good = ["name = \"checkout\"", "replicas = 3", "tags = [\"web\", \"eu\"]", "[http]", "port = 8443", "timeoutMs = 5000", "retries = 2", "retryDelayMs = 500", "[database]", "url = \"postgres://db.internal/checkout\"", "pool = 20"]
+  load("checkout.toml", good.join("\n"))
+  let risky = ["name = \"search\"", "replicas = 0", "tags = []", "[http]", "port = 80800", "timeoutMs = 1000", "retries = 5", "retryDelayMs = 300", "[database]", "url = \"mysql://db\"", "pool = 5"]
+  load("search.toml", risky.join("\n"))
+  load("typo.toml", ["name = \"x\"", "replicas = \"two\""].join("\n"))
+}

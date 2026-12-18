@@ -1,0 +1,13 @@
+agent A
+  tools:           peek
+  can call freely: peek
+  needs approval:  nothing
+  capabilities:    model, output
+
+tools
+  peek    free     pure
+  launch  guarded  pure
+
+main
+  capabilities:    model, output
+[exit 0]

@@ -1,0 +1,15 @@
+// A parameter is a copy too. The function can't reach the caller's data.
+fn drained(r: Robot): Robot {
+  var out = r
+  out.battery = 0
+  out
+}
+
+type Robot = { name: string, battery: int }
+
+fn main() {
+  let bud = Robot { name: "Bud", battery: 90 }
+  let empty = drained(bud)
+  print(bud)        // unchanged
+  print(empty)
+}

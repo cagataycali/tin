@@ -1,0 +1,108 @@
+// Compile programs read from stdin to WebAssembly and print each module in hex (lines of up to
+// 4096 bytes), or the first error, for tests/selfhost-codegen.test.ts. The first file is the
+// standard library; same line protocol as lex-main.tin.
+
+import "./parser.tin"
+import "./check.tin"
+import "./codegen.tin"
+
+fn readFile(): Option<string> {
+  let head = input("")
+  if !head.startsWith("file ") { return None }
+  var lines: string[] = []
+  while true {
+    let l = input("")
+    if l == "." || l == "" { break }
+    lines.push(l.slice(1, l.len - 1))
+  }
+  Some(join(lines, "\n"))
+}
+
+fn dumpDiag(d: Diag): string {
+  var out = ["E {d.s} {d.e} " + jsonStr(d.msg) + (if d.inPrelude { " std" } else { "" })]
+  for n in d.notes { out.push("N " + jsonStr(n)) }
+  match d.fix {
+    Some(f) => out.push("F {f.s} {f.e} " + jsonStr(f.text) + " " + jsonStr(f.label))
+    None => {}
+  }
+  join(out, "\n")
+}
+
+fn printHex(bytes: int[]) {
+  var i = 0
+  while i < bytes.len {
+    let end = min(i + 4096, bytes.len)
+    var parts: string[] = []
+    while i < end {
+      parts.push(hex2(bytes[i]))
+      i += 1
+    }
+    print(join(parts, ""))
+  }
+}
+
+fn hasServer(decls: Decl[]): bool {
+  for d in decls {
+    match d {
+      DServer(_) => return true
+      _ => {}
+    }
+  }
+  false
+}
+
+fn main() {
+  let std = readFile().unwrap()
+  let preludeDecls = match parse(std, true) {
+    Ok(ds) => ds
+    Err(e) => {
+      print("internal: the standard library does not parse: {e.msg}")
+      return
+    }
+  }
+  // then the serve prelude (Request, Response) and the seven robot preludes (src/robot-prelude.ts), in tests/selfhost-helpers.ts LIBS order
+  var parts: Decl[][] = []
+  for what in ["serve", "robot", "robot world", "robot kin-only", "policy host", "policy none", "robot mount", "robot mount none", "robot mesh world", "robot mesh world none"] {
+    let text = readFile().unwrap()
+    match parse(text, true) {
+      Ok(ds) => parts.push(ds)
+      Err(e) => {
+        print("internal: the {what} prelude does not parse: {e.msg}")
+        return
+      }
+    }
+  }
+  let libs = Libs { serve: parts[0], robot: parts[1], worldOther: parts[2], kinOnly: parts[3], policyHost: parts[4], policyNone: parts[5], mount: parts[6], mountNone: parts[7], meshWorld: parts[8], meshWorldNone: parts[9] }
+  // options as the CLI gives them for --target wasi / --native: --data-start N, --backtrace
+  var opts = defaultGenOpts()
+  let argv = args()
+  var ai = 0
+  while ai < argv.len {
+    if argv[ai] == "--backtrace" { opts.backtrace = true }
+    if argv[ai] == "--resumable" { opts.resumable = true }
+    if argv[ai] == "--data-start" && ai + 1 < argv.len { opts.dataStart = parseInt(argv[ai + 1]).or(16) }
+    ai += 1
+  }
+  var n = 0
+  while true {
+    let src = match readFile() {
+      Some(s) => s
+      None => break
+    }
+    print("@@ {n}")
+    n += 1
+    match parse(src, false) {
+      Err(e) => print("P")
+      Ok(decls) => {
+        let all = withLibs(preludeDecls, libs, decls, src)
+        match checkProgramWide(all, src, false, opts.backtrace) {
+          Ok(ck) => {
+            let wasm = generate(ck.ir, ck.hosts, ck.metaTypes, ck.metaTools, ck.toolFns, join(ck.metaAgents, ","), metaExtra(ck), opts)
+            printHex(wasm)
+          }
+          Err(d) => print(if d.unsupported { "U " + d.msg } else { dumpDiag(d) })
+        }
+      }
+    }
+  }
+}

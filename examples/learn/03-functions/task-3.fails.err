@@ -1,0 +1,6 @@
+error: branches have different types: string and void
+ --> task-3.tin:2:3
+  |
+2 |   if score >= 90 { "A" }
+  |   ^^^^^^^^^^^^^^^^^^^^^^
+  = note: a value-giving if or match needs every branch to give the same type: convert one side (str(x), float(x)), or use the if as a statement on its own line

@@ -1,0 +1,27 @@
+---
+import LearnPage from '../../components/LearnPage.astro'
+import Learn from '../../components/Learn.astro'
+import Tasks from '../../components/diagrams/Tasks.astro'
+---
+<LearnPage slug="concurrency">
+
+<Tasks />
+
+<p><code>spawn</code> starts a task; <code>await</code> waits for it.</p>
+<Learn file="21-concurrency/spawn" />
+
+<h2 id="agents">Ask three at once</h2>
+<p><code>fresh()</code> gives each its own chat.</p>
+<Learn file="21-concurrency/agents" />
+
+<h2 id="within">A time limit</h2>
+<Learn file="21-concurrency/within" />
+
+<h2 id="stop">Stop one</h2>
+<Learn file="21-concurrency/stop" />
+
+<h2 id="where">Where it runs</h2>
+<p>This page, <code>tin run</code> and the native <code>tin</code> without Node.</p>
+<p>More: <a href="../../ref/language/#concurrency">tasks</a>.</p>
+
+</LearnPage>

@@ -1,0 +1,13 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let ws = line.words()
+  var x = 0
+  for i, w in ws {
+    let v = parseInt(w.trim()).or(0)
+    x = x ^ (i + 1) ^ v
+  }
+  print(x)
+}

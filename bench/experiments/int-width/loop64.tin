@@ -1,0 +1,9 @@
+fn main() {
+  var acc: i64 = 0
+  var i: i64 = 0
+  while i < 50000000 {
+    acc = (acc + i * 7) % 1000003
+    i += 1
+  }
+  print(acc)
+}

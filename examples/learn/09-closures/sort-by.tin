@@ -1,0 +1,14 @@
+type Player = { name: string, score: int }
+
+fn main() {
+  let players = [
+    Player { name: "Ada", score: 72 },
+    Player { name: "Bo", score: 95 },
+    Player { name: "Cy", score: 88 },
+  ]
+  // sortBy takes a function that says whether a comes before b
+  let ranked = sortBy(players, (a, b) => a.score > b.score)
+  for i, p in ranked {
+    print("{i + 1}. {p.name} {p.score}")
+  }
+}

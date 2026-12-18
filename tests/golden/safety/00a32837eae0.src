@@ -1,0 +1,9 @@
+/// Look a word up.
+tool fn lookup(q: string): string => q
+agent A {
+  model: "claude-haiku-4-5"
+  tools: [lookup]
+  serverTools: { codeExecution: {}, webFetch: {}, toolSearch: {} }
+  mcpServers: { cal: { url: "https://mcp.example.com/sse" } }
+}
+fn main() { print(A("hi")) }

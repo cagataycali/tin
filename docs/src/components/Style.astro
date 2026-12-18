@@ -1,0 +1,10 @@
+---
+// A stylesheet from public/, inlined into the page (critic B24: on a slow mobile link each render-blocking stylesheet cost
+// a round trip before first paint — 450–600 ms of LCP on /play and /ref/language). Comments and blank space are dropped.
+// The file stays in public/ too, so old links and the Markdown twins still resolve.
+import { readFileSync } from 'node:fs'
+interface Props { file: string }
+const css = readFileSync(`${process.cwd()}/public/${Astro.props.file}`, 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').replace(/\s*([{};,>])\s*/g, '$1').replace(/;}/g, '}').trim()
+---
+<style is:inline set:html={css} />

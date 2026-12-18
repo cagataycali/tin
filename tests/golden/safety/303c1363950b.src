@@ -1,0 +1,3 @@
+import js "./db.mjs" { extern fn query(sql: string): string }
+fn find(n: string): string => query("... {n}")
+server Api grants [net.listen, js] { get "/q" (req) => find(req.headers.getOr("x", "")) }

@@ -1,0 +1,80 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "8db0191e478aa7ed",
+   "agent": "Triager",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "This is clearly a bug - the application crashes (throws a TypeError) when trying to access the checkout with an empty cart, which is a basic use case that should be handled gracefully."
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_yTWogCJvo79FCUPT7ixRxM",
+      "name": "answer",
+      "input": {
+       "label": "Bug",
+       "why": "Application crashes with TypeError when accessing cart page while empty, which is a basic feature that should handle this case gracefully."
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 676,
+    "outputTokens": 129,
+    "stopReason": "tool_use",
+    "usage": {
+     "inputTokens": 676,
+     "outputTokens": 129,
+     "serverToolUsage": {},
+     "totalTokens": 805
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  },
+  {
+   "key": "da28479d0cb11c3d",
+   "agent": "Triager",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "This is a feature request - the user is asking to add Apple Pay as a new payment method to the application."
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_6hAwEDtSOPm5ZLjxDpNmim",
+      "name": "answer",
+      "input": {
+       "label": "Feature",
+       "why": "Request to add Apple Pay payment method, which is a new functionality not currently in the system."
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 830,
+    "outputTokens": 109,
+    "stopReason": "tool_use",
+    "usage": {
+     "inputTokens": 830,
+     "outputTokens": 109,
+     "serverToolUsage": {},
+     "totalTokens": 939
+    },
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [
+  "{\"http\":1,\"status\":200,\"headers\":\"content-type: text/plain\\n\",\"body\":\"W3sibnVtYmVyIjo0MSwidGl0bGUiOiJDaGVja291dCBjcmFzaGVzIG9uIGVtcHR5IGNhcnQiLCJib2R5IjoiU3RlcHM6IG9wZW4gL2NhcnQgd2l0aCBub3RoaW5nIGluIGl0LiBUeXBlRXJyb3IuIiwibGFiZWxzIjpbXX0seyJudW1iZXIiOjQyLCJ0aXRsZSI6IkFkZCBBcHBsZSBQYXkiLCJib2R5IjpudWxsLCJsYWJlbHMiOltdfV0=\"}",
+  "{\"http\":1,\"status\":200,\"headers\":\"content-type: text/plain\\n\",\"body\":\"W3sibmFtZSI6ImJ1ZyJ9XQ==\"}",
+  "{\"http\":1,\"status\":200,\"headers\":\"content-type: text/plain\\n\",\"body\":\"W3sibmFtZSI6ImVuaGFuY2VtZW50In1d\"}"
+ ],
+ "input": [],
+ "random": []
+}

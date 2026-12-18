@@ -1,0 +1,14 @@
+import "../../compiler/dotenv.tin"
+
+// tinc's .env parser on the cases in args()[0] (separated by \x1e): per case its pairs as KEY<TAB>value (\n, \r shown
+// escaped) or ERR message, then --- (tests/dotenv.test.ts compares src/dotenv.ts)
+fn main() {
+  let text = readFile(args()[0]).unwrap()
+  for c in text.split("\u{1E}") {
+    match parseDotenv(c, ".env") {
+      Ok(pairs) => for kv in pairs { print("{kv.0}\t{kv.1.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")}") }
+      Err(why) => print("ERR {why}")
+    }
+    print("---")
+  }
+}

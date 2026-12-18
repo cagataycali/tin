@@ -1,0 +1,35 @@
+// Buy a joke with x402. Quoting is free; paying asks you first (x402.pay is guarded), showing the price, who is paid,
+// the network and the URL. The key is read from the environment, never written in the program.
+//
+//   TIN_WALLET_KEY=0x... tin run examples/x402/buy.tin                 (asks y/N in a terminal)
+//   TIN_WALLET_KEY=0x... TIN_APPROVE=x402.pay tin run examples/x402/buy.tin
+
+import "std/x402"
+
+fn main() {
+  let url = if args().len > 0 { args()[0] } else { "http://127.0.0.1:8402/joke" }
+  let w = match x402.wallet(env("TIN_WALLET_KEY")) {
+    Ok(w) => w,
+    Err(e) => {
+      print("no wallet: {e}")
+      return
+    }
+  }
+  print(w)
+  let offer = match w.quote(url, x402.usd(0.01)) {
+    Ok(o) => o,
+    Err(e) => {
+      print("no offer: {e}")
+      return
+    }
+  }
+  print("offer: {offer}")
+  match approve x402.pay(w, offer) {
+    Ok(Ok(paid)) => {
+      print(paid.body)
+      print("paid {offer.price} in {paid.receipt.transaction} on {paid.receipt.network}")
+    }
+    Ok(Err(why)) => print("not paid: {why}")
+    Err(_) => print("not approved: nothing was paid")
+  }
+}

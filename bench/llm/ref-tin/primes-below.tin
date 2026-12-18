@@ -1,0 +1,27 @@
+fn main() {
+  let raw = str(readLine())
+  var n = 0
+  for c in raw.chars() {
+    if c.isDigit() {
+      n = n * 10 + (int(c) - int('0'))
+    }
+  }
+  var sieve: bool[] = []
+  for i in 0..n {
+    sieve.push(true)
+  }
+  var count = 0
+  for i in 2..n {
+    if sieve[i] {
+      count += 1
+      if i <= n / i {
+        var j = i * i
+        while j < n {
+          sieve[j] = false
+          j += i
+        }
+      }
+    }
+  }
+  print(count)
+}

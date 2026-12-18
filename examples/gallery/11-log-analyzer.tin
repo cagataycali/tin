@@ -1,0 +1,47 @@
+// Log analyzer: parse web server access logs with std/regex (linear-time matching, so a hostile line cannot hang
+// it), then report requests per status class, the slowest paths, and the clients that drew the most 5xx errors.
+import "std/regex"
+
+// The log lines (a real run reads them: readFile("access.log")?.split("\n")).
+fn logs(): string[] => [
+  r#"203.0.113.7 - - [20/Nov/2026:09:01:12 +0000] "GET /api/items HTTP/1.1" 200 512 0.031"#,
+  r#"203.0.113.7 - - [20/Nov/2026:09:01:13 +0000] "GET /api/items/9 HTTP/1.1" 404 61 0.004"#,
+  r#"198.51.100.4 - - [20/Nov/2026:09:01:15 +0000] "POST /api/orders HTTP/1.1" 502 0 2.410"#,
+  r#"198.51.100.4 - - [20/Nov/2026:09:01:19 +0000] "POST /api/orders HTTP/1.1" 201 230 0.880"#,
+  r#"192.0.2.33 - - [20/Nov/2026:09:02:01 +0000] "GET /health HTTP/1.1" 200 2 0.001"#,
+  r#"198.51.100.4 - - [20/Nov/2026:09:02:07 +0000] "POST /api/orders HTTP/1.1" 503 0 3.002"#,
+  r#"this line is not a log line"#,
+  r#"192.0.2.33 - - [20/Nov/2026:09:02:30 +0000] "GET /api/items HTTP/1.1" 200 498 0.027"#,
+]
+
+type Hit = { ip: string, method: string, path: string, status: int, seconds: float }
+
+// A Hit from a match of the pattern below, or None when a field does not parse.
+fn hit(ip: Option<string>, method: Option<string>, path: Option<string>, status: Option<string>, secs: Option<string>): Option<Hit> {
+  Some(Hit { ip: ip?, method: method?, path: path?, status: parseInt(status?)?, seconds: parseFloat(secs?)? })
+}
+
+fn main() {
+  let re = regex.compile(r#"^(?<ip>\S+) \S+ \S+ \[[^\]]+\] "(?<method>[A-Z]+) (?<path>\S+) [^"]*" (?<status>\d{3}) \d+ (?<secs>[\d.]+)$"#).unwrap()
+  var hits: Hit[] = []
+  var bad = 0
+  for line in logs() {
+    let h = match re.find(line) {
+      Some(m) => hit(m.group("ip"), m.group("method"), m.group("path"), m.group("status"), m.group("secs")),
+      None => None,
+    }
+    match h {
+      Some(h) => hits.push(h),
+      None => bad += 1,
+    }
+  }
+  print("{hits.len} requests, {bad} unreadable lines")
+  var classes: Map<string, int> = newMap()
+  for h in hits { classes.set("{h.status / 100}xx", classes.get("{h.status / 100}xx").or(0) + 1) }
+  for k, n in classes { print("  {k}: {n}") }
+  print("slowest:")
+  for h in hits.sortBy((a, b) => a.seconds > b.seconds).slice(0, 3) { print("  {h.seconds:>6}s {h.method} {h.path} ({h.status})") }
+  var errors: Map<string, int> = newMap()
+  for h in hits.filter(h => h.status >= 500) { errors.set(h.ip, errors.get(h.ip).or(0) + 1) }
+  for ip, n in errors { print("5xx from {ip}: {n}") }
+}

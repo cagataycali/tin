@@ -1,0 +1,87 @@
+// Translations: a catalog of messages per locale, with fallback ("pt-BR" → "pt" → the default), {name}
+// placeholders, and plural forms picked by CLDR rules for common languages. Catalogs are JSON objects:
+//   {"en": {"hi": "Hello, {name}!", "files": {"one": "{count} file", "other": "{count} files"}}, "tr": {...}}
+// Pure.
+
+/// Messages by locale.
+type Catalog = { messages: Json, fallback: string }
+
+/// A catalog from JSON (as above), falling back to locale `fallback` for any key a locale lacks.
+fn catalog(messages: Json, fallback: string): Catalog => Catalog { messages: messages, fallback: fallback }
+
+/// Parse a JSON catalog text.
+fn load(text: string, fallback: string): Result<Catalog, string> => Ok(catalog(parseJson(text)?, fallback))
+
+/// The locales to try, most specific first: "pt-BR" → ["pt-BR", "pt", fallback].
+fn chain(c: Catalog, locale: string): string[] {
+  var out = [locale]
+  let dash = locale.indexOf("-")
+  if dash > 0 { out.push(locale.slice(0, dash)) }
+  if !out.contains(c.fallback) { out.push(c.fallback) }
+  out
+}
+
+fn find(c: Catalog, locale: string, key: string): Option<Json> {
+  for l in chain(c, locale) {
+    if c.messages.has(l) && c.messages.field(l).has(key) { return Some(c.messages.field(l).field(key)) }
+  }
+  None
+}
+
+/// Fill {name} placeholders from `args`; an unknown placeholder stays as it is.
+fn fill(text: string, args: (string, string)[]): string {
+  var s = text
+  for kv in args { s = s.replace("\{" + kv.0 + "\}", kv.1) }
+  s
+}
+
+/// The CLDR plural category of `n` in a language: "zero", "one", "two", "few", "many" or "other" (integers).
+fn category(lang: string, n: int): string {
+  let l = lang.split("-")[0]
+  let m10 = n % 10
+  let m100 = n % 100
+  if l == "ja" || l == "zh" || l == "ko" { "other" }
+  else if l == "fr" || l == "pt" { if n == 0 || n == 1 { "one" } else { "other" } }
+  else if l == "ru" || l == "uk" {
+    if m10 == 1 && m100 != 11 { "one" } else if m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) { "few" } else { "many" }
+  } else if l == "pl" {
+    if n == 1 { "one" } else if m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) { "few" } else { "many" }
+  } else if l == "ar" {
+    if n == 0 { "zero" } else if n == 1 { "one" } else if n == 2 { "two" } else if m100 >= 3 && m100 <= 10 { "few" } else if m100 >= 11 { "many" } else { "other" }
+  } else { if n == 1 { "one" } else { "other" } }
+}
+
+/// The message for `key` in `locale` with placeholders filled; the key itself when no locale has it.
+fn t(c: Catalog, locale: string, key: string, args: (string, string)[]): string => match find(c, locale, key) {
+  Some(Str(s)) => fill(s, args)
+  _ => key
+}
+
+/// A plural message: picks the form for `count` (falling back to "other") and fills {count} and `args`.
+fn plural(c: Catalog, locale: string, key: string, count: int, args: (string, string)[]): string => match find(c, locale, key) {
+  Some(forms) => {
+    let cat = category(locale, count)
+    let form = if forms.has(cat) { forms.field(cat) } else { forms.field("other") }
+    match form.asStr() { Some(s) => fill(s, [("count", "{count}")].concat(args)), None => key }
+  }
+  None => key
+}
+
+fn cat(): Catalog => load("\{\"en\":\{\"hi\":\"Hello, \{name\}!\",\"files\":\{\"one\":\"\{count\} file\",\"other\":\"\{count\} files\"\},\"bye\":\"Bye\"\},\"pt\":\{\"hi\":\"Olá, \{name\}!\"\},\"ru\":\{\"files\":\{\"one\":\"\{count\} файл\",\"few\":\"\{count\} файла\",\"many\":\"\{count\} файлов\"\}\}\}", "en").unwrap()
+
+test "lookup with fallback" {
+  assertEq(t(cat(), "pt-BR", "hi", [("name", "Ada")]), "Olá, Ada!")
+  assertEq(t(cat(), "pt-BR", "bye", []), "Bye")
+  assertEq(t(cat(), "de", "nope", []), "nope")
+}
+
+test "plurals" {
+  assertEq(plural(cat(), "en", "files", 1, []), "1 file")
+  assertEq(plural(cat(), "en", "files", 0, []), "0 files")
+  assertEq(plural(cat(), "ru", "files", 21, []), "21 файл")
+  assertEq(plural(cat(), "ru", "files", 3, []), "3 файла")
+  assertEq(plural(cat(), "ru", "files", 12, []), "12 файлов")
+  assertEq(category("ar", 2), "two")
+  assertEq(category("ja", 1), "other")
+  assertEq(category("fr", 0), "one")
+}

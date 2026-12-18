@@ -1,0 +1,6 @@
+import js "./m.mjs"
+extern fn run(cmd: string): string
+fn main() {
+  let x = run("a")
+  print(run(x))
+}

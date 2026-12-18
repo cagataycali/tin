@@ -1,0 +1,47 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "8e226b2efb1b1b86",
+   "agent": "Hello",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Hello! \n\nLet me calculate 3 times 4 for you."
+     },
+     {
+      "type": "tool_use",
+      "id": "tooluse_d5Ix7OTGAusSUYYsEnPZaW",
+      "name": "multiply",
+      "input": {
+       "a": 3,
+       "b": 4
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 609,
+    "outputTokens": 86
+   }
+  },
+  {
+   "key": "ca967846583e6638",
+   "agent": "Hello",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "3 times 4 equals 12."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 708,
+    "outputTokens": 13
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

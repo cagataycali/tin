@@ -1,0 +1,5 @@
+fn main() {
+  let line = readLine().or("").trim()
+  let words = line.split(" ")
+  print(words.reverse().join(" "))
+}

@@ -1,0 +1,13 @@
+fn helper(n: int): int {
+  if n == 3 { panic("boom at {n}") }
+  return n
+}
+fn rec(n: int): int {
+  if n == 0 { return helper(3) }
+  let x = helper(n)
+  return rec(n - 1) + x
+}
+fn main() {
+  print("start")
+  print("{rec(5)}")
+}

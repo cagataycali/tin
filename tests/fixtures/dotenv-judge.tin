@@ -1,0 +1,22 @@
+import "../../compiler/dotenv.tin"
+
+// tinc's rules for what a project's .env may set, on the cases in args()[0] (separated by \x1e); the other arguments
+// are the names kept by `tin secrets set --local`. Per case: the line dotenvLine writes, then the pairs taken, then
+// --- (tests/dotenv-trust.test.ts compares src/dotenv.ts)
+fn main() {
+  let text = readFile(args()[0]).unwrap()
+  let stored = args().slice(1, args().len)
+  for c in text.split("\u{1E}") {
+    match parseDotenv(c, ".env") {
+      Ok(pairs) => {
+        var found: DotenvEntry[] = []
+        for kv in pairs { if env(kv.0) == "" { found.push(DotenvEntry { key: kv.0, value: kv.1, file: ".env" }) } }
+        let r = judgeDotenv(found, [".env"], stored)
+        print(dotenvLine(r).trimEnd())
+        for kv in r.pairs { print("{kv.0}={kv.1}") }
+      }
+      Err(why) => print("ERR {why}")
+    }
+    print("---")
+  }
+}

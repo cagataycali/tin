@@ -1,0 +1,14 @@
+type Point = { x: int, y: int }
+
+fn largest<T>(xs: T[]): Option<T> {
+  if xs.len == 0 { return None }
+  var best = xs[0]
+  for x in xs {
+    if x > best { best = x }
+  }
+  Some(best)
+}
+
+fn main() {
+  print(largest([Point { x: 1, y: 2 }, Point { x: 3, y: 0 }]))
+}

@@ -1,0 +1,11 @@
+// a let from ? on a var Result, the var reassigned before the use
+fn go(): Result<int, string> {
+  var r: Result<string[], string> = Ok(["a{1}", "b{2}"])
+  let y = r?
+  r = Err("gone{3}")
+  var junk = ["j{4}", "k{5}"]
+  junk.push("l")
+  print(y)
+  Ok(junk.len)
+}
+fn main() { print(go()) }

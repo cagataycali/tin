@@ -1,0 +1,6 @@
+agent A { model: "mock" }
+fn main() {
+  let r = A("x")
+  print(exec("echo", ["fixed"]).isOk())
+  print(r)
+}

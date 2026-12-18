@@ -1,0 +1,29 @@
+// Mandelbrot set: floating-point arithmetic in nested loops.
+fn escape(cr: float, ci: float, limit: int): int {
+  var zr = 0.0
+  var zi = 0.0
+  var i = 0
+  while i < limit && zr * zr + zi * zi <= 4.0 {
+    let next = zr * zr - zi * zi + cr
+    zi = 2.0 * zr * zi + ci
+    zr = next
+    i += 1
+  }
+  i
+}
+
+fn main() {
+  let size = 800
+  var total = 0
+  var inside = 0
+  for row in 0..size {
+    for col in 0..size {
+      let x = float(col) / float(size) * 3.0 - 2.0
+      let y = float(row) / float(size) * 3.0 - 1.5
+      let n = escape(x, y, 200)
+      total += n
+      if n == 200 { inside += 1 }
+    }
+  }
+  print("{size}x{size}: {inside} points inside, {total} iterations")
+}

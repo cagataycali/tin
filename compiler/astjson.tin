@@ -1,0 +1,463 @@
+// The AST as JSON, the same document tests/selfhost-parser.test.ts makes from the TS parser's
+// AST: the same keys (sorted), absent optional fields left out, spans as [start, end] in bytes,
+// floats printed as `tin run` prints them, integers exact.
+
+import "./ast.tin"
+import "./text.tin"
+
+type J =
+  | JNull
+  | JBool(bool)
+/// a number, already as JSON text
+  | JNum(string)
+  | JStr(string)
+  | JArr(J[])
+  | JObj(JField[])
+
+type JField = { key: string, val: J }
+
+fn jf(key: string, val: J): JField => JField { key, val }
+
+fn jsonText(j: J): string {
+  match j {
+    JNull => "null"
+    JBool(b) => if b { "true" } else { "false" }
+    JNum(n) => n
+    JStr(s) => jsonStr(s)
+    JArr(xs) => {
+      var parts: string[] = []
+      for x in xs { parts.push(jsonText(x)) }
+      "[" + join(parts, ",") + "]"
+    }
+    JObj(fs) => {
+      let sorted = sortBy(fs, (a: JField, b: JField) => a.key < b.key)
+      var parts: string[] = []
+      for f in sorted { parts.push(jsonStr(f.key) + ":" + jsonText(f.val)) }
+      "\{" + join(parts, ",") + "}"
+    }
+  }
+}
+
+fn jspan(s: Span): J => JArr([JNum("{s.s}"), JNum("{s.e}")])
+fn jint(n: int): J => JNum("{n}")
+fn jfloat(x: float): J => JNum("{x}")
+fn jstrs(xs: string[]): J {
+  var out: J[] = []
+  for x in xs { out.push(JStr(x)) }
+  JArr(out)
+}
+
+fn kobj(k: string, fs: JField[]): J {
+  var all = [jf("k", JStr(k))]
+  for f in fs { all.push(f) }
+  JObj(all)
+}
+
+fn optDoc(fs: inout JField[], doc: Option<string>) {
+  match doc {
+    Some(d) => fs.push(jf("doc", JStr(d)))
+    None => {}
+  }
+}
+
+fn optExpr(fs: inout JField[], key: string, e: Option<Expr>) {
+  match e {
+    Some(x) => fs.push(jf(key, jExpr(x)))
+    None => {}
+  }
+}
+
+fn optType(fs: inout JField[], key: string, t: Option<TypeExpr>) {
+  match t {
+    Some(x) => fs.push(jf(key, jType(x)))
+    None => {}
+  }
+}
+
+fn jTypes(ts: TypeExpr[]): J {
+  var out: J[] = []
+  for t in ts { out.push(jType(t)) }
+  JArr(out)
+}
+
+fn jType(t: TypeExpr): J => match t {
+  TName { name, args, span } => kobj("name", [jf("name", JStr(name)), jf("args", jTypes(args)), jf("span", jspan(span))])
+  TArray { elem, span } => kobj("array", [jf("elem", jType(elem)), jf("span", jspan(span))])
+  TFn { params, ret, span } => kobj("fn", [jf("params", jTypes(params)), jf("ret", jType(ret)), jf("span", jspan(span))])
+}
+
+fn jPat(p: Pattern): J => match p {
+  PWild(span) => kobj("wild", [jf("span", jspan(span))])
+  PBind { name, span } => kobj("bind", [jf("name", JStr(name)), jf("span", jspan(span))])
+  PInt { v, span } => kobj("int", [jf("v", JNum(v)), jf("text", JStr(v)), jf("span", jspan(span))])
+  PStr { v, span } => kobj("str", [jf("v", JStr(v)), jf("span", jspan(span))])
+  PBool { v, span } => kobj("bool", [jf("v", JBool(v)), jf("span", jspan(span))])
+  PChar { v, span } => kobj("char", [jf("v", jint(v)), jf("span", jspan(span))])
+  PVariant { name, positional, args, span } => {
+    var as: J[] = []
+    for a in args { as.push(JObj([jf("field", JStr(a.field)), jf("pat", jPat(a.pat)), jf("span", jspan(a.span))])) }
+    kobj("variant", [jf("name", JStr(name)), jf("positional", JBool(positional)), jf("args", JArr(as)), jf("span", jspan(span))])
+  }
+  PTuple { items, span } => {
+    var is: J[] = []
+    for i in items { is.push(jPat(i)) }
+    kobj("tuple", [jf("items", JArr(is)), jf("span", jspan(span))])
+  }
+}
+
+fn jExprs(es: Expr[]): J {
+  var out: J[] = []
+  for e in es { out.push(jExpr(e)) }
+  JArr(out)
+}
+
+fn jSpec(sp: FormatSpec): J {
+  var fs = [jf("fill", JStr(sp.fill)), jf("zero", JBool(sp.zero)), jf("span", jspan(sp.span))]
+  if sp.align != "" { fs.push(jf("align", JStr(sp.align))) }
+  if sp.width != "" { fs.push(jf("width", JNum(sp.width))) }
+  if sp.precision != "" { fs.push(jf("precision", JNum(sp.precision))) }
+  if sp.ty != "" { fs.push(jf("type", JStr(sp.ty))) }
+  JObj(fs)
+}
+
+fn jNameSpans(xs: NameSpan[]): J {
+  var out: J[] = []
+  for x in xs { out.push(JObj([jf("name", JStr(x.name)), jf("span", jspan(x.span))])) }
+  JArr(out)
+}
+
+fn jOpts(xs: AgentOpt[]): J {
+  var out: J[] = []
+  for x in xs {
+    let v = match x.value {
+      OptExpr(e) => kobj("expr", [jf("e", jExpr(e))]),
+      OptObject(o) => kobj("obj", [jf("entries", jOpts(o.entries)), jf("span", jspan(o.span))]),
+    }
+    out.push(JObj([jf("key", JStr(x.key)), jf("span", jspan(x.span)), jf("value", v)]))
+  }
+  JArr(out)
+}
+
+fn jAgentBody(b: AgentBody): J {
+  var fs: JField[] = []
+  optExpr(&fs, "model", b.model)
+  optExpr(&fs, "system", b.system)
+  optExpr(&fs, "maxTurns", b.maxTurns)
+  optExpr(&fs, "tokenBudget", b.tokenBudget)
+  match b.budgetKey {
+    Some(s) => fs.push(jf("budgetKey", jspan(s)))
+    None => {}
+  }
+  optExpr(&fs, "code", b.code)
+  optExpr(&fs, "voice", b.voice)
+  optExpr(&fs, "restartAfter", b.restartAfter)
+  fs.push(jf("tools", jNameSpans(b.tools)))
+  var hs: J[] = []
+  for h in b.handlers {
+    hs.push(JObj([jf("event", JStr(h.event)), jf("params", jNameSpans(h.params)), jf("body", jExpr(h.body)), jf("span", jspan(h.span))]))
+  }
+  fs.push(jf("handlers", JArr(hs)))
+  if b.opts.len > 0 { fs.push(jf("opts", jOpts(b.opts))) }
+  fs.push(jf("span", jspan(b.span)))
+  JObj(fs)
+}
+
+fn jExpr(e: Expr): J {
+  match e {
+    EInt { v, text, span } => {
+      var fs = [jf("v", JNum(v)), jf("span", jspan(span))]
+      if text != "" { fs.push(jf("text", JStr(text))) }
+      kobj("int", fs)
+    }
+    EFloat { v, span } => kobj("float", [jf("v", jfloat(v)), jf("span", jspan(span))])
+    EDuration { ms, span } => kobj("duration", [jf("ms", jfloat(ms)), jf("span", jspan(span))])
+    EFrequency { hz, span } => kobj("frequency", [jf("hz", jfloat(hz)), jf("span", jspan(span))])
+    EAngle { rad, span } => kobj("angle", [jf("rad", jfloat(rad)), jf("span", jspan(span))])
+    EBool { v, span } => kobj("bool", [jf("v", JBool(v)), jf("span", jspan(span))])
+    EChar { v, span } => kobj("char", [jf("v", jint(v)), jf("span", jspan(span))])
+    EStr { parts, specs, hasSpecs, span } => {
+      var ps: J[] = []
+      for p in parts {
+        match p {
+          StrLit(s) => ps.push(JStr(s))
+          StrHole(x) => ps.push(jExpr(x))
+        }
+      }
+      var fs = [jf("parts", JArr(ps)), jf("span", jspan(span))]
+      if hasSpecs {
+        var ss: J[] = []
+        for sp in specs {
+          match sp {
+            Some(x) => ss.push(jSpec(x))
+            None => ss.push(JNull)
+          }
+        }
+        fs.push(jf("specs", JArr(ss)))
+      }
+      kobj("str", fs)
+    }
+    EIdent { name, span } => kobj("ident", [jf("name", JStr(name)), jf("span", jspan(span))])
+    EUnary { op, e, span } => kobj("unary", [jf("op", JStr(op)), jf("e", jExpr(e)), jf("span", jspan(span))])
+    ERef { e, span } => kobj("ref", [jf("e", jExpr(e)), jf("span", jspan(span))])
+    ELabeled { name, value, span } => kobj("labeled", [jf("name", JStr(name)), jf("value", jExpr(value)), jf("span", jspan(span))])
+    EBinary { op, l, r, span } => kobj("binary", [jf("op", JStr(op)), jf("l", jExpr(l)), jf("r", jExpr(r)), jf("span", jspan(span))])
+    ECall { callee, args, span } => kobj("call", [jf("callee", jExpr(callee)), jf("args", jExprs(args)), jf("span", jspan(span))])
+    EField { obj, name, span } => kobj("field", [jf("obj", jExpr(obj)), jf("name", JStr(name)), jf("span", jspan(span))])
+    EIndex { obj, idx, span } => kobj("index", [jf("obj", jExpr(obj)), jf("idx", jExpr(idx)), jf("span", jspan(span))])
+    EStructLit { name, fields, span } => {
+      var fs: J[] = []
+      for f in fields { fs.push(JObj([jf("name", JStr(f.name)), jf("value", jExpr(f.value)), jf("span", jspan(f.span))])) }
+      kobj("structLit", [jf("name", JStr(name)), jf("fields", JArr(fs)), jf("span", jspan(span))])
+    }
+    EArray { items, span } => kobj("array", [jf("items", jExprs(items)), jf("span", jspan(span))])
+    ETuple { items, span } => kobj("tuple", [jf("items", jExprs(items)), jf("span", jspan(span))])
+    EIf { cond, then, els, span } => {
+      var fs = [jf("cond", jExpr(cond)), jf("then", jExpr(then)), jf("span", jspan(span))]
+      optExpr(&fs, "else", els)
+      kobj("if", fs)
+    }
+    EMatch { subject, arms, span } => {
+      var as: J[] = []
+      for a in arms {
+        var fs = [jf("pat", jPat(a.pat)), jf("body", jExpr(a.body))]
+        optExpr(&fs, "guard", a.guard)
+        as.push(JObj(fs))
+      }
+      kobj("match", [jf("subject", jExpr(subject)), jf("arms", JArr(as)), jf("span", jspan(span))])
+    }
+    EBlock { stmts, span } => {
+      var ss: J[] = []
+      for s in stmts { ss.push(jStmt(s)) }
+      kobj("block", [jf("stmts", JArr(ss)), jf("span", jspan(span))])
+    }
+    ELambda { params, body, span } => {
+      var ps: J[] = []
+      for p in params {
+        var fs = [jf("name", JStr(p.name)), jf("span", jspan(p.span))]
+        optType(&fs, "type", p.ty)
+        ps.push(JObj(fs))
+      }
+      kobj("lambda", [jf("params", JArr(ps)), jf("body", jExpr(body)), jf("span", jspan(span))])
+    }
+    EReturn { value, span } => {
+      var fs = [jf("span", jspan(span))]
+      optExpr(&fs, "value", value)
+      kobj("return", fs)
+    }
+    EBreak(span) => kobj("break", [jf("span", jspan(span))])
+    EContinue(span) => kobj("continue", [jf("span", jspan(span))])
+    ESpawn { call, span } => kobj("spawn", [jf("call", jExpr(call)), jf("span", jspan(span))])
+    EAwait { e, span } => kobj("await", [jf("e", jExpr(e)), jf("span", jspan(span))])
+    ETry { e, span } => kobj("try", [jf("e", jExpr(e)), jf("span", jspan(span))])
+    EApprove { call, span } => kobj("approve", [jf("call", jExpr(call)), jf("span", jspan(span))])
+    EAssign { target, value, span } => kobj("assign", [jf("target", jExpr(target)), jf("value", jExpr(value)), jf("span", jspan(span))])
+    EWhile { cond, body, span } => kobj("while", [jf("cond", jExpr(cond)), jf("body", jExpr(body)), jf("span", jspan(span))])
+    EFor { name, index, iter, end, body, span } => {
+      var fs = [jf("name", JStr(name)), jf("iter", jExpr(iter)), jf("body", jExpr(body)), jf("span", jspan(span))]
+      match index {
+        Some(i) => fs.push(jf("index", JStr(i)))
+        None => {}
+      }
+      optExpr(&fs, "end", end)
+      kobj("for", fs)
+    }
+    EAgent { body, span } => kobj("agent", [jf("body", jAgentBody(body)), jf("span", jspan(span))])
+  }
+}
+
+fn jStmt(s: Stmt): J => match s {
+  SLet { name, mutable, ty, value, span, names } => {
+    var fs = [jf("name", JStr(name)), jf("mutable", JBool(mutable)), jf("value", jExpr(value)), jf("span", jspan(span))]
+    optType(&fs, "type", ty)
+    match names {
+      Some(ns) => fs.push(jf("names", jstrs(ns)))
+      None => {}
+    }
+    kobj("let", fs)
+  }
+  SExpr { e, span } => kobj("expr", [jf("e", jExpr(e)), jf("span", jspan(span))])
+}
+
+fn jParams(ps: Param[]): J {
+  var out: J[] = []
+  for p in ps {
+    var fs = [jf("name", JStr(p.name)), jf("type", jType(p.ty)), jf("inout", JBool(p.inout)), jf("span", jspan(p.span))]
+    optDoc(&fs, p.doc)
+    match p.default {
+      Some(d) => fs.push(jf("default", jExpr(d)))
+      None => {}
+    }
+    out.push(JObj(fs))
+  }
+  JArr(out)
+}
+
+fn jFields(xs: FieldDecl[]): J {
+  var out: J[] = []
+  for f in xs {
+    var fs = [jf("name", JStr(f.name)), jf("type", jType(f.ty)), jf("span", jspan(f.span))]
+    optDoc(&fs, f.doc)
+    out.push(JObj(fs))
+  }
+  JArr(out)
+}
+
+/// One item of grants [...] (src/ast.ts Grant): arg only when a port was written, args only when strings were.
+fn jGrant(g: Grant): J {
+  var gf = [jf("name", JStr(g.name)), jf("span", jspan(g.span))]
+  if g.arg != "" { gf.push(jf("arg", JNum(g.arg))) }
+  if g.args.len > 0 {
+    var xs: J[] = []
+    for a in g.args { xs.push(JObj([jf("v", JStr(a.v)), jf("span", jspan(a.span))])) }
+    gf.push(jf("args", JArr(xs)))
+  }
+  JObj(gf)
+}
+
+fn jGrantsClause(c: GrantsClause): J {
+  var items: J[] = []
+  for g in c.items { items.push(jGrant(g)) }
+  JObj([jf("items", JArr(items)), jf("span", jspan(c.span))])
+}
+
+fn jFn(f: FnDecl): J {
+  var fs = [
+    jf("name", JStr(f.name)),
+    jf("typeParams", jstrs(f.typeParams)),
+    jf("params", jParams(f.params)),
+    jf("body", jExpr(f.body)),
+    jf("arrow", JBool(f.arrow)),
+    jf("tool", JBool(f.tool)),
+    jf("guarded", JBool(f.guarded)),
+    jf("prelude", JBool(f.prelude)),
+    jf("span", jspan(f.span)),
+  ]
+  match f.bounds {
+    Some(bl) => {
+      var bs: JField[] = []
+      for b in bl { bs.push(jf(b.param, jNameSpans(b.bounds))) }
+      fs.push(jf("bounds", JObj(bs)))
+    }
+    None => {}
+  }
+  if !f.isRoute { fs.push(jf("extern", JBool(f.extern))) }
+  match f.grants {
+    Some(g) => fs.push(jf("grants", jGrantsClause(g)))
+    None => {}
+  }
+  optType(&fs, "ret", f.ret)
+  optDoc(&fs, f.doc)
+  match f.module {
+    Some(m) => fs.push(jf("module", JStr(m)))
+    None => {}
+  }
+  kobj("fn", fs)
+}
+
+fn jDecl(d: Decl): J {
+  match d {
+    DFn(f) => jFn(f)
+    DType(t) => {
+      let def = match t.def {
+        DefStruct(fields) => kobj("struct", [jf("fields", jFields(fields))])
+        DefEnum(vs) => {
+          var out: J[] = []
+          for v in vs { out.push(JObj([jf("name", JStr(v.name)), jf("positional", JBool(v.positional)), jf("fields", jFields(v.fields)), jf("span", jspan(v.span))])) }
+          kobj("enum", [jf("variants", JArr(out))])
+        }
+      }
+      var fs = [jf("name", JStr(t.name)), jf("typeParams", jstrs(t.typeParams)), jf("def", def), jf("prelude", JBool(t.prelude)), jf("span", jspan(t.span))]
+      optDoc(&fs, t.doc)
+      if t.resource { fs.push(jf("resource", JBool(true))) }
+      kobj("type", fs)
+    }
+    DConst { name, ty, value, prelude, span } => {
+      var fs = [jf("name", JStr(name))]
+      optType(&fs, "type", ty)
+      fs.push(jf("value", jExpr(value)))
+      fs.push(jf("prelude", JBool(prelude)))
+      fs.push(jf("span", jspan(span)))
+      kobj("const", fs)
+    }
+    DAgent { name, body, voice, grants, doc, prelude, span } => {
+      var fs = [jf("name", JStr(name)), jf("body", jAgentBody(body)), jf("prelude", JBool(prelude)), jf("span", jspan(span))]
+      optDoc(&fs, doc)
+      if voice { fs.push(jf("voice", JBool(true))) }
+      match grants {
+        Some(g) => fs.push(jf("grants", jGrantsClause(g)))
+        None => {}
+      }
+      kobj("agent", fs)
+    }
+    DTest { name, mode, body, prelude, span } => {
+      var fs = [jf("name", JStr(name))]
+      if mode != "" { fs.push(jf("mode", JStr(mode))) }
+      fs.push(jf("body", jExpr(body)))
+      fs.push(jf("prelude", JBool(prelude)))
+      fs.push(jf("span", jspan(span)))
+      kobj("test", fs)
+    }
+    DImport { name, spec, prelude, span } => kobj("import", [jf("name", JStr(name)), jf("lang", JStr("js")), jf("spec", JStr(spec)), jf("prelude", JBool(prelude)), jf("span", jspan(span))])
+    DRobot(rd) => {
+      var rf: J[] = []
+      for f in rd.fields { rf.push(JObj([jf("name", JStr(f.name)), jf("value", jExpr(f.value)), jf("span", jspan(f.span))])) }
+      var fs = [jf("name", JStr(rd.name)), jf("of", JStr(rd.of)), jf("ofSpan", jspan(rd.ofSpan)), jf("fields", JArr(rf)), jf("prelude", JBool(rd.prelude)), jf("span", jspan(rd.span))]
+      optDoc(&fs, rd.doc)
+      kobj("robot", fs)
+    }
+    DServer(sv) => {
+      var gs: J[] = []
+      for g in sv.grants { gs.push(jGrant(g)) }
+      var rs: J[] = []
+      for r in sv.routes {
+        rs.push(JObj([jf("method", JStr(r.method)), jf("path", JStr(r.path)), jf("params", jstrs(r.params)), jf("fn", jFn(r.fnDecl)), jf("span", jspan(r.span))]))
+      }
+      var ws: J[] = []
+      for w in sv.ws {
+        ws.push(JObj([jf("path", JStr(w.path)), jf("agent", JObj([jf("name", JStr(w.agent.name)), jf("span", jspan(w.agent.span))])), jf("span", jspan(w.span))]))
+      }
+      var wh: J[] = []
+      for w in sv.wsHandlers {
+        var wf = [jf("path", JStr(w.path)), jf("params", jstrs(w.params)), jf("message", jFn(w.message)), jf("span", jspan(w.span))]
+        match w.maxMessage { Some(n) => wf.push(jf("maxMessage", jint(n))), None => {} }
+        match w.maxBuffered { Some(n) => wf.push(jf("maxBuffered", jint(n))), None => {} }
+        match w.onSlow { Some(x) => wf.push(jf("onSlow", JStr(x))), None => {} }
+        match w.idleMs { Some(n) => wf.push(jf("idleMs", jint(n))), None => {} }
+        match w.open { Some(f) => wf.push(jf("open", jFn(f))), None => {} }
+        match w.close { Some(f) => wf.push(jf("close", jFn(f))), None => {} }
+        match w.data { Some(t) => wf.push(jf("data", jType(t))), None => {} }
+        wh.push(JObj(wf))
+      }
+      var fs = [jf("name", JStr(sv.name)), jf("grants", JArr(gs)), jf("grantsSpan", jspan(sv.grantsSpan)), jf("routes", JArr(rs)), jf("ws", JArr(ws)), jf("wsHandlers", JArr(wh)), jf("prelude", JBool(sv.prelude)), jf("span", jspan(sv.span))]
+      match sv.agents {
+        Some(a) => fs.push(jf("agents", jNameSpans(a)))
+        None => {}
+      }
+      match sv.tools {
+        Some(t) => fs.push(jf("tools", jNameSpans(t)))
+        None => {}
+      }
+      match sv.telemetry {
+        Some(o) => {
+          let one = jOpts([o])
+          fs.push(jf("telemetry", match one { JArr(xs) => xs[0], _ => one }))
+        }
+        None => {}
+      }
+      optDoc(&fs, sv.doc)
+      kobj("server", fs)
+    }
+    DTrait { name, methods, doc, prelude, span } => {
+      var ms: J[] = []
+      for m in methods {
+        var mf = [jf("name", JStr(m.name)), jf("params", jParams(m.params)), jf("span", jspan(m.span))]
+        optType(&mf, "ret", m.ret)
+        optDoc(&mf, m.doc)
+        ms.push(JObj(mf))
+      }
+      var fs = [jf("name", JStr(name)), jf("methods", JArr(ms)), jf("prelude", JBool(prelude)), jf("span", jspan(span))]
+      optDoc(&fs, doc)
+      kobj("trait", fs)
+    }
+  }
+}

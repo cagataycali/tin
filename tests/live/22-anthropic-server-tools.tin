@@ -1,0 +1,133 @@
+// live-targets: anthropic
+// Tools the API runs itself (serverTools), the MCP connector (mcpServers) and tool search, on a real model.
+// Each agent is asked something only its tool can answer; lastReply().raw / the reply text shows it ran.
+// MCP: DeepWiki's public no-auth server (https://mcp.deepwiki.com/mcp).
+import "std/anthropic"
+
+/// The weather in a city today.
+tool fn weather(city: string): string => "{city}: 21C and sunny, wind 7 km/h from the north-west"
+/// Today's price of a stock ticker.
+tool fn stockPrice(ticker: string): string => "{ticker}: 101.5"
+/// Today's date.
+tool fn today(): string => "2026-11-16"
+
+agent Searcher {
+  model: "$MODEL"
+  system: "Be brief: one sentence."
+  tokenBudget: 2000
+  serverTools: { webSearch: { maxUses: 1 } }
+}
+
+agent Fetcher {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 2000
+  serverTools: { webFetch: { maxUses: 1 } }
+}
+
+agent Coder {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 4000
+  serverTools: { codeExecution: {} }
+}
+
+// the newest versions too (the defaults above are the first ones the API shipped)
+agent Searcher2 {
+  model: "$MODEL"
+  system: "Be brief: one sentence."
+  tokenBudget: 2000
+  serverTools: { webSearch: { maxUses: 1, version: "20260318" } }
+}
+
+agent Fetcher2 {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 2000
+  serverTools: { webFetch: { maxUses: 1, version: "20260318" } }
+}
+
+agent Coder2 {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 4000
+  serverTools: { codeExecution: { version: "20260521" } }
+}
+
+agent Finder2 {
+  model: "$MODEL"
+  system: "Be brief. Use tools."
+  tokenBudget: 2000
+  tools: [weather, stockPrice, today]
+  serverTools: { toolSearch: { kind: bm25, defer: [weather, stockPrice] } }
+}
+
+agent Finder {
+  model: "$MODEL"
+  system: "Be brief. Use tools."
+  tokenBudget: 2000
+  tools: [weather, stockPrice, today]
+  serverTools: { toolSearch: { kind: regex, defer: [weather, stockPrice] } }
+}
+
+agent Advised {
+  model: "$MODEL"
+  system: "Be brief. Consult the advisor once before answering."
+  tokenBudget: 3000
+  serverTools: { advisor: { model: "claude-sonnet-5-5", maxUses: 1, maxTokens: 1024 } }
+}
+
+agent Wiki {
+  model: "$MODEL"
+  system: "Be brief."
+  tokenBudget: 2000
+  mcpServers: { deepwiki: { url: "https://mcp.deepwiki.com/mcp", tools: ["read_wiki_structure"] } }
+}
+
+fn check(name: string, pass: bool, why: string) {
+  if pass { print("ok {name}") } else { print("not ok {name}: {why}") }
+}
+
+
+fn main() {
+  let s = Searcher("Search the web once for the Wikipedia article 'Tin' and tell me tin's chemical symbol.")
+  check("anthropic.web_search", s.contains("Sn") && "{Searcher.save()}".contains("web_search_tool_result"), s)
+
+  let f = Fetcher("Fetch https://example.com/ and tell me the page's title, exactly.")
+  check("anthropic.web_fetch", f.contains("Example Domain") && "{Fetcher.save()}".contains("web_fetch_tool_result"), f)
+
+  let c = Coder("With code execution, compute the sum of the primes below 1000 and save it to a file named sum.txt. Reply with just the number.")
+  check("anthropic.code_execution", c.contains("76127"), c)
+  // a file the code made comes back as a Files API file that can be downloaded
+  let api = anthropic.fromEnv()
+  var got = ""
+  for x in api.files().unwrap() {
+    if x.downloadable && x.filename == "sum.txt" {
+      if got.len == 0 { got = api.download(x.id).unwrap().text().unwrap().trim() }
+      api.deleteFile(x.id).unwrap()
+    }
+  }
+  check("anthropic.code_execution.file_out", got == "76127", "downloaded '{got}'")
+
+  // the same conversation goes back to its container (response container.id → request container): the file is still there
+  let again = Coder("With code execution, print the contents of the file sum.txt you saved before. Reply with just its contents.")
+  check("anthropic.code_execution.container_reuse", again.contains("76127") && "{Coder.save()}".contains("container_"), again)
+
+  let s2 = Searcher2("Search the web once for the Wikipedia article 'Tin' and tell me tin's atomic number.")
+  check("anthropic.web_search_20260318", s2.contains("50") && "{Searcher2.save()}".contains("web_search_tool_result"), s2)
+  let f2 = Fetcher2("Fetch https://example.com/ and tell me the page's title, exactly.")
+  check("anthropic.web_fetch_20260318", f2.contains("Example Domain") && "{Fetcher2.save()}".contains("web_fetch_tool_result"), f2)
+  let c2 = Coder2("With code execution, compute 2 to the power 40. Reply with just the number.")
+  check("anthropic.code_execution_20260521", c2.contains("1099511627776") && "{Coder2.save()}".contains("code_execution"), c2)
+  let w2 = Finder2("What's the stock price of ACME today? Search for a tool first.")
+  check("anthropic.tool_search_bm25", w2.contains("101.5") && "{Finder2.save()}".contains("tool_search_tool_result"), w2)
+
+  let w = Finder("What's the weather in Paris? Search for a tool first.")
+  check("anthropic.tool_search", w.contains("21") && "{Finder.save()}".contains("tool_search_tool_result"), w)
+
+  let a = Advised("Is 2027 a prime number? Ask the advisor, then answer yes or no.")
+  check("anthropic.advisor", a.lower().contains("yes") && "{Advised.save()}".contains("advisor_tool_result"), a)
+
+  let k = Wiki("Use read_wiki_structure for the GitHub repo facebook/react and name its first top-level topic only.")
+  check("anthropic.mcp_connector", "{Wiki.save()}".contains("mcp_tool_result"), k)
+}

@@ -1,0 +1,30 @@
+type Pet = { name: string, age: int, tags: string[], owner: Option<string> }
+type Mood = | Happy | Sad
+
+server Api grants [net.listen(8080)] {
+  get "/" (req) => "hello"
+  get "/hello/:name" (req) => "hi {req.params["name"]} q={if req.query.has("x") { req.query["x"] } else { "none" }}"
+  post "/echo" (req) => "{req.method} {req.headers["x-key"]} {req.body}"
+  post "/bin" (req) => respondBytes(200, "application/octet-stream", req.bodyBytes)
+  get "/cookie" (req) => respond(200, "hi {req.cookie("sid").or("-")}").setCookie(cookie("sid", "abc").path("/").maxAge(1h).httpOnly()).setCookie(cookie("theme", "dark").sameSite("Lax"))
+  post "/binlen" (req) => "{req.bodyBytes.len} {req.body.len} {req.body}"
+  get "/pet" (req) => Pet { name: "Rex", age: 3, tags: ["good", "dog"], owner: None }
+  get "/mood" (req) => Happy
+  get "/r/:n" (req) => double(req.params["n"])
+  get "/teapot" (req) => Response { status: 418, headers: newMap(), body: "short and stout" }
+  delete "/hello/:name" (req) => "gone"
+  get "/boom" (req) => boom()
+}
+
+fn double(s: string): Result<int, string> {
+  match parseInt(s) {
+    Some(n) => Ok(n * 2),
+    None => Err("not a number"),
+  }
+}
+
+
+fn boom(): string {
+  let xs = [1]
+  return "{xs[5]}"
+}

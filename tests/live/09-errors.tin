@@ -1,0 +1,11 @@
+// Live case 9: errors. A bad key, a model that does not exist, a server that is not there,
+// a stream cut mid-reply and a rate limit, against the real provider where it can be done
+// and a local stand-in where it can't. The work is in 09-errors.check.mjs; this program only
+// shows a good call still works.
+agent Yes { system: "Reply with one word." }
+fn main() {
+  match Yes.try("Say yes.") {
+    Ok(s) => print("ok errors.baseline")
+    Err(e) => print("not ok errors.baseline: {e}")
+  }
+}

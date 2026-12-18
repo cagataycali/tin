@@ -1,0 +1,8 @@
+  search {"query":"paid leave days"}
+mock: [leave] Every employee gets 25 days of paid leave a year. Unused days carry over until March.
+[expenses] Submit expenses within 30 days with a receipt. Meals on travel are covered up to 60 euros a day.
+  search {"query":"meals travel receipt"}
+mock: [expenses] Submit expenses within 30 days with a receipt. Meals on travel are covered up to 60 euros a day.
+[travel] Book travel through the portal. Trains are preferred for trips under four hours.
+  search {"query":"parking"}
+mock: no passage matches 'parking'

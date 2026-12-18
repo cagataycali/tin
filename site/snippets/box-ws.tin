@@ -1,0 +1,10 @@
+server Echo grants [net.listen(8080)] {
+  ws "/echo" {
+    message(c, m) {
+      match m {
+        WsText(t) => c.send(t).or(0)
+        WsBinary(b) => c.sendBytes(b).or(0)
+      }
+    }
+  }
+}

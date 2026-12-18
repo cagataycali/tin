@@ -1,0 +1,182 @@
+// Cron schedules, the classic 5 fields: minute hour day-of-month month day-of-week, in UTC.
+//   "*/15 9-17 * * mon-fri"   "0 0 1 * *"   "30 4 * jan,jul sun"   @hourly @daily @weekly @monthly @yearly
+// As in Vixie cron, when both day fields are restricted a day matches if EITHER does. Reaches clock (for `every`).
+import "std/time"
+
+/// A parsed schedule: the allowed values of each field.
+type Schedule = { minutes: int[], hours: int[], days: int[], months: int[], weekdays: int[], anyDay: bool, anyWeekday: bool }
+
+/// A moment at minute precision, in UTC.
+type Minute = { date: time.Date, hour: int, minute: int }
+
+fn names(field: int): string[] => if field == 3 { ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"] } else if field == 4 { ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] } else { [] }
+
+fn value(s: string, field: int, lo: int): Result<int, string> {
+  match parseInt(s) {
+    Some(n) => Ok(n)
+    None => {
+      let ns = names(field)
+      for i in 0..ns.len { if ns[i] == s.lower() { return Ok(i + lo) } }
+      Err("'{s}' is not a number or a name")
+    }
+  }
+}
+
+fn field(s: string, which: int, lo: int, hi: int): Result<int[], string> {
+  var out: int[] = []
+  for part in s.split(",") {
+    var step = 1
+    var range = part
+    let slash = part.indexOf("/")
+    if slash >= 0 {
+      step = match parseInt(part.slice(slash + 1, part.len)) { Some(n) => n, None => return Err("bad step in '{part}'") }
+      if step < 1 { return Err("step must be at least 1 in '{part}'") }
+      range = part.slice(0, slash)
+    }
+    var a = lo
+    var b = hi
+    if range != "*" {
+      let dash = range.indexOf("-")
+      if dash > 0 {
+        a = value(range.slice(0, dash), which, lo)?
+        b = value(range.slice(dash + 1, range.len), which, lo)?
+      } else {
+        a = value(range, which, lo)?
+        b = if slash >= 0 { hi } else { a }
+      }
+    }
+    if which == 4 && a == 7 && b == 7 { a = 0; b = 0 } // 7 is Sunday too
+    else if which == 4 && b == 7 { b = 6; if !out.contains(0) { out.push(0) } }
+    if a < lo || b > hi || a > b { return Err("'{part}' is outside {lo}-{hi}") }
+    var v = a
+    while v <= b {
+      if !out.contains(v) { out.push(v) }
+      v = v + step
+    }
+  }
+  Ok(out)
+}
+
+/// Parse a 5-field expression or an @name.
+fn parse(expr: string): Result<Schedule, string> {
+  let e = expr.trim()
+  let full = if e == "@hourly" { "0 * * * *" } else if e == "@daily" || e == "@midnight" { "0 0 * * *" } else if e == "@weekly" { "0 0 * * 0" } else if e == "@monthly" { "0 0 1 * *" } else if e == "@yearly" || e == "@annually" { "0 0 1 1 *" } else { e }
+  let fs = full.words()
+  if fs.len != 5 { return Err("a cron expression has 5 fields (minute hour day month weekday), found {fs.len}") }
+  Ok(Schedule {
+    minutes: field(fs[0], 0, 0, 59)?, hours: field(fs[1], 1, 0, 23)?, days: field(fs[2], 2, 1, 31)?,
+    months: field(fs[3], 3, 1, 12)?, weekdays: field(fs[4], 4, 0, 7)?,
+    anyDay: fs[2] == "*", anyWeekday: fs[4] == "*",
+  })
+}
+
+fn Schedule.dayMatches(s: Schedule, d: time.Date): bool {
+  let wd = d.weekday() % 7 // ISO 7 = Sunday → 0
+  let dom = s.days.contains(d.day)
+  let dow = s.weekdays.contains(wd)
+  if s.anyDay && s.anyWeekday { true } else if s.anyDay { dow } else if s.anyWeekday { dom } else { dom || dow }
+}
+
+/// True when the schedule fires at this minute.
+fn Schedule.matches(s: Schedule, m: Minute): bool => s.minutes.contains(m.minute) && s.hours.contains(m.hour) && s.months.contains(m.date.month) && s.dayMatches(m.date)
+
+/// The first minute strictly after `m` at which the schedule fires (searches up to 5 years; Err if none, like "0 0 30 2 *").
+fn Schedule.next(s: Schedule, m: Minute): Result<Minute, string> {
+  var d = m.date
+  var h = m.hour
+  var mi = m.minute + 1
+  for i in 0..(366 * 5) {
+    if s.months.contains(d.month) && s.dayMatches(d) {
+      while h < 24 {
+        if s.hours.contains(h) {
+          while mi < 60 {
+            if s.minutes.contains(mi) { return Ok(Minute { date: d, hour: h, minute: mi }) }
+            mi = mi + 1
+          }
+        }
+        h = h + 1
+        mi = 0
+      }
+    }
+    d = d.addDays(1)
+    h = 0
+    mi = 0
+  }
+  Err("the schedule never fires")
+}
+
+/// The next `n` firing minutes after `m`.
+fn Schedule.upcoming(s: Schedule, m: Minute, n: int): Result<Minute[], string> {
+  var out: Minute[] = []
+  var at = m
+  for i in 0..n {
+    at = s.next(at)?
+    out.push(at)
+  }
+  Ok(out)
+}
+
+/// "2026-11-20 09:15".
+fn Minute.format(m: Minute): string => "{m.date.format()} {m.hour:02}:{m.minute:02}"
+
+/// The minute an instant falls in (UTC).
+fn minuteOf(t: time.Instant): Minute {
+  let s = t.format()
+  Minute { date: t.date(), hour: parseInt(s.slice(11, 13)).or(0), minute: parseInt(s.slice(14, 16)).or(0) }
+}
+
+/// The current minute (UTC).
+fn current(): Minute => minuteOf(time.current())
+
+/// Sleep until the schedule's next minute after now and return it.
+fn Schedule.wait(s: Schedule): Result<Minute, string> {
+  let t = time.current()
+  let m = s.next(minuteOf(t))?
+  let target = time.parseInstant("{m.format().replace(" ", "T")}:00Z")?
+  let secs = time.secondsBetween(t, target)
+  if secs > 0.0 { sleep(1s * secs) }
+  Ok(m)
+}
+
+/// Run `job` at every firing minute, for as long as it returns true.
+fn Schedule.run(s: Schedule, job: (Minute) => bool): Result<bool, string> {
+  while true {
+    let m = s.wait()?
+    if !job(m) { return Ok(true) }
+  }
+  Ok(true)
+}
+
+fn at(s: string): Minute => minuteOf(time.parseInstant(s).unwrap())
+
+test "parse and match" {
+  let s = parse("*/15 9-17 * * mon-fri").unwrap()
+  assertEq(s.minutes, [0, 15, 30, 45])
+  assert(s.matches(at("2026-11-20T09:45:00Z")))
+  assert(!s.matches(at("2026-11-21T09:45:00Z")))
+  assert(!s.matches(at("2026-11-20T18:00:00Z")))
+  assertEq(parse("0 0 * * 7").unwrap().weekdays, [0])
+}
+
+test "next runs" {
+  let s = parse("30 4 1 * *").unwrap()
+  assertEq(s.next(at("2026-11-20T09:00:00Z")).map((m) => m.format()), Ok("2026-12-01 04:30"))
+  let w = parse("*/15 9-17 * * mon-fri").unwrap()
+  assertEq(w.upcoming(at("2026-11-20T17:40:00Z"), 2).map((ms) => ms.map((m) => m.format())), Ok(["2026-11-20 17:45", "2026-11-23 09:00"]))
+  assertEq(parse("@yearly").unwrap().next(at("2026-11-20T00:00:00Z")).map((m) => m.format()), Ok("2027-01-01 00:00"))
+}
+
+test "either day field" {
+  let s = parse("0 12 13 * fri").unwrap()
+  assert(s.matches(at("2026-11-13T12:00:00Z")))
+  assert(s.matches(at("2026-11-20T12:00:00Z")))
+  assert(s.matches(at("2026-12-13T12:00:00Z")))
+}
+
+test "errors" {
+  assert(parse("* * *").isErr())
+  assert(parse("61 * * * *").isErr())
+  assert(parse("*/0 * * * *").isErr())
+  assert(parse("0 0 * foo *").isErr())
+  assert(parse("0 0 30 2 *").unwrap().next(at("2026-01-01T00:00:00Z")).isErr())
+}

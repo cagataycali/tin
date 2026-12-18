@@ -1,0 +1,10 @@
+// Allowed: the program writes the header, and the model's reply is only an encodeUri'd part of its own path.
+agent Router { model: "mock" }
+
+server Api grants [net.listen(8080), model] {
+  get "/go" (req) {
+    var r = respond(302, "")
+    r.headers["Location"] = "/topics/" + encodeUri(Router("which topic?"))
+    r
+  }
+}

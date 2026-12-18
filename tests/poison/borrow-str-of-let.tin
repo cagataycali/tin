@@ -1,0 +1,6 @@
+// str(t) of a let string is a new string
+fn main() { let t = "hi{1}"
+  var u = str(t)
+  u += "!"
+  var j = "q{2}" + "r"
+  print("{t} {u} {j}") }

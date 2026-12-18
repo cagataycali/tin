@@ -1,0 +1,31 @@
+// gpt-6.3-astra hears and watches. audio(...) goes inline; video(...) is uploaded once (OpenAI's Files API, kept a day)
+// and the API reads it with its own tool. Run from the repository root:
+//   OPENAI_API_KEY=… tin run examples/agents/openai-media.tin
+// The test suite replays it from tests/tapes/agents-openai-media.json (recorded live, 2026-12-11).
+
+/// The weather in a city today.
+tool fn weather(city: string): string => "18C and clear in {city}"
+
+agent Listener {
+  model: "openai:gpt-6.3-astra"
+  system: "Answer in one short sentence."
+  tools: [weather]
+  effort: low
+}
+
+// the API reads a video with its own tool and takes none of the program's beside it: this agent has no tools
+agent Watcher {
+  model: "openai:gpt-6.3-astra"
+  system: "Answer in one short sentence."
+  effort: low
+}
+
+fn main() {
+  // a spoken question (16 kHz WAV): the model hears it and calls the tool
+  let question = readBytes("tests/fixtures/audio/weather-paris.wav").or("".bytes())
+  print(Listener.ask([audio(question, "audio/wav"), text("Answer the spoken question.")]))
+  // a 3-second clip: a red frame with a word, then a blue one with another
+  let clip = readBytes("tests/fixtures/video/apple-ocean.mp4").or("".bytes())
+  print(Watcher.ask([video(clip, "video/mp4"), text("Which word is shown first and which last, and on what colours?")]))
+  print(Watcher.ask("Which of the two words is a fruit?"))
+}

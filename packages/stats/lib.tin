@@ -1,0 +1,132 @@
+// Descriptive statistics and a straight-line fit over float[] data. Pure: no capabilities.
+// Each function answers None (or Err) for data it cannot describe, never a made-up number.
+
+/// The sum, with Neumaier's correction so many small values are not lost beside a large one.
+fn total(xs: float[]): float {
+  var s = 0.0
+  var c = 0.0
+  for x in xs {
+    let t = s + x
+    if size(s) >= size(x) { c += (s - t) + x } else { c += (x - t) + s }
+    s = t
+  }
+  s + c
+}
+
+fn size(x: float): float => if x < 0.0 { -x } else { x }
+
+/// The arithmetic mean; None for no data.
+fn mean(xs: float[]): Option<float> => if xs.len == 0 { None } else { Some(total(xs) / float(xs.len)) }
+
+/// The q-quantile (0 to 1) of the data, interpolated linearly between neighbours (NumPy's default).
+fn quantile(xs: float[], q: float): Option<float> {
+  if xs.len == 0 || q < 0.0 || q > 1.0 { return None }
+  Some(ofSorted(sort(xs), q))
+}
+
+fn ofSorted(s: float[], q: float): float {
+  let at = q * float(s.len - 1)
+  let lo = int(floor(at))
+  let hi = if lo + 1 < s.len { lo + 1 } else { lo }
+  s[lo] + (s[hi] - s[lo]) * (at - float(lo))
+}
+
+/// The middle value; None for no data.
+fn median(xs: float[]): Option<float> => quantile(xs, 0.5)
+
+/// The sample variance (divided by n - 1); None for fewer than two values.
+fn variance(xs: float[]): Option<float> {
+  if xs.len < 2 { return None }
+  // Welford: one pass, stable for large offsets
+  var m = 0.0
+  var sq = 0.0
+  var n = 0.0
+  for x in xs {
+    n += 1.0
+    let d = x - m
+    m += d / n
+    sq += d * (x - m)
+  }
+  Some(sq / (n - 1.0))
+}
+
+/// The sample standard deviation; None for fewer than two values.
+fn stddev(xs: float[]): Option<float> => match variance(xs) {
+  Some(v) => Some(sqrt(v))
+  None => None
+}
+
+/// count, min, p25, median, p75, p95, max, mean and stddev (0 for one value) at once.
+type Summary = { count: int, min: float, p25: float, median: float, p75: float, p95: float, max: float, mean: float, stddev: float }
+
+fn summary(xs: float[]): Option<Summary> {
+  if xs.len == 0 { return None }
+  let s = sort(xs)
+  Some(Summary { count: s.len, min: s[0], p25: ofSorted(s, 0.25), median: ofSorted(s, 0.5), p75: ofSorted(s, 0.75), p95: ofSorted(s, 0.95), max: s[s.len - 1], mean: total(s) / float(s.len), stddev: stddev(s).or(0.0) })
+}
+
+/// y = slope * x + intercept, with r2 (the share of the variance in y the line explains).
+type Line = { slope: float, intercept: float, r2: float }
+
+/// The least-squares line through (xs[i], ys[i]).
+fn fit(xs: float[], ys: float[]): Result<Line, string> {
+  if xs.len != ys.len { return Err("fit: {xs.len} x values and {ys.len} y values") }
+  if xs.len < 2 { return Err("fit: at least two points are needed") }
+  let mx = total(xs) / float(xs.len)
+  let my = total(ys) / float(ys.len)
+  var sxx = 0.0
+  var sxy = 0.0
+  var syy = 0.0
+  for i in 0..xs.len {
+    let dx = xs[i] - mx
+    let dy = ys[i] - my
+    sxx += dx * dx
+    sxy += dx * dy
+    syy += dy * dy
+  }
+  if sxx == 0.0 { return Err("fit: every x is the same") }
+  let slope = sxy / sxx
+  Ok(Line { slope, intercept: my - slope * mx, r2: if syy == 0.0 { 1.0 } else { sxy * sxy / (sxx * syy) } })
+}
+
+/// How many values fall in each of `bins` equal ranges from the minimum to the maximum.
+fn histogram(xs: float[], bins: int): int[] {
+  var out: int[] = filled(max(bins, 0), 0)
+  if xs.len == 0 || bins <= 0 { return out }
+  let lo = xs.min().or(0.0)
+  let hi = xs.max().or(0.0)
+  for x in xs {
+    var i = if hi == lo { 0 } else { int((x - lo) / (hi - lo) * float(bins)) }
+    if i >= bins { i = bins - 1 }
+    out[i] += 1
+  }
+  out
+}
+
+test "mean, median and quantiles" {
+  assertEq(mean([1.0, 2.0, 3.0, 4.0]), Some(2.5))
+  assertEq(median([5.0, 1.0, 3.0]), Some(3.0))
+  assertEq(quantile([1.0, 2.0, 3.0, 4.0], 0.25), Some(1.75))
+  assertEq(mean([]), None)
+  assertEq(quantile([1.0], 2.0), None)
+}
+
+test "spread stays right far from zero" {
+  assertEq(variance([1000000004.0, 1000000007.0, 1000000013.0, 1000000016.0]), Some(30.0))
+  assertEq(stddev([2.0]), None)
+}
+
+test "a line through points" {
+  let l = fit([1.0, 2.0, 3.0], [3.0, 5.0, 7.0]).unwrap()
+  assertEq(l.slope, 2.0)
+  assertEq(l.intercept, 1.0)
+  assertEq(l.r2, 1.0)
+  assert(fit([1.0, 1.0], [1.0, 2.0]).isErr())
+}
+
+test "summary and histogram" {
+  let s = summary([4.0, 1.0, 3.0, 2.0]).unwrap()
+  assertEq(s.count, 4)
+  assertEq(s.median, 2.5)
+  assertEq(histogram([0.0, 1.0, 2.0, 3.0, 4.0], 2), [2, 3])
+}

@@ -1,0 +1,4 @@
+agent A { model: "mock" }
+server Api grants [net.listen, model] {
+  get "/r" (req) => Response { status: 302, headers: mapOf([("Location", A("where"))]), body: "" }
+}

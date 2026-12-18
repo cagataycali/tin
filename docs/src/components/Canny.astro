@@ -1,0 +1,9 @@
+---
+// Canny, Tin's mascot (site/canny.mjs), drawn at build as inline SVG: every colour is a page variable, so it is right in
+// light and dark. With a title it is a named picture; without one it is hidden from screen readers, because the words
+// beside it say the same. Canny is a picture, never a narrator.
+import { canny } from '../../../site/canny.mjs'
+interface Props { pose: string; size?: number; title?: string }
+const { pose, size = 96, title } = Astro.props
+---
+<Fragment set:html={canny(pose, { size, title })} />

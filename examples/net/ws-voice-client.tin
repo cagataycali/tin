@@ -1,0 +1,16 @@
+// Show the voice agent in ws-voice.tin a picture, then ask about it in words: no microphone.
+//   tin run examples/net/ws-voice-client.tin
+fn main() {
+  // a 1×1 red PNG; a camera frame or a screenshot goes the same way
+  let png = hexBytes("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415478da63b8212d0d0002dd010fcdb217be0000000049454e44ae426082").unwrap()
+  let ws = wsConnect("ws://localhost:8080/talk", []).unwrap()
+  ws.send(Obj([("type", Str("image")), ("mediaType", Str("image/png")), ("data", Str(png.base64()))]).stringify()).unwrap()
+  ws.send(Obj([("type", Str("text")), ("text", Str("What is in the picture?"))]).stringify()).unwrap()
+  ws.send(Obj([("type", Str("end"))]).stringify()).unwrap()
+  for msg in ws {
+    match msg {
+      WsText(t) => print(t)
+      WsBinary(_) => {}
+    }
+  }
+}

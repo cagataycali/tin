@@ -1,0 +1,70 @@
+---
+// One file, checked once by the compiler, then run in five places (tin run, the playground, tin build --target wasi,
+// tin build --native, tin deploy). Not every feature runs everywhere: the caption says so and links /status.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion, between } from './motion'
+const code = ['agent Helper', 'tool fn jobs', 'guarded tool fn remove']
+const places: [name: string, how: string, code: boolean][] = [
+  ['Terminal', 'tin run', true],
+  ['Browser', 'playground', false],
+  ['WASI', '--target wasi', true],
+  ['Native', '--native', true],
+  ['Web address', 'tin deploy', true],
+]
+const m = motion('one-program', 13)
+const file = m.show([0.2, 1])
+const first = { on: m.show([0.8, 2.2]), dim: m.dim([0.8, 2.2]) }
+const compiler = m.show([2, 3.4])
+const checked = m.show([2.8, 12.6])
+const starts = places.map((_, i) => 3.4 + i * 1.8)
+const out = starts.map((s) => ({ on: m.show([s, s + 1.6]), dim: m.dim([s, s + 1.6]), box: m.show([s + 1, s + 1.7]) }))
+const column = (i: number) => 56 + i * 122
+const wideIn = m.travel(between([300, 112], [300, 176]), 0.9, 2, 2.4)
+const wide = places.map((_, i) => m.travel(between([300, 256], [column(i), 336]), starts[i], starts[i] + 1, starts[i] + 1.3))
+const narrowIn = m.travel(between([170, 112], [170, 168]), 0.9, 2, 2.4)
+const narrow = places.map((_, i) => m.travel([[34, 222], [34, 300 + i * 56]], starts[i], starts[i] + 1, starts[i] + 1.3))
+---
+<Figure id="one-program" motion={m} title="One program, checked once, run in five places"
+  desc="A file, app.tin, with an agent, a tool and a guarded tool goes through the compiler, which checks types and what each agent can reach; code that skips a person's yes does not build. The same program then runs in a terminal with tin run, in a browser in the playground, as WebAssembly for WASI, as a native program, and at a web address with tin deploy."
+  wide={[600, 393]} narrow={[340, 549]}>
+  <Fragment slot="wide">
+    <Box x={204} y={1} w={192} h={111} on={file}>
+      <text class="m" x="216" y="26">app.tin</text>
+      {code.map((line, i) => <text class:list={['c', { warm: i === 2 }]} x="216" y={52 + i * 22}>{line}</text>)}
+    </Box>
+    <Arrow d="M300 112V176" head={[300, 176, 'd']} {...first} />
+    <Box x={230} y={176} w={140} h={80} title="Compiler" sub="types, and what" sub2="agents can reach" on={compiler} />
+    <text class="m warm" x="386" y="212">Skips a yes?</text>
+    <text class="m warm" x="386" y="230">No build.</text>
+    <g class={checked}><text class="m ok last" x="214" y="221">✓ checked</text></g>
+    {places.map(([name, how, isCode], i) => (<>
+      <Arrow d={`M300 256L${column(i)} 336`} head={[column(i), 336, 'd']} on={out[i].on} dim={out[i].dim} />
+      <Box x={column(i) - 55} y={336} w={110} h={56} title={name} sub={how} codeSub={isCode} on={out[i].box} />
+    </>))}
+    <Token text="app.tin" move={wideIn} />
+    {places.map((_, i) => <Token text="✓ app" tone="ok" move={wide[i]} />)}
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={50} y={1} w={240} h={111} on={file}>
+      <text class="m" x="66" y="26">app.tin</text>
+      {code.map((line, i) => <text class:list={['c', { warm: i === 2 }]} x="66" y={52 + i * 22}>{line}</text>)}
+    </Box>
+    <Arrow d="M170 112V168" head={[170, 168, 'd']} {...first} />
+    <Box x={72} y={168} w={196} h={80} title="Compiler" sub="types, and what" sub2="agents can reach" on={compiler} />
+    <text class="m warm" x="72" y="266">Skips a yes? No build.</text>
+    <g class={checked}><text class="m ok last" x="339" y="150">✓ checked</text></g>
+    {places.map(([name, how, isCode], i) => {
+      const y = 276 + i * 56, mid = y + 24
+      return (<>
+        <Arrow d={`M72 208H34V${mid}H72`} head={[72, mid, 'r']} on={out[i].on} dim={out[i].dim} />
+        <Box x={72} y={y} w={267} h={48} title={name} sub={how} codeSub={isCode} on={out[i].box} />
+      </>)
+    })}
+    <Token text="app.tin" move={narrowIn} />
+    {places.map((_, i) => <Token text="✓ app" tone="ok" move={narrow[i]} />)}
+  </Fragment>
+  The build checks what each target can run.
+</Figure>

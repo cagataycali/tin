@@ -1,0 +1,20 @@
+fn main() {
+  var numbers: int[] = []
+  loop {
+    let line = input("number (blank to finish): ")
+    if line.trim() == "" { break }
+    match parseInt(line.trim()) {
+      Some(n) => numbers.push(n)
+      None => print("  '{line}' is not a number, skipped")
+    }
+  }
+  print()
+  if numbers.len == 0 {
+    print("no numbers")
+  } else {
+    let avg = float(int(float(numbers.sum()) / float(numbers.len) * 10.0)) / 10.0   // one decimal
+    print("count   {numbers.len}")
+    print("average {avg}")
+    print("largest {numbers.sortBy((a, b) => a > b)[0]}")
+  }
+}

@@ -1,0 +1,22 @@
+// Serve this program as agent "tin-echo" on the mesh: tiny-tech, devduck and Tin peers can ask it.
+// Unsigned asks, so only on a network you trust: TIN_MESH_TRUSTED=1 tin run examples/mesh/serve.tin
+
+import "std/mesh"
+
+agent Echo { model: "mock", system: "echo" }
+
+fn main() {
+  let s = mesh.serveOpen("tin-echo").unwrap()
+  print("serving")
+  for i in 0..3 {
+    match s.next(60s) {
+      Ok(Some(a)) => {
+        let r = Echo.ask(a.text)
+        s.reply(a, "tin-echo answered: {r} (asked by {a.from}, hop {a.hop})").unwrap()
+        print("answered {a.from}")
+      }
+      Ok(None) => print("no ask")
+      Err(e) => print(e)
+    }
+  }
+}

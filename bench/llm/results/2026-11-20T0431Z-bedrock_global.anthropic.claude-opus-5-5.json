@@ -1,0 +1,4692 @@
+{
+ "date": "2026-11-20T04:38:56.614Z",
+ "host": "darwin-mac-mini",
+ "git": "7beca4b",
+ "model": "bedrock:global.anthropic.claude-opus-5-5",
+ "rounds": 3,
+ "tasks": 100,
+ "context": "context/tin.md",
+ "summary": {
+  "tin": {
+   "n": 100,
+   "pass1": 93,
+   "passFb": 100,
+   "compileFail0": 7,
+   "modelErrors": 0,
+   "tokensOut": 67309
+  },
+  "python": {
+   "n": 100,
+   "pass1": 99,
+   "passFb": 99,
+   "compileFail0": 0,
+   "modelErrors": 0,
+   "tokensOut": 12873
+  }
+ },
+ "results": [
+  {
+   "task": "sum-two",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38246,
+    "out": 492
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 8968,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(e) => \"\"\n  }\n  let parts = text.trim().words()\n  var total = 0\n  for p in parts {\n    total += parseInt(p).or(0)\n  }\n  print(total)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "sum-two",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 117,
+    "out": 60
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2259,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    a = int(data[0])\n    b = int(data[1])\n    print(a + b)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "abs-diff",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38241,
+    "out": 666
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9591,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(_) => \"\"\n  }\n  let ws = text.words()\n  if ws.len < 2 {\n    return\n  }\n  let a = parseInt(ws[0]).or(0)\n  let b = parseInt(ws[1]).or(0)\n  let d = if a > b { a - b } else { b - a }\n  print(d)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "abs-diff",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 112,
+    "out": 29
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2809,
+     "code": "a, b = map(int, input().split())\nprint(abs(a - b))\n"
+    }
+   ]
+  },
+  {
+   "task": "factorial",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38247,
+    "out": 508
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 8536,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"0\"\n  }\n  let n = parseInt(line.trim()).or(0)\n  var r: i64 = 1\n  for i in 1..(n + 1) {\n    r = r * i64(i)\n  }\n  print(r)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "factorial",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 118,
+    "out": 27
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1416,
+     "code": "import math\nn = int(input())\nprint(math.factorial(n))\n"
+    }
+   ]
+  },
+  {
+   "task": "fib-n",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38266,
+    "out": 626
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 8545,
+     "code": "fn main() {\n  let raw = str(readLine())\n  var n = 0\n  for c in raw.chars() {\n    if c.isDigit() {\n      n = n * 10 + (int(c) - int('0'))\n    }\n  }\n  var a: i64 = i64(0)\n  var b: i64 = i64(1)\n  var i = 0\n  while i < n {\n    let t = a + b\n    a = b\n    b = t\n    i += 1\n  }\n  print(a)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "fib-n",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 137,
+    "out": 89
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 4088,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    n = int(data[0])\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    print(a)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "is-prime",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38257,
+    "out": 738
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 6,
+     "total": 6,
+     "ms": 9895,
+     "code": "fn isPrime(n: int): bool {\n  if n < 2 { return false }\n  if n < 4 { return true }\n  if n % 2 == 0 { return false }\n  var i = 3\n  while i * i <= n {\n    if n % i == 0 { return false }\n    i += 2\n  }\n  true\n}\n\nfn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let n = parseInt(line.trim()).or(0)\n  if isPrime(n) { print(\"yes\") } else { print(\"no\") }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "is-prime",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 128,
+    "out": 169
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 6,
+     "total": 6,
+     "ms": 2891,
+     "code": "import sys\n\ndef is_prime(n):\n    if n < 2:\n        return False\n    if n < 4:\n        return True\n    if n % 2 == 0 or n % 3 == 0:\n        return False\n    i = 5\n    while i * i <= n:\n        if n % i == 0 or n % (i + 2) == 0:\n            return False\n        i += 6\n    return True\n\ndata = sys.stdin.read().split()\nif data:\n    n = int(data[0])\n    print(\"yes\" if is_prime(n) else \"no\")\n"
+    }
+   ]
+  },
+  {
+   "task": "gcd",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38245,
+    "out": 537
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7419,
+     "code": "fn gcd(a: int, b: int): int {\n  var x = a\n  var y = b\n  while y != 0 {\n    let t = x % y\n    x = y\n    y = t\n  }\n  x\n}\n\nfn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  let ws = line.words()\n  if ws.len < 2 { return }\n  let a = parseInt(ws[0]).or(0)\n  let b = parseInt(ws[1]).or(0)\n  print(gcd(a, b))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "gcd",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 116,
+    "out": 35
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1637,
+     "code": "import math\na, b = map(int, input().split())\nprint(math.gcd(a, b))\n"
+    }
+   ]
+  },
+  {
+   "task": "lcm",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38251,
+    "out": 645
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 12227,
+     "code": "fn gcd(a: int, b: int): int {\n  var x = a\n  var y = b\n  while y != 0 {\n    let t = x % y\n    x = y\n    y = t\n  }\n  x\n}\n\nfn main() {\n  let line = readLine().or(\"\")\n  let parts = line.words()\n  let a = parseInt(parts[0]).or(1)\n  let b = parseInt(parts[1]).or(1)\n  let g = gcd(a, b)\n  let l = i64(a / g) * i64(b)\n  print(l)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "lcm",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 122,
+    "out": 76
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2010,
+     "code": "import sys\nfrom math import gcd\n\ndef main():\n    data = sys.stdin.read().split()\n    a = int(data[0])\n    b = int(data[1])\n    print(a // gcd(a, b) * b)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "digit-sum",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38245,
+    "out": 472
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7994,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  var total = 0\n  for c in line.trim().chars() {\n    if c.isDigit() {\n      total += int(c) - int('0')\n    }\n  }\n  print(total)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "digit-sum",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 116,
+    "out": 37
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1714,
+     "code": "s = input().strip()\nprint(sum(int(c) for c in s if c.isdigit()))\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-int",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38261,
+    "out": 723
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 8774,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let s = line.trim()\n  let cs = s.chars()\n  var out: char[] = []\n  var i = cs.len - 1\n  var started = false\n  while i >= 0 {\n    let c = cs[i]\n    if c.isDigit() {\n      if c != '0' || started {\n        started = true\n        out.push(c)\n      }\n    }\n    i -= 1\n  }\n  if out.len == 0 {\n    print(\"0\")\n  } else {\n    print(fromChars(out))\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-int",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 132,
+    "out": 26
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 4782,
+     "code": "s = input().strip()\nprint(int(s[::-1]))\n"
+    }
+   ]
+  },
+  {
+   "task": "collatz-steps",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38274,
+    "out": 776
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 11627,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let n0 = parseInt(line.trim()).or(1)\n  let one: i64 = 1\n  let two: i64 = 2\n  let three: i64 = 3\n  let zero: i64 = 0\n  var n: i64 = i64(n0)\n  var steps = 0\n  while n != one {\n    if n % two == zero {\n      n = n / two\n    } else {\n      n = three * n + one\n    }\n    steps += 1\n  }\n  print(steps)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "collatz-steps",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 145,
+    "out": 115
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2227,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    n = int(data[0])\n    steps = 0\n    while n > 1:\n        if n % 2 == 0:\n            n //= 2\n        else:\n            n = 3 * n + 1\n        steps += 1\n    print(steps)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "sum-range",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 76893,
+    "out": 1056
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 11105,
+     "code": "fn main() {\n  var text = input()\n  var ws = text.words()\n  var tries = 0\n  while ws.len < 2 && tries < 5 {\n    text = text + \" \" + input()\n    ws = text.words()\n    tries += 1\n  }\n  let a = i64(parseInt(ws[0]).or(0))\n  let b = i64(parseInt(ws[1]).or(0))\n  let total = (a + b) * (b - a + i64(1)) / i64(2)\n  print(total)\n}\n",
+     "feedback": "error: input takes 1 argument(s), found 0\n --> main.tin:2:14\n  |\n2 |   var text = input()\n  |              ^^^^^^^\n  = note: signature: input(prompt: string)\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 6595,
+     "code": "fn main() {\n  var text = input(\"\")\n  var ws = text.words()\n  var tries = 0\n  while ws.len < 2 && tries < 5 {\n    text = text + \" \" + input(\"\")\n    ws = text.words()\n    tries += 1\n  }\n  let a = i64(parseInt(ws[0]).or(0))\n  let b = i64(parseInt(ws[1]).or(0))\n  let total = (a + b) * (b - a + i64(1)) / i64(2)\n  print(total)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "sum-range",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 122,
+    "out": 62
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2596,
+     "code": "import sys\n\ndata = sys.stdin.read().split()\na, b = int(data[0]), int(data[1])\nprint((a + b) * (b - a + 1) // 2)\n"
+    }
+   ]
+  },
+  {
+   "task": "count-divisors",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38249,
+    "out": 567
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 8407,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let n = parseInt(line.trim()).or(0)\n  var count = 0\n  var i = 1\n  while i * i <= n {\n    if n % i == 0 {\n      if i * i == n {\n        count += 1\n      } else {\n        count += 2\n      }\n    }\n    i += 1\n  }\n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-divisors",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 120,
+    "out": 111
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3281,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    n = int(data[0])\n    count = 0\n    i = 1\n    while i * i <= n:\n        if n % i == 0:\n            count += 1 if i * i == n else 2\n        i += 1\n    print(count)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "perfect-number",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38264,
+    "out": 617
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 7486,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let n = parseInt(line.trim()).or(0)\n  var total = 0\n  if n > 1 {\n    total = 1\n    var i = 2\n    while i * i <= n {\n      if n % i == 0 {\n        total += i\n        let other = n / i\n        if other != i {\n          total += other\n        }\n      }\n      i += 1\n    }\n  }\n  if n > 1 && total == n {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "perfect-number",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 135,
+    "out": 145
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2397,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    n = int(data[0])\n\n    if n < 2:\n        print(\"no\")\n        return\n\n    s = 1\n    i = 2\n    while i * i <= n:\n        if n % i == 0:\n            s += i\n            j = n // i\n            if j != i:\n                s += j\n        i += 1\n\n    print(\"yes\" if s == n else \"no\")\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "power-mod",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38266,
+    "out": 1383
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 14713,
+     "code": "fn mulmod(a0: int, b0: int, m: int): int {\n  var a = a0\n  var b = b0\n  var r = 0\n  while b > 0 {\n    if b % 2 == 1 {\n      r = r + a\n      if r >= m { r -= m }\n    }\n    a = a + a\n    if a >= m { a -= m }\n    b = b / 2\n  }\n  r\n}\n\nfn main() {\n  var toks: string[] = []\n  loop {\n    match readLine() {\n      Some(line) => {\n        for w in line.words() { toks.push(w) }\n      }\n      None => break\n    }\n    if toks.len >= 3 { break }\n  }\n  let b = parseInt(toks[0]).or(0)\n  var e = parseInt(toks[1]).or(0)\n  let m = parseInt(toks[2]).or(1)\n  var base = b % m\n  var result = 1 % m\n  while e > 0 {\n    if e % 2 == 1 { result = mulmod(result, base, m) }\n    base = mulmod(base, base, m)\n    e = e / 2\n  }\n  print(result)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "power-mod",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 137,
+    "out": 107
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2098,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    b, e, m = int(data[0]), int(data[1]), int(data[2])\n    print(pow(b, e, m))\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "to-binary",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38254,
+    "out": 866
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 10101,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let text = line.trim()\n  var digits: int[] = []\n  for c in text.chars() {\n    if c.isDigit() {\n      digits.push(int(c) - int('0'))\n    }\n  }\n  var bits: string[] = []\n  loop {\n    var nonzero = false\n    for d in digits {\n      if d != 0 { nonzero = true }\n    }\n    if !nonzero { break }\n    var rem = 0\n    var next: int[] = []\n    for d in digits {\n      let cur = rem * 10 + d\n      next.push(cur / 2)\n      rem = cur % 2\n    }\n    digits = next\n    bits.push(str(rem))\n  }\n  if bits.len == 0 {\n    print(\"0\")\n  } else {\n    var out = \"\"\n    var i = bits.len - 1\n    while i >= 0 {\n      out = out + bits[i]\n      i -= 1\n    }\n    print(out)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "to-binary",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 125,
+    "out": 28
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 4064,
+     "code": "n = int(input().strip())\nprint(bin(n)[2:])\n"
+    }
+   ]
+  },
+  {
+   "task": "from-binary",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 76864,
+    "out": 873
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 7458,
+     "code": "fn main() {\n  let s = input().trim()\n  var v: i64 = i64(0)\n  for c in s.chars() {\n    if c == '1' {\n      v = v * i64(2) + i64(1)\n    } else if c == '0' {\n      v = v * i64(2)\n    }\n  }\n  print(v)\n}\n",
+     "feedback": "error: input takes 1 argument(s), found 0\n --> main.tin:2:11\n  |\n2 |   let s = input().trim()\n  |           ^^^^^^^\n  = note: signature: input(prompt: string)\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 4851,
+     "code": "fn main() {\n  let s = input(\"\").trim()\n  var v: i64 = i64(0)\n  for c in s.chars() {\n    if c == '1' {\n      v = v * i64(2) + i64(1)\n    } else if c == '0' {\n      v = v * i64(2)\n    }\n  }\n  print(v)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "from-binary",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 125,
+    "out": 41
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2586,
+     "code": "import sys\n\ns = sys.stdin.read().strip()\nprint(int(s, 2) if s else 0)\n"
+    }
+   ]
+  },
+  {
+   "task": "count-bits",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38254,
+    "out": 1139
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 13036,
+     "code": "fn string.got(s: string): string => s\nfn Option.got(o: Option<string>): string => match o {\n  Some(s) => s\n  None => \"\"\n}\nfn Result.got(r: Result<string, string>): string => match r {\n  Ok(s) => s\n  Err(_) => \"\"\n}\n\nfn main() {\n  let line = readLine().got()\n  var n: i64 = i64(0)\n  for c in line.trim().chars() {\n    if c.isDigit() {\n      n = n * i64(10) + i64(int(c) - 48)\n    }\n  }\n  var count = 0\n  while n > i64(0) {\n    count += int(n & i64(1))\n    n = n.shr(1)\n  }\n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-bits",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 125,
+    "out": 29
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3116,
+     "code": "n = int(input().strip())\nprint(bin(n).count('1'))\n"
+    }
+   ]
+  },
+  {
+   "task": "primes-below",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38250,
+    "out": 562
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7312,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let n = parseInt(line.trim()).or(0)\n  var sieve: bool[] = []\n  for i in 0..n {\n    sieve.push(true)\n  }\n  var count = 0\n  var i = 2\n  while i < n {\n    if sieve[i] {\n      count += 1\n      if i <= n / i {\n        var j = i * i\n        while j < n {\n          sieve[j] = false\n          j += i\n        }\n      }\n    }\n    i += 1\n  }\n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "primes-below",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 121,
+    "out": 180
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2392,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    n = int(data[0])\n    if n <= 2:\n        print(0)\n        return\n    sieve = bytearray([1]) * n\n    sieve[0] = 0\n    sieve[1] = 0\n    i = 2\n    while i * i < n:\n        if sieve[i]:\n            sieve[i*i::i] = bytearray(len(range(i*i, n, i)))\n        i += 1\n    print(sum(sieve))\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "armstrong",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38271,
+    "out": 736
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 9436,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let text = line.trim()\n  let cs = text.chars()\n  let k = cs.len\n  var total: i64 = i64(0)\n  for c in cs {\n    let d = i64(int(c) - 48)\n    var p: i64 = i64(1)\n    for i in 0..k {\n      p = p * d\n    }\n    total = total + p\n  }\n  let n = match parseInt(text) {\n    Some(v) => i64(v)\n    None => i64(-1)\n  }\n  if total == n { print(\"yes\") } else { print(\"no\") }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "armstrong",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 142,
+    "out": 66
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 1941,
+     "code": "s = input().strip()\nn = int(s)\ndigits = str(n)\nk = len(digits)\nprint(\"yes\" if sum(int(d) ** k for d in digits) == n else \"no\")\n"
+    }
+   ]
+  },
+  {
+   "task": "mean-rounded",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38268,
+    "out": 366
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 6293,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  var total = 0.0\n  var n = 0\n  for w in line.words() {\n    match parseInt(w) {\n      Some(v) => {\n        total = total + float(v)\n        n += 1\n      }\n      None => {}\n    }\n  }\n  if n == 0 { n = 1 }\n  let mean = total / float(n)\n  print(\"{mean:.2}\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "mean-rounded",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 139,
+    "out": 324
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 3861,
+     "code": "import sys\nfrom fractions import Fraction\nfrom decimal import Decimal, ROUND_HALF_UP\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    nums = [int(x) for x in data]\n    mean = Fraction(sum(nums), len(nums))\n    d = Decimal(mean.numerator) / Decimal(mean.denominator)\n    # Use exact rounding via Fraction to avoid precision issues\n    scaled = mean * 100\n    # round half away from zero\n    sign = -1 if scaled < 0 else 1\n    a = abs(scaled)\n    q, r = divmod(a.numerator, a.denominator)\n    if 2 * r >= a.denominator:\n        q += 1\n    q *= sign\n    neg = q < 0\n    q = abs(q)\n    s = f\"{q // 100}.{q % 100:02d}\"\n    if neg:\n        s = \"-\" + s\n    print(s)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-string",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38242,
+    "out": 468
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 8416,
+     "code": "fn main() {\n  var line = readLine().or(\"\")\n  if line.endsWith(\"\\r\") {\n    line = line.slice(0, line.len - 1)\n  }\n  print(line.reverse())\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-string",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 113,
+    "out": 53
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1980,
+     "code": "import sys\n\nline = sys.stdin.readline()\nline = line.rstrip(\"\\n\").rstrip(\"\\r\")\nprint(line[::-1])\n"
+    }
+   ]
+  },
+  {
+   "task": "palindrome",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38257,
+    "out": 420
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 6266,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let s = line.trim()\n  if s == s.reverse() {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "palindrome",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 128,
+    "out": 33
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 4578,
+     "code": "s = input().strip()\nprint(\"yes\" if s == s[::-1] else \"no\")\n"
+    }
+   ]
+  },
+  {
+   "task": "vowel-count",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38256,
+    "out": 413
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7390,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  var n = 0\n  for c in line.chars() {\n    let l = c.lower()\n    if l == 'a' || l == 'e' || l == 'i' || l == 'o' || l == 'u' {\n      n += 1\n    }\n  }\n  print(n)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "vowel-count",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 127,
+    "out": 50
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 5076,
+     "code": "import sys\n\nline = sys.stdin.readline()\nprint(sum(1 for c in line if c in \"aeiouAEIOU\"))\n"
+    }
+   ]
+  },
+  {
+   "task": "word-count",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38260,
+    "out": 436
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 6867,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let ws = line.words()\n  print(ws.len)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "word-count",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 131,
+    "out": 33
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2519,
+     "code": "import sys\n\nline = sys.stdin.readline()\nprint(len(line.split()))\n"
+    }
+   ]
+  },
+  {
+   "task": "capitalize-words",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38261,
+    "out": 880
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 10726,
+     "code": "fn cap(w: string): string {\n  var out: char[] = []\n  for i, c in w.chars() {\n    if i == 0 { out.push(c.upper()) } else { out.push(c) }\n  }\n  fromChars(out)\n}\n\nfn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let words = line.trim().split(\" \").map(w => cap(w))\n  print(join(words, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "capitalize-words",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 132,
+    "out": 77
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2096,
+     "code": "line = input()\nwords = line.split(\" \")\nresult = []\nfor w in words:\n    if w:\n        result.append(w[0].upper() + w[1:])\n    else:\n        result.append(w)\nprint(\" \".join(result))\n"
+    }
+   ]
+  },
+  {
+   "task": "count-char",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38251,
+    "out": 547
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 8017,
+     "code": "fn stripCr(s: string): string {\n  if s.endsWith(\"\\r\") { s.slice(0, s.len - 1) } else { s }\n}\n\nfn main() {\n  let s = stripCr(readLine().or(\"\"))\n  let line2 = stripCr(readLine().or(\"\"))\n  let cs = line2.chars()\n  if cs.len == 0 {\n    print(0)\n    return\n  }\n  let c = cs[0]\n  var n = 0\n  for x in s.chars() {\n    if x == c { n += 1 }\n  }\n  print(n)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-char",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 122,
+    "out": 158
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3035,
+     "code": "import sys\n\ndata = sys.stdin.read().split('\\n')\n\ns = data[0].rstrip('\\r') if len(data) > 0 else ''\nc_line = data[1].rstrip('\\r') if len(data) > 1 else ''\n\nif c_line == '':\n    print(0)\nelse:\n    c = c_line[0]\n    print(s.count(c))\n"
+    }
+   ]
+  },
+  {
+   "task": "anagram",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38264,
+    "out": 595
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7637,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let ws = line.trim().words()\n  if ws.len < 2 {\n    print(\"no\")\n    return\n  }\n  let a = sort(ws[0].chars())\n  let b = sort(ws[1].chars())\n  if a == b {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "anagram",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 135,
+    "out": 83
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3974,
+     "code": "import sys\n\ndata = sys.stdin.read().split()\nif len(data) >= 2:\n    a, b = data[0], data[1]\n    print(\"yes\" if sorted(a) == sorted(b) else \"no\")\nelse:\n    print(\"no\")\n"
+    }
+   ]
+  },
+  {
+   "task": "longest-word",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38257,
+    "out": 518
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9842,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let words = line.trim().split(\" \")\n  var best = \"\"\n  for w in words {\n    if w.len > best.len {\n      best = w\n    }\n  }\n  print(best)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "longest-word",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 128,
+    "out": 46
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1938,
+     "code": "words = input().split()\nbest = \"\"\nfor w in words:\n    if len(w) > len(best):\n        best = w\nprint(best)\n"
+    }
+   ]
+  },
+  {
+   "task": "rle",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38279,
+    "out": 554
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 8250,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  let cs = line.trim().chars()\n  var out = \"\"\n  var i = 0\n  while i < cs.len {\n    let c = cs[i]\n    var j = i\n    while j < cs.len && cs[j] == c {\n      j += 1\n    }\n    out = out + \"{c}{j - i}\"\n    i = j\n  }\n  print(out)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "rle",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 150,
+    "out": 106
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2149,
+     "code": "import sys\n\ns = sys.stdin.readline().strip()\nres = []\ni = 0\nn = len(s)\nwhile i < n:\n    j = i\n    while j < n and s[j] == s[i]:\n        j += 1\n    res.append(s[i] + str(j - i))\n    i = j\nprint(\"\".join(res))\n"
+    }
+   ]
+  },
+  {
+   "task": "rle-decode",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38273,
+    "out": 590
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7954,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  let cs = line.trim().chars()\n  var out = \"\"\n  var cur = \"\"\n  var count = 0\n  var have = false\n  for c in cs {\n    if c.isDigit() {\n      count = count * 10 + (int(c) - int('0'))\n    } else {\n      if have {\n        out = out + cur.repeat(count)\n      }\n      cur = str(c)\n      count = 0\n      have = true\n    }\n  }\n  if have {\n    out = out + cur.repeat(count)\n  }\n  print(out)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "rle-decode",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 144,
+    "out": 162
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2771,
+     "code": "import sys\n\ndef main():\n    s = sys.stdin.read().strip()\n    out = []\n    i = 0\n    n = len(s)\n    while i < n:\n        ch = s[i]\n        i += 1\n        j = i\n        while j < n and s[j].isdigit():\n            j += 1\n        cnt = int(s[i:j]) if j > i else 1\n        out.append(ch * cnt)\n        i = j\n    sys.stdout.write(\"\".join(out) + \"\\n\")\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "caesar",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38292,
+    "out": 614
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9077,
+     "code": "fn shift(c: char, k: int): char {\n  if c >= 'a' && c <= 'z' {\n    return char((int(c) - int('a') + k) % 26 + int('a'))\n  }\n  if c >= 'A' && c <= 'Z' {\n    return char((int(c) - int('A') + k) % 26 + int('A'))\n  }\n  c\n}\n\nfn main() {\n  let first = readLine().or(\"\")\n  let k = parseInt(first.trim()).or(0) % 26\n  let text = readLine().or(\"\")\n  var out: char[] = []\n  for c in text.chars() {\n    if c != '\\r' {\n      out.push(shift(c, k))\n    }\n  }\n  print(fromChars(out))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "caesar",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 1,
+   "final": "wrong",
+   "tokens": {
+    "in": 0,
+    "out": 0
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "wrong",
+     "passed": 0,
+     "total": 4,
+     "ms": 2333,
+     "code": ""
+    }
+   ]
+  },
+  {
+   "task": "remove-dupes-chars",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38259,
+    "out": 640
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9284,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(_) => \"\"\n  }\n  let ls = text.lines()\n  let line = if ls.len > 0 { ls[0] } else { \"\" }\n  var seen: Set<char> = newSet()\n  var out: char[] = []\n  for c in line.chars() {\n    if c == '\\r' { continue }\n    if !seen.has(c) {\n      seen.add(c)\n      out.push(c)\n    }\n  }\n  print(fromChars(out))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "remove-dupes-chars",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 130,
+    "out": 121
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2352,
+     "code": "import sys\n\nline = sys.stdin.readline()\nif line.endswith(\"\\n\"):\n    line = line[:-1]\nif line.endswith(\"\\r\"):\n    line = line[:-1]\n\nseen = set()\nresult = []\nfor ch in line:\n    if ch not in seen:\n        seen.add(ch)\n        result.append(ch)\n\nprint(\"\".join(result))\n"
+    }
+   ]
+  },
+  {
+   "task": "is-pangram",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38274,
+    "out": 927
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 13272,
+     "code": "fn main() {\n  let raw = str(readLine())\n  var line = raw\n  if raw.startsWith(\"Some(\\\"\") && raw.endsWith(\"\\\")\") {\n    line = raw.slice(6, raw.len - 2)\n  } else if raw.startsWith(\"Ok(\\\"\") && raw.endsWith(\"\\\")\") {\n    line = raw.slice(4, raw.len - 2)\n  } else if raw == \"None\" {\n    line = \"\"\n  }\n  let lower = line.lower()\n  var seen: Set<char> = newSet()\n  for c in lower.chars() {\n    if c >= 'a' && c <= 'z' {\n      seen.add(c)\n    }\n  }\n  if seen.size() == 26 {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "is-pangram",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 145,
+    "out": 75
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 3676,
+     "code": "import sys\nimport string\n\nline = sys.stdin.readline()\nletters = set(c for c in line.lower() if c in string.ascii_lowercase)\nprint(\"yes\" if len(letters) == 26 else \"no\")\n"
+    }
+   ]
+  },
+  {
+   "task": "char-freq",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38268,
+    "out": 575
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 8548,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(_) => \"\"\n  }\n  var counts: int[] = []\n  for i in 0..26 {\n    counts.push(0)\n  }\n  for c in text.chars() {\n    if c >= 'a' && c <= 'z' {\n      let idx = int(c) - int('a')\n      counts[idx] = counts[idx] + 1\n    }\n  }\n  for i in 0..26 {\n    if counts[i] > 0 {\n      print(\"{char(i + 97)} {counts[i]}\")\n    }\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "char-freq",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 139,
+    "out": 104
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1916,
+     "code": "import sys\nfrom collections import Counter\n\ns = sys.stdin.readline().strip()\ncounts = Counter(c for c in s if 'a' <= c <= 'z')\nout = [f\"{c} {counts[c]}\" for c in sorted(counts)]\nif out:\n    print(\"\\n\".join(out))\n"
+    }
+   ]
+  },
+  {
+   "task": "first-unique",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38254,
+    "out": 580
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7631,
+     "code": "fn main() {\n  let raw = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let line = raw.trim()\n  let cs = line.chars()\n  var counts: Map<char, int> = newMap()\n  for c in cs {\n    counts[c] = counts.getOr(c, 0) + 1\n  }\n  var found = false\n  for c in cs {\n    if counts[c] == 1 {\n      print(c)\n      found = true\n      break\n    }\n  }\n  if !found {\n    print(\"none\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "first-unique",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 125,
+    "out": 81
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2804,
+     "code": "import sys\nfrom collections import Counter\n\ns = sys.stdin.readline().strip()\nc = Counter(s)\nfor ch in s:\n    if c[ch] == 1:\n        print(ch)\n        break\nelse:\n    print(\"none\")\n"
+    }
+   ]
+  },
+  {
+   "task": "acronym",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38259,
+    "out": 524
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 9084,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  var out: char[] = []\n  for w in line.words() {\n    let cs = w.chars()\n    if cs.len > 0 {\n      out.push(cs[0].upper())\n    }\n  }\n  print(fromChars(out))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "acronym",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 130,
+    "out": 48
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2743,
+     "code": "import sys\n\nline = sys.stdin.readline()\nwords = line.split()\nprint(\"\".join(w[0].upper() for w in words))\n"
+    }
+   ]
+  },
+  {
+   "task": "snake-to-camel",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38273,
+    "out": 487
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 8216,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let s = line.trim()\n  var out: char[] = []\n  var up = false\n  for c in s.chars() {\n    if c == '_' {\n      up = true\n    } else if up {\n      out.push(c.upper())\n      up = false\n    } else {\n      out.push(c)\n    }\n  }\n  print(fromChars(out))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "snake-to-camel",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 144,
+    "out": 62
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2555,
+     "code": "s = input().strip()\nparts = s.split('_')\nprint(parts[0] + ''.join(p[:1].upper() + p[1:] for p in parts[1:]))\n"
+    }
+   ]
+  },
+  {
+   "task": "camel-to-snake",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38271,
+    "out": 413
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 5970,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  let s = line.trim()\n  var out: char[] = []\n  for i, c in s.chars() {\n    if c.isUpper() {\n      if i > 0 { out.push('_') }\n      out.push(c.lower())\n    } else {\n      out.push(c)\n    }\n  }\n  print(fromChars(out))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "camel-to-snake",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 142,
+    "out": 100
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2428,
+     "code": "import sys\n\ns = sys.stdin.readline().strip()\nout = []\nfor i, c in enumerate(s):\n    if c.isupper():\n        if i > 0:\n            out.append('_')\n        out.append(c.lower())\n    else:\n        out.append(c)\nprint(''.join(out))\n"
+    }
+   ]
+  },
+  {
+   "task": "collapse-spaces",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38264,
+    "out": 554
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9006,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let parts = line.split(\" \").filter((p) => p != \"\")\n  print(join(parts, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "collapse-spaces",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 135,
+    "out": 76
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2618,
+     "code": "import sys\nimport re\n\nline = sys.stdin.readline()\nline = line.rstrip('\\n').rstrip('\\r')\nresult = re.sub(r' +', ' ', line).strip(' ')\nprint(result)\n"
+    }
+   ]
+  },
+  {
+   "task": "count-substring",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38273,
+    "out": 616
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7870,
+     "code": "fn main() {\n  let text = readLine().or(\"\").replace(\"\\r\", \"\")\n  let pat = readLine().or(\"\").replace(\"\\r\", \"\")\n  let n = text.len\n  let m = pat.len\n  var count = 0\n  if m > 0 && m <= n {\n    var i = 0\n    while i + m <= n {\n      if text.slice(i, i + m) == pat {\n        count += 1\n      }\n      i += 1\n    }\n  }\n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-substring",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 144,
+    "out": 396
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 4667,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split('\\n')\n    text = data[0].rstrip('\\r') if len(data) > 0 else ''\n    pat = data[1].rstrip('\\r') if len(data) > 1 else ''\n    m = len(pat)\n    if m == 0:\n        print(0)\n        return\n    # KMP failure function\n    fail = [0] * m\n    k = 0\n    for i in range(1, m):\n        while k and pat[i] != pat[k]:\n            k = fail[k - 1]\n        if pat[i] == pat[k]:\n            k += 1\n        fail[i] = k\n    count = 0\n    k = 0\n    for c in text:\n        while k and c != pat[k]:\n            k = fail[k - 1]\n        if c == pat[k]:\n            k += 1\n        if k == m:\n            count += 1\n            k = fail[k - 1]\n    print(count)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-words",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38256,
+    "out": 628
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 7851,
+     "code": "fn string.or(s: string, d: string): string => s\n\nfn main() {\n  let line = readLine().or(\"\").trim()\n  let words = line.split(\" \").reverse()\n  print(join(words, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-words",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 127,
+    "out": 61
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1933,
+     "code": "import sys\n\nline = sys.stdin.readline().rstrip('\\n').rstrip('\\r')\nwords = line.split()\nprint(' '.join(reversed(words)))\n"
+    }
+   ]
+  },
+  {
+   "task": "is-digits",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38258,
+    "out": 545
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7128,
+     "code": "fn main() {\n  var s = readLine().or(\"\")\n  while s.len > 0 && (s.endsWith(\"\\n\") || s.endsWith(\"\\r\")) {\n    s = s.slice(0, s.len - 1)\n  }\n  if s.len > 0 && s.chars().all(c => c.isDigit()) {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "is-digits",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 129,
+    "out": 164
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3363,
+     "code": "import sys\n\nline = sys.stdin.readline()\nline = line.rstrip(\"\\n\").rstrip(\"\\r\")\n\nif len(line) > 0 and all(\"0\" <= c <= \"9\" for c in line):\n    print(\"yes\")\nelse:\n    print(\"no\")\n"
+    }
+   ]
+  },
+  {
+   "task": "hamming",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38258,
+    "out": 628
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 7825,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(e) => \"\"\n  }\n  let ls = text.lines()\n  var a = \"\"\n  var b = \"\"\n  if ls.len > 0 { a = ls[0].trim() }\n  if ls.len > 1 { b = ls[1].trim() }\n  let ca = a.chars()\n  let cb = b.chars()\n  let n = min(ca.len, cb.len)\n  var count = 0\n  for i in 0..n {\n    if ca[i] != cb[i] { count += 1 }\n  }\n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "hamming",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 129,
+    "out": 101
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2138,
+     "code": "import sys\n\nlines = sys.stdin.read().split('\\n')\na = lines[0].strip() if len(lines) > 0 else ''\nb = lines[1].strip() if len(lines) > 1 else ''\nprint(sum(1 for x, y in zip(a, b) if x != y))\n"
+    }
+   ]
+  },
+  {
+   "task": "common-prefix",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38271,
+    "out": 990
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 12957,
+     "code": "fn main() {\n  let n = match readLine() {\n    Some(l) => parseInt(l.trim()).or(0)\n    None => 0\n  }\n  var words: string[] = []\n  for i in 0..n {\n    match readLine() {\n      Some(l) => words.push(l.trim())\n      None => {}\n    }\n  }\n  if words.len == 0 {\n    print(\"\")\n    return\n  }\n  var pre = words[0].chars()\n  for w in words {\n    let cs = w.chars()\n    var k = 0\n    while k < pre.len && k < cs.len && pre[k] == cs[k] {\n      k += 1\n    }\n    var next: char[] = []\n    for j in 0..k {\n      next.push(pre[j])\n    }\n    pre = next\n  }\n  print(fromChars(pre))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "common-prefix",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 142,
+    "out": 143
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3407,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        print()\n        return\n    n = int(data[0])\n    words = data[1:1 + n]\n    if not words:\n        print()\n        return\n    a, b = min(words), max(words)\n    i = 0\n    while i < len(a) and i < len(b) and a[i] == b[i]:\n        i += 1\n    print(a[:i])\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "balanced-parens",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38268,
+    "out": 710
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 10282,
+     "code": "fn balanced(s: string): bool {\n  var stack: char[] = []\n  for c in s.chars() {\n    if c == '(' || c == '[' || c == '{' {\n      stack.push(c)\n    } else if c == ')' || c == ']' || c == '}' {\n      if stack.len == 0 { return false }\n      let top = stack.pop()\n      let want = if c == ')' { '(' } else if c == ']' { '[' } else { '{' }\n      if top != want { return false }\n    } else {\n      return false\n    }\n  }\n  stack.len == 0\n}\n\nfn main() {\n  let line = readLine().or(\"\").trim()\n  if balanced(line) { print(\"yes\") } else { print(\"no\") }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "balanced-parens",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 139,
+    "out": 158
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2556,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.readline().strip()\n    pairs = {')': '(', ']': '[', '}': '{'}\n    stack = []\n    for ch in data:\n        if ch in '([{':\n            stack.append(ch)\n        elif ch in pairs:\n            if not stack or stack[-1] != pairs[ch]:\n                print(\"no\")\n                return\n            stack.pop()\n    print(\"yes\" if not stack else \"no\")\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "max-of-list",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38249,
+    "out": 448
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 8921,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  var best = 0\n  var found = false\n  for w in line.words() {\n    match parseInt(w.trim()) {\n      Some(n) => {\n        if !found || n > best {\n          best = n\n          found = true\n        }\n      }\n      None => {}\n    }\n  }\n  if found {\n    print(best)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "max-of-list",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 120,
+    "out": 20
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 4148,
+     "code": "print(max(map(int, input().split())))\n"
+    }
+   ]
+  },
+  {
+   "task": "min-max",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38256,
+    "out": 438
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 6719,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  var nums: int[] = []\n  for w in line.words() {\n    match parseInt(w) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  if nums.len == 0 { return }\n  var lo = nums[0]\n  var hi = nums[0]\n  for n in nums {\n    if n < lo { lo = n }\n    if n > hi { hi = n }\n  }\n  print(\"{lo} {hi}\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "min-max",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 127,
+    "out": 51
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 3330,
+     "code": "import sys\n\nnums = list(map(int, sys.stdin.read().split()))\nif nums:\n    print(min(nums), max(nums))\n"
+    }
+   ]
+  },
+  {
+   "task": "sort-ints",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38255,
+    "out": 444
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 8463,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  var nums: int[] = []\n  for w in line.words() {\n    match parseInt(w) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  let sorted = sort(nums)\n  print(join(sorted.map(n => str(n)), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "sort-ints",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 126,
+    "out": 57
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2612,
+     "code": "import sys\n\ndata = sys.stdin.read().split()\nnums = sorted(int(x) for x in data)\nprint(\" \".join(map(str, nums)))\n"
+    }
+   ]
+  },
+  {
+   "task": "sort-desc",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38254,
+    "out": 492
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 7770,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  var nums: int[] = []\n  for w in line.words() {\n    match parseInt(w.trim()) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  let sorted = sort(nums).reverse()\n  let parts = sorted.map(n => str(n))\n  print(join(parts, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "sort-desc",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 125,
+    "out": 63
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2222,
+     "code": "import sys\n\ndata = sys.stdin.read().split()\nnums = sorted((int(x) for x in data), reverse=True)\nprint(\" \".join(map(str, nums)))\n"
+    }
+   ]
+  },
+  {
+   "task": "second-largest",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38256,
+    "out": 512
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7524,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(e) => \"\"\n  }\n  var nums: int[] = []\n  for w in text.words() {\n    match parseInt(w) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  var best = nums[0]\n  for x in nums {\n    if x > best { best = x }\n  }\n  var have = false\n  var second = 0\n  for x in nums {\n    if x < best {\n      if !have || x > second {\n        second = x\n        have = true\n      }\n    }\n  }\n  print(second)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "second-largest",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 127,
+    "out": 43
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1903,
+     "code": "import sys\n\nvalues = sorted(set(map(int, sys.stdin.read().split())))\nprint(values[-2])\n"
+    }
+   ]
+  },
+  {
+   "task": "count-even",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38242,
+    "out": 505
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 8524,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(_) => \"\"\n  }\n  var count = 0\n  for w in text.words() {\n    match parseInt(w) {\n      Some(n) => if n % 2 == 0 { count += 1 }\n      None => {}\n    }\n  }\n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-even",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 113,
+    "out": 56
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2715,
+     "code": "import sys\n\nnums = sys.stdin.read().split()\ncount = sum(1 for x in nums if int(x) % 2 == 0)\nprint(count)\n"
+    }
+   ]
+  },
+  {
+   "task": "dedupe-ordered",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38270,
+    "out": 477
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 10278,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  var seen: Set<int> = newSet()\n  var out: string[] = []\n  for w in line.words() {\n    match parseInt(w) {\n      Some(n) => {\n        if !seen.has(n) {\n          seen.add(n)\n          out.push(str(n))\n        }\n      }\n      None => {}\n    }\n  }\n  print(join(out, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "dedupe-ordered",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 141,
+    "out": 98
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 4915,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    seen = set()\n    result = []\n    for token in data:\n        value = int(token)\n        if value not in seen:\n            seen.add(value)\n            result.append(str(value))\n    print(\" \".join(result))\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "running-sum",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38260,
+    "out": 493
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 9641,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(e) => \"\"\n  }\n  var total: i64 = i64(0)\n  var parts: string[] = []\n  for w in text.words() {\n    match parseInt(w) {\n      Some(n) => {\n        total = total + i64(n)\n        parts.push(str(total))\n      }\n      None => {}\n    }\n  }\n  print(join(parts, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "running-sum",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 131,
+    "out": 79
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2795,
+     "code": "import sys\n\ndata = sys.stdin.read().split()\nnums = [int(x) for x in data]\n\ntotal = 0\nresult = []\nfor n in nums:\n    total += n\n    result.append(str(total))\n\nprint(\" \".join(result))\n"
+    }
+   ]
+  },
+  {
+   "task": "rotate-left",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38283,
+    "out": 484
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7546,
+     "code": "fn main() {\n  let kText = readLine().or(\"\")\n  let k = parseInt(kText.trim()).or(0)\n  let line = readLine().or(\"\")\n  var xs: int[] = []\n  for w in line.words() {\n    match parseInt(w) {\n      Some(n) => xs.push(n)\n      None => {}\n    }\n  }\n  let n = xs.len\n  if n == 0 {\n    print(\"\")\n    return\n  }\n  let r = k % n\n  var out: string[] = []\n  for i in 0..n {\n    out.push(str(xs[(i + r) % n]))\n  }\n  print(join(out, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "rotate-left",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 154,
+    "out": 153
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 5397,
+     "code": "import sys\n\ndef main():\n    lines = sys.stdin.read().split('\\n')\n    if not lines or lines[0].strip() == '':\n        return\n    k = int(lines[0].strip())\n    nums = lines[1].split() if len(lines) > 1 else []\n    n = len(nums)\n    if n == 0:\n        print()\n        return\n    k %= n\n    res = nums[k:] + nums[:k]\n    print(' '.join(res))\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-list",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38250,
+    "out": 611
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 8731,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(t) => t\n    None => \"\"\n  }\n  let parts = line.words()\n  print(join(parts.reverse(), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-list",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 121,
+    "out": 48
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2536,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    print(\" \".join(reversed(data)))\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "max-subarray",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38274,
+    "out": 726
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9877,
+     "code": "fn main() {\n  let raw = str(readLine())\n  let cleaned = fromChars(raw.chars().filter((c) => c.isDigit() || c == '-' || c.isSpace()))\n  let toks = cleaned.words()\n  var nums: i64[] = []\n  for t in toks {\n    match parseInt(t) {\n      Some(n) => nums.push(i64(n))\n      None => {}\n    }\n  }\n  if nums.len == 0 { return }\n  var best = nums[0]\n  var cur = nums[0]\n  var i = 1\n  while i < nums.len {\n    let x = nums[i]\n    if cur + x > x { cur = cur + x } else { cur = x }\n    if cur > best { best = cur }\n    i += 1\n  }\n  print(best)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "max-subarray",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 145,
+    "out": 84
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3162,
+     "code": "import sys\n\nnums = list(map(int, sys.stdin.read().split()))\n\nbest = cur = nums[0]\nfor x in nums[1:]:\n    cur = max(x, cur + x)\n    best = max(best, cur)\n\nprint(best)\n"
+    }
+   ]
+  },
+  {
+   "task": "two-sum",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38296,
+    "out": 749
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9470,
+     "code": "fn main() {\n  let tLine = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let numsLine = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let t = parseInt(tLine.trim()).or(0)\n  var nums: int[] = []\n  for w in numsLine.words() {\n    match parseInt(w.trim()) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  var first: Map<int, int> = newMap()\n  for j, v in nums {\n    let need = t - v\n    match first.get(need) {\n      Some(i) => {\n        print(\"{i} {j}\")\n        return\n      }\n      None => {}\n    }\n    if !first.has(v) {\n      first.set(v, j)\n    }\n  }\n  print(\"none\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "two-sum",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 167,
+    "out": 241
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3209,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        print(\"none\")\n        return\n    t = int(data[0])\n    nums = [int(x) for x in data[1:]]\n    first = {}\n    for j, v in enumerate(nums):\n        need = t - v\n        if need in first:\n            print(first[need], j)\n            return\n        if v not in first:\n            first[v] = j\n    print(\"none\")\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "median",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 77185,
+    "out": 1381
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 10248,
+     "code": "fn main() {\n  var s = str(readLine())\n  if s.startsWith(\"Some(\") || s.startsWith(\"Ok(\") {\n    let a = s.indexOf(\"\\\"\")\n    let b = s.lastIndexOf(\"\\\"\")\n    match a {\n      Some(i) => match b {\n        Some(j) => if j > i { s = s.slice(i + 1, j) } else { s = \"\" }\n        None => s = \"\"\n      }\n      None => s = \"\"\n    }\n  } else if s == \"None\" {\n    s = \"\"\n  }\n  var nums: int[] = []\n  for w in s.words() {\n    match parseInt(w) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  if nums.len == 0 { return }\n  let sorted = sort(nums)\n  let n = sorted.len\n  if n % 2 == 1 {\n    print(sorted[n / 2])\n  } else {\n    let m = (float(sorted[n / 2 - 1]) + float(sorted[n / 2])) / 2.0\n    print(\"{m:.1}\")\n  }\n}\n",
+     "feedback": "error: cannot match a variant against int\n --> main.tin:7:7\n  |\n7 |       Some(i) => match b {\n  |       ^^^^^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 9573,
+     "code": "fn main() {\n  var s = str(readLine())\n  if s.startsWith(\"Some(\") || s.startsWith(\"Ok(\") {\n    let a = s.indexOf(\"\\\"\")\n    let b = s.lastIndexOf(\"\\\"\")\n    if a >= 0 && b > a {\n      s = s.slice(a + 1, b)\n    } else {\n      s = \"\"\n    }\n  } else if s == \"None\" {\n    s = \"\"\n  }\n  var nums: int[] = []\n  for w in s.words() {\n    match parseInt(w) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  if nums.len == 0 { return }\n  let sorted = sort(nums)\n  let n = sorted.len\n  if n % 2 == 1 {\n    print(sorted[n / 2])\n  } else {\n    let m = (float(sorted[n / 2 - 1]) + float(sorted[n / 2])) / 2.0\n    print(\"{m:.1}\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "median",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 155,
+    "out": 564
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 7769,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    nums = sorted(int(x) for x in data)\n    n = len(nums)\n    if n % 2 == 1:\n        print(nums[n // 2])\n    else:\n        s = nums[n // 2 - 1] + nums[n // 2]\n        q, r = divmod(abs(s), 2)\n        sign = '-' if s < 0 else ''\n        print(f\"{sign}{q}.{5 if r else 0}\")\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "mode",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38258,
+    "out": 667
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9198,
+     "code": "fn string.or(s: string, d: string): string => s\n\nfn main() {\n  let line = readLine().or(\"\")\n  var counts: Map<int, int> = newMap()\n  var order: int[] = []\n  for w in line.words() {\n    match parseInt(w.trim()) {\n      Some(n) => {\n        if counts.has(n) {\n          counts[n] = counts[n] + 1\n        } else {\n          counts[n] = 1\n          order.push(n)\n        }\n      }\n      None => {}\n    }\n  }\n  if order.len == 0 { return }\n  var best = order[0]\n  var bestCount = counts[best]\n  for k, v in counts {\n    if v > bestCount || (v == bestCount && k < best) {\n      best = k\n      bestCount = v\n    }\n  }\n  print(best)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "mode",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 129,
+    "out": 90
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3899,
+     "code": "import sys\nfrom collections import Counter\n\nnums = list(map(int, sys.stdin.read().split()))\nif nums:\n    counts = Counter(nums)\n    best = max(counts.values())\n    print(min(v for v, c in counts.items() if c == best))\n"
+    }
+   ]
+  },
+  {
+   "task": "merge-sorted",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38271,
+    "out": 647
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 10008,
+     "code": "fn readNums(): int[] {\n  var out: int[] = []\n  match readLine() {\n    Some(line) => {\n      for w in line.words() {\n        match parseInt(w) {\n          Some(n) => out.push(n)\n          None => {}\n        }\n      }\n    }\n    None => {}\n  }\n  out\n}\n\nfn main() {\n  let a = readNums()\n  let b = readNums()\n  var res: int[] = []\n  var i = 0\n  var j = 0\n  while i < a.len && j < b.len {\n    if a[i] <= b[j] {\n      res.push(a[i])\n      i += 1\n    } else {\n      res.push(b[j])\n      j += 1\n    }\n  }\n  while i < a.len {\n    res.push(a[i])\n    i += 1\n  }\n  while j < b.len {\n    res.push(b[j])\n    j += 1\n  }\n  print(join(res.map(x => str(x)), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "merge-sorted",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 142,
+    "out": 240
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 3155,
+     "code": "import sys\n\ndef main():\n    lines = sys.stdin.read().split('\\n')\n    while len(lines) < 2:\n        lines.append('')\n    a = list(map(int, lines[0].split()))\n    b = list(map(int, lines[1].split()))\n\n    i = j = 0\n    res = []\n    while i < len(a) and j < len(b):\n        if a[i] <= b[j]:\n            res.append(a[i])\n            i += 1\n        else:\n            res.append(b[j])\n            j += 1\n    res.extend(a[i:])\n    res.extend(b[j:])\n\n    print(' '.join(map(str, res)))\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "binary-search",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38268,
+    "out": 717
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9061,
+     "code": "fn main() {\n  let first = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  let second = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  var xs: int[] = []\n  for w in first.words() {\n    match parseInt(w) {\n      Some(n) => xs.push(n)\n      None => {}\n    }\n  }\n  let target = parseInt(second.trim()).or(0)\n  var lo = 0\n  var hi = xs.len - 1\n  var ans = -1\n  while lo <= hi {\n    let mid = lo + (hi - lo) / 2\n    if xs[mid] == target {\n      ans = mid\n      break\n    } else if xs[mid] < target {\n      lo = mid + 1\n    } else {\n      hi = mid - 1\n    }\n  }\n  print(ans)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "binary-search",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 139,
+    "out": 232
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3154,
+     "code": "import sys\nfrom bisect import bisect_left\n\ndef main():\n    lines = sys.stdin.read().split('\\n')\n    lines = [l for l in lines if l.strip() != '']\n\n    if not lines:\n        print(-1)\n        return\n\n    if len(lines) == 1:\n        # Only one non-empty line: treat it as the target with an empty list\n        arr = []\n        target = int(lines[0].split()[0])\n    else:\n        arr = list(map(int, lines[0].split()))\n        target = int(lines[1].split()[0])\n\n    i = bisect_left(arr, target)\n    if i < len(arr) and arr[i] == target:\n        print(i)\n    else:\n        print(-1)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "chunk",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38290,
+    "out": 571
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 8151,
+     "code": "fn main() {\n  let first = readLine().or(\"\")\n  let k = parseInt(first.trim()).or(1)\n  let second = readLine().or(\"\")\n  let parts = second.words()\n  var i = 0\n  while i < parts.len {\n    var end = i + k\n    if end > parts.len { end = parts.len }\n    var chunk: string[] = []\n    var j = i\n    while j < end {\n      chunk.push(parts[j])\n      j += 1\n    }\n    print(join(chunk, \" \"))\n    i = end\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "chunk",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 161,
+    "out": 164
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 3714,
+     "code": "import sys\n\ndef main():\n    lines = sys.stdin.read().split('\\n')\n    if not lines or not lines[0].strip():\n        return\n    k = int(lines[0].strip())\n    nums = lines[1].split() if len(lines) > 1 else []\n    out = []\n    for i in range(0, len(nums), k):\n        out.append(' '.join(nums[i:i+k]))\n    if out:\n        sys.stdout.write('\\n'.join(out) + '\\n')\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "pairs-product",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38269,
+    "out": 583
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9337,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(e) => \"\"\n  }\n  var nums: int[] = []\n  for w in text.words() {\n    match parseInt(w) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  let n = nums.len\n  var total: i64 = i64(0)\n  for i in 0..n {\n    total = total + i64(nums[i]) * i64(nums[n - 1 - i])\n  }\n  print(total)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "pairs-product",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 140,
+    "out": 89
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2234,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    a = [int(x) for x in data]\n    n = len(a)\n    total = sum(a[i] * a[n - 1 - i] for i in range(n))\n    print(total)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "missing-number",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38254,
+    "out": 624
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9157,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(_) => \"\"\n  }\n  let ws = text.words()\n  var nums: int[] = []\n  for w in ws {\n    match parseInt(w) {\n      Some(v) => nums.push(v)\n      None => {}\n    }\n  }\n  let n = nums.len\n  var x = 0\n  for i in 0..(n + 1) {\n    x = x ^ i\n  }\n  for v in nums {\n    x = x ^ v\n  }\n  print(x)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "missing-number",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 125,
+    "out": 201
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3680,
+     "code": "import sys\n\nnums = list(map(int, sys.stdin.read().split()))\nn = len(nums)\nprint(n * (n + 1) // 2 - sum(nums))\n"
+    }
+   ]
+  },
+  {
+   "task": "move-zeros",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38267,
+    "out": 547
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7735,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(_) => \"\"\n  }\n  var nonzero: int[] = []\n  var zeros = 0\n  for w in text.words() {\n    match parseInt(w) {\n      Some(n) => if n == 0 { zeros += 1 } else { nonzero.push(n) }\n      None => {}\n    }\n  }\n  for i in 0..zeros {\n    nonzero.push(0)\n  }\n  print(join(nonzero.map(n => str(n)), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "move-zeros",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 138,
+    "out": 104
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2556,
+     "code": "import sys\n\nnums = sys.stdin.read().split()\nvals = [int(x) for x in nums]\nnon_zero = [v for v in vals if v != 0]\nzeros = [0] * (len(vals) - len(non_zero))\nprint(\" \".join(map(str, non_zero + zeros)))\n"
+    }
+   ]
+  },
+  {
+   "task": "is-sorted",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38259,
+    "out": 571
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 8903,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(_) => \"\"\n  }\n  var nums: int[] = []\n  for w in text.words() {\n    match parseInt(w.trim()) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  var ok = true\n  var i = 1\n  while i < nums.len {\n    if nums[i] < nums[i - 1] {\n      ok = false\n      break\n    }\n    i += 1\n  }\n  if ok { print(\"yes\") } else { print(\"no\") }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "is-sorted",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 130,
+    "out": 80
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3499,
+     "code": "import sys\n\nnums = list(map(int, sys.stdin.read().split()))\nok = all(nums[i] <= nums[i + 1] for i in range(len(nums) - 1))\nprint(\"yes\" if ok else \"no\")\n"
+    }
+   ]
+  },
+  {
+   "task": "longest-increasing-run",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38259,
+    "out": 751
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9274,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(s) => s\n    Err(_) => \"\"\n  }\n  var nums: int[] = []\n  for w in text.words() {\n    match parseInt(w) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  if nums.len == 0 {\n    print(0)\n    return\n  }\n  var best = 1\n  var cur = 1\n  for i in 1..nums.len {\n    if nums[i] > nums[i - 1] {\n      cur += 1\n    } else {\n      cur = 1\n    }\n    if cur > best { best = cur }\n  }\n  print(best)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "longest-increasing-run",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 130,
+    "out": 147
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2658,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    nums = [int(x) for x in data]\n\n    if not nums:\n        print(0)\n        return\n\n    best = 1\n    cur = 1\n    for i in range(1, len(nums)):\n        if nums[i] > nums[i - 1]:\n            cur += 1\n            if cur > best:\n                best = cur\n        else:\n            cur = 1\n\n    print(best)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "matrix-transpose",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38282,
+    "out": 627
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 7787,
+     "code": "fn main() {\n  var toks: int[] = []\n  loop {\n    match readLine() {\n      Some(line) => {\n        for w in line.words() {\n          match parseInt(w) {\n            Some(n) => toks.push(n)\n            None => {}\n          }\n        }\n      }\n      None => break\n    }\n  }\n  if toks.len < 2 { return }\n  let r = toks[0]\n  let c = toks[1]\n  for j in 0..c {\n    var out = \"\"\n    for i in 0..r {\n      if i > 0 { out = out + \" \" }\n      out = out + \"{toks[2 + i * c + j]}\"\n    }\n    print(out)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "matrix-transpose",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 153,
+    "out": 148
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2497,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    r, c = int(data[0]), int(data[1])\n    vals = data[2:2 + r * c]\n    out = []\n    for j in range(c):\n        out.append(\" \".join(vals[i * c + j] for i in range(r)))\n    sys.stdout.write(\"\\n\".join(out) + (\"\\n\" if out else \"\"))\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "matrix-diag-sum",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38278,
+    "out": 1132
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 13156,
+     "code": "fn main() {\n  let first = readLine().or(\"\").trim()\n  let firstWords = first.words()\n  var n = 0\n  var toks: int[] = []\n  for i, w in firstWords {\n    if i == 0 {\n      n = parseInt(w).or(0)\n    } else {\n      toks.push(parseInt(w).or(0))\n    }\n  }\n  let need = n * n\n  var guard = 0\n  while toks.len < need && guard < need + 1000 {\n    let line = readLine().or(\"\")\n    for w in line.words() {\n      toks.push(parseInt(w).or(0))\n    }\n    guard += 1\n  }\n  while toks.len < need {\n    toks.push(0)\n  }\n  var s: i64 = 0\n  for i in 0..n {\n    s = s + i64(toks[i * n + i])\n    let j = n - 1 - i\n    if j != i {\n      s = s + i64(toks[i * n + j])\n    }\n  }\n  print(s)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "matrix-diag-sum",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 149,
+    "out": 139
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2160,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    n = int(data[0])\n    vals = list(map(int, data[1:1 + n * n]))\n    total = 0\n    for i in range(n):\n        total += vals[i * n + i]\n        j = n - 1 - i\n        if j != i:\n            total += vals[i * n + j]\n    print(total)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "product-except-self",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38257,
+    "out": 832
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9693,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  var nums: i64[] = []\n  for w in line.words() {\n    match parseInt(w) {\n      Some(n) => nums.push(i64(n))\n      None => {}\n    }\n  }\n  let n = nums.len\n  if n == 0 { return }\n  let one: i64 = i64(1)\n  var prefix: i64[] = []\n  var acc = one\n  for i in 0..n {\n    prefix.push(acc)\n    acc = acc * nums[i]\n  }\n  var suffix: i64[] = filled(n, one)\n  var acc2 = one\n  var i = n - 1\n  while i >= 0 {\n    suffix[i] = acc2\n    acc2 = acc2 * nums[i]\n    i -= 1\n  }\n  var parts: string[] = []\n  for j in 0..n {\n    parts.push(str(prefix[j] * suffix[j]))\n  }\n  print(join(parts, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "product-except-self",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 128,
+    "out": 269
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3567,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    nums = [int(x) for x in data]\n    n = len(nums)\n    if n == 0:\n        print()\n        return\n\n    # prefix[i] holds the product of nums[0..i-1]\n    prefix = [1] * (n + 1)\n    for i in range(n):\n        prefix[i + 1] = prefix[i] * nums[i]\n\n    # suffix[i] holds the product of nums[i..n-1]\n    suffix = [1] * (n + 1)\n    for i in range(n - 1, -1, -1):\n        suffix[i] = suffix[i + 1] * nums[i]\n\n    res = [prefix[i] * suffix[i + 1] for i in range(n)]\n    print(\" \".join(map(str, res)))\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "word-freq",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38291,
+    "out": 709
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 8317,
+     "code": "type WC = { word: string, n: int }\n\nfn WC.compare(a: WC, b: WC): int {\n  if a.n != b.n {\n    b.n - a.n\n  } else if a.word < b.word {\n    -1\n  } else if a.word > b.word {\n    1\n  } else {\n    0\n  }\n}\n\nfn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  var m: Map<string, int> = newMap()\n  for w in line.words() {\n    match m.get(w) {\n      Some(c) => m[w] = c + 1\n      None => m[w] = 1\n    }\n  }\n  var items: WC[] = []\n  for k, v in m {\n    items.push(WC { word: k, n: v })\n  }\n  let sorted = sort(items)\n  for it in sorted {\n    print(\"{it.word} {it.n}\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "word-freq",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 162,
+    "out": 126
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 5621,
+     "code": "import sys\nfrom collections import Counter\n\nline = sys.stdin.readline()\nwords = line.split()\ncounts = Counter(words)\nitems = sorted(counts.items(), key=lambda x: (-x[1], x[0]))\nout = [f\"{w} {c}\" for w, c in items]\nif out:\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n"
+    }
+   ]
+  },
+  {
+   "task": "group-anagrams",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38304,
+    "out": 1092
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 14795,
+     "code": "fn main() {\n  var tokens: string[] = []\n  loop {\n    match readLine() {\n      Some(line) => {\n        for w in line.words() { tokens.push(w) }\n      }\n      None => break\n    }\n  }\n  if tokens.len == 0 { return }\n  let n = parseInt(tokens[0].trim()).or(0)\n  var groups: Map<string, string[]> = newMap()\n  var i = 1\n  while i <= n && i < tokens.len {\n    let w = tokens[i]\n    let key = fromChars(sort(w.chars()))\n    if groups.has(key) {\n      groups[key].push(w)\n    } else {\n      groups[key] = [w]\n    }\n    i += 1\n  }\n  var lines: string[] = []\n  for k, v in groups {\n    let ws = sort(v)\n    var s = \"\"\n    for j, w in ws {\n      if j > 0 { s = s + \" \" }\n      s = s + w\n    }\n    lines.push(s)\n  }\n  let sorted = sort(lines)\n  for l in sorted { print(l) }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "group-anagrams",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 175,
+    "out": 193
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2835,
+     "code": "import sys\nfrom collections import defaultdict\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    n = int(data[0])\n    words = data[1:1 + n]\n\n    groups = defaultdict(list)\n    for w in words:\n        groups[''.join(sorted(w))].append(w)\n\n    result = [sorted(g) for g in groups.values()]\n    result.sort(key=lambda g: g[0])\n\n    sys.stdout.write('\\n'.join(' '.join(g) for g in result) + ('\\n' if result else ''))\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "isomorphic",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38274,
+    "out": 693
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7960,
+     "code": "fn iso(a: string, b: string): bool {\n  let x = a.chars()\n  let y = b.chars()\n  if x.len != y.len { return false }\n  var f: Map<char, char> = newMap()\n  var g: Map<char, char> = newMap()\n  for i in 0..x.len {\n    let c = x[i]\n    let d = y[i]\n    match f.get(c) {\n      Some(e) => if e != d { return false }\n      None => f.set(c, d)\n    }\n    match g.get(d) {\n      Some(e) => if e != c { return false }\n      None => g.set(d, c)\n    }\n  }\n  true\n}\n\nfn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  let ws = line.words()\n  var a = \"\"\n  var b = \"\"\n  if ws.len >= 1 { a = ws[0] }\n  if ws.len >= 2 { b = ws[1] }\n  if iso(a, b) { print(\"yes\") } else { print(\"no\") }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "isomorphic",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 145,
+    "out": 190
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2677,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if len(data) < 2:\n        a = data[0] if data else \"\"\n        b = \"\"\n    else:\n        a, b = data[0], data[1]\n\n    if len(a) != len(b):\n        print(\"no\")\n        return\n\n    forward = {}\n    backward = {}\n    for x, y in zip(a, b):\n        if forward.get(x, y) != y or backward.get(y, x) != x:\n            print(\"no\")\n            return\n        forward[x] = y\n        backward[y] = x\n    print(\"yes\")\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "majority",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38251,
+    "out": 613
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 9428,
+     "code": "fn main() {\n  let text = readFile(\"/dev/stdin\").or(\"\")\n  let line = text.lines().first().or(\"\")\n  var nums: int[] = []\n  for w in line.words() {\n    match parseInt(w) {\n      Some(n) => nums.push(n)\n      None => {}\n    }\n  }\n  var counts: Map<int, int> = newMap()\n  for n in nums {\n    counts.set(n, counts.getOr(n, 0) + 1)\n  }\n  var found = false\n  for k, v in counts {\n    if !found && v * 2 > nums.len {\n      print(k)\n      found = true\n    }\n  }\n  if !found {\n    print(\"none\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "majority",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 122,
+    "out": 133
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2559,
+     "code": "import sys\nfrom collections import Counter\n\ndef main():\n    nums = sys.stdin.read().split()\n    if not nums:\n        print(\"none\")\n        return\n    vals = list(map(int, nums))\n    c = Counter(vals)\n    v, cnt = c.most_common(1)[0]\n    if cnt * 2 > len(vals):\n        print(v)\n    else:\n        print(\"none\")\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "char-histogram",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38278,
+    "out": 514
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 6978,
+     "code": "fn main() {\n  let line = readLine().or(\"\").trim()\n  var counts: Map<char, int> = newMap()\n  for c in line.chars() {\n    if c.isLetter() {\n      counts[c] = counts.getOr(c, 0) + 1\n    }\n  }\n  for k, v in counts {\n    print(\"{k} {\"*\".repeat(v)}\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "char-histogram",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 149,
+    "out": 90
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2143,
+     "code": "import sys\n\nline = sys.stdin.readline().strip()\n\ncounts = {}\nfor ch in line:\n    counts[ch] = counts.get(ch, 0) + 1\n\nfor letter, count in counts.items():\n    print(letter + \" \" + \"*\" * count)\n"
+    }
+   ]
+  },
+  {
+   "task": "unique-count",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38246,
+    "out": 662
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 8904,
+     "code": "fn main() {\n  var s = str(readLine())\n  if s.startsWith(\"Some(\\\"\") {\n    s = s.slice(6, s.len - 2)\n  } else if s.startsWith(\"Ok(\\\"\") {\n    s = s.slice(4, s.len - 2)\n  }\n  var seen: Set<int> = newSet()\n  for w in s.words() {\n    match parseInt(w) {\n      Some(n) => seen.add(n)\n      None => {}\n    }\n  }\n  print(seen.size())\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "unique-count",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 117,
+    "out": 45
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2632,
+     "code": "import sys\n\ndata = sys.stdin.read().split()\nvalues = set(int(x) for x in data)\nprint(len(values))\n"
+    }
+   ]
+  },
+  {
+   "task": "intersection",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38271,
+    "out": 631
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 7754,
+     "code": "fn readNums(): Set<int> {\n  var s: Set<int> = newSet()\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  for w in line.words() {\n    match parseInt(w) {\n      Some(n) => s.add(n)\n      None => {}\n    }\n  }\n  s\n}\n\nfn main() {\n  let a = readNums()\n  let b = readNums()\n  var common: int[] = []\n  for x in a {\n    if b.has(x) { common.push(x) }\n  }\n  let sorted = sort(common)\n  let parts = sorted.map((n) => str(n))\n  print(join(parts, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "intersection",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 142,
+    "out": 112
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2137,
+     "code": "import sys\n\nlines = sys.stdin.read().split('\\n')\na = lines[0].split() if len(lines) > 0 else []\nb = lines[1].split() if len(lines) > 1 else []\n\ncommon = set(map(int, a)) & set(map(int, b))\nprint(' '.join(map(str, sorted(common))))\n"
+    }
+   ]
+  },
+  {
+   "task": "phonebook",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38280,
+    "out": 557
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 7043,
+     "code": "fn nextLine(): string {\n  match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n}\n\nfn main() {\n  let n = parseInt(nextLine().trim()).or(0)\n  var book: Map<string, string> = newMap()\n  var i = 0\n  while i < n {\n    let parts = nextLine().words()\n    if parts.len >= 2 {\n      book[parts[0]] = parts[1]\n    }\n    i += 1\n  }\n  let q = nextLine().trim()\n  match book.get(q) {\n    Some(v) => print(v)\n    None => print(\"not found\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "phonebook",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 151,
+    "out": 309
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 6235,
+     "code": "import sys\n\ndef main():\n    lines = sys.stdin.read().split('\\n')\n    idx = 0\n    # skip leading blank lines\n    while idx < len(lines) and lines[idx].strip() == '':\n        idx += 1\n    if idx >= len(lines):\n        return\n    n = int(lines[idx].strip())\n    idx += 1\n    book = {}\n    for _ in range(n):\n        if idx >= len(lines):\n            break\n        parts = lines[idx].split()\n        idx += 1\n        if len(parts) >= 2:\n            book[parts[0]] = parts[1]\n        elif len(parts) == 1:\n            book[parts[0]] = ''\n    query = ''\n    while idx < len(lines):\n        if lines[idx].strip() != '':\n            query = lines[idx].strip()\n            break\n        idx += 1\n    if query in book:\n        print(book[query])\n    else:\n        print(\"not found\")\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "letters-sorted-by-freq",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38263,
+    "out": 827
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 11694,
+     "code": "type E = { c: char, n: int }\n\nfn E.compare(a: E, b: E): int {\n  if a.n != b.n { b.n - a.n } else { int(a.c) - int(b.c) }\n}\n\nfn main() {\n  let line = readLine().or(\"\").trim()\n  var m: Map<char, int> = newMap()\n  for c in line.chars() {\n    m[c] = m.get(c).or(0) + 1\n  }\n  var es: E[] = []\n  for k, v in m {\n    es.push(E { c: k, n: v })\n  }\n  let sorted = sort(es)\n  var out: char[] = []\n  for e in sorted {\n    out.push(e.c)\n  }\n  print(fromChars(out))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "letters-sorted-by-freq",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 134,
+    "out": 68
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1890,
+     "code": "from collections import Counter\n\ns = input().strip()\ncounts = Counter(s)\nletters = sorted(counts, key=lambda c: (-counts[c], c))\nprint(\"\".join(letters))\n"
+    }
+   ]
+  },
+  {
+   "task": "top-k",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38282,
+    "out": 936
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 10443,
+     "code": "type Entry = { v: int, c: int }\n\nfn Entry.compare(a: Entry, b: Entry): int {\n  if a.c != b.c {\n    if a.c > b.c { -1 } else { 1 }\n  } else if a.v != b.v {\n    if a.v < b.v { -1 } else { 1 }\n  } else {\n    0\n  }\n}\n\nfn main() {\n  let kLine = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let k = parseInt(kLine.trim()).or(0)\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  var counts: Map<int, int> = newMap()\n  for w in line.words() {\n    match parseInt(w.trim()) {\n      Some(n) => counts.set(n, counts.getOr(n, 0) + 1)\n      None => {}\n    }\n  }\n  var entries: Entry[] = []\n  for v, c in counts {\n    entries.push(Entry { v: v, c: c })\n  }\n  let sorted = sort(entries)\n  let n = min(k, sorted.len)\n  var parts: string[] = []\n  for i in 0..n {\n    parts.push(str(sorted[i].v))\n  }\n  print(join(parts, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "top-k",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 153,
+    "out": 218
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2989,
+     "code": "import sys\nfrom collections import Counter\n\ndef main():\n    data = sys.stdin.read().split('\\n')\n    lines = [l for l in data if l.strip() != '']\n    if not lines:\n        return\n    k = int(lines[0].strip())\n    nums = []\n    if len(lines) > 1:\n        nums = [int(x) for x in ' '.join(lines[1:]).split()]\n    cnt = Counter(nums)\n    items = sorted(cnt.items(), key=lambda p: (-p[1], p[0]))\n    res = [str(v) for v, _ in items[:max(k, 0)]]\n    print(' '.join(res))\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "csv-sum-column",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38274,
+    "out": 468
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 6436,
+     "code": "fn main() {\n  var header: string[] = []\n  var idx = -1\n  var first = true\n  var total = 0\n  loop {\n    match readLine() {\n      Some(raw) => {\n        let line = raw.trim()\n        if first {\n          first = false\n          header = line.split(\",\")\n          for i, h in header {\n            if h.trim() == \"amount\" { idx = i }\n          }\n        } else if line.len > 0 && idx >= 0 {\n          let cols = line.split(\",\")\n          if idx < cols.len {\n            total += parseInt(cols[idx].trim()).or(0)\n          }\n        }\n      }\n      None => break\n    }\n  }\n  print(total)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "csv-sum-column",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 145,
+    "out": 256
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 3291,
+     "code": "import sys\nimport csv\n\ndef main():\n    data = sys.stdin.read()\n    reader = csv.reader(data.splitlines())\n    rows = list(reader)\n    if not rows:\n        print(0)\n        return\n    header = [h.strip() for h in rows[0]]\n    if header and header[0].startswith('\\ufeff'):\n        header[0] = header[0].lstrip('\\ufeff')\n    try:\n        idx = header.index('amount')\n    except ValueError:\n        print(0)\n        return\n    total = 0\n    for row in rows[1:]:\n        if not row or all(c.strip() == '' for c in row):\n            continue\n        if idx < len(row):\n            v = row[idx].strip()\n            if v:\n                total += int(v)\n    print(total)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "parse-time",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 76694,
+    "out": 484
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 4097,
+     "code": "fn main() {\n  let text = input().trim()\n  let parts = text.split(\":\")\n  var total = 0\n  for p in parts {\n    total = total * 60 + parseInt(p.trim()).or(0)\n  }\n  print(total)\n}\n",
+     "feedback": "error: input takes 1 argument(s), found 0\n --> main.tin:2:14\n  |\n2 |   let text = input().trim()\n  |              ^^^^^^^\n  = note: signature: input(prompt: string)\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 6154,
+     "code": "fn main() {\n  let text = input(\"\").trim()\n  let parts = text.split(\":\")\n  var total = 0\n  for p in parts {\n    total = total * 60 + parseInt(p.trim()).or(0)\n  }\n  print(total)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "parse-time",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 125,
+    "out": 88
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1804,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().strip()\n    if not data:\n        return\n    h, m, s = data.split()[0].split(\":\")\n    print(int(h) * 3600 + int(m) * 60 + int(s))\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "format-seconds",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38265,
+    "out": 396
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 5996,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let n = parseInt(line.trim()).or(0)\n  let h = n / 3600\n  let m = (n % 3600) / 60\n  let s = n % 60\n  print(\"{h:02}:{m:02}:{s:02}\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "format-seconds",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 136,
+    "out": 67
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1919,
+     "code": "n = int(input())\nh = n // 3600\nm = (n % 3600) // 60\ns = n % 60\nprint(f\"{h:02d}:{m:02d}:{s:02d}\")\n"
+    }
+   ]
+  },
+  {
+   "task": "kv-parse",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38281,
+    "out": 804
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 12432,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let text = line.trim()\n  var m: Map<string, string> = newMap()\n  var keys: string[] = []\n  for part in text.split(\";\") {\n    let p = part.trim()\n    if p.len == 0 { continue }\n    let bits = p.split(\"=\")\n    let k = bits[0]\n    var v = \"\"\n    if bits.len > 1 {\n      v = join(bits.slice(1, bits.len), \"=\")\n    }\n    if !m.has(k) { keys.push(k) }\n    m[k] = v\n  }\n  for k in sort(keys) {\n    print(\"{k}: {m[k]}\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "kv-parse",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 152,
+    "out": 177
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 3753,
+     "code": "import sys\n\nline = sys.stdin.readline().strip()\npairs = []\nfor part in line.split(';'):\n    part = part.strip()\n    if not part:\n        continue\n    if '=' in part:\n        k, v = part.split('=', 1)\n    else:\n        k, v = part, ''\n    pairs.append((k.strip(), v.strip()))\n\npairs.sort(key=lambda p: p[0])\nout = [f\"{k}: {v}\" for k, v in pairs]\nif out:\n    print(\"\\n\".join(out))\n"
+    }
+   ]
+  },
+  {
+   "task": "ipv4-valid",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38287,
+    "out": 677
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 9778,
+     "code": "fn validPart(p: string): bool {\n  if p.len == 0 || p.len > 3 { return false }\n  let cs = p.chars()\n  for c in cs {\n    if !c.isDigit() { return false }\n  }\n  if p.len > 1 && cs[0] == '0' { return false }\n  let n = parseInt(p).or(-1)\n  n >= 0 && n <= 255\n}\n\nfn valid(s: string): bool {\n  let parts = s.split(\".\")\n  if parts.len != 4 { return false }\n  for p in parts {\n    if !validPart(p) { return false }\n  }\n  true\n}\n\nfn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  let s = line.trim()\n  if valid(s) { print(\"yes\") } else { print(\"no\") }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "ipv4-valid",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 158,
+    "out": 196
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 4564,
+     "code": "import sys\n\ndef is_valid_ipv4(s):\n    parts = s.split('.')\n    if len(parts) != 4:\n        return False\n    for p in parts:\n        if not p:\n            return False\n        if not all(c in '0123456789' for c in p):\n            return False\n        if len(p) > 1 and p[0] == '0':\n            return False\n        if int(p) > 255:\n            return False\n    return True\n\ndef main():\n    line = sys.stdin.readline()\n    line = line.rstrip('\\r\\n')\n    print(\"yes\" if is_valid_ipv4(line) else \"no\")\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "eval-rpn",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38266,
+    "out": 825
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 10486,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(e) => \"\"\n  }\n  let line = text.trim()\n  var stack: i64[] = []\n  for tok in line.words() {\n    if tok == \"+\" || tok == \"-\" || tok == \"*\" {\n      let b = stack.pop()\n      let a = stack.pop()\n      if tok == \"+\" {\n        stack.push(a + b)\n      } else if tok == \"-\" {\n        stack.push(a - b)\n      } else {\n        stack.push(a * b)\n      }\n    } else {\n      match parseInt(tok) {\n        Some(n) => stack.push(i64(n))\n        None => {}\n      }\n    }\n  }\n  if stack.len > 0 {\n    print(stack[stack.len - 1])\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "eval-rpn",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 137,
+    "out": 170
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3476,
+     "code": "import sys\n\ndef main():\n    tokens = sys.stdin.read().split()\n    stack = []\n    for t in tokens:\n        if t in ('+', '-', '*'):\n            b = stack.pop()\n            a = stack.pop()\n            if t == '+':\n                stack.append(a + b)\n            elif t == '-':\n                stack.append(a - b)\n            else:\n                stack.append(a * b)\n        else:\n            stack.append(int(t))\n    if stack:\n        print(stack[-1])\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "simple-calc",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38284,
+    "out": 903
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 11704,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  let cs = line.chars().filter((c) => !c.isSpace())\n  var opIdx = -1\n  var i = 1\n  while i < cs.len {\n    let c = cs[i]\n    if c == '+' || c == '-' || c == '*' || c == '/' {\n      opIdx = i\n      break\n    }\n    i += 1\n  }\n  if opIdx < 0 {\n    print(\"error\")\n    return\n  }\n  let aText = fromChars(cs.slice(0, opIdx))\n  let bText = fromChars(cs.slice(opIdx + 1, cs.len))\n  let op = cs[opIdx]\n  let a = i64(parseInt(aText).or(0))\n  let b = i64(parseInt(bText).or(0))\n  let zero = i64(0)\n  if op == '+' {\n    print(a + b)\n  } else if op == '-' {\n    print(a - b)\n  } else if op == '*' {\n    print(a * b)\n  } else {\n    if b == zero {\n      print(\"error\")\n    } else {\n      print(a / b)\n    }\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "simple-calc",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 155,
+    "out": 395
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 4742,
+     "code": "import sys\nimport re\n\ndef main():\n    line = sys.stdin.readline().strip()\n    parts = line.split()\n    if len(parts) == 3:\n        a_s, op, b_s = parts\n    else:\n        m = re.match(r'^\\s*([+-]?\\d+)\\s*([-+*/])\\s*([+-]?\\d+)\\s*$', line)\n        if not m:\n            return\n        a_s, op, b_s = m.group(1), m.group(2), m.group(3)\n    a = int(a_s)\n    b = int(b_s)\n    if op == '+':\n        print(a + b)\n    elif op == '-':\n        print(a - b)\n    elif op == '*':\n        print(a * b)\n    elif op == '/':\n        if b == 0:\n            print(\"error\")\n        else:\n            q = abs(a) // abs(b)\n            if (a < 0) != (b < 0):\n                q = -q\n            print(q)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "grade-letter",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38297,
+    "out": 306
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 5689,
+     "code": "fn grade(s: int): string {\n  if s >= 90 { return \"A\" }\n  if s >= 80 { return \"B\" }\n  if s >= 70 { return \"C\" }\n  if s >= 60 { return \"D\" }\n  \"F\"\n}\n\nfn main() {\n  loop {\n    match readLine() {\n      Some(line) => {\n        let ws = line.trim().words()\n        if ws.len >= 2 {\n          let score = parseInt(ws[1]).or(0)\n          print(\"{ws[0]} {grade(score)}\")\n        }\n      }\n      None => break\n    }\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "grade-letter",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 168,
+    "out": 207
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2705,
+     "code": "import sys\n\ndef grade(score):\n    if score >= 90:\n        return \"A\"\n    if score >= 80:\n        return \"B\"\n    if score >= 70:\n        return \"C\"\n    if score >= 60:\n        return \"D\"\n    return \"F\"\n\nout = []\nfor line in sys.stdin:\n    parts = line.split()\n    if len(parts) < 2:\n        continue\n    name = parts[0]\n    try:\n        score = float(parts[1])\n    except ValueError:\n        continue\n    out.append(f\"{name} {grade(score)}\")\n\nsys.stdout.write(\"\\n\".join(out) + (\"\\n\" if out else \"\"))\n"
+    }
+   ]
+  },
+  {
+   "task": "bank-balance",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38287,
+    "out": 479
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 6149,
+     "code": "fn main() {\n  var balance: i64 = i64(0)\n  loop {\n    match readLine() {\n      Some(line) => {\n        let ws = line.trim().words()\n        if ws.len >= 2 {\n          match parseInt(ws[1]) {\n            Some(n) => {\n              let amt = i64(n)\n              if ws[0] == \"deposit\" {\n                balance = balance + amt\n              } else if ws[0] == \"withdraw\" {\n                if balance - amt >= i64(0) {\n                  balance = balance - amt\n                }\n              }\n            }\n            None => {}\n          }\n        }\n      }\n      None => break\n    }\n  }\n  print(balance)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "bank-balance",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 158,
+    "out": 215
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 4513,
+     "code": "import sys\n\ndef main():\n    balance = 0\n    for line in sys.stdin:\n        parts = line.split()\n        if len(parts) < 2:\n            continue\n        cmd = parts[0].lower()\n        try:\n            n = int(parts[1])\n        except ValueError:\n            try:\n                n = float(parts[1])\n            except ValueError:\n                continue\n        if cmd == \"deposit\":\n            balance += n\n        elif cmd == \"withdraw\":\n            if balance - n >= 0:\n                balance -= n\n    if isinstance(balance, float) and balance.is_integer():\n        balance = int(balance)\n    print(balance)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "roman-to-int",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 76941,
+    "out": 1006
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 9432,
+     "code": "fn value(c: char): int => match c {\n  'I' => 1\n  'V' => 5\n  'X' => 10\n  'L' => 50\n  'C' => 100\n  'D' => 500\n  'M' => 1000\n  _ => 0\n}\n\nfn main() {\n  let text = input().trim()\n  let cs = text.chars()\n  var total = 0\n  var i = 0\n  while i < cs.len {\n    let v = value(cs[i])\n    if i + 1 < cs.len && value(cs[i + 1]) > v {\n      total -= v\n    } else {\n      total += v\n    }\n    i += 1\n  }\n  print(total)\n}\n",
+     "feedback": "error: input takes 1 argument(s), found 0\n  --> main.tin:13:14\n   |\n13 |   let text = input().trim()\n   |              ^^^^^^^\n   = note: signature: input(prompt: string)\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 5347,
+     "code": "fn value(c: char): int => match c {\n  'I' => 1\n  'V' => 5\n  'X' => 10\n  'L' => 50\n  'C' => 100\n  'D' => 500\n  'M' => 1000\n  _ => 0\n}\n\nfn main() {\n  let text = input(\"\").trim()\n  let cs = text.chars()\n  var total = 0\n  var i = 0\n  while i < cs.len {\n    let v = value(cs[i])\n    if i + 1 < cs.len && value(cs[i + 1]) > v {\n      total -= v\n    } else {\n      total += v\n    }\n    i += 1\n  }\n  print(total)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "roman-to-int",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 124,
+    "out": 155
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2537,
+     "code": "import sys\n\ns = sys.stdin.read().strip().upper()\nv = {'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100, 'D': 500, 'M': 1000}\n\ntotal = 0\nfor i, c in enumerate(s):\n    if i + 1 < len(s) and v[c] < v[s[i + 1]]:\n        total -= v[c]\n    else:\n        total += v[c]\n\nprint(total)\n"
+    }
+   ]
+  },
+  {
+   "task": "int-to-roman",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 76935,
+    "out": 1046
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 9256,
+     "code": "fn main() {\n  let text = input().trim()\n  var n = parseInt(text).or(0)\n  let vals = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1]\n  let syms = [\"M\", \"CM\", \"D\", \"CD\", \"C\", \"XC\", \"L\", \"XL\", \"X\", \"IX\", \"V\", \"IV\", \"I\"]\n  var out = \"\"\n  for i, v in vals {\n    while n >= v {\n      out = out + syms[i]\n      n -= v\n    }\n  }\n  print(out)\n}\n",
+     "feedback": "error: input takes 1 argument(s), found 0\n --> main.tin:2:14\n  |\n2 |   let text = input().trim()\n  |              ^^^^^^^\n  = note: signature: input(prompt: string)\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 7628,
+     "code": "fn main() {\n  let text = input(\"\").trim()\n  var n = parseInt(text).or(0)\n  let vals = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1]\n  let syms = [\"M\", \"CM\", \"D\", \"CD\", \"C\", \"XC\", \"L\", \"XL\", \"X\", \"IX\", \"V\", \"IV\", \"I\"]\n  var out = \"\"\n  for i, v in vals {\n    while n >= v {\n      out = out + syms[i]\n      n -= v\n    }\n  }\n  print(out)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "int-to-roman",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 115,
+    "out": 170
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2581,
+     "code": "n = int(input().strip())\n\nvals = [\n    (1000, \"M\"), (900, \"CM\"), (500, \"D\"), (400, \"CD\"),\n    (100, \"C\"), (90, \"XC\"), (50, \"L\"), (40, \"XL\"),\n    (10, \"X\"), (9, \"IX\"), (5, \"V\"), (4, \"IV\"), (1, \"I\"),\n]\n\nres = []\nfor v, s in vals:\n    while n >= v:\n        res.append(s)\n        n -= v\n\nprint(\"\".join(res))\n"
+    }
+   ]
+  },
+  {
+   "task": "fizzbuzz-n",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38326,
+    "out": 396
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 5802,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let n = parseInt(line.trim()).or(0)\n  for i in 1..n + 1 {\n    if i % 15 == 0 {\n      print(\"FizzBuzz\")\n    } else if i % 3 == 0 {\n      print(\"Fizz\")\n    } else if i % 5 == 0 {\n      print(\"Buzz\")\n    } else {\n      print(i)\n    }\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "fizzbuzz-n",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 197,
+    "out": 186
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 3965,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    n = int(data[0])\n    out = []\n    for i in range(1, n + 1):\n        if i % 15 == 0:\n            out.append(\"FizzBuzz\")\n        elif i % 3 == 0:\n            out.append(\"Fizz\")\n        elif i % 5 == 0:\n            out.append(\"Buzz\")\n        else:\n            out.append(str(i))\n    if out:\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "pascal-row",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38262,
+    "out": 747
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 8999,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let n = parseInt(line.trim()).or(0)\n  var row: int[] = [1]\n  var i = 0\n  while i < n {\n    var next: int[] = [1]\n    var j = 1\n    while j < row.len {\n      next.push(row[j - 1] + row[j])\n      j += 1\n    }\n    next.push(1)\n    row = next\n    i += 1\n  }\n  print(join(row.map(x => str(x)), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "pascal-row",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 133,
+    "out": 92
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2867,
+     "code": "import sys\n\ndata = sys.stdin.read().split()\nn = int(data[0]) if data else 0\n\nrow = [1]\nfor k in range(n):\n    row.append(row[-1] * (n - k) // (k + 1))\n\nprint(\" \".join(map(str, row)))\n"
+    }
+   ]
+  },
+  {
+   "task": "triangle-stars",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38253,
+    "out": 265
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 5199,
+     "code": "fn main() {\n  let line = match readLine() {\n    Some(s) => s\n    None => \"\"\n  }\n  let n = parseInt(line.trim()).or(0)\n  for i in 1..n + 1 {\n    print(\"*\".repeat(i))\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "triangle-stars",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 124,
+    "out": 35
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1772,
+     "code": "n = int(input())\nfor i in range(1, n + 1):\n    print('*' * i)\n"
+    }
+   ]
+  },
+  {
+   "task": "climb-stairs",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38264,
+    "out": 679
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 8688,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(e) => \"\"\n  }\n  let n = parseInt(text.trim()).or(1)\n  var a: i64 = i64(1)\n  var b: i64 = i64(1)\n  var i = 1\n  while i < n {\n    let c = a + b\n    a = b\n    b = c\n    i += 1\n  }\n  print(b)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "climb-stairs",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 135,
+    "out": 48
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2009,
+     "code": "n = int(input())\na, b = 1, 1\nfor _ in range(n):\n    a, b = b, a + b\nprint(a)\n"
+    }
+   ]
+  },
+  {
+   "task": "coin-change",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 77392,
+    "out": 1848
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 13059,
+     "code": "fn clean(raw: string): string {\n  // Works whether readLine gives a string, an Option or a Result.\n  if raw == \"None\" { return \"\" }\n  let a = raw.indexOf(\"\\\"\")\n  let b = raw.lastIndexOf(\"\\\"\")\n  match (a, b) {\n    (Some(i), Some(j)) => if j > i { raw.slice(i + 1, j) } else { raw }\n    _ => raw\n  }\n}\n\nfn line(): string => clean(str(readLine())).trim()\n\nfn main() {\n  let amount = parseInt(line()).or(0)\n  let coinWords = line().words()\n  var coins: int[] = []\n  for w in coinWords {\n    match parseInt(w) {\n      Some(c) => if c > 0 { coins.push(c) }\n      None => {}\n    }\n  }\n  let inf = 1000000\n  var dp: int[] = []\n  for i in 0..(amount + 1) {\n    dp.push(inf)\n  }\n  dp[0] = 0\n  for a in 1..(amount + 1) {\n    for c in coins {\n      if c <= a && dp[a - c] + 1 < dp[a] {\n        dp[a] = dp[a - c] + 1\n      }\n    }\n  }\n  if dp[amount] >= inf { print(-1) } else { print(dp[amount]) }\n}\n",
+     "feedback": "error: cannot match a variant against int\n --> main.tin:7:6\n  |\n7 |     (Some(i), Some(j)) => if j > i { raw.slice(i + 1, j) } else { raw }\n  |      ^^^^^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 10522,
+     "code": "fn clean(raw: string): string {\n  // Works whether readLine gives a string, an Option or a Result.\n  if raw == \"None\" { return \"\" }\n  let a = raw.indexOf(\"\\\"\")\n  let b = raw.lastIndexOf(\"\\\"\")\n  if a >= 0 && b > a { raw.slice(a + 1, b) } else { raw }\n}\n\nfn line(): string => clean(str(readLine())).trim()\n\nfn main() {\n  let amount = parseInt(line()).or(0)\n  let coinWords = line().words()\n  var coins: int[] = []\n  for w in coinWords {\n    match parseInt(w) {\n      Some(c) => if c > 0 { coins.push(c) }\n      None => {}\n    }\n  }\n  let inf = 1000000\n  var dp: int[] = []\n  for i in 0..(amount + 1) {\n    dp.push(inf)\n  }\n  dp[0] = 0\n  for a in 1..(amount + 1) {\n    for c in coins {\n      if c <= a && dp[a - c] + 1 < dp[a] {\n        dp[a] = dp[a - c] + 1\n      }\n    }\n  }\n  if dp[amount] >= inf { print(-1) } else { print(dp[amount]) }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "coin-change",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 143,
+    "out": 263
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3009,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split('\\n')\n    lines = [l for l in data if l.strip() != '']\n    if not lines:\n        return\n    amount = int(lines[0].strip())\n    coins = []\n    if len(lines) > 1:\n        coins = [int(x) for x in lines[1].split()]\n    coins = [c for c in set(coins) if 0 < c <= amount]\n\n    INF = float('inf')\n    dp = [INF] * (amount + 1)\n    dp[0] = 0\n    for c in coins:\n        for a in range(c, amount + 1):\n            v = dp[a - c] + 1\n            if v < dp[a]:\n                dp[a] = v\n\n    print(dp[amount] if dp[amount] != INF else -1)\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "lcs-length",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38254,
+    "out": 1134
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 11510,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(_) => \"\"\n  }\n  let ls = text.lines()\n  let a = if ls.len > 0 { ls[0].trim() } else { \"\" }\n  let b = if ls.len > 1 { ls[1].trim() } else { \"\" }\n  let ac = a.chars()\n  let bc = b.chars()\n  let m = bc.len + 1\n  var prev: int[] = []\n  for j in 0..m {\n    prev.push(0)\n  }\n  for i in 0..ac.len {\n    var cur: int[] = [0]\n    for j in 0..bc.len {\n      if ac[i] == bc[j] {\n        cur.push(prev[j] + 1)\n      } else {\n        cur.push(max(prev[j + 1], cur[j]))\n      }\n    }\n    prev = cur\n  }\n  print(prev[bc.len])\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "lcs-length",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 125,
+    "out": 251
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 3353,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split('\\n')\n    a = data[0].strip() if len(data) > 0 else \"\"\n    b = data[1].strip() if len(data) > 1 else \"\"\n    if len(a) < len(b):\n        a, b = b, a\n    m = len(b)\n    prev = [0] * (m + 1)\n    for ch in a:\n        cur = [0] * (m + 1)\n        for j in range(1, m + 1):\n            if b[j - 1] == ch:\n                cur[j] = prev[j - 1] + 1\n            else:\n                x = prev[j]\n                y = cur[j - 1]\n                cur[j] = x if x > y else y\n        prev = cur\n    print(prev[m])\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "edit-distance",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38255,
+    "out": 612
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7604,
+     "code": "fn main() {\n  let a = readLine().or(\"\").trim().chars()\n  let b = readLine().or(\"\").trim().chars()\n  let n = a.len\n  let m = b.len\n  var prev: int[] = []\n  for j in 0..(m + 1) {\n    prev.push(j)\n  }\n  for i in 1..(n + 1) {\n    var cur: int[] = []\n    cur.push(i)\n    for j in 1..(m + 1) {\n      let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 }\n      let del = prev[j] + 1\n      let ins = cur[j - 1] + 1\n      let sub = prev[j - 1] + cost\n      cur.push(min(min(del, ins), sub))\n    }\n    prev = cur\n  }\n  print(prev[m])\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "edit-distance",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 126,
+    "out": 244
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2715,
+     "code": "import sys\n\ndef main():\n    data = sys.stdin.read().split('\\n')\n    a = data[0].strip() if len(data) > 0 else ''\n    b = data[1].strip() if len(data) > 1 else ''\n    n, m = len(a), len(b)\n    prev = list(range(m + 1))\n    for i in range(1, n + 1):\n        cur = [i] + [0] * m\n        ai = a[i - 1]\n        for j in range(1, m + 1):\n            cost = 0 if ai == b[j - 1] else 1\n            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)\n        prev = cur\n    print(prev[m])\n\nmain()\n"
+    }
+   ]
+  },
+  {
+   "task": "grid-paths",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38266,
+    "out": 618
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 7808,
+     "code": "fn main() {\n  let text = match readFile(\"/dev/stdin\") {\n    Ok(t) => t\n    Err(_) => \"\"\n  }\n  let ws = text.words()\n  let r = parseInt(ws[0]).or(1)\n  let c = parseInt(ws[1]).or(1)\n  var row: int[] = []\n  for j in 0..c {\n    row.push(1)\n  }\n  for i in 1..r {\n    for j in 1..c {\n      row[j] = row[j] + row[j - 1]\n    }\n  }\n  print(row[c - 1])\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "grid-paths",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 137,
+    "out": 42
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2392,
+     "code": "import math\n\nr, c = map(int, input().split())\nprint(math.comb(r + c - 2, r - 1))\n"
+    }
+   ]
+  },
+  {
+   "task": "bfs-grid",
+   "lang": "tin",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 38304,
+    "out": 1153
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 12295,
+     "code": "fn main() {\n  let first = match readLine() {\n    Some(l) => l\n    None => \"\"\n  }\n  let parts = first.words()\n  if parts.len < 2 {\n    print(-1)\n    return\n  }\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  var grid: char[] = []\n  for i in 0..r {\n    let line = match readLine() {\n      Some(l) => l.trim()\n      None => \"\"\n    }\n    let cs = line.chars()\n    for j in 0..c {\n      if j < cs.len { grid.push(cs[j]) } else { grid.push('#') }\n    }\n  }\n  let n = r * c\n  if n == 0 {\n    print(-1)\n    return\n  }\n  var dist: int[] = []\n  for k in 0..n { dist.push(-1) }\n  var queue: int[] = []\n  var head = 0\n  dist[0] = 0\n  queue.push(0)\n  let dr = [1, -1, 0, 0]\n  let dc = [0, 0, 1, -1]\n  while head < queue.len {\n    let cur = queue[head]\n    head += 1\n    let cr = cur / c\n    let cc = cur % c\n    for d in 0..4 {\n      let nr = cr + dr[d]\n      let nc = cc + dc[d]\n      if nr >= 0 && nr < r && nc >= 0 && nc < c {\n        let idx = nr * c + nc\n        if grid[idx] == '.' && dist[idx] == -1 {\n          dist[idx] = dist[cur] + 1\n          queue.push(idx)\n        }\n      }\n    }\n  }\n  print(dist[n - 1])\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "bfs-grid",
+   "lang": "python",
+   "model": "bedrock:global.anthropic.claude-opus-5-5",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 175,
+    "out": 425
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 4587,
+     "code": "import sys\nfrom collections import deque\n\ndef main():\n    data = sys.stdin.read().split()\n    if not data:\n        return\n    r, c = int(data[0]), int(data[1])\n    grid = data[2:2 + r]\n\n    # Pad short or missing rows with walls so indexing is always safe.\n    grid = [row.ljust(c, '#')[:c] for row in grid]\n    while len(grid) < r:\n        grid.append('#' * c)\n\n    if r == 1 and c == 1:\n        print(0)\n        return\n\n    dist = [[-1] * c for _ in range(r)]\n    dist[0][0] = 0\n    q = deque([(0, 0)])\n\n    while q:\n        x, y = q.popleft()\n        d = dist[x][y]\n        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):\n            nx, ny = x + dx, y + dy\n            if 0 <= nx < r and 0 <= ny < c and dist[nx][ny] == -1 and grid[nx][ny] == '.':\n                dist[nx][ny] = d + 1\n                if nx == r - 1 and ny == c - 1:\n                    print(d + 1)\n                    return\n                q.append((nx, ny))\n\n    print(-1)\n\nmain()\n"
+    }
+   ]
+  }
+ ]
+}

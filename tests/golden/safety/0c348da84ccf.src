@@ -1,0 +1,11 @@
+/// The screen.
+tool fn screen(input: string): string {
+  let j = parseJson(input).unwrap()
+  "{j.field("name").asStr().or("?")} {j.field("input")}"
+}
+agent A {
+  model: "claude-haiku-4-5"
+  tools: [screen]
+  clientTools: { computerToolset: { tool: screen, configs: { zoom: { enabled: false } } } }
+}
+fn main() { print(A("click it")) }

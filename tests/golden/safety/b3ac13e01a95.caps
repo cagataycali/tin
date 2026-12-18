@@ -1,0 +1,6 @@
+error: `approve` is for calling a `guarded tool fn` directly; other calls need no approval
+ --> b3ac13e01a95.tin:2:27
+  |
+2 | fn main() { print(approve f()) }
+  |                           ^^^
+[exit 1]

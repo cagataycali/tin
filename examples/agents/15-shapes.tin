@@ -1,0 +1,30 @@
+// Enums with data at the agent boundary.
+//
+// A tool parameter can be an enum whose variants carry fields. The model sees one JSON object per
+// variant, told apart by "type": {"type": "Rect", "w": 2, "h": 3}. Tin checks the tag and every
+// field before the tool runs, and a wrong one comes back to the model as the tool's error.
+//
+//   tin run examples/agents/15-shapes.tin
+//   tin tools examples/agents/15-shapes.tin      # see the schema the model gets
+
+type Shape =
+  | Circle { r: float }
+  | Rect { w: float, h: float }
+  | Dot
+
+/// The area of a shape.
+tool fn area(s: Shape): float => match s {
+  Circle { r } => PI * r * r
+  Rect { w, h } => w * h
+  Dot => 0.0
+}
+
+agent Geometer {
+  model: "mock"
+  tools: [area]
+}
+
+fn main() {
+  print(Geometer.ask("What is the area of a 2 by 3 rectangle?"))
+  print(area(Rect { w: 2.0, h: 3.0 }))
+}

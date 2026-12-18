@@ -1,0 +1,12 @@
+import js "node:os" {
+  extern fn platform(): string
+  extern fn cpus(): Cpu[]
+}
+
+type Cpu = { model: string }
+
+fn main() {
+  let n = cpus().len
+  print(if n > 0 { "this machine has CPUs" } else { "no CPUs?" })
+  print(platform().len > 0)
+}

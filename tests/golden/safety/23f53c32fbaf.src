@@ -1,0 +1,7 @@
+import py "os" {
+  extern fn system(command: string): int
+}
+agent A { model: "x" }
+fn main() {
+  print(system(A.ask("cmd?")))
+}

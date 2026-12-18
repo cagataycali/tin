@@ -1,0 +1,2 @@
+agent A { model: "mock" }
+fn main() { match wsConnect(A("url?"), []) { Ok(_) => print("open"), Err(e) => print(e) } }

@@ -1,0 +1,5 @@
+server S grants [net.listen] {
+  post "/bin" (req) => respondBytes(200, "application/octet-stream", req.bodyBytes)
+  post "/len" (req) => "{req.bodyBytes.len} {req.body.len} {req.body == "\u{FFFD}\u{FFFD}a"}"
+  get "/png" (req) => respondBytes(201, "image/png", hexBytes("89504e470d0a1a0a").unwrap())
+}

@@ -1,0 +1,43 @@
+// Spectral norm: the largest eigenvalue of an infinite matrix, by power iteration (n = 800).
+fn a(i: int, j: int): float => 1.0 / float((i + j) * (i + j + 1) / 2 + i + 1)
+
+fn mulAv(v: float[], out: inout float[]) {
+  let n = v.len
+  for i in 0..n {
+    var s = 0.0
+    for j in 0..n { s += a(i, j) * v[j] }
+    out[i] = s
+  }
+}
+
+fn mulAtv(v: float[], out: inout float[]) {
+  let n = v.len
+  for i in 0..n {
+    var s = 0.0
+    for j in 0..n { s += a(j, i) * v[j] }
+    out[i] = s
+  }
+}
+
+fn mulAtAv(v: float[], out: inout float[], tmp: inout float[]) {
+  mulAv(v, &tmp)
+  mulAtv(tmp, &out)
+}
+
+fn main() {
+  let n = 800
+  var u = filled(n, 1.0)
+  var v = filled(n, 0.0)
+  var tmp = filled(n, 0.0)
+  for i in 0..10 {
+    mulAtAv(u, &v, &tmp)
+    mulAtAv(v, &u, &tmp)
+  }
+  var vBv = 0.0
+  var vv = 0.0
+  for i in 0..n {
+    vBv += u[i] * v[i]
+    vv += v[i] * v[i]
+  }
+  print(sqrt(vBv / vv).fixed(9))
+}

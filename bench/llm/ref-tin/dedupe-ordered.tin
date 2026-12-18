@@ -1,0 +1,20 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  var seen: Set<int> = newSet()
+  var out: string[] = []
+  for w in line.words() {
+    match parseInt(w) {
+      Some(n) => {
+        if !seen.has(n) {
+          seen.add(n)
+          out.push(str(n))
+        }
+      }
+      None => {}
+    }
+  }
+  print(join(out, " "))
+}

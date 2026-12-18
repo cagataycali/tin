@@ -1,0 +1,10 @@
+// Find the helper on the mesh and ask it something.
+import "std/mesh"
+
+fn main() {
+  for p in mesh.peers().unwrap() { print("found {p.id}") }
+  match mesh.ask("helper", "Which bench is free?") {
+    Ok(answer) => print(answer)
+    Err(e) => print(e)
+  }
+}

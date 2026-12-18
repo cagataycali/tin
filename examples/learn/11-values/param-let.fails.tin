@@ -1,0 +1,9 @@
+type Robot = { name: string, battery: int }
+
+fn drain(r: Robot) {
+  r.battery = 0
+}
+
+fn main() {
+  drain(Robot { name: "Bud", battery: 90 })
+}

@@ -1,0 +1,44 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "c86c144a9a2195a6",
+   "agent": "Coder",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "10d23b07-5bd5-4b44-a8fd-691177b37102",
+      "name": "shell",
+      "input": {
+       "cmd": "echo hello"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 306,
+    "outputTokens": 27,
+    "streamed": true
+   }
+  },
+  {
+   "key": "d9201b1cf3621929",
+   "agent": "Coder",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "The shell was not approved, so I didn't run it. I can run it again if you'd like."
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 366,
+    "outputTokens": 24,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

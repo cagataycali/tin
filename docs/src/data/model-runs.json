@@ -1,0 +1,923 @@
+{
+ "date": "2026-11-27",
+ "machine": "Apple M5 Pro, headed Google Chrome 158 with WebGPU, one Mac, busy",
+ "how": "Run pressed on the built docs pages; the model answered on the GPU. right = null: free text, no pass rule. pieces = how many times the live reply grew.",
+ "downloadedMB": {
+  "tin:0.8b": 452,
+  "tin:2b": 1087
+ },
+ "notRun": [
+  "Safari, Firefox, phones",
+  "tin:4b (no browser build)"
+ ],
+ "unfinished": "one tin:2b robot drive (learn/moves) was still running at 80 s (another finished in 41 s); one tin:2b run of task 1 was still writing at 43 s",
+ "before": "on the live commit a08dcba9 with its old prompts, tin:2b called no tool on learn/tools (0 of 6); tin:0.8b did",
+ "runs": [
+  {
+   "run": "learn-tools-tool",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.2,
+   "right": true,
+   "pieces": 26,
+   "streamedOverMs": 477,
+   "output": "Two open jobs:\n\n- **write**\n- **test**\n\nWant me to look up more details about either of them?"
+  },
+  {
+   "run": "learn-tools-tool",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 2.6,
+   "right": true,
+   "pieces": 7,
+   "streamedOverMs": 112,
+   "output": "Two open jobs: write and test."
+  },
+  {
+   "run": "learn-tools-tool",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 2.8,
+   "right": true,
+   "pieces": 13,
+   "streamedOverMs": 257,
+   "output": "Two open jobs:\n\n- **write**\n- **test**"
+  },
+  {
+   "run": "learn-tools-guarded",
+   "size": "tin:2b",
+   "answer": "yes",
+   "seconds": 3.2,
+   "right": true,
+   "pieces": 4,
+   "streamedOverMs": 66,
+   "output": "Removed job 'test'."
+  },
+  {
+   "run": "learn-tools-guarded",
+   "size": "tin:2b",
+   "answer": "yes",
+   "seconds": 3.2,
+   "right": true,
+   "pieces": 5,
+   "streamedOverMs": 94,
+   "output": "Job 'test' has been removed."
+  },
+  {
+   "run": "learn-tools-guarded",
+   "size": "tin:2b",
+   "answer": "no",
+   "seconds": 3.6,
+   "right": true,
+   "pieces": 14,
+   "streamedOverMs": 292,
+   "output": "The removal was declined, so the job 'test' is still active."
+  },
+  {
+   "run": "learn-tools-yes",
+   "size": "tin:2b",
+   "answer": "yes",
+   "seconds": 3.1,
+   "right": true,
+   "pieces": 4,
+   "streamedOverMs": 64,
+   "output": "Removed job 'test'."
+  },
+  {
+   "run": "learn-tools-yes",
+   "size": "tin:2b",
+   "answer": "yes",
+   "seconds": 3.0,
+   "right": true,
+   "pieces": 4,
+   "streamedOverMs": 66,
+   "output": "Removed job 'test'."
+  },
+  {
+   "run": "learn-tools-yes",
+   "size": "tin:2b",
+   "answer": "no",
+   "seconds": 3.4,
+   "right": true,
+   "pieces": 14,
+   "streamedOverMs": 308,
+   "output": "The removal was declined, so the job 'test' is still active."
+  },
+  {
+   "run": "learn-thinks-ask",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 2.8,
+   "right": null,
+   "pieces": 58,
+   "streamedOverMs": 1037,
+   "output": "Start with your **top 3 to-dos** from the list. Focus on those first—they're the most important.\n\nThen work through the rest in order, or tackle smaller items first so you can check them off and stay "
+  },
+  {
+   "run": "learn-thinks-ask",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 2.4,
+   "right": null,
+   "pieces": 36,
+   "streamedOverMs": 619,
+   "output": "Start with the ones marked \"First\". These are your top priorities. After that, work through the list in order from top to bottom, checking off each item as you complete it."
+  },
+  {
+   "run": "learn-thinks-ask",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 2.8,
+   "right": null,
+   "pieces": 59,
+   "streamedOverMs": 1047,
+   "output": "Start with the big picture: read through your entire to-do list and get a feel for what's on it. Then pick one item to work on first—that's usually the easiest or most urgent one.\n\nWorking through one"
+  },
+  {
+   "run": "learn-thinks-typed",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 2.7,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "Job { title: \"write docs\", hours: 2 }\nwrite docs takes 2 hours"
+  },
+  {
+   "run": "learn-thinks-typed",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 2.8,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "Job { title: \"write docs\", hours: 2 }\nwrite docs takes 2 hours"
+  },
+  {
+   "run": "learn-thinks-typed",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.4,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "Job { title: \"write docs\", hours: 2 }\nwrite docs takes 2 hours"
+  },
+  {
+   "run": "learn-thinks-task-2.solution",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.6,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "test: 3"
+  },
+  {
+   "run": "learn-thinks-task-2.solution",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.6,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "test: 3"
+  },
+  {
+   "run": "learn-thinks-task-2.solution",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.6,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "test: 3"
+  },
+  {
+   "run": "learn-thinks-task-1.solution",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 6.1,
+   "right": null,
+   "pieces": 134,
+   "streamedOverMs": 3561,
+   "output": "I don't know your schedule, so I'll suggest something you can realistically do:\n\n**Quick win (15-20 min):**\n- Reply to an email\n- Write a short note\n- Edit a document\n- Organize a folder\n\n**If you hav"
+  },
+  {
+   "run": "learn-thinks-task-1.solution",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 6.1,
+   "right": null,
+   "pieces": 142,
+   "streamedOverMs": 3568,
+   "output": "Here's a job for today:\n\n**Cleaner**\n\nTasks:\n- [ ] Vacuum the living room\n- [ ] Sweep the bedroom\n- [ ] Wash the dishes\n- [ ] Make the bed\n- [ ] Put away the laundry\n\nBonus: [ ] Read 10 pages of a boo"
+  },
+  {
+   "run": "learn-thinks-task-1.solution",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 45.2,
+   "right": false,
+   "pieces": 1534,
+   "streamedOverMs": 42711,
+   "output": "tin:2b saysHere's a suggestion:\n\n**Job:** Researcher\n**Task:** Look up the current price of \"Eco-friendly reusable coffee cups\" on Amazon and note the cheapest "
+  },
+  {
+   "run": "learn-ships-todo",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.5,
+   "right": true,
+   "pieces": 10,
+   "streamedOverMs": 192,
+   "output": "Two open jobs: **write** and **test**."
+  },
+  {
+   "run": "learn-ships-todo",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.4,
+   "right": true,
+   "pieces": 7,
+   "streamedOverMs": 128,
+   "output": "Two open jobs: write and test."
+  },
+  {
+   "run": "learn-ships-todo",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.4,
+   "right": true,
+   "pieces": 7,
+   "streamedOverMs": 130,
+   "output": "Two open jobs: write and test."
+  },
+  {
+   "run": "learn-concurrency-agents",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 7.6,
+   "right": true,
+   "pieces": 27,
+   "streamedOverMs": 1708,
+   "output": "Istanbul has a population of 16 million.\nTokyo has a population of 14 million.\nThe population of Lima is 1 million."
+  },
+  {
+   "run": "learn-concurrency-agents",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 7.6,
+   "right": true,
+   "pieces": 27,
+   "streamedOverMs": 1769,
+   "output": "Istanbul has a population of 16 million.\nTokyo has a population of 14 million.\nThe population of Lima is 1 million."
+  },
+  {
+   "run": "learn-concurrency-agents",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 7.5,
+   "right": true,
+   "pieces": 27,
+   "streamedOverMs": 1754,
+   "output": "Istanbul has a population of 16 million.\nTokyo has a population of 14 million.\nThe population of Lima is 1 million."
+  },
+  {
+   "run": "ref-agents-Clerk",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.7,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "Order { item: \"oat latte\", quantity: 2 }"
+  },
+  {
+   "run": "ref-agents-Clerk",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.7,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "Order { item: \"oat latte\", quantity: 2 }"
+  },
+  {
+   "run": "ref-agents-Clerk",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.8,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "Order { item: \"oat latte\", quantity: 2 }"
+  },
+  {
+   "run": "ref-language-Calculator",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 4.3,
+   "right": true,
+   "pieces": 2,
+   "streamedOverMs": 21,
+   "output": "19 + 23 = 42"
+  },
+  {
+   "run": "stop",
+   "size": "tin:2b",
+   "right": true,
+   "output": "stopped after 9 pieces; nothing more arrived in 2 s"
+  },
+  {
+   "run": "play",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 4.3,
+   "right": false,
+   "pieces": 76,
+   "streamedOverMs": 1728,
+   "output": "[tin:2b on your GPU]\n`tasks` shows every task that still needs to be done. Each entry includes:\n- The task name\n- Its status (open, in progress, done)\n- How long it's been running\n- A deadline if one ",
+   "prompt": "before it was rewritten"
+  },
+  {
+   "run": "play",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 3.8,
+   "right": false,
+   "pieces": 30,
+   "streamedOverMs": 620,
+   "output": "[tin:2b on your GPU]\n`tasks` is the list of open tasks in your project. You can read it, but I don't see a function to add or complete them from here.\n\n[finished in 3497 ms]\n",
+   "prompt": "before it was rewritten"
+  },
+  {
+   "run": "live",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 7.1,
+   "right": true,
+   "pieces": 30,
+   "streamedOverMs": 914,
+   "output": "youCheck the price of 'bread', then pay 'bakery' 4 euros. | compiled3,192 bytes of WebAssembly in 52 ms | modelturn 1: tin:2b (in this tab) | tool callprice({\"item\":\"bread\"}) | resultprice: 4 | modelt"
+  },
+  {
+   "run": "live",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 6.3,
+   "right": true,
+   "pieces": 13,
+   "streamedOverMs": 388,
+   "output": "youCheck the price of 'bread', then pay 'bakery' 4 euros. | compiled3,192 bytes of WebAssembly in 46 ms | modelturn 1: tin:2b (in this tab) | tool callprice({\"item\":\"bread\"}) | resultprice: 4 | modelt"
+  },
+  {
+   "run": "learn-tools-tool",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.2,
+   "right": true,
+   "pieces": 10,
+   "streamedOverMs": 151,
+   "output": "The open jobs are **write** and **test**."
+  },
+  {
+   "run": "learn-tools-tool",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.0,
+   "right": true,
+   "pieces": 11,
+   "streamedOverMs": 174,
+   "output": "Two jobs are open: \"write\" and \"test\"."
+  },
+  {
+   "run": "learn-tools-tool",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.0,
+   "right": true,
+   "pieces": 12,
+   "streamedOverMs": 186,
+   "output": "There are two open jobs: **write** and **test**."
+  },
+  {
+   "run": "learn-tools-guarded",
+   "size": "tin:0.8b",
+   "answer": "yes",
+   "seconds": 3.3,
+   "right": true,
+   "pieces": 4,
+   "streamedOverMs": 53,
+   "output": "Removed job 'test'."
+  },
+  {
+   "run": "learn-tools-guarded",
+   "size": "tin:0.8b",
+   "answer": "yes",
+   "seconds": 3.4,
+   "right": true,
+   "pieces": 11,
+   "streamedOverMs": 187,
+   "output": "Removed the job 'test'. It's no longer listed."
+  },
+  {
+   "run": "learn-tools-guarded",
+   "size": "tin:0.8b",
+   "answer": "no",
+   "seconds": 3.6,
+   "right": true,
+   "pieces": 15,
+   "streamedOverMs": 267,
+   "output": "The removal was declined, so nothing was removed — your job list is unchanged."
+  },
+  {
+   "run": "learn-tools-yes",
+   "size": "tin:0.8b",
+   "answer": "yes",
+   "seconds": 3.8,
+   "right": true,
+   "pieces": 5,
+   "streamedOverMs": 70,
+   "output": "Removed the job 'test'."
+  },
+  {
+   "run": "learn-tools-yes",
+   "size": "tin:0.8b",
+   "answer": "yes",
+   "seconds": 3.9,
+   "right": true,
+   "pieces": 11,
+   "streamedOverMs": 186,
+   "output": "Removed the job 'test'. It's no longer listed."
+  },
+  {
+   "run": "learn-tools-yes",
+   "size": "tin:0.8b",
+   "answer": "no",
+   "seconds": 4.4,
+   "right": true,
+   "pieces": 33,
+   "streamedOverMs": 623,
+   "output": "The removal of job 'test' was declined, so it wasn't removed. If you'd like to remove it yourself, run:\n\n```\nrm test\n```"
+  },
+  {
+   "run": "learn-thinks-ask",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.2,
+   "right": null,
+   "pieces": 50,
+   "streamedOverMs": 793,
+   "output": "I don't have a specific order yet, but since I can help with any task, I'd suggest starting with the first item on your list. If you tell me what needs to be done, I'll give you a clear, step-by-step "
+  },
+  {
+   "run": "learn-thinks-ask",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.5,
+   "right": null,
+   "pieces": 33,
+   "streamedOverMs": 498,
+   "output": "I don't know your to-do list yet, so I can't tell you what comes first. Tell me what you need to complete and I'll guide you through it."
+  },
+  {
+   "run": "learn-thinks-ask",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.8,
+   "right": null,
+   "pieces": 34,
+   "streamedOverMs": 505,
+   "output": "I don't know what your to-do list is, so I can't tell you the order. Tell me the list and I'll help you figure out which tasks come first."
+  },
+  {
+   "run": "learn-thinks-typed",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.9,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "Job { title: \"write docs\", hours: 2 }\nwrite docs takes 2 hours"
+  },
+  {
+   "run": "learn-thinks-typed",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.7,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "Job { title: \"write docs\", hours: 2 }\nwrite docs takes 2 hours"
+  },
+  {
+   "run": "learn-thinks-typed",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.9,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "Job { title: \"write docs\", hours: 2 }\nwrite docs takes 2 hours"
+  },
+  {
+   "run": "learn-thinks-task-2.solution",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.9,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "test: 3"
+  },
+  {
+   "run": "learn-thinks-task-2.solution",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.7,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "test: 3"
+  },
+  {
+   "run": "learn-thinks-task-2.solution",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.6,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "test: 3"
+  },
+  {
+   "run": "learn-thinks-task-1.solution",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.8,
+   "right": null,
+   "pieces": 53,
+   "streamedOverMs": 884,
+   "output": "I can't suggest jobs—I need your own list to pick from. What do you need to complete today?\nI can't pick jobs for tomorrow either—I need your list for tomorrow too. Tell me what you need to do for bot"
+  },
+  {
+   "run": "learn-thinks-task-1.solution",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.0,
+   "right": null,
+   "pieces": 66,
+   "streamedOverMs": 1099,
+   "output": "I don't know what day it is or what you're working on, so I can't suggest a job for you. What day is it?\nAgain, I don't know the day or what you're working on, so I can't give a job for either. Tell m"
+  },
+  {
+   "run": "learn-thinks-task-1.solution",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.0,
+   "right": null,
+   "pieces": 66,
+   "streamedOverMs": 1051,
+   "output": "I can't decide for you—I don't have a list or today's date. Tell me what you need to complete and I'll suggest a job based on it.\nI still don't have a list or tomorrow's date, so I can't give you jobs"
+  },
+  {
+   "run": "learn-ships-todo",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.7,
+   "right": true,
+   "pieces": 10,
+   "streamedOverMs": 144,
+   "output": "The open jobs are **write** and **test**."
+  },
+  {
+   "run": "learn-ships-todo",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.3,
+   "right": true,
+   "pieces": 50,
+   "streamedOverMs": 824,
+   "output": "Based on the current job list, there are **2 open jobs**:\n\n1. **write**\n2. **test**\n\nIf you'd like to see them in more detail, I can pull the full list or filter by a specific role."
+  },
+  {
+   "run": "learn-ships-todo",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.8,
+   "right": true,
+   "pieces": 16,
+   "streamedOverMs": 243,
+   "output": "Based on the current list, the open jobs are **write** and **test**."
+  },
+  {
+   "run": "stop",
+   "size": "tin:0.8b",
+   "right": true,
+   "output": "stopped after 9 pieces; nothing more arrived in 2 s"
+  },
+  {
+   "run": "play",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.9,
+   "right": true,
+   "pieces": 35,
+   "streamedOverMs": 550,
+   "output": "[tin:0.8b on your GPU]\nThere are two open tasks:\n\n1. **Write the README** — documentation\n2. **Add a test** — testing\n\nThese are the only tasks in your list.\n\n[finished in 2593 ms]\n",
+   "prompt": "before it was rewritten"
+  },
+  {
+   "run": "play",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.3,
+   "right": true,
+   "pieces": 46,
+   "streamedOverMs": 765,
+   "output": "[tin:0.8b on your GPU]\nTwo open tasks:\n\n1. **write the README** — documentation work\n2. **add a test** — verification work\n\nThey're not running right now; they're queued. You'd start them when you wan",
+   "prompt": "before it was rewritten"
+  },
+  {
+   "run": "live",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 4.4,
+   "right": true,
+   "pieces": 27,
+   "streamedOverMs": 511,
+   "output": "youCheck the price of 'bread', then pay 'bakery' 4 euros. | compiled3,192 bytes of WebAssembly in 40 ms | modelturn 1: tin:0.8b (in this tab) | tool callprice({\"item\":\"bread\"}) | resultprice: 4 | mode"
+  },
+  {
+   "run": "live",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 4.1,
+   "right": true,
+   "pieces": 14,
+   "streamedOverMs": 247,
+   "output": "youCheck the price of 'bread', then pay 'bakery' 4 euros. | compiled3,192 bytes of WebAssembly in 44 ms | modelturn 1: tin:0.8b (in this tab) | tool callprice({\"item\":\"bread\"}) | resultprice: 4 | mode"
+  },
+  {
+   "run": "learn-thinks-task-2.solution",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.9,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "test: 3"
+  },
+  {
+   "run": "learn-thinks-task-2.solution",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.6,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "test: 3"
+  },
+  {
+   "run": "learn-thinks-task-1.solution",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.6,
+   "right": null,
+   "pieces": 35,
+   "streamedOverMs": 624,
+   "output": "I don't have a job list to pick from — you'll need to choose one yourself.\nI still don't have job lists for tomorrow either — that depends on what you want to do."
+  },
+  {
+   "run": "learn-thinks-task-1.solution",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.1,
+   "right": null,
+   "pieces": 74,
+   "streamedOverMs": 1211,
+   "output": "I can't help with that—I don't know what's happening today, and I won't guess a job. Tell me what you need to do and I'll suggest a suitable task.\nI can't help with that either—I don't know what tomor"
+  },
+  {
+   "run": "learn-concurrency-agents",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 5.4,
+   "right": true,
+   "pieces": 27,
+   "streamedOverMs": 1178,
+   "output": "The population of Istanbul is 16 million.\nTokyo's population is 14 million.\nThe population of Lima is 1 million."
+  },
+  {
+   "run": "learn-concurrency-agents",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 5.3,
+   "right": true,
+   "pieces": 28,
+   "streamedOverMs": 1202,
+   "output": "The population of Istanbul is 16 million.\nTokyo has approximately **14 million** people.\nThe population of Lima is 1 million."
+  },
+  {
+   "run": "ref-agents-Clerk",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.9,
+   "right": false,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "Order { item: \"2 oat lattes\", quantity: 2 }"
+  },
+  {
+   "run": "ref-agents-Clerk",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.0,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "Order { item: \"oat latte\", quantity: 2 }"
+  },
+  {
+   "run": "ref-language-Calculator",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.2,
+   "right": true,
+   "pieces": 3,
+   "streamedOverMs": 32,
+   "output": "19 + 23 = 42."
+  },
+  {
+   "run": "ref-language-Calculator",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.1,
+   "right": true,
+   "pieces": 2,
+   "streamedOverMs": 15,
+   "output": "19 + 23 = 42"
+  },
+  {
+   "run": "learn-tools-guarded",
+   "size": "tin:2b",
+   "answer": "yes",
+   "seconds": 4.7,
+   "right": true,
+   "pieces": 4,
+   "streamedOverMs": 73,
+   "output": "Removed job 'test'."
+  },
+  {
+   "run": "learn-tools-guarded",
+   "size": "tin:2b",
+   "answer": "yes",
+   "seconds": 4.2,
+   "right": true,
+   "pieces": 5,
+   "streamedOverMs": 109,
+   "output": "Job 'test' has been removed."
+  },
+  {
+   "run": "learn-moves-drive",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 45.4,
+   "right": false,
+   "pieces": 322,
+   "streamedOverMs": 28191,
+   "output": "tin:2b saysI apologize, but I cannot make a move without a time value — the tool requires both `targets` and `seconds`.\n\nHere's the straight-line time to reach "
+  },
+  {
+   "run": "learn-thinks-ask",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 2.3,
+   "right": null,
+   "pieces": 28,
+   "streamedOverMs": 391,
+   "output": "I don't have a specific first task yet — just tell me what needs to be done and I'll pick one. What should I do first?"
+  },
+  {
+   "run": "learn-thinks-ask",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 1.9,
+   "right": null,
+   "pieces": 13,
+   "streamedOverMs": 169,
+   "output": "I don't know what to do first—what should I do first?"
+  },
+  {
+   "run": "learn-moves-drive",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 15.2,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "approved: true, moved 1, refused 0"
+  },
+  {
+   "run": "learn-moves-drive",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 25.1,
+   "right": true,
+   "pieces": 0,
+   "streamedOverMs": 0,
+   "output": "approved: true, moved 1, refused 0"
+  },
+  {
+   "run": "play",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 5.6,
+   "right": true,
+   "pieces": 15,
+   "streamedOverMs": 394,
+   "output": "[tin:2b on your GPU]\nTwo open tasks:\n1. Write the README\n2. Add a test\n\n[finished in 5171 ms]\n"
+  },
+  {
+   "run": "play",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 5.0,
+   "right": true,
+   "pieces": 15,
+   "streamedOverMs": 398,
+   "output": "[tin:2b on your GPU]\nTwo open tasks:\n1. Write the README\n2. Add a test\n\n[finished in 4585 ms]\n"
+  },
+  {
+   "run": "play",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 5.3,
+   "right": true,
+   "pieces": 8,
+   "streamedOverMs": 225,
+   "output": "[tin:2b on your GPU]\n[you allowed close]\nDone — 'write the README' is closed.\n\n[finished in 4833 ms]\n"
+  },
+  {
+   "run": "play",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 5.0,
+   "right": true,
+   "pieces": 8,
+   "streamedOverMs": 226,
+   "output": "[tin:2b on your GPU]\n[you allowed close]\nDone — 'write the README' is closed.\n\n[finished in 4592 ms]\n"
+  },
+  {
+   "run": "play",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.6,
+   "right": true,
+   "pieces": 19,
+   "streamedOverMs": 353,
+   "output": "[tin:0.8b on your GPU]\nTwo open tasks:\n\n1. **write the README**\n2. **add a test**\n\n[finished in 3319 ms]\n"
+  },
+  {
+   "run": "play",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 3.7,
+   "right": true,
+   "pieces": 19,
+   "streamedOverMs": 412,
+   "output": "[tin:0.8b on your GPU]\nTwo open tasks:\n\n1. **write the README**\n2. **add a test**\n\n[finished in 3389 ms]\n"
+  },
+  {
+   "run": "play",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 4.3,
+   "right": true,
+   "pieces": 8,
+   "streamedOverMs": 145,
+   "output": "[tin:0.8b on your GPU]\n[you allowed close]\nDone — \"write the README\" is closed.\n\n[finished in 3947 ms]\n"
+  },
+  {
+   "run": "play",
+   "size": "tin:0.8b",
+   "answer": null,
+   "seconds": 4.2,
+   "right": true,
+   "pieces": 11,
+   "streamedOverMs": 223,
+   "output": "[tin:0.8b on your GPU]\n[you allowed close]\nDone — the task \"write the README\" has been closed.\n\n[finished in 3907 ms]\n"
+  },
+  {
+   "run": "learn-moves-drive",
+   "size": "tin:2b",
+   "answer": null,
+   "seconds": 41.7,
+   "right": true,
+   "pieces": 30,
+   "streamedOverMs": 10766,
+   "output": "approved: true, moved 1, refused 0"
+  }
+ ]
+}

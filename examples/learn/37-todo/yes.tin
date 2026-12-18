@@ -1,0 +1,15 @@
+// run: --yes
+/// List the open jobs.
+tool fn jobs(): string[] => ["write", "test"]
+
+/// Delete a job for good.
+guarded tool fn remove(job: string): string => "removed {job}"
+
+agent Helper {
+  model: "mock"
+  tools: [jobs, remove]
+}
+
+fn main() {
+  print(Helper("Remove the job 'test'."))
+}

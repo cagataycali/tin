@@ -1,0 +1,12 @@
+fn main() {
+  let word = "héllo"
+  print(word.len)                          // 6 bytes: é takes two
+  let letters = word.chars()               // the characters, as char values
+  print(letters.len)                       // 5 characters
+  print(letters)
+  let first = letters[0]                   // a char is written in single quotes: 'h'
+  print(first == 'h')
+  print(first.upper())
+  print(int('A'))                          // its code point
+  print(char(66))
+}

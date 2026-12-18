@@ -1,0 +1,28 @@
+// Live case 1: a basic agent turn. System prompt, reply, streamed text, token usage.
+// The model comes from $TIN_MODEL (set by scripts/live.mjs for each provider).
+
+agent Parrot {
+  system: "You repeat the user's word in capital letters and say nothing else. No punctuation."
+  tokenBudget: 400
+  on text(chunk) => write(chunk)
+}
+
+fn check(name: string, ok: bool, detail: string) {
+  if ok { print("ok {name}") } else { print("not ok {name}: {detail}") }
+}
+
+fn main() {
+  // the streamed chunks land between these markers; 01-basic.check.mjs compares them to the reply
+  write("<stream>")
+  let reply = Parrot("banana")
+  print("</stream>")
+  print("<reply>{reply}</reply>")
+  check("basic.reply", reply.upper().contains("BANANA"), reply)
+  check("basic.system-prompt", !reply.contains("banana"), reply)
+  check("basic.turns", Parrot.turns() == 1, "turns={Parrot.turns()}")
+  check("basic.tokens", Parrot.tokens() > 0, "tokens={Parrot.tokens()}")
+  write("\n")
+  let again = Parrot("what word did I give you before? repeat it")
+  write("\n")
+  check("basic.memory", again.upper().contains("BANANA"), again)
+}

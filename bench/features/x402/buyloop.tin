@@ -1,0 +1,18 @@
+// N purchases from one shop in one process: quote (the 402), approve, sign, pay (the shop verifies with the facilitator,
+// answers, settles). TIN_APPROVE=x402.pay says yes. Prints how many were paid and answered.
+import "std/x402"
+
+fn main() {
+  let url = args()[0]
+  let n = parseInt(env("N")).or(10)
+  let w = x402.wallet(env("TIN_WALLET_KEY")).unwrap()
+  var ok = 0
+  for i in 0..n {
+    let offer = w.quote(url, x402.usd(0.01)).unwrap()
+    match approve x402.pay(w, offer) {
+      Ok(Ok(paid)) => if paid.body.len > 0 { ok += 1 }
+      _ => {}
+    }
+  }
+  print("{ok}")
+}

@@ -1,0 +1,25 @@
+fn main() {
+  let text = input("")
+  var nums: int[] = []
+  for w in text.words() {
+    match parseInt(w) {
+      Some(n) => nums.push(n)
+      None => {}
+    }
+  }
+  var best = nums[0]
+  for n in nums {
+    if n > best { best = n }
+  }
+  var hasSecond = false
+  var second = 0
+  for n in nums {
+    if n != best {
+      if !hasSecond || n > second {
+        second = n
+        hasSecond = true
+      }
+    }
+  }
+  print(second)
+}

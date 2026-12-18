@@ -1,0 +1,14 @@
+/// When the workshop is open on a day.
+tool fn hours(day: string): string =>
+  "{day}: 10 to 4"
+
+voice agent Desk {
+  model: "openai-realtime:gpt-realtime-2.1"
+  tools: [hours]
+  on heard(t) => print("you:  {t}")
+  on toolCall(n, i) => print("  {n} {i}")
+  on said(t) => print("desk: {t}")
+}
+
+fn main() =>
+  Desk.talk(mic(), speaker())

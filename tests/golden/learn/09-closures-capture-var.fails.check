@@ -1,0 +1,7 @@
+error: closures capture by value, and 'rate' is a `var`
+ --> capture-var.fails.tin:3:31
+  |
+3 |   let scale = (x: int) => x * rate
+  |                               ^^^^
+  = note: to read it, copy it first: `let rateNow = rate`; to change it, give the closure a parameter and assign what it returns: `let f = (v: int) => ...` then `rate = f(rate)`
+[exit 1]

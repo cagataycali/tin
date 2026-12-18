@@ -1,0 +1,9 @@
+error: in main: a value from a model's reply reaches extern fn system without anyone approving it
+ --> 23f53c32fbaf.tin:5:1
+  |
+5 | fn main() {
+  | ^^^^^^^
+  = note: main gets text from agent.ask / agent.try and passes something computed from it to system
+  = note: put the call in a `guarded tool fn` and call it with `approve`, so a person sees the exact arguments first
+  = note: or match on the reply and call inside each case with values the program writes
+[exit 1]

@@ -1,0 +1,2 @@
+agent A { model: "mock" }
+fn main() { let t = spawn A("url?"); match http("GET", await t, [], "".bytes()) { Ok(r) => print("{r.status}"), Err(e) => print(e) } }

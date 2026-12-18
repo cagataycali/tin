@@ -1,0 +1,9 @@
+error: tool 'length' can call JavaScript (an extern fn), which can do anything on this machine, without anyone approving it
+ --> tool.fails.tin:6:1
+  |
+6 | tool fn length(x: float, y: float): float => hypot(x, y)
+  | ^^^^^^^^^^^^^^
+  = note: path: length → hypot
+  = note: mark it `guarded tool fn length` so a person approves each call
+  = fix: mark length as guarded
+[exit 1]

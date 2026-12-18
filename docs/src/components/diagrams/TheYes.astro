@@ -1,0 +1,42 @@
+---
+// A guarded tool (src/runtime.ts callToolSteps, src/cli.ts approve): the model's call stops until a person says yes. No,
+// or Enter, runs nothing and the model is told. With nobody to ask (a pipe, a server) the answer is no. The loop shows
+// both: the call waits at the gate, y or n appears, and only that branch is used.
+import Figure from './Figure.astro'
+import TheYesView from './TheYesView.astro'
+import { motion, curve } from './motion'
+const m = motion('the-yes', 16)
+const t = {
+  model: m.show([0.3, 1], [8.1, 8.8]),
+  down: m.show([0.9, 2.2], [8.7, 10]), downDim: m.dim([0.9, 2.2], [8.7, 10]),
+  gate: m.show([2.1, 3.9], [9.9, 12.8]),
+  gateYes: m.show([4, 5]),
+  idle: m.show([0, 1.9], [7.7, 9.7], [15.6, 16]),
+  waiting: m.show([2.2, 3.7], [10, 11.5]),
+  y: m.show([4, 7.4]), n: m.show([11.8, 15.3]),
+  yesDim: m.dim([0, 11.2], [15.6, 16]), noDim: m.dim([0, 3.4], [7.7, 16]),
+  yesPath: m.show([4.5, 7.4]), noPath: m.show([12.3, 15.3]),
+  yesBox: m.show([5.8, 7.4]), noBox: m.show([13.6, 15.3]),
+}
+const wide = {
+  a: m.travel([[300, 68], [300, 112]], 1, 2.2, 3.7), b: m.travel([[300, 68], [300, 112]], 8.8, 10, 11.5),
+  yes: m.travel(curve([250, 232], [250, 262], [150, 258], [150, 280]), 4.6, 5.8, 6),
+  no: m.travel(curve([350, 232], [350, 262], [450, 258], [450, 280]), 12.4, 13.6, 13.8),
+}
+const narrow = {
+  a: m.travel([[170, 68], [170, 108]], 1, 2.2, 3.7), b: m.travel([[170, 68], [170, 108]], 8.8, 10, 11.5),
+  yes: m.travel(curve([120, 228], [120, 260], [81, 256], [81, 278]), 4.6, 5.8, 6),
+  no: m.travel(curve([220, 228], [220, 260], [259, 256], [259, 278]), 12.4, 13.6, 13.8),
+}
+const views = [
+  { wide: true, cx: 300, gate: [192, 216], yes: [40, 220], no: [340, 220], yesArrow: 'M250 224C250 262 150 254 150 292', noArrow: 'M350 224C350 262 450 254 450 292', yesTip: 150, noTip: 450, tok: wide },
+  { wide: false, cx: 170, gate: [62, 216], yes: [0, 162], no: [178, 162], yesArrow: 'M104 224C104 262 70 254 70 292', noArrow: 'M236 224C236 262 270 254 270 292', yesTip: 70, noTip: 270, tok: narrow },
+]
+---
+<Figure id="the-yes" motion={m} title="A guarded tool waits for a yes"
+  desc="The model asks to call remove, a guarded tool. The call stops and waits while a person is asked: allow remove? If they say yes, the tool runs and its result goes back to the model. If they say no, or just press Enter, nothing runs and the model is told the call was not approved."
+  wide={[600, 381]} narrow={[340, 381]}>
+  <Fragment slot="wide"><TheYesView v={views[0]} t={t} /></Fragment>
+  <Fragment slot="narrow"><TheYesView v={views[1]} t={t} /></Fragment>
+  Nobody to ask means no. <code>--yes</code> or <code>TIN_APPROVE</code> says yes in advance to <code>tin run</code>.
+</Figure>

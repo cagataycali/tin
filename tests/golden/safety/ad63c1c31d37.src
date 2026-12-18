@@ -1,0 +1,9 @@
+import js "./m.mjs"
+extern fn run(cmd: string): string
+type Plan = { cmd: string, why: string }
+type Action = | List | Status
+agent Planner { model: "x", system: "plan" }
+fn shell(c: string): string => run("sh -c " + c)
+fn main() {
+  print(shell(Planner.ask("x")))
+}

@@ -1,0 +1,13 @@
+fn main() {
+  var seen: Set<string> = newSet()
+  for word in "to be or not to be".split(" ") {
+    seen.add(word)                        // adding again changes nothing
+  }
+  print(seen)
+  print(seen.len)
+  print(seen.has("or"))
+  let ages = mapOf([("ada", 36), ("alan", 41)])
+  for name, age in ages {
+    print("{name} is {age}")
+  }
+}

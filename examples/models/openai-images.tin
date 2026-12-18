@@ -1,0 +1,20 @@
+// Make an image, then edit it, with one API over OpenAI and Gemini image models.
+//   OPENAI_API_KEY=… tin run examples/models/openai-images.tin               (gpt-image-2.6-flare)
+//   GEMINI_API_KEY=… IMAGE_MODEL=gemini-3.1-flash-image tin run examples/models/openai-images.tin
+import "std/images"
+
+fn main() {
+  var o = images.options(if env("IMAGE_MODEL").len > 0 { env("IMAGE_MODEL") } else { "gpt-image-2.6-flare" })
+  o.aspectRatio = "1:1"
+  match images.generate("A friendly tin robot mascot waving, flat vector illustration, white background", o) {
+    Ok(made) => {
+      let ext = if made[0].mediaType == "image/jpeg" { "jpg" } else { "png" }
+      print("{made[0].model}: {made[0].data.len} bytes of {made[0].mediaType} → robot.{ext} {writeBytes("robot.{ext}", made[0].data)}")
+      match images.edit([made[0].data], bytesOf([]), "Make the robot hold a small green flag", o) {
+        Ok(edited) => print("edited → robot-flag.{ext} {writeBytes("robot-flag.{ext}", edited[0].data)}"),
+        Err(e) => print("edit failed: {e}"),
+      }
+    }
+    Err(e) => print("could not make the image: {e}"),
+  }
+}

@@ -1,0 +1,15 @@
+agent Analyst {
+  model: "bedrock-anthropic:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  tokenBudget: 8000
+  thinking: budget(4000)
+
+  stop: ["END"]
+  headers: { "x-team": "research" }
+}
+
+fn main() {
+  print(Analyst("Which of these two contracts is riskier, and why?"))
+  print(Analyst.with { thinking: off, stop: ["."] }.ask("Now in one sentence."))
+  let r = Analyst.lastReply()
+  print("{r.stopReason}: {r.usage.input} in, {r.usage.output} out, {r.usage.cacheRead} from the cache")
+}

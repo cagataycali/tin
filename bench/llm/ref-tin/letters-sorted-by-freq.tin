@@ -1,0 +1,25 @@
+type Entry = { c: char, n: int }
+
+fn Entry.compare(a: Entry, b: Entry): int {
+  if a.n != b.n { b.n - a.n } else { int(a.c) - int(b.c) }
+}
+
+fn main() {
+  let line = match readLine() {
+    Some(s) => s.trim()
+    None => ""
+  }
+  var counts: Map<char, int> = newMap()
+  for c in line.chars() {
+    if c.isLetter() {
+      counts[c] = counts.getOr(c, 0) + 1
+    }
+  }
+  var entries: Entry[] = []
+  for k, v in counts {
+    entries.push(Entry { c: k, n: v })
+  }
+  let sorted = sort(entries)
+  let out = fromChars(sorted.map((e) => e.c))
+  print(out)
+}

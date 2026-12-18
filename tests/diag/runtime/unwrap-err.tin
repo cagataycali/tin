@@ -1,0 +1,4 @@
+fn parse(s: string): Result<int, string> => Err("not a number: {s}")
+fn main() {
+  print(parse("x").unwrap())
+}

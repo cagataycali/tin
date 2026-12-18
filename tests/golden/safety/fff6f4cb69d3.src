@@ -1,0 +1,4 @@
+server S grants [net.listen] {
+  get "/a/*x" (req) => "x"
+  get "/a/*y" (req) => "y"
+}

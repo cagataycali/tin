@@ -1,0 +1,42 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "d10deea639517914",
+   "agent": "Meteorologist",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_bdrk_014pgJJNUgq31zvBbQhoV2uT",
+      "name": "run_code",
+      "input": {
+       "code": "fn main() {\n    var best = \"\"\n    var bestAvg = -1000.0\n    for c in cities() {\n        match readings(c) {\n            Ok(rs) => {\n                if rs.len == 0 {\n                    print(\"{c}: no readings\")\n                } else {\n                    let avg = sum(map(rs, r => r.celsius)) / float(rs.len)\n                    print(\"{c}: {avg} ({rs.len} readings)\")\n                    if avg > bestAvg {\n                        bestAvg = avg\n                        best = c\n                    }\n                }\n            },\n            Err(e) => print(\"{c}: error {e}\")\n        }\n    }\n    print(\"warmest: {best} {bestAvg}\")\n}"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 1388,
+    "outputTokens": 273
+   }
+  },
+  {
+   "key": "2df2ed7bdeb3f151",
+   "agent": "Meteorologist",
+   "response": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Cairo had the warmest average last week, at about 31.3 °C.\n\nAverage noon temperature for each city (7 daily readings each):\n- Cairo: 31.3 °C\n- Lima: 22.3 °C\n- Istanbul: 18.3 °C\n- Oslo: 6.8 °C"
+     }
+    ],
+    "stop": "end",
+    "inputTokens": 1766,
+    "outputTokens": 101
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

@@ -1,0 +1,345 @@
+// Versions, ranges, minimal version selection and the public-API semver check: a port of src/pkg-semver.ts, which
+// says what the rules are. Messages are the same, byte for byte. tests/tinc-pkg.test.ts compares the two.
+
+/// pre: "" for a release
+type SvVersion = { major: int, minor: int, patch: int, pre: string }
+
+fn svDigits(s: string): bool {
+  if s.len == 0 { return false }
+  for c in s.bytes().toArray() { if c < 48 || c > 57 { return false } }
+  true
+}
+
+fn svNumber(s: string): bool => svDigits(s) && s.len <= 9 && (s.len == 1 || s.byteAt(0) != 48)
+
+fn svAlnumDash(c: int): bool => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45
+
+fn svPreIdent(s: string): bool {
+  if s.len == 0 { return false }
+  for c in s.bytes().toArray() { if !svAlnumDash(c) { return false } }
+  if svDigits(s) { return s.len == 1 || s.byteAt(0) != 48 }
+  true
+}
+
+fn parseVersion(s: string): Option<SvVersion> {
+  let dash = s.indexOf("-")
+  let core = if dash < 0 { s } else { s.slice(0, dash) }
+  var pre = ""
+  if dash >= 0 {
+    pre = s.slice(dash + 1, s.len)
+    for p in pre.split(".") { if !svPreIdent(p) { return None } }
+  }
+  let parts = core.split(".")
+  if parts.len != 3 { return None }
+  for p in parts { if !svNumber(p) { return None } }
+  Some(SvVersion { major: parseInt(parts[0]).or(0), minor: parseInt(parts[1]).or(0), patch: parseInt(parts[2]).or(0), pre })
+}
+
+fn mustVersion(s: string, what: string): Result<SvVersion, string> {
+  match parseVersion(s) {
+    Some(v) => Ok(v)
+    None => Err("{what} {jsonQuote(s)} is not a version like 1.2.3 (or 1.2.3-beta.1)")
+  }
+}
+
+fn showVersion(v: SvVersion): string => "{v.major}.{v.minor}.{v.patch}" + (if v.pre != "" { "-" + v.pre } else { "" })
+
+fn svCompareStr(a: string, b: string): int {
+  var i = 0
+  while i < a.len && i < b.len {
+    let d = a.byteAt(i) - b.byteAt(i)
+    if d != 0 { return if d < 0 { -1 } else { 1 } }
+    i += 1
+  }
+  if a.len < b.len { -1 } else if a.len > b.len { 1 } else { 0 }
+}
+
+fn svComparePre(a: string, b: string): int {
+  if a == b { return 0 }
+  // a release is above its pre-releases
+  if a == "" { return 1 }
+  if b == "" { return -1 }
+  let x = a.split(".")
+  let y = b.split(".")
+  for i in 0..max(x.len, y.len) {
+    if i >= x.len { return -1 }
+    if i >= y.len { return 1 }
+    let nx = svDigits(x[i])
+    let ny = svDigits(y[i])
+    if nx && ny {
+      // as numbers, however long: without leading zeros, the longer one is larger
+      let p = svNoZeros(x[i])
+      let q = svNoZeros(y[i])
+      if p != q { return if p.len != q.len { if p.len < q.len { -1 } else { 1 } } else { svCompareStr(p, q) } }
+    }
+    if nx != ny { return if nx { -1 } else { 1 } }
+    if x[i] != y[i] { return svCompareStr(x[i], y[i]) }
+  }
+  0
+}
+
+fn svNoZeros(s: string): string {
+  var i = 0
+  while i < s.len - 1 && s.byteAt(i) == 48 { i += 1 }
+  s.slice(i, s.len)
+}
+
+fn svCompare(a: SvVersion, b: SvVersion): int {
+  if a.major != b.major { return if a.major < b.major { -1 } else { 1 } }
+  if a.minor != b.minor { return if a.minor < b.minor { -1 } else { 1 } }
+  if a.patch != b.patch { return if a.patch < b.patch { -1 } else { 1 } }
+  svComparePre(a.pre, b.pre)
+}
+
+/// The compatible line a version is on: "1" for 1.x, "0.3" for 0.3.x, "0.0.4" for 0.0.4.
+fn svLine(v: SvVersion): string => if v.major > 0 { "{v.major}" } else if v.minor > 0 { "0.{v.minor}" } else { "0.0.{v.patch}" }
+
+/// hasBelow: an exclusive upper bound narrower than the line (~ and =)
+type SvRange = { text: string, min: SvVersion, below: SvVersion, hasBelow: bool, exact: bool }
+
+fn svSkipDigits(s: string, i: int): int {
+  var j = i
+  while j < s.len && s.byteAt(j) >= 48 && s.byteAt(j) <= 57 { j += 1 }
+  j
+}
+
+/// ^([\^~=]?)\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.]+))?$
+fn parseRange(text: string): Result<SvRange, string> {
+  let s = text.trim()
+  let bad = "version range {jsonQuote(text)}: write \"^1.2\", \"~1.2\", \"=1.2.3\" or \"1.2.3\""
+  var i = 0
+  var op = ""
+  if s.len > 0 && (s.byteAt(0) == 94 || s.byteAt(0) == 126 || s.byteAt(0) == 61) {
+    op = s.slice(0, 1)
+    i = 1
+  }
+  while i < s.len && (s.byteAt(i) == 32 || (s.byteAt(i) >= 9 && s.byteAt(i) <= 13)) { i += 1 }
+  var nums: string[] = []
+  var j = svSkipDigits(s, i)
+  if j == i { return Err(bad) }
+  nums.push(s.slice(i, j))
+  i = j
+  while nums.len < 3 && i < s.len && s.byteAt(i) == 46 {
+    j = svSkipDigits(s, i + 1)
+    if j == i + 1 { return Err(bad) }
+    nums.push(s.slice(i + 1, j))
+    i = j
+  }
+  var pre = ""
+  if i < s.len {
+    if s.byteAt(i) != 45 || i + 1 >= s.len { return Err(bad) }
+    pre = s.slice(i + 1, s.len)
+    for c in pre.bytes().toArray() { if !(c == 46 || (c != 45 && svAlnumDash(c))) { return Err(bad) } }
+  }
+  if op == "=" && nums.len < 3 { return Err("version range {jsonQuote(text)}: = needs a full version, like =1.2.3") }
+  let b = if nums.len > 1 { nums[1] } else { "0" }
+  let c = if nums.len > 2 { nums[2] } else { "0" }
+  let min = mustVersion("{nums[0]}.{b}.{c}" + (if pre != "" { "-" + pre } else { "" }), "version range")?
+  if op == "=" { return Ok(SvRange { text: s, min, below: SvVersion { major: min.major, minor: min.minor, patch: min.patch, pre: if min.pre != "" { min.pre + ".0" } else { "" } }, hasBelow: true, exact: true }) }
+  if op == "~" { return Ok(SvRange { text: s, min, below: SvVersion { major: min.major, minor: min.minor + 1, patch: 0, pre: "" }, hasBelow: true, exact: false }) }
+  Ok(SvRange { text: s, min, below: min, hasBelow: false, exact: false })
+}
+
+fn svSatisfies(v: SvVersion, r: SvRange): bool {
+  if r.exact { return svCompare(v, r.min) == 0 }
+  if svLine(v) != svLine(r.min) || svCompare(v, r.min) < 0 { return false }
+  if r.hasBelow && svCompare(v, r.below) >= 0 { return false }
+  // a pre-release is only picked when the range names one on the same x.y.z (npm and cargo agree)
+  if v.pre != "" && !(r.min.pre != "" && v.major == r.min.major && v.minor == r.min.minor && v.patch == r.min.patch) { return false }
+  true
+}
+
+/// by: who asks, 'tin.toml' or 'name@version'
+type SvReq = { name: string, range: string, by: string }
+
+type SvAvail = { version: string, yanked: bool }
+
+/// What selection knows about one published package: its versions, and each version's requirements.
+type SvPackage = { versions: SvAvail[], deps: Map<string, (string, string)[]> }
+
+/// missing: a package selection needs and does not have yet (fetch it and select again)
+type SvStop = { missing: string, why: string }
+
+fn svFail(why: string): SvStop => SvStop { missing: "", why }
+
+/// The lowest published version that satisfies a range: the concrete "minimum" a range stands for.
+fn svMinimum(r: SvReq, src: Map<string, SvPackage>, locked: Map<string, string>): Result<SvVersion, SvStop> {
+  let range = match parseRange(r.range) {
+    Ok(x) => x
+    Err(why) => return Err(svFail(why))
+  }
+  let lock: Option<SvVersion> = match locked.get(r.name) {
+    Some(s) => parseVersion(s)
+    None => None
+  }
+  // a locked version is the floor while it still satisfies the range: nothing moves until someone asks
+  let floor: Option<SvVersion> = match lock {
+    Some(l) => if svSatisfies(l, range) { Some(l) } else { None }
+    None => None
+  }
+  let pkg = match src.get(r.name) {
+    Some(p) => p
+    None => return Err(SvStop { missing: r.name, why: "" })
+  }
+  if pkg.versions.len == 0 { return Err(svFail("no package named {r.name} (asked by {r.by})")) }
+  var found = false
+  var best = SvVersion { major: 0, minor: 0, patch: 0, pre: "" }
+  var published: string[] = []
+  for x in pkg.versions {
+    let v = match mustVersion(x.version, "version") {
+      Ok(v) => v
+      Err(why) => return Err(svFail(why))
+    }
+    if !x.yanked { published.push(showVersion(v)) }
+    if !svSatisfies(v, range) { continue }
+    match floor {
+      Some(f) => if svCompare(v, f) < 0 { continue }
+      None => {}
+    }
+    if x.yanked {
+      match lock {
+        Some(l) => if svCompare(v, l) != 0 { continue }
+        None => continue
+      }
+    }
+    if !found || svCompare(v, best) < 0 {
+      best = v
+      found = true
+    }
+  }
+  if !found {
+    let list = if published.len > 0 { join(published, ", ") } else { "only yanked versions" }
+    return Err(svFail("{r.name}: no version matches {r.range} (asked by {r.by}); published: {list}"))
+  }
+  Ok(best)
+}
+
+type SvBest = { name: string, v: SvVersion, by: string, lines: (string, string)[] }
+
+/// Minimal version selection (src/pkg-semver.ts select): the picked (name, version), sorted by name.
+fn svSelect(root: SvReq[], src: Map<string, SvPackage>, locked: Map<string, string>): Result<(string, string)[], SvStop> {
+  var best: SvBest[] = []
+  var seen: string[] = []
+  var asked: SvReq[] = []
+  var queue: SvReq[] = []
+  for r in root { queue.push(r) }
+  var qi = 0
+  while qi < queue.len {
+    let r = queue[qi]
+    qi += 1
+    asked.push(r)
+    let v = svMinimum(r, src, locked)?
+    var at = -1
+    for i in 0..best.len { if best[i].name == r.name { at = i } }
+    var b = if at >= 0 { best[at] } else { SvBest { name: r.name, v, by: r.by, lines: [] } }
+    let ln = svLine(v)
+    var had = false
+    for i in 0..b.lines.len {
+      if b.lines[i].0 == ln {
+        b.lines[i] = (ln, r.by)
+        had = true
+      }
+    }
+    if !had { b.lines.push((ln, r.by)) }
+    if b.lines.len > 1 {
+      let x = b.lines[0]
+      let y = b.lines[1]
+      return Err(svFail("{r.name}: two incompatible lines are asked for, {x.0}.x by {x.1} and {y.0}.x by {y.1}; one program has one version of a package (update the older requirement)"))
+    }
+    if svCompare(v, b.v) > 0 {
+      b.v = v
+      b.by = r.by
+    }
+    if at >= 0 { best[at] = b } else { best.push(b) }
+    let key = "{r.name}@{showVersion(v)}"
+    if seen.contains(key) { continue }
+    seen.push(key)
+    match src.get(r.name) {
+      Some(p) => match p.deps.get(showVersion(v)) {
+        Some(ds) => for d in ds { queue.push(SvReq { name: d.0, range: d.1, by: key }) }
+        None => {}
+      }
+      None => {}
+    }
+  }
+  // the highest minimum must still be inside every narrower range (~ and =) asked by the root or by a SELECTED version;
+  // versions visited but not selected are not in the build, so their requirements do not count
+  var chosen: string[] = []
+  for b in best { chosen.push("{b.name}@{showVersion(b.v)}") }
+  var out: (string, string)[] = []
+  for b in best {
+    for r in asked {
+      if r.name != b.name || !(r.by == "tin.toml" || chosen.contains(r.by)) { continue }
+      let range = match parseRange(r.range) {
+        Ok(x) => x
+        Err(why) => return Err(svFail(why))
+      }
+      if !svSatisfies(b.v, range) { return Err(svFail("{b.name}: {b.by} needs {showVersion(b.v)}, but {r.by} asks for {r.range}; widen one of them")) }
+    }
+    out.push((b.name, showVersion(b.v)))
+  }
+  Ok(sortBy(out, (a: (string, string), b: (string, string)) => svCompareStr(a.0, b.0) < 0))
+}
+
+// ── the public API and the bump it needs ────────────────────────────────────
+
+type SvDiff = { removed: string[], changed: (string, string, string)[], added: string[] }
+
+/// Public item → its full signature.
+fn diffApi(old: Map<string, string>, now: Map<string, string>): SvDiff {
+  var removed: string[] = []
+  var changedKeys: string[] = []
+  var added: string[] = []
+  for k in old.keys() {
+    if !now.has(k) { removed.push(k) } else if old.get(k).or("") != now.get(k).or("") { changedKeys.push(k) }
+  }
+  for k in now.keys() { if !old.has(k) { added.push(k) } }
+  var changed: (string, string, string)[] = []
+  for k in changedKeys.sort() { changed.push((k, old.get(k).or(""), now.get(k).or(""))) }
+  SvDiff { removed: removed.sort(), changed, added: added.sort() }
+}
+
+/// "major" | "minor" | "patch": the smallest bump a diff allows. On 0.x a breaking change needs the minor (cargo).
+fn neededBump(d: SvDiff, from: SvVersion): string {
+  let breaking = d.removed.len > 0 || d.changed.len > 0
+  if from.major == 0 { return if breaking { "minor" } else { "patch" } }
+  if breaking { "major" } else if d.added.len > 0 { "minor" } else { "patch" }
+}
+
+fn bumpOf(from: SvVersion, to: SvVersion): string {
+  if svCompare(to, from) <= 0 { return "none" }
+  if to.major != from.major { return "major" }
+  if to.minor != from.minor { return if from.major == 0 { "major" } else { "minor" } }
+  if from.major == 0 && from.minor == 0 { "major" } else { "patch" }
+}
+
+fn svRank(b: string): int => if b == "major" { 2 } else if b == "minor" { 1 } else if b == "patch" { 0 } else { -1 }
+
+fn svSuggest(from: SvVersion, need: string): string {
+  if need == "major" { return "{from.major + 1}.0.0" }
+  if need == "minor" { return if from.major == 0 { "0.{from.minor + 1}.0" } else { "{from.major}.{from.minor + 1}.0" } }
+  "{from.major}.{from.minor}.{from.patch + 1}"
+}
+
+/// Why publishing `to` after `from` with this diff is refused, or "" when it is fine.
+fn semverProblem(from: SvVersion, to: SvVersion, d: SvDiff, taken: string[]): string {
+  let need = neededBump(d, from)
+  let got = bumpOf(from, to)
+  // on 0.x, a minor bump is the breaking bump
+  let effective = if from.major == 0 && need == "minor" { "major" } else { need }
+  if svRank(got) >= svRank(effective) { return "" }
+  var lines: string[] = []
+  for r in d.removed { lines.push("  removed  {r}") }
+  for c in d.changed { lines.push("  changed  {c.1}\n       →   {c.2}") }
+  if lines.len == 0 { for a in d.added { lines.push("  added    {a}") } }
+  var next = svSuggest(from, need)
+  // the suggestion is a version nobody has published yet (2.0.0 taken → 3.0.0)
+  while taken.contains(next) {
+    match parseVersion(next) {
+      Some(v) => next = svSuggest(v, if need == "patch" { "patch" } else if need == "minor" && from.major > 0 { "minor" } else { "major" })
+      None => break
+    }
+  }
+  let what = if got == "none" { "version that is not above " + showVersion(from) } else { got + " release" }
+  "{showVersion(to)} is a {what}, but the public API changed since {showVersion(from)}:\n{join(lines, "\n")}\npublish it as {next} (or put the old items back)"
+}

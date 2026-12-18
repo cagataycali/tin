@@ -1,0 +1,25 @@
+---
+// The docs home's card "An agent that uses your tools": the model calls a tool fn, your code runs, the result goes back.
+import Figure from '../diagrams/Figure.astro'
+import Box from '../diagrams/Box.astro'
+import Arrow from '../diagrams/Arrow.astro'
+import Token from '../diagrams/Token.astro'
+import { motion } from '../diagrams/motion'
+const m = motion('build-agents', 8)
+const call = m.travel([[142, 50], [182, 50]], 0.5, 1.5, 1.6)
+const back = m.travel([[178, 82], [142, 82]], 2.9, 3.9, 4.0)
+---
+<Figure id="build-agents" motion={m} bare title="The model calls your tool"
+  desc="A model asks for the tool jobs; your function runs and its result, the list with write in it, goes back to the model, which answers with it."
+  wide={[320, 132]}>
+  <Fragment slot="wide">
+    <text class="m mid" x="160" y="28">a call</text>
+    <Arrow d="M104 50H214" head={[214, 50, 'r']} on={m.show([0.5, 1.7])} />
+    <Arrow d="M216 82H106" head={[106, 82, 'l']} tone="ok" on={m.show([2.9, 4.1])} />
+    <text class="m mid" x="160" y="118">the result</text>
+    <Box x={2} y={36} w={102} h={60} title="Model" sub="picks a tool" tone="agent" on={m.show([4.0, 5.6])} lit="ok" />
+    <Box x={216} y={36} w={102} h={60} title="jobs()" code sub="your code" on={m.show([1.6, 2.9])} />
+    <Token text="jobs()" move={call} />
+    <Token text={'"write"'} tone="ok" move={back} />
+  </Fragment>
+</Figure>

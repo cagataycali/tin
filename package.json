@@ -1,0 +1,63 @@
+{
+  "name": "tin-lang",
+  "version": "0.1.0",
+  "description": "Tin — a tiny language with agents built in, compiled to WebAssembly",
+  "type": "module",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Cagatay Cali",
+  "homepage": "https://tin.ad",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cagataycali/tin.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cagataycali/tin/issues"
+  },
+  "bin": {
+    "tin": "bin/tin"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --import ./scripts/offline-mesh.mjs --test \"tests/**/*.test.ts\"",
+    "docs:install": "npm --prefix docs install --no-audit --no-fund",
+    "docs": "npm run docs:install && npm --prefix docs run dev",
+    "docs:build": "npm run docs:install && npm --prefix docs run build",
+    "docs:preview": "npm run docs:build && npm --prefix docs run preview",
+    "docs:deploy": "bash scripts/docs-deploy.sh",
+    "check:release": "node scripts/release-check.mjs",
+    "check:console": "node cloud/console-check.mjs",
+    "fuzz": "node scripts/fuzz.ts",
+    "bench": "node bench/run.mjs",
+    "bench:report": "node bench/report.mjs",
+    "bench:browser": "node bench/browser/build.mjs",
+    "smoke:native": "node scripts/smoke-native.mjs",
+    "build:wasi-shim": "node scripts/build-wasi-shim.ts",
+    "smoke:providers": "node scripts/smoke-providers.mjs",
+    "test:live": "node scripts/live.mjs",
+    "parity:nojs": "node scripts/nojs-parity.mjs",
+    "parity:linux": "node scripts/linux-parity.mjs",
+    "check:linux-install": "node scripts/linux-install-check.mjs",
+    "smoke:bedrock": "node scripts/smoke-bedrock.mjs",
+    "test:live:examples": "node scripts/live-examples.mjs",
+    "smoke:bidi": "node scripts/smoke-bidi.mjs",
+    "parity:tinc": "node scripts/tinc-parity.mjs",
+    "grammar": "node scripts/gen-grammar.mjs",
+    "site:build": "node site/build.mjs",
+    "presite:build": "test -f build/tinc.wasm || sh bootstrap.sh",
+    "pretest": "test -f build/tinc.wasm || sh bootstrap.sh",
+    "site:deploy": "sh scripts/site-deploy.sh",
+    "parity:anthropic": "node scripts/anthropic-parity.mjs",
+    "models:anthropic": "node scripts/anthropic-models.mjs"
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/sdk": "^1.11.0",
+    "@mujoco/mujoco": "4.0.1",
+    "onnxruntime-node": "1.31.1"
+  },
+  "devDependencies": {
+    "onnxruntime-web": "1.31.1"
+  }
+}

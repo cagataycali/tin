@@ -1,0 +1,8 @@
+import js "./db.mjs" { extern fn query(sql: string): string }
+server Api grants [net.listen, js] { get "/q" (req) {
+ let q = req.query.getOr("q", "")
+ run(q)
+ "ok"
+ } }
+fn keep(xs: inout string[], v: string) { xs.push(v) }
+fn run(x: string) { query(x) }

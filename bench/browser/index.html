@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tin vs JavaScript, in this browser</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+  th, td { padding: .35rem .6rem; border-bottom: 1px solid #ddd; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  code { font-size: .9em; }
+</style>
+<h1>Tin vs JavaScript, in this browser</h1>
+<p>The same programs as the native benchmark (<code>bench/programs</code>). Each run happens in a fresh worker,
+one at a time. Times are the run only: fetching the file, and compiling Tin's <code>.wasm</code>, are not counted.
+Every output is checked against the native run.</p>
+<p><label>Runs per program <input id="runs" type="number" min="1" max="15" value="3"></label>
+<button id="go">Run</button> <span id="status"></span></p>
+<table>
+  <thead><tr><th>program</th><th>Tin (median)</th><th>JavaScript (median)</th><th>Tin vs JS</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<script type="module">
+  import { race } from './race.mjs'
+  const fmt = (ms) => (ms >= 1000 ? (ms / 1000).toFixed(2) + ' s' : ms.toFixed(0) + ' ms')
+  document.getElementById('go').onclick = async () => {
+    const rows = document.getElementById('rows')
+    const status = document.getElementById('status')
+    rows.innerHTML = ''
+    status.textContent = 'running…'
+    try {
+      await race({
+        runs: Number(document.getElementById('runs').value),
+        onResult: (r) => {
+          const ratio = r.tin.median / r.js.median
+          const vs = ratio <= 1 ? `${(1 / ratio).toFixed(1)}× faster` : `${ratio.toFixed(1)}× slower`
+          rows.insertAdjacentHTML('beforeend', `<tr><td title="${r.title}">${r.name}</td><td>${fmt(r.tin.median)}</td><td>${fmt(r.js.median)}</td><td>${vs}</td></tr>`)
+        },
+      })
+      status.textContent = `done (${navigator.userAgent.match(/(Chrome|Firefox|Safari)\/[\d.]+/)?.[0] ?? 'this browser'})`
+    } catch (e) {
+      status.textContent = 'failed: ' + e.message
+    }
+  }
+</script>

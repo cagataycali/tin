@@ -1,0 +1,6 @@
+error: a typed agent reply cannot be a bare float, i64, Duration, Frequency or Angle; wrap it in a type: `type Answer = { value: float }`
+ --> float.fails.tin:4:22
+  |
+4 |   let score: float = Judge("rate this from 0 to 1")
+  |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[exit 1]

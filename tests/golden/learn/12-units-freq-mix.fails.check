@@ -1,0 +1,8 @@
+error: expected Duration, found Frequency
+ --> freq-mix.fails.tin:3:9
+  |
+3 |   sleep(rate)
+  |         ^^^^
+  = note: the period of a frequency is `1 / f`
+  = note: parameter 'time' of sleep is Duration
+[exit 1]

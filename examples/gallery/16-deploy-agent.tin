@@ -1,0 +1,30 @@
+// Deploy agent with a human in the loop: the agent may read CI status and the diff freely, but deploy is a
+// `guarded tool fn`, so the runtime stops and asks a person before it runs. With nobody there to ask (npm test, a
+// cron job) the answer is no, the tool never runs, and the agent is told so. tin run asks you in the terminal.
+
+/// The CI status of a commit.
+tool fn ci(commit: string): string => if commit == "a41f9c2" { "green: 412 tests, 0 failed" } else { "unknown commit {commit}" }
+
+/// The files a commit changes.
+tool fn diff(commit: string): string[] => ["src/checkout.ts", "migrations/0042_add_coupons.sql"]
+
+/// Deploy a commit to production.
+guarded tool fn deploy(commit: string): string => "deployed {commit} to production"
+
+agent Releaser {
+  model: "mock"
+  system: "Check CI and the diff before you deploy. Never deploy a red build."
+  tools: [ci, diff, deploy]
+  on toolCall(name, input) => print("  wants {name} {input}")
+  on toolResult(name, output, ok) => print("  {name} {if ok { "->" } else { "refused:" }} {output}")
+}
+
+fn main() {
+  print(Releaser("ci 'a41f9c2' and diff 'a41f9c2'"))
+  print(Releaser("deploy 'a41f9c2'"))
+  // plain code reaches a guarded tool only through approve, which shows a person the exact call
+  match approve deploy("a41f9c2") {
+    Ok(msg) => print(msg),
+    Err(why) => print("not deployed: {why}"),
+  }
+}

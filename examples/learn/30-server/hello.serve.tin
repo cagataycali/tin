@@ -1,0 +1,6 @@
+/// Says hello over HTTP.
+server Api grants [net.listen(8080)] {
+  get "/" (req) => "hello from Tin"
+  get "/hello/:name" (req) => "hi {req.params.getOr("name", "")}"
+  post "/echo" (req) => "you sent {req.body.len} bytes"
+}

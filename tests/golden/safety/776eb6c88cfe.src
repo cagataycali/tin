@@ -1,0 +1,10 @@
+agent A { model: "mock" }
+server Api grants [net.listen, model] {
+  get "/r" (req) {
+ var r = respond(302, A("body"))
+ r.headers["Location"] = "/t/" + encodeUri(A("a/b"))
+ r.headers["X-N"] = "{parseInt(A("7")).or(0)}"
+ r.setCookie(cookie("q", encodeUri(req.query.getOr("q", ""))))
+ }
+  get "/c" (req) => respond(200, req.body).setCookie(cookie("a", "b"))
+}

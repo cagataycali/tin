@@ -1,0 +1,8 @@
+type Rect = { width: float, height: float }
+
+fn Rect.perimeter(r: Rect): float => 2.0 * (r.width + r.height)
+
+fn main() {
+  let r = Rect { width: 2.5, height: 4.0 }
+  print(r.perimeter())
+}

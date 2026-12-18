@@ -1,0 +1,23 @@
+fn slow(o: Option<string>): string {
+  sleep(1ms)
+  match o { Some(s) => s, None => "-" }
+}
+fn main() {
+  var tasks: Task<string>[] = []
+  for i in 0..10 {
+    let o = if i % 2 == 0 { Some("t{i}") } else { None }
+    tasks.push(spawn slow(o))
+  }
+  var out = ""
+  for t in tasks { out = out + (await t) }
+  print(out)
+  let pairs = [(Some("a"), 1), (None, 2)]
+  let (x, n) = pairs[0]
+  print("{x} {n}")
+  var m: Map<string, Option<string>> = newMap()
+  m.set("k", Some("v"))
+  m.set("k", None)
+  m.set("j", Some("w"))
+  print(m.get("j"))
+  print(m.get("k"))
+}

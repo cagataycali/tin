@@ -1,0 +1,27 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let cs = line.trim().chars()
+  var out = ""
+  var cur = ""
+  var count = 0
+  var have = false
+  for c in cs {
+    if c.isDigit() {
+      count = count * 10 + (int(c) - int('0'))
+    } else if c.isLetter() {
+      if have {
+        out = out + cur.repeat(count)
+      }
+      cur = str(c)
+      count = 0
+      have = true
+    }
+  }
+  if have {
+    out = out + cur.repeat(count)
+  }
+  print(out)
+}

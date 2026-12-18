@@ -1,0 +1,9 @@
+/// Says hi.
+agent Hello { model: "mock" }
+agent Other { model: "mock" }
+agent Hidden { model: "mock" }
+server Api grants [net.listen, model] {
+ agents: [Hello]
+ ws "/chat" = Other
+ get "/" (req) => "hi"
+}

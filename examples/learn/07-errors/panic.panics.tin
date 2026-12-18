@@ -1,0 +1,6 @@
+// panic is for bugs: things that should never happen. It stops the program.
+fn main() {
+  let scores = [90, 72, 85]
+  print(scores[0])
+  print(scores[3])          // there is no fourth score
+}

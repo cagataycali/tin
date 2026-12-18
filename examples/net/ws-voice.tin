@@ -1,0 +1,8 @@
+// A voice agent over a WebSocket: audio both ways, and pictures and typed words from the client.
+//   tin serve examples/net/ws-voice.tin   →   ws://localhost:8080/talk
+
+voice agent Eyes { model: "mock" }
+
+server Look grants [net.listen(8080), model] {
+  ws "/talk" = Eyes
+}

@@ -1,0 +1,58 @@
+import "std/nn"
+
+// tests/std-nn.test.ts: every corrupted copy of a model (args: file, truncation stride, number of flips) either loads (and then
+// runs, or refuses a shape) or is an Err "onnx: …"; never a panic or a hang. Prints a tally; any other outcome prints BAD.
+fn tryOne(b: Bytes, tally: inout int[]) {
+  match nn.load(b) {
+    Err(e) => if e.startsWith("onnx: ") { tally[0] += 1 } else { print("BAD load error: {e}") },
+    Ok(m) => {
+      // inputs of the declared shapes (an unknown or absurd dimension → 1); a graph too large to feed is only loaded
+      var xs: nn.Tensor[] = []
+      var small = true
+      for d0 in m.inputDims {
+        var dims: int[] = []
+        var n = 1
+        for x in d0 {
+          let d = if x < 1 || x > 4096 { 1 } else { x }
+          if n * d > 65536 { small = false } else { n = n * d }
+          dims.push(d)
+        }
+        var data: float[] = []
+        for i in 0..n { data.push(float(i % 7) * 0.25 - 0.5) }
+        xs.push(nn.Tensor { dims, data })
+      }
+      if !small { tally[1] += 1 } else {
+        match m.run(xs) {
+          Ok(_) => tally[1] += 1,
+          Err(e) => if e.startsWith("onnx: ") { tally[2] += 1 } else { print("BAD run error: {e}") },
+        }
+      }
+    },
+  }
+}
+
+fn put(b: Bytes, i: int, x: int): Bytes => b.slice(0, i).concat(bytesOf([x])).concat(b.slice(i + 1, b.len))
+
+fn main() {
+  let a = args()
+  let b = readBytes(a[0]).unwrap()
+  let every = parseInt(a[1]).or(1)
+  let flips = parseInt(a[2]).or(0)
+  var tally = [0, 0, 0]
+  // every truncation (or every `every`-th one)
+  var i = 0
+  while i < b.len {
+    tryOne(b.slice(0, i), &tally)
+    i += every
+  }
+  // byte flips and hostile bytes at pseudo-random offsets (a fixed LCG, so a failure reproduces)
+  var s = 12345
+  let hostile = [255, 128, 0, 127, 1]
+  for k in 0..flips {
+    s = (s * 1103 + 12345) % 1000003
+    let at = s % b.len
+    let x = if k % 2 == 0 { b.at(at) ^ 1.shl(k / 2 % 8) } else { hostile[k / 2 % hostile.len] }
+    tryOne(put(b, at, x), &tally)
+  }
+  print("err {tally[0]} ok {tally[1]} runErr {tally[2]}")
+}

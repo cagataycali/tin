@@ -1,0 +1,87 @@
+{
+ "version": 1,
+ "model": [
+  {
+   "key": "be518e730d520360",
+   "agent": "Driver",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "264ed08e-0e33-412d-8b81-8fa41b75af09",
+      "name": "answer",
+      "input": {
+       "targets": [
+        {
+         "joint": "shoulder_pan",
+         "rad": 1.5
+        }
+       ],
+       "seconds": 1,
+       "done": true,
+       "note": "Goal reached: shoulder_pan at 1.5 rad"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 805,
+    "outputTokens": 88,
+    "streamed": true
+   }
+  },
+  {
+   "key": "d1c2979038f4a91a",
+   "agent": "Driver",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "a12d46ac-5745-4fe3-889a-10b11e50f9e4",
+      "name": "answer",
+      "input": {
+       "targets": "[{\"joint\": \"shoulder_pan\", \"rad\": 0.5}",
+       "seconds": 1,
+       "done": true,
+       "note": "Goal reached: shoulder_pan at 0.5 rad (clipped to safe bounds)"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 1254,
+    "outputTokens": 95,
+    "streamed": true
+   }
+  },
+  {
+   "key": "e33c0951a12d4487",
+   "agent": "Driver",
+   "response": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "e1cfc0b9-14d3-4a2e-8cb2-dc89a68000b0",
+      "name": "answer",
+      "input": {
+       "targets": [
+        {
+         "joint": "shoulder_pan",
+         "rad": 0.5
+        }
+       ],
+       "seconds": 1,
+       "done": true,
+       "note": "Goal reached: shoulder_pan at 0.5 rad (clipped to safe bounds)"
+      }
+     }
+    ],
+    "stop": "tool_use",
+    "inputTokens": 1403,
+    "outputTokens": 95,
+    "streamed": true
+   }
+  }
+ ],
+ "fetch": [],
+ "input": [],
+ "random": []
+}

@@ -1,0 +1,6 @@
+error: '+' cannot combine Duration and int
+ --> mix.tin:3:9
+  |
+3 |   print(timeout + 3)            // 3 what? seconds? milliseconds?
+  |         ^^^^^^^^^^^
+  = note: a bare number has no unit: write 3ms or 3s, or `3 * 1ms` to convert a number

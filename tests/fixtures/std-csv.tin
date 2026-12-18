@@ -1,0 +1,18 @@
+import "std/csv"
+fn main() {
+  print(csv.parse("a,b,c\n1,2,3\n").unwrap())
+  print(csv.parse("a,\"b,x\",c\r\n\"say \"\"hi\"\"\",\"multi\nline\",\r\n").unwrap())
+  print(csv.parse("").unwrap().len)
+  print(csv.parse("x").unwrap())
+  print(csv.parse("a,b\n,\n").unwrap())
+  print(csv.parse("\"open").mapErr(e => "ERR " + e))
+  print(csv.parse("\"a\"b").mapErr(e => "ERR " + e))
+  print(csv.parse("a\"b").mapErr(e => "ERR " + e))
+  let t = csv.table("name,age\nada,36\nbob,7\n").unwrap()
+  print(t.column("age"))
+  print(csv.table("a,b\n1\n").mapErr(e => "ERR " + e))
+  let rows = [["a", "b,c"], ["he said \"x\"", " pad", "line\nbreak"]]
+  let w = csv.stringify(rows)
+  print(w.replace("\r\n", "|"))
+  print(csv.parse(w).unwrap() == rows)
+}

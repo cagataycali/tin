@@ -1,0 +1,23 @@
+type Button = { label: string, onClick: () => string }
+fn make(name: string, n: int): Button {
+  let tag = "#{n}"
+  Button { label: name, onClick: () => "{name}{tag}" }
+}
+fn compose(f: (int) => int, g: (int) => int): (int) => int => x => g(f(x))
+fn main() {
+  var buttons: Button[] = []
+  for i in 0..5 { buttons.push(make("b", i)) }
+  let copy = buttons
+  buttons[0] = make("new", 99)
+  buttons = []
+  print(copy[0].onClick())
+  print(copy[4].onClick())
+  var fs: ((int) => int)[] = []
+  let k = 3
+  for i in 0..4 { fs.push(compose(x => x + i, x => x * k)) }
+  let h = fs[2]
+  fs = []
+  print(h(1))
+  let deep = compose(compose(x => x + 1, x => x * 2), h)
+  print(deep(5))
+}

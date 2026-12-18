@@ -1,0 +1,3282 @@
+{
+ "date": "2026-11-20T04:45:58.757Z",
+ "host": "darwin-mac-mini",
+ "git": "7e7737f",
+ "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+ "rounds": 3,
+ "tasks": 100,
+ "context": "tin+io",
+ "summary": {
+  "tin": {
+   "n": 100,
+   "pass1": 40,
+   "passFb": 76,
+   "compileFail0": 50,
+   "modelErrors": 0,
+   "tokensOut": 29306
+  }
+ },
+ "results": [
+  {
+   "task": "sum-two",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24775,
+    "out": 61
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 5841,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.trim().split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  print(a + b)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "abs-diff",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24769,
+    "out": 83
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2735,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.trim().split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  let diff = a - b\n  let absDiff = if diff < 0 { -diff } else { diff }\n  print(absDiff)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "factorial",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 2,
+   "final": "wrong",
+   "tokens": {
+    "in": 49690,
+    "out": 187
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 1,
+     "total": 4,
+     "ms": 3576,
+     "code": "fn main() {\n  let input = readLine().or(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n < 0 || n > 20 {\n    panic(\"n must be between 0 and 20\")\n  }\n  \n  var result = 1\n  for i in 1..n {\n    result *= i\n  }\n  \n  print(result)\n}\n",
+     "feedback": "exit 1 on input:\n20\n\n\npanic: integer overflow at line 11:5\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "wrong",
+     "passed": 1,
+     "total": 4,
+     "ms": 1511,
+     "code": "fn main() {\n  let input = readLine().or(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n < 0 || n > 20 {\n    panic(\"n must be between 0 and 20\")\n  }\n  \n  var result: i64 = 1\n  for i in 1..n {\n    result *= i64(i)\n  }\n  \n  print(result)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "fib-n",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 2,
+   "final": "wrong",
+   "tokens": {
+    "in": 49752,
+    "out": 266
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 2,
+     "total": 5,
+     "ms": 3985,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 0 || n > 80 {\n    panic(\"n must be between 0 and 80\")\n  }\n  \n  var a = 0\n  var b = 1\n  \n  if n == 0 {\n    print(a)\n  } else if n == 1 {\n    print(b)\n  } else {\n    for _ in 2..n {\n      let temp = a + b\n      a = b\n      b = temp\n    }\n    print(b)\n  }\n}\n",
+     "feedback": "exit 1 on input:\n50\n\n\npanic: integer overflow at line 16:18\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "wrong",
+     "passed": 2,
+     "total": 5,
+     "ms": 4424,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 0 || n > 80 {\n    panic(\"n must be between 0 and 80\")\n  }\n  \n  var a: i64 = 0\n  var b: i64 = 1\n  \n  if n == 0 {\n    print(a)\n  } else if n == 1 {\n    print(b)\n  } else {\n    for _ in 2..n {\n      let temp = a + b\n      a = b\n      b = temp\n    }\n    print(b)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "is-prime",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24782,
+    "out": 133
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 6,
+     "total": 6,
+     "ms": 2658,
+     "code": "fn isPrime(n: int): bool {\n  if n < 2 { return false }\n  if n == 2 { return true }\n  if n % 2 == 0 { return false }\n  \n  var i = 3\n  while i * i <= n {\n    if n % i == 0 { return false }\n    i += 2\n  }\n  true\n}\n\nfn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  if isPrime(n) {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "gcd",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24772,
+    "out": 100
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2696,
+     "code": "fn gcd(a: int, b: int): int {\n  if b == 0 {\n    a\n  } else {\n    gcd(b, a % b)\n  }\n}\n\nfn main() {\n  let input = readLine().or(\"\")\n  let parts = input.trim().split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  print(gcd(a, b))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "lcm",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 100616,
+    "out": 575
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1411,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.trim().split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  \n  // Calculate GCD using Euclidean algorithm\n  fn gcd(x: int, y: int): int {\n    if y == 0 { return x }\n    gcd(y, x % y)\n  }\n  \n  // LCM = (a * b) / GCD(a, b)\n  let g = gcd(a, b)\n  let lcm = a * b / g\n  print(lcm)\n}",
+     "feedback": "error: functions are declared at the top level; use a lambda here: `let f = (x: int) => x + 1`\n --> main.tin:8:3\n  |\n8 |   fn gcd(x: int, y: int): int {\n  |   ^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 997,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.trim().split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  \n  // Calculate GCD using Euclidean algorithm\n  let gcd = (x: int, y: int) => {\n    if y == 0 { return x }\n    gcd(y, x % y)\n  }\n  \n  // LCM = (a * b) / GCD(a, b)\n  let g = gcd(a, b)\n  let lcm = a * b / g\n  print(lcm)\n}",
+     "feedback": "error: `return` needs a declared return type here; let the last expression be the value instead\n --> main.tin:9:17\n  |\n9 |     if y == 0 { return x }\n  |                 ^^^^^^^^\n\nerror: unknown function 'gcd'\n  --> main.tin:10:5\n   |\n10 |     gcd(y, x % y)\n   |     ^^^\n\nerror: 'g' would have no value: the right-hand side is void\n  --> main.tin:14:11\n   |\n14 |   let g = gcd(a, b)\n   |           ^^^^^^^^^\n\n3 errors\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1268,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.trim().split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  \n  // Calculate GCD using Euclidean algorithm\n  let gcd = (x: int, y: int) => {\n    if y == 0 { x } else { gcd(y, x % y) }\n  }\n  \n  // LCM = (a * b) / GCD(a, b)\n  let g = gcd(a, b)\n  let lcm = a * b / g\n  print(lcm)\n}",
+     "feedback": "error: unknown function 'gcd'\n --> main.tin:9:28\n  |\n9 |     if y == 0 { x } else { gcd(y, x % y) }\n  |                            ^^^\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1671,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.trim().split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  \n  // Calculate GCD using Euclidean algorithm\n  let gcd = (x: int, y: int) => {\n    if y == 0 { x } else { \n      let next_x = y\n      let next_y = x % y\n      gcd(next_x, next_y)\n    }\n  }\n  \n  // LCM = (a * b) / GCD(a, b)\n  let g = gcd(a, b)\n  let lcm = a * b / g\n  print(lcm)\n}",
+     "feedback": "error: unknown function 'gcd'\n  --> main.tin:12:7\n   |\n12 |       gcd(next_x, next_y)\n   |       ^^^\n"
+    }
+   ]
+  },
+  {
+   "task": "digit-sum",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 100420,
+    "out": 538
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1108,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  if n < 0 {\n    panic(\"Input must be non-negative\")\n  }\n  \n  let digits = if n == 0 { [0] } else { \n    var ds: int[] = []\n    var num = n\n    while num > 0 {\n      ds.push(num % 10)\n      num /= 10\n    }\n    ds.reverse()\n  }\n  \n  let sum = digits.reduce((acc, d) => acc + d, 0)\n  print(sum)\n}\n",
+     "feedback": "error: cannot tell the type of 'acc'; annotate it: (acc: int) => ...\n  --> main.tin:18:28\n   |\n18 |   let sum = digits.reduce((acc, d) => acc + d, 0)\n   |                            ^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1637,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  if n < 0 {\n    panic(\"Input must be non-negative\")\n  }\n  \n  let digits = if n == 0 { [0] } else { \n    var ds: int[] = []\n    var num = n\n    while num > 0 {\n      ds.push(num % 10)\n      num /= 10\n    }\n    ds.reverse()\n  }\n  \n  let sum = digits.reduce((acc: int, d) => acc + d, 0)\n  print(sum)\n}\n",
+     "feedback": "error: cannot tell the type of 'd'; annotate it: (d: int) => ...\n  --> main.tin:18:38\n   |\n18 |   let sum = digits.reduce((acc: int, d) => acc + d, 0)\n   |                                      ^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1667,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  if n < 0 {\n    panic(\"Input must be non-negative\")\n  }\n  \n  let digits = if n == 0 { [0] } else { \n    var ds: int[] = []\n    var num = n\n    while num > 0 {\n      ds.push(num % 10)\n      num /= 10\n    }\n    ds.reverse()\n  }\n  \n  let sum = digits.reduce((acc: int, d: int) => acc + d, 0)\n  print(sum)\n}\n",
+     "feedback": "error: expected ((int, int) => int, int) => (int, int) => int, found int\n  --> main.tin:18:58\n   |\n18 |   let sum = digits.reduce((acc: int, d: int) => acc + d, 0)\n   |                                                          ^\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1658,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  if n < 0 {\n    panic(\"Input must be non-negative\")\n  }\n  \n  let digits = if n == 0 { [0] } else { \n    var ds: int[] = []\n    var num = n\n    while num > 0 {\n      ds.push(num % 10)\n      num /= 10\n    }\n    ds.reverse()\n  }\n  \n  let sum = digits.reduce((acc, d) => acc + d, 0)\n  print(sum)\n}\n",
+     "feedback": "error: cannot tell the type of 'acc'; annotate it: (acc: int) => ...\n  --> main.tin:18:28\n   |\n18 |   let sum = digits.reduce((acc, d) => acc + d, 0)\n   |                            ^^^\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-int",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24787,
+    "out": 122
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 1673,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n < 0 {\n    print(\"Input must be non-negative\")\n    return\n  }\n  \n  if n == 0 {\n    print(\"0\")\n    return\n  }\n  \n  var reversed = 0\n  var num = n\n  \n  while num > 0 {\n    reversed = reversed * 10 + (num % 10)\n    num = num / 10\n  }\n  \n  print(reversed)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "collatz-steps",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24794,
+    "out": 120
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2577,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n <= 0 {\n    print(\"Input must be a positive integer\")\n    return\n  }\n  \n  var steps = 0\n  var current = n\n  \n  while current != 1 {\n    if current % 2 == 0 {\n      current = current / 2\n    } else {\n      current = 3 * current + 1\n    }\n    steps += 1\n  }\n  \n  print(steps)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "sum-range",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49699,
+    "out": 183
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 3,
+     "total": 4,
+     "ms": 1371,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.trim().split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  \n  var sum = 0\n  for i in a..(b + 1) {\n    sum += i\n  }\n  \n  print(sum)\n}\n",
+     "feedback": "exit 1 on input:\n1 100000\n\n\npanic: integer overflow at line 9:5\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1788,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.trim().split(\" \")\n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[1]).or(0)\n  \n  var sum: i64 = 0\n  for i in a..(b + 1) {\n    sum += i64(i)\n  }\n  \n  print(sum)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-divisors",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24776,
+    "out": 98
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2395,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n <= 0 || n > 1000000 {\n    return\n  }\n  \n  var count = 0\n  for i in 1..(n + 1) {\n    if n % i == 0 {\n      count += 1\n    }\n  }\n  \n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "perfect-number",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24786,
+    "out": 159
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2454,
+     "code": "fn main() {\n  let input = readLine().or(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n <= 1 {\n    print(\"no\")\n    return\n  }\n  \n  var sum = 1  // 1 is always a proper divisor for n > 1\n  var i = 2\n  while i * i <= n {\n    if n % i == 0 {\n      sum += i\n      if i * i != n {  // Avoid counting the square root twice\n        sum += n / i\n      }\n    }\n    i += 1\n  }\n  \n  if sum == n {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "power-mod",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 75285,
+    "out": 493
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 3,
+     "total": 4,
+     "ms": 2444,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.trim().split(\" \")\n  let b = parseInt(parts[0]).or(0)\n  let e = parseInt(parts[1]).or(0)\n  let m = parseInt(parts[2]).or(0)\n  \n  // Fast modular exponentiation\n  var result = 1\n  var base = b % m\n  var exp = e\n  \n  while exp > 0 {\n    if exp % 2 == 1 {\n      result = (result * base) % m\n    }\n    base = (base * base) % m\n    exp = exp / 2\n  }\n  \n  print(result)\n}",
+     "feedback": "exit 1 on input:\n123456789 987654321 1000000007\n\n\npanic: integer overflow at line 17:13\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 2055,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.trim().split(\" \")\n  let b = parseInt(parts[0]).or(0)\n  let e = parseInt(parts[1]).or(0)\n  let m = parseInt(parts[2]).or(0)\n  \n  // Fast modular exponentiation using i64 to avoid overflow\n  var result: i64 = 1\n  var base: i64 = b % m\n  var exp: i64 = e\n  \n  while exp > 0 {\n    if exp % 2 == 1 {\n      result = (result * base) % m\n    }\n    base = (base * base) % m\n    exp = exp / 2\n  }\n  \n  print(result)\n}",
+     "feedback": "error: expected i64, found int\n  --> main.tin:10:19\n   |\n10 |   var base: i64 = b % m\n   |                   ^^^^^\n   = note: convert with i64(x)\n   = fix: wrap it in i64(...)\n\nerror: expected i64, found int\n  --> main.tin:11:18\n   |\n11 |   var exp: i64 = e\n   |                  ^\n   = note: convert with i64(x)\n   = fix: wrap it in i64(...)\n\nerror: '%' needs both sides to have the same type, found i64 and int\n  --> main.tin:15:17\n   |\n15 |       result = (result * base) % m\n   |                 ^^^^^^^^^^^^^^^^^^\n\nerror: '%' needs both sides to have the same type, found i64 and int\n  --> main.tin:17:13\n   |\n17 |     base = (base * base) % m\n   |             ^^^^^^^^^^^^^^^^\n\n4 errors\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2593,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.trim().split(\" \")\n  let b = parseInt(parts[0]).or(0)\n  let e = parseInt(parts[1]).or(0)\n  let m = parseInt(parts[2]).or(0)\n  \n  // Fast modular exponentiation using i64 to avoid overflow\n  var result: i64 = 1\n  var base: i64 = i64(b) % i64(m)\n  var exp: i64 = i64(e)\n  \n  while exp > 0 {\n    if exp % 2 == 1 {\n      result = (result * base) % i64(m)\n    }\n    base = (base * base) % i64(m)\n    exp = exp / 2\n  }\n  \n  print(result)\n}"
+    }
+   ]
+  },
+  {
+   "task": "to-binary",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24775,
+    "out": 109
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2612,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n == 0 {\n    print(\"0\")\n  } else {\n    var binary = \"\"\n    var num = n\n    while num > 0 {\n      if num % 2 == 0 {\n        binary = \"0\" + binary\n      } else {\n        binary = \"1\" + binary\n      }\n      num = num / 2\n    }\n    print(binary)\n  }\n}"
+    }
+   ]
+  },
+  {
+   "task": "from-binary",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49786,
+    "out": 272
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 4,
+     "total": 5,
+     "ms": 2745,
+     "code": "fn main() {\n  let input = input(\"\")\n  let bits = input.trim()\n  \n  if bits.len > 60 {\n    panic(\"Input exceeds 60 characters\")\n  }\n  \n  var value = 0\n  for i in 0..bits.len {\n    let bit = bits.charAt(i)\n    if bit != \"0\" && bit != \"1\" {\n      panic(\"Input must contain only 0s and 1s\")\n    }\n    \n    value = value * 2 + (if bit == \"1\" { 1 } else { 0 })\n  }\n  \n  print(value)\n}\n",
+     "feedback": "exit 1 on input:\n100000000000000000000000000000000000000\n\n\npanic: integer overflow at line 16:13\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 1933,
+     "code": "fn main() {\n  let input = input(\"\")\n  let bits = input.trim()\n  \n  if bits.len > 60 {\n    panic(\"Input exceeds 60 characters\")\n  }\n  \n  var value: i64 = 0\n  for i in 0..bits.len {\n    let bit = bits.charAt(i)\n    if bit != \"0\" && bit != \"1\" {\n      panic(\"Input must contain only 0s and 1s\")\n    }\n    \n    value = value * 2 + (if bit == \"1\" { 1 } else { 0 })\n  }\n  \n  print(value)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-bits",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 1,
+   "final": "wrong",
+   "tokens": {
+    "in": 24779,
+    "out": 82
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "wrong",
+     "passed": 3,
+     "total": 4,
+     "ms": 1936,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  var count = 0\n  var num = n\n  while num > 0 {\n    if num % 2 == 1 {\n      count += 1\n    }\n    num = num / 2\n  }\n  \n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "primes-below",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 100928,
+    "out": 936
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1940,
+     "code": "fn sieve(n: int): int[] {\n  var isPrime: bool[] = filled(true, n)\n  if n > 0 { isPrime[0] = false }\n  if n > 1 { isPrime[1] = false }\n  \n  var i = 2\n  while i * i < n {\n    if isPrime[i] {\n      var j = i * i\n      while j < n {\n        isPrime[j] = false\n        j += i\n      }\n    }\n    i += 1\n  }\n  \n  var primes: int[] = []\n  var k = 0\n  while k < n {\n    if isPrime[k] { primes.push(k) }\n    k += 1\n  }\n  \n  primes\n}\n\nfn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 2 || n > 100000 {\n    panic(\"n must be between 2 and 100000\")\n  }\n  \n  let primes = sieve(n)\n  print(primes.len)\n}\n",
+     "feedback": "error: expected int, found bool\n --> main.tin:2:32\n  |\n2 |   var isPrime: bool[] = filled(true, n)\n  |                                ^^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 2036,
+     "code": "fn sieve(n: int): int[] {\n  var isPrime: bool[] = filled(true, n)\n  if n > 0 { isPrime[0] = false }\n  if n > 1 { isPrime[1] = false }\n  \n  var i = 2\n  while i * i < n {\n    if isPrime[i] {\n      var j = i * i\n      while j < n {\n        isPrime[j] = false\n        j += i\n      }\n    }\n    i += 1\n  }\n  \n  var primes: int[] = []\n  var k = 0\n  while k < n {\n    if isPrime[k] { primes.push(k) }\n    k += 1\n  }\n  \n  primes\n}\n\nfn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 2 || n > 100000 {\n    panic(\"n must be between 2 and 100000\")\n  }\n  \n  let primes = sieve(n)\n  print(primes.len)\n}\n",
+     "feedback": "error: expected int, found bool\n --> main.tin:2:32\n  |\n2 |   var isPrime: bool[] = filled(true, n)\n  |                                ^^^^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1603,
+     "code": "fn sieve(n: int): int[] {\n  var isPrime: bool[] = filled(true, n)\n  if n > 0 { isPrime[0] = false }\n  if n > 1 { isPrime[1] = false }\n  \n  var i = 2\n  while i * i < n {\n    if isPrime[i] {\n      var j = i * i\n      while j < n {\n        isPrime[j] = false\n        j += i\n      }\n    }\n    i += 1\n  }\n  \n  var primes: int[] = []\n  var k = 0\n  while k < n {\n    if isPrime[k] { primes.push(k) }\n    k += 1\n  }\n  \n  primes\n}\n\nfn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 2 || n > 100000 {\n    panic(\"n must be between 2 and 100000\")\n  }\n  \n  let primes = sieve(n)\n  print(primes.len)\n}\n",
+     "feedback": "error: expected int, found bool\n --> main.tin:2:32\n  |\n2 |   var isPrime: bool[] = filled(true, n)\n  |                                ^^^^\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1067,
+     "code": "fn sieve(n: int): int[] {\n  var isPrime: bool[] = filled(true, n)\n  if n > 0 { isPrime[0] = false }\n  if n > 1 { isPrime[1] = false }\n  \n  var i = 2\n  while i * i < n {\n    if isPrime[i] {\n      var j = i * i\n      while j < n {\n        isPrime[j] = false\n        j += i\n      }\n    }\n    i += 1\n  }\n  \n  var primes: int[] = []\n  var k = 0\n  while k < n {\n    if isPrime[k] { primes.push(k) }\n    k += 1\n  }\n  \n  primes\n}\n\nfn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 2 || n > 100000 {\n    panic(\"n must be between 2 and 100000\")\n  }\n  \n  let primes = sieve(n)\n  print(primes.len)\n}\n",
+     "feedback": "error: expected int, found bool\n --> main.tin:2:32\n  |\n2 |   var isPrime: bool[] = filled(true, n)\n  |                                ^^^^\n"
+    }
+   ]
+  },
+  {
+   "task": "armstrong",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 100418,
+    "out": 571
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 1100,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n <= 0 {\n    print(\"no\")\n    return\n  }\n  \n  let digits = n.toString().chars()\n  let numDigits = digits.len\n  let sum = digits.map((d) => {\n    let digit = int(d) - int('0')\n    let power = 1\n    for _ in 0..<numDigits {\n      power *= digit\n    }\n    power\n  }).sum\n  \n  if sum == n {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n",
+     "feedback": "error: unexpected '<'\n  --> main.tin:15:17\n   |\n15 |     for _ in 0..<numDigits {\n   |                 ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 1209,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n <= 0 {\n    print(\"no\")\n    return\n  }\n  \n  let digits = n.toString().chars()\n  let numDigits = digits.len\n  let sum = digits.map((d) => {\n    let digit = int(d) - int('0')\n    let mut power = 1\n    for i in 0..<numDigits {\n      power *= digit\n    }\n    power\n  }).sum\n  \n  if sum == n {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n",
+     "feedback": "error: Tin writes a variable that can change as `var`, not `let mut`\n  --> main.tin:14:5\n   |\n14 |     let mut power = 1\n   |     ^^^^^^^\n   = fix: use var\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 1218,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n <= 0 {\n    print(\"no\")\n    return\n  }\n  \n  let digits = n.toString().chars()\n  let numDigits = digits.len\n  let sum = digits.map((d) => {\n    let digit = int(d) - int('0')\n    var power = 1\n    for i in 0..<numDigits {\n      power *= digit\n    }\n    power\n  }).sum\n  \n  if sum == n {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n",
+     "feedback": "error: unexpected '<'\n  --> main.tin:15:17\n   |\n15 |     for i in 0..<numDigits {\n   |                 ^\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 1508,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n <= 0 {\n    print(\"no\")\n    return\n  }\n  \n  let digits = n.toString().chars()\n  let numDigits = digits.len\n  let sum = digits.map((d) => {\n    let digit = int(d) - int('0')\n    var power = 1\n    var i = 0\n    while i < numDigits {\n      power *= digit\n      i += 1\n    }\n    power\n  }).sum\n  \n  if sum == n {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n",
+     "feedback": "error: no method 'toString' for int\n  --> main.tin:10:16\n   |\n10 |   let digits = n.toString().chars()\n   |                ^^^^^^^^^^\n   = note: any value becomes text with str(x), or inside a string: \"{x}\"\n   = fix: use str(...)\n"
+    }
+   ]
+  },
+  {
+   "task": "mean-rounded",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 100437,
+    "out": 363
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 1059,
+     "code": "fn main() {\n  let input = input(\"\")\n  let parts = input.trim().split(\" \")\n  let numbers = parts.map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  let sum = numbers.reduce((acc, x) => acc + x, 0)\n  let mean = float(sum) / float(numbers.len)\n  print(\"{mean:.2f}\")\n}\n",
+     "feedback": "error: '.2f' is not a format spec\n --> main.tin:7:16\n  |\n7 |   print(\"{mean:.2f}\")\n  |                ^^^\n  = note: a spec is [[fill]align][0][width][.precision][type]: {x:.2} {n:>8} {n:08} {s:<10} {x:*^9} {s:?} {n:x} {n:X} {n:b}\n  = note: align is < left, > right, ^ centre; type is ? (quoted), x / X (hex), b (binary)\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 970,
+     "code": "fn main() {\n  let input = input(\"\")\n  let parts = input.trim().split(\" \")\n  let numbers = parts.map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  let sum = numbers.reduce((acc, x) => acc + x, 0)\n  let mean = float(sum) / float(numbers.len)\n  print(\"{mean:.2}\")\n}\n",
+     "feedback": "error: cannot tell the type of 'acc'; annotate it: (acc: int) => ...\n --> main.tin:5:29\n  |\n5 |   let sum = numbers.reduce((acc, x) => acc + x, 0)\n  |                             ^^^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 813,
+     "code": "fn main() {\n  let input = input(\"\")\n  let parts = input.trim().split(\" \")\n  let numbers = parts.map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  let sum = numbers.reduce((acc: int, x) => acc + x, 0)\n  let mean = float(sum) / float(numbers.len)\n  print(\"{mean:.2}\")\n}\n",
+     "feedback": "error: cannot tell the type of 'x'; annotate it: (x: int) => ...\n --> main.tin:5:39\n  |\n5 |   let sum = numbers.reduce((acc: int, x) => acc + x, 0)\n  |                                       ^\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 1095,
+     "code": "fn main() {\n  let input = input(\"\")\n  let parts = input.trim().split(\" \")\n  let numbers = parts.map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  let sum = numbers.reduce((acc: int, x: int) => acc + x, 0)\n  let mean = float(sum) / float(numbers.len)\n  print(\"{mean:.2}\")\n}\n",
+     "feedback": "error: expected ((int, int) => int, int) => (int, int) => int, found int\n --> main.tin:5:59\n  |\n5 |   let sum = numbers.reduce((acc: int, x: int) => acc + x, 0)\n  |                                                           ^\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-string",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24766,
+    "out": 21
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1735,
+     "code": "fn main() {\n  let input = input(\"\")\n  print(input.reverse())\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "palindrome",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24777,
+    "out": 45
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2253,
+     "code": "fn main() {\n  let line = input(\"\")\n  let reversed = line.reverse()\n  if line == reversed {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "vowel-count",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 74787,
+    "out": 191
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1770,
+     "code": "fn main() {\n  let line = input(\"\")\n  let vowels = \"aeiouAEIOU\"\n  let count = 0\n  for c in line.chars() {\n    if vowels.contains(c) {\n      count += 1\n    }\n  }\n  print(count)\n}\n",
+     "feedback": "error: expected string, found char\n --> main.tin:6:24\n  |\n6 |     if vowels.contains(c) {\n  |                        ^\n  = note: convert with str(x) or interpolate: \"{x}\"\n  = fix: wrap it in str(...)\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 642,
+     "code": "fn main() {\n  let line = input(\"\")\n  let vowels = \"aeiouAEIOU\"\n  let count = 0\n  for c in line.chars() {\n    if vowels.contains(str(c)) {\n      count += 1\n    }\n  }\n  print(count)\n}\n",
+     "feedback": "error: 'count' is immutable\n --> main.tin:7:7\n  |\n7 |       count += 1\n  |       ^^^^^\n  = note: declare it with `var count = ...` to allow reassignment\n  = fix: declare count with var\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1633,
+     "code": "fn main() {\n  let line = input(\"\")\n  let vowels = \"aeiouAEIOU\"\n  var count = 0\n  for c in line.chars() {\n    if vowels.contains(str(c)) {\n      count += 1\n    }\n  }\n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "word-count",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24781,
+    "out": 40
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2361,
+     "code": "fn main() {\n  let line = input(\"\")\n  let words = line.trim().split(\" \").filter((s) => !s.isEmpty())\n  print(words.len)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "capitalize-words",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 74971,
+    "out": 348
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1696,
+     "code": "fn main() {\n  let line = input(\"\")\n  if line == \"\" {\n    return\n  }\n  \n  let words = line.split(\" \")\n  let capitalized: string[] = []\n  \n  for word in words {\n    if word.len == 0 {\n      continue\n    }\n    \n    let first = word.charAt(0)\n    let rest = word.slice(1)\n    let capitalizedWord = first.upper() + rest\n    capitalized.push(capitalizedWord)\n  }\n  \n  print(join(capitalized, \" \"))\n}\n",
+     "feedback": "error: string.slice takes 3 argument(s), found 2\n  --> main.tin:16:16\n   |\n16 |     let rest = word.slice(1)\n   |                ^^^^^^^^^^^^^\n   = note: signature: string.slice(s: string, from: int, to: int)\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 3140,
+     "code": "fn main() {\n  let line = input(\"\")\n  if line == \"\" {\n    return\n  }\n  \n  let words = line.split(\" \")\n  let capitalized: string[] = []\n  \n  for word in words {\n    if word.len == 0 {\n      continue\n    }\n    \n    let first = word.charAt(0)\n    let rest = word.slice(1, word.len)\n    let capitalizedWord = first.upper() + rest\n    capitalized.push(capitalizedWord)\n  }\n  \n  print(join(capitalized, \" \"))\n}\n",
+     "feedback": "error: cannot push onto this: 'capitalized' is immutable\n  --> main.tin:18:5\n   |\n18 |     capitalized.push(capitalizedWord)\n   |     ^^^^^^^^^^^\n   = note: declare it with `var capitalized = ...` to change it\n   = fix: declare capitalized with var\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1337,
+     "code": "fn main() {\n  let line = input(\"\")\n  if line == \"\" {\n    return\n  }\n  \n  let words = line.split(\" \")\n  var capitalized: string[] = []\n  \n  for word in words {\n    if word.len == 0 {\n      continue\n    }\n    \n    let first = word.charAt(0)\n    let rest = word.slice(1, word.len)\n    let capitalizedWord = first.upper() + rest\n    capitalized.push(capitalizedWord)\n  }\n  \n  print(join(capitalized, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-char",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 100036,
+    "out": 228
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1026,
+     "code": "fn main() {\n  let s = input(\"\")\n  let c = input(\"\")\n  let count = 0\n  for char in s.chars() {\n    if char == c.charAt(0) {\n      count += 1\n    }\n  }\n  print(count)\n}",
+     "feedback": "error: '==' compares a char with a string\n --> main.tin:6:8\n  |\n6 |     if char == c.charAt(0) {\n  |        ^^^^^^^^^^^^^^^^^^^\n  = note: a char is written in single quotes: 'a'; or turn the char into text with str(c)\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 656,
+     "code": "fn main() {\n  let s = input(\"\")\n  let c = input(\"\")\n  let count = 0\n  for char in s.chars() {\n    if char == c.charAt(0) {\n      count += 1\n    }\n  }\n  print(count)\n}",
+     "feedback": "error: '==' compares a char with a string\n --> main.tin:6:8\n  |\n6 |     if char == c.charAt(0) {\n  |        ^^^^^^^^^^^^^^^^^^^\n  = note: a char is written in single quotes: 'a'; or turn the char into text with str(c)\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 575,
+     "code": "fn main() {\n  let s = input(\"\")\n  let c = input(\"\")\n  let count = 0\n  for char in s.chars() {\n    if char == c.charAt(0) {\n      count += 1\n    }\n  }\n  print(count)\n}",
+     "feedback": "error: '==' compares a char with a string\n --> main.tin:6:8\n  |\n6 |     if char == c.charAt(0) {\n  |        ^^^^^^^^^^^^^^^^^^^\n  = note: a char is written in single quotes: 'a'; or turn the char into text with str(c)\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 882,
+     "code": "fn main() {\n  let s = input(\"\")\n  let c = input(\"\")\n  let count = 0\n  for char in s.chars() {\n    if char == c.charAt(0) {\n      count += 1\n    }\n  }\n  print(count)\n}",
+     "feedback": "error: '==' compares a char with a string\n --> main.tin:6:8\n  |\n6 |     if char == c.charAt(0) {\n  |        ^^^^^^^^^^^^^^^^^^^\n  = note: a char is written in single quotes: 'a'; or turn the char into text with str(c)\n"
+    }
+   ]
+  },
+  {
+   "task": "anagram",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24784,
+    "out": 152
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2142,
+     "code": "fn main() {\n  let input = readLine().or(\"\")\n  let parts = input.split(\" \")\n  if parts.len != 2 {\n    print(\"no\")\n    return\n  }\n  \n  let word1 = parts[0]\n  let word2 = parts[1]\n  \n  if word1.len != word2.len {\n    print(\"no\")\n    return\n  }\n  \n  var chars1: char[] = word1.chars()\n  var chars2: char[] = word2.chars()\n  \n  chars1 = chars1.sort()\n  chars2 = chars2.sort()\n  \n  if chars1 == chars2 {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "longest-word",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49741,
+    "out": 113
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 698,
+     "code": "fn main() {\n  let line = input(\"\")\n  let words = line.trim().split(\" \")\n  let longest = words.reduce((acc, word) => if word.len > acc.len { word } else { acc })\n  print(longest)\n}\n",
+     "feedback": "error: reduce takes 3 argument(s), found 2\n --> main.tin:4:17\n  |\n4 |   let longest = words.reduce((acc, word) => if word.len > acc.len { word } else { acc })\n  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  = note: signature: reduce(xs: T[], init: A, f: (A, T) => A)\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1770,
+     "code": "fn main() {\n  let line = input(\"\")\n  let words = line.trim().split(\" \")\n  let longest = words.reduce(\"\", (acc, word) => if word.len > acc.len { word } else { acc })\n  print(longest)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "rle",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 4,
+   "final": "pass",
+   "tokens": {
+    "in": 100575,
+    "out": 610
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1604,
+     "code": "fn main() {\n  let input = input(\"\")\n  if input.isEmpty() {\n    return\n  }\n  \n  let chars = input.chars()\n  let mut result = \"\"\n  let mut i = 0\n  let n = chars.len\n  \n  while i < n {\n    let current_char = chars[i]\n    let mut count = 1\n    \n    // Count consecutive occurrences\n    while i + count < n && chars[i + count] == current_char {\n      count += 1\n    }\n    \n    // Append character and count to result\n    result = result + str(current_char) + str(count)\n    \n    // Move to next unprocessed character\n    i += count\n  }\n  \n  print(result)\n}\n",
+     "feedback": "error: Tin writes a variable that can change as `var`, not `let mut`\n --> main.tin:8:3\n  |\n8 |   let mut result = \"\"\n  |   ^^^^^^^\n  = fix: use var\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1632,
+     "code": "fn main() {\n  let input = input(\"\")\n  if input.isEmpty() {\n    return\n  }\n  \n  let chars = input.chars()\n  var result = \"\"\n  let mut i = 0\n  let n = chars.len\n  \n  while i < n {\n    let current_char = chars[i]\n    let mut count = 1\n    \n    // Count consecutive occurrences\n    while i + count < n && chars[i + count] == current_char {\n      count += 1\n    }\n    \n    // Append character and count to result\n    result = result + str(current_char) + str(count)\n    \n    // Move to next unprocessed character\n    i += count\n  }\n  \n  print(result)\n}\n",
+     "feedback": "error: Tin writes a variable that can change as `var`, not `let mut`\n --> main.tin:9:3\n  |\n9 |   let mut i = 0\n  |   ^^^^^^^\n  = fix: use var\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1755,
+     "code": "fn main() {\n  let input = input(\"\")\n  if input.isEmpty() {\n    return\n  }\n  \n  let chars = input.chars()\n  var result = \"\"\n  var i = 0\n  let n = chars.len\n  \n  while i < n {\n    let current_char = chars[i]\n    let mut count = 1\n    \n    // Count consecutive occurrences\n    while i + count < n && chars[i + count] == current_char {\n      count += 1\n    }\n    \n    // Append character and count to result\n    result = result + str(current_char) + str(count)\n    \n    // Move to next unprocessed character\n    i += count\n  }\n  \n  print(result)\n}\n",
+     "feedback": "error: Tin writes a variable that can change as `var`, not `let mut`\n  --> main.tin:14:5\n   |\n14 |     let mut count = 1\n   |     ^^^^^^^\n   = fix: use var\n"
+    },
+    {
+     "round": 3,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1714,
+     "code": "fn main() {\n  let input = input(\"\")\n  if input.isEmpty() {\n    return\n  }\n  \n  let chars = input.chars()\n  var result = \"\"\n  var i = 0\n  let n = chars.len\n  \n  while i < n {\n    let current_char = chars[i]\n    var count = 1\n    \n    // Count consecutive occurrences\n    while i + count < n && chars[i + count] == current_char {\n      count += 1\n    }\n    \n    // Append character and count to result\n    result = result + str(current_char) + str(count)\n    \n    // Move to next unprocessed character\n    i += count\n  }\n  \n  print(result)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "rle-decode",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 100423,
+    "out": 520
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1005,
+     "code": "fn main() {\n  let input = input(\"\")\n  let mut chars = input.chars().iter()\n  let mut result = \"\"\n  \n  while chars.hasNext() {\n    let c = chars.next()\n    let mut count_str = \"\"\n    \n    // Collect digits for the count\n    while chars.hasNext() && chars.peek().isDigit() {\n      count_str += chars.next()\n    }\n    \n    let count = parseInt(count_str).or(1)\n    \n    // Append character 'count' times\n    for _ in 0..count {\n      result += c\n    }\n  }\n  \n  print(result)\n}\n",
+     "feedback": "error: Tin writes a variable that can change as `var`, not `let mut`\n --> main.tin:3:3\n  |\n3 |   let mut chars = input.chars().iter()\n  |   ^^^^^^^\n  = fix: use var\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1138,
+     "code": "fn main() {\n  let input = input(\"\")\n  var chars = input.chars().iter()\n  let mut result = \"\"\n  \n  while chars.hasNext() {\n    let c = chars.next()\n    let mut count_str = \"\"\n    \n    // Collect digits for the count\n    while chars.hasNext() && chars.peek().isDigit() {\n      count_str += chars.next()\n    }\n    \n    let count = parseInt(count_str).or(1)\n    \n    // Append character 'count' times\n    for _ in 0..count {\n      result += c\n    }\n  }\n  \n  print(result)\n}\n",
+     "feedback": "error: Tin writes a variable that can change as `var`, not `let mut`\n --> main.tin:4:3\n  |\n4 |   let mut result = \"\"\n  |   ^^^^^^^\n  = fix: use var\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 867,
+     "code": "fn main() {\n  let input = input(\"\")\n  var chars = input.chars().iter()\n  var result = \"\"\n  \n  while chars.hasNext() {\n    let c = chars.next()\n    let mut count_str = \"\"\n    \n    // Collect digits for the count\n    while chars.hasNext() && chars.peek().isDigit() {\n      count_str += chars.next()\n    }\n    \n    let count = parseInt(count_str).or(1)\n    \n    // Append character 'count' times\n    for _ in 0..count {\n      result += c\n    }\n  }\n  \n  print(result)\n}\n",
+     "feedback": "error: Tin writes a variable that can change as `var`, not `let mut`\n --> main.tin:8:5\n  |\n8 |     let mut count_str = \"\"\n  |     ^^^^^^^\n  = fix: use var\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1484,
+     "code": "fn main() {\n  let input = input(\"\")\n  var chars = input.chars().iter()\n  var result = \"\"\n  var count_str = \"\"\n  \n  while chars.hasNext() {\n    let c = chars.next()\n    count_str = \"\"\n    \n    // Collect digits for the count\n    while chars.hasNext() && chars.peek().isDigit() {\n      count_str += chars.next()\n    }\n    \n    let count = parseInt(count_str).or(1)\n    \n    // Append character 'count' times\n    for _ in 0..count {\n      result += c\n    }\n  }\n  \n  print(result)\n}\n",
+     "feedback": "error: no method 'iter' for char[]\n --> main.tin:3:15\n  |\n3 |   var chars = input.chars().iter()\n  |               ^^^^^^^^^^^^^^^^^^\n  = note: x.f(y) is sugar for f(x, y): any function whose first parameter fits can be called as a method\n"
+    }
+   ]
+  },
+  {
+   "task": "caesar",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49919,
+    "out": 284
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1137,
+     "code": "fn main() {\n  let k = parseInt(input(\"\")).or(0) % 26\n  let text = input(\"\")\n  \n  let result = text.chars().map((c) => {\n    if c.isLower() {\n      let base = 'a'.int()\n      let offset = (c.int() - base + k) % 26\n      char(base + offset)\n    } else if c.isUpper() {\n      let base = 'A'.int()\n      let offset = (c.int() - base + k) % 26\n      char(base + offset)\n    } else {\n      c\n    }\n  })\n  \n  print(fromChars(result))\n}",
+     "feedback": "error: no method 'int' for char\n --> main.tin:7:18\n  |\n7 |       let base = 'a'.int()\n  |                  ^^^^^^^\n  = note: x.f(y) is sugar for f(x, y): any function whose first parameter fits can be called as a method\n\nerror: no method 'int' for char\n  --> main.tin:11:18\n   |\n11 |       let base = 'A'.int()\n   |                  ^^^^^^^\n   = note: x.f(y) is sugar for f(x, y): any function whose first parameter fits can be called as a method\n\n2 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2339,
+     "code": "fn main() {\n  let k = parseInt(input(\"\")).or(0) % 26\n  let text = input(\"\")\n  \n  let result = text.chars().map((c) => {\n    if c.isLower() {\n      let base = int('a')\n      let offset = (int(c) - base + k) % 26\n      char(base + offset)\n    } else if c.isUpper() {\n      let base = int('A')\n      let offset = (int(c) - base + k) % 26\n      char(base + offset)\n    } else {\n      c\n    }\n  })\n  \n  print(fromChars(result))\n}"
+    }
+   ]
+  },
+  {
+   "task": "remove-dupes-chars",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 99914,
+    "out": 266
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1148,
+     "code": "fn main() {\n  let input = input(\"\")\n  let seen = newSet<char>()\n  let result: char[] = []\n  \n  for c in input.chars() {\n    if !seen.has(c) {\n      seen.add(c)\n      result.push(c)\n    }\n  }\n  \n  print(fromChars(result))\n}",
+     "feedback": "error: expected a value here, found ')'\n --> main.tin:3:27\n  |\n3 |   let seen = newSet<char>()\n  |                           ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1692,
+     "code": "fn main() {\n  let input = input(\"\")\n  let seen = newSet<char>()\n  let result: char[] = []\n  \n  for c in input.chars() {\n    if !seen.has(c) {\n      seen.add(c)\n      result.push(c)\n    }\n  }\n  \n  print(fromChars(result))\n}",
+     "feedback": "error: expected a value here, found ')'\n --> main.tin:3:27\n  |\n3 |   let seen = newSet<char>()\n  |                           ^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1526,
+     "code": "fn main() {\n  let input = input(\"\")\n  let seen = newSet()\n  let result: char[] = []\n  \n  for c in input.chars() {\n    if !seen.has(c) {\n      seen.add(c)\n      result.push(c)\n    }\n  }\n  \n  print(fromChars(result))\n}",
+     "feedback": "error: cannot infer the type parameter T of newSet\n --> main.tin:3:14\n  |\n3 |   let seen = newSet()\n  |              ^^^^^^^^\n  = note: nothing here says what T is; write the type where the result goes: `let x: ... = newSet(...)`\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1143,
+     "code": "fn main() {\n  let input = input(\"\")\n  var seen: Set<char> = newSet()\n  let result: char[] = []\n  \n  for c in input.chars() {\n    if !seen.has(c) {\n      seen.add(c)\n      result.push(c)\n    }\n  }\n  \n  print(fromChars(result))\n}",
+     "feedback": "error: cannot push onto this: 'result' is immutable\n --> main.tin:9:7\n  |\n9 |       result.push(c)\n  |       ^^^^^^\n  = note: declare it with `var result = ...` to change it\n  = fix: declare result with var\n"
+    }
+   ]
+  },
+  {
+   "task": "is-pangram",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 74819,
+    "out": 284
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1904,
+     "code": "fn main() {\n  let line = input(\"\")\n  let lowerLine = line.lower()\n  \n  var allLetters = true\n  for c in 'a'..='z' {\n    if !lowerLine.contains(c) {\n      allLetters = false\n      break\n    }\n  }\n  \n  if allLetters {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n",
+     "feedback": "error: unexpected '='\n --> main.tin:6:17\n  |\n6 |   for c in 'a'..='z' {\n  |                 ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 630,
+     "code": "fn main() {\n  let line = input(\"\")\n  let lowerLine = line.lower()\n  \n  var allLetters = true\n  for c in 'a'..'z' {\n    if !lowerLine.contains(c) {\n      allLetters = false\n      break\n    }\n  }\n  \n  if allLetters {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n",
+     "feedback": "error: expected int, found char\n --> main.tin:6:12\n  |\n6 |   for c in 'a'..'z' {\n  |            ^^^\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1516,
+     "code": "fn main() {\n  let line = input(\"\")\n  let lowerLine = line.lower()\n  \n  var allLetters = true\n  for n in 0..26 {\n    let c = char(97 + n)  // 'a' is ASCII 97\n    if !lowerLine.contains(str(c)) {\n      allLetters = false\n      break\n    }\n  }\n  \n  if allLetters {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "char-freq",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49873,
+    "out": 220
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1305,
+     "code": "fn main() {\n  let input = input(\"\")\n  let counts: Map<char, int> = newMap()\n  \n  for c in input.chars() {\n    if counts.has(c) {\n      counts.set(c, counts.get(c) + 1)\n    } else {\n      counts.set(c, 1)\n    }\n  }\n  \n  let sortedKeys = sort(counts.keys())\n  \n  for c in sortedKeys {\n    print(\"{c} {counts.get(c)}\")\n  }\n}\n",
+     "feedback": "error: '+' needs both sides to have the same type, found Option<int> and int\n --> main.tin:7:21\n  |\n7 |       counts.set(c, counts.get(c) + 1)\n  |                     ^^^^^^^^^^^^^^^^^\n  = note: this Option<int> may hold no int: take the value out with `.or(fallback)`, a `match`, or `?` in a function that returns Option\n\nerror: cannot call 'set', which changes its argument: 'counts' is immutable\n --> main.tin:9:7\n  |\n9 |       counts.set(c, 1)\n  |       ^^^^^^\n  = note: declare it with `var counts = ...` to change it\n  = fix: declare counts with var\n\n2 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1413,
+     "code": "fn main() {\n  let input = input(\"\")\n  var counts: Map<char, int> = newMap()\n  \n  for c in input.chars() {\n    if counts.has(c) {\n      counts.set(c, counts.get(c).or(0) + 1)\n    } else {\n      counts.set(c, 1)\n    }\n  }\n  \n  let sortedKeys = sort(counts.keys())\n  \n  for c in sortedKeys {\n    print(\"{c} {counts.get(c).or(0)}\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "first-unique",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24774,
+    "out": 65
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1751,
+     "code": "fn main() {\n  let line = input(\"\")\n  let chars = line.chars()\n  \n  for c in chars {\n    if chars.filter((x) => x == c).len == 1 {\n      print(str(c))\n      return\n    }\n  }\n  \n  print(\"none\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "acronym",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24779,
+    "out": 66
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1922,
+     "code": "fn main() {\n  let line = input(\"\")\n  let words = line.trim().split(\" \")\n  let acronym = words.map((word) => {\n    if word.len == 0 { \"\" } else { word.charAt(0).upper() }\n  }).join(\"\")\n  print(acronym)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "snake-to-camel",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24783,
+    "out": 342
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2898,
+     "code": "fn main() {\n  let input = input(\"\")\n  let trimmed = input.trim()\n  \n  // Validate input: must be non-empty and contain only lowercase letters and underscores\n  if trimmed.len == 0 {\n    print(\"Invalid input\")\n    return\n  }\n  \n  // Check each character to ensure it's valid (lowercase letter or underscore)\n  var valid = true\n  for i in 0..trimmed.len {\n    let c = trimmed.charAt(i)\n    if !(c == \"_\" || (c >= \"a\" && c <= \"z\")) {\n      valid = false\n      break\n    }\n  }\n  \n  if !valid {\n    print(\"Invalid input\")\n    return\n  }\n  \n  // Check for invalid patterns: leading/trailing/double underscores\n  if trimmed.charAt(0) == \"_\" || trimmed.charAt(trimmed.len - 1) == \"_\" {\n    print(\"Invalid input\")\n    return\n  }\n  \n  for i in 0..trimmed.len - 1 {\n    if trimmed.charAt(i) == \"_\" && trimmed.charAt(i + 1) == \"_\" {\n      print(\"Invalid input\")\n      return\n    }\n  }\n  \n  // Convert snake_case to camelCase\n  var result = \"\"\n  var capitalizeNext = false\n  \n  for i in 0..trimmed.len {\n    let c = trimmed.charAt(i)\n    if c == \"_\" {\n      capitalizeNext = true\n    } else {\n      if capitalizeNext {\n        result = result + c.upper()\n        capitalizeNext = false\n      } else {\n        result = result + c\n      }\n    }\n  }\n  \n  print(result)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "camel-to-snake",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24782,
+    "out": 74
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3496,
+     "code": "fn main() {\n  let input = input(\"\")\n  let chars = input.chars()\n  var result: char[] = []\n  \n  for i, c in chars {\n    if i > 0 && c.isUpper() {\n      result.push('_')\n    }\n    result.push(c.lower())\n  }\n  \n  write(fromChars(result))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "collapse-spaces",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24781,
+    "out": 48
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1321,
+     "code": "fn main() {\n  let line = input(\"\")\n  let collapsed = line\n    .split(\" \")\n    .filter((s) => !s.isEmpty())\n    .join(\" \")\n  print(collapsed)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-substring",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24786,
+    "out": 82
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2276,
+     "code": "fn main() {\n  let text = input(\"\")\n  let pattern = input(\"\")\n  \n  var count = 0\n  var start = 0\n  \n  while start <= text.len - pattern.len {\n    if text.slice(start, start + pattern.len) == pattern {\n      count += 1\n    }\n    start += 1\n  }\n  \n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-words",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24777,
+    "out": 41
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2092,
+     "code": "fn main() {\n  let line = input(\"\")\n  let words = line.trim().split(\" \")\n  let reversed = words.reverse()\n  print(join(reversed, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "is-digits",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24785,
+    "out": 67
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2125,
+     "code": "fn main() {\n  let line = input(\"\")\n  if line.isEmpty() {\n    print(\"no\")\n    return\n  }\n  \n  for c in line.chars() {\n    if !c.isDigit() {\n      print(\"no\")\n      return\n    }\n  }\n  \n  print(\"yes\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "hamming",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24779,
+    "out": 72
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2021,
+     "code": "fn main() {\n  let line1 = input(\"\")\n  let line2 = input(\"\")\n  \n  var count = 0\n  for i in 0..line1.len {\n    if line1.charAt(i) != line2.charAt(i) {\n      count += 1\n    }\n  }\n  \n  print(count)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "common-prefix",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24790,
+    "out": 204
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3132,
+     "code": "fn main() {\n  let n = parseInt(input(\"\").trim()).or(0)\n  if n <= 0 {\n    print(\"\")\n    return\n  }\n  \n  var words: string[] = []\n  for i in 0..n {\n    words.push(input(\"\"))\n  }\n  \n  if words.len == 0 {\n    print(\"\")\n    return\n  }\n  \n  let first = words[0]\n  var prefixLen = first.len\n  \n  for i in 1..words.len {\n    let word = words[i]\n    var j = 0\n    while j < first.len && j < word.len && first.charAt(j) == word.charAt(j) {\n      j += 1\n    }\n    prefixLen = min(prefixLen, j)\n    if prefixLen == 0 {\n      break\n    }\n  }\n  \n  if prefixLen == 0 {\n    print(\"\")\n  } else {\n    print(first.slice(0, prefixLen))\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "balanced-parens",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 100580,
+    "out": 684
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 2661,
+     "code": "fn main() {\n  let line = input(\"\")\n  let mut stack: string[] = []\n  \n  for c in line.chars() {\n    if c == \"(\" || c == \"[\" || c == \"{\" {\n      stack.push(str(c))\n    } else if c == \")\" || c == \"]\" || c == \"}\" {\n      if stack.len == 0 {\n        print(\"no\")\n        return\n      }\n      \n      let last = stack.pop()\n      if (c == \")\" && last != \"(\") ||\n         (c == \"]\" && last != \"[\") ||\n         (c == \"}\" && last != \"{\") {\n        print(\"no\")\n        return\n      }\n    }\n  }\n  \n  if stack.len == 0 {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n",
+     "feedback": "error: unterminated {interpolation} in string\n  --> main.tin:17:32\n   |\n17 |          (c == \"}\" && last != \"{\") {\n   |                                ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 2680,
+     "code": "fn main() {\n  let line = input(\"\")\n  let mut stack: string[] = []\n  \n  for c in line.chars() {\n    if c == \"(\" || c == \"[\" || c == \"{\" {\n      stack.push(str(c))\n    } else if c == \")\" || c == \"]\" || c == \"}\" {\n      if stack.len == 0 {\n        print(\"no\")\n        return\n      }\n      \n      let last = stack.pop()\n      if (c == \")\" && last != \"(\") ||\n         (c == \"]\" && last != \"[\") ||\n         (c == \"}\" && last != \"{\") {\n        print(\"no\")\n        return\n      }\n    }\n  }\n  \n  if stack.len == 0 {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n",
+     "feedback": "error: unterminated {interpolation} in string\n  --> main.tin:17:32\n   |\n17 |          (c == \"}\" && last != \"{\") {\n   |                                ^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 1188,
+     "code": "fn main() {\n  let line = input(\"\")\n  let mut stack: string[] = []\n  \n  for c in line.chars() {\n    if c == \"(\" || c == \"[\" || c == \"{\" {\n      stack.push(str(c))\n    } else if c == \")\" || c == \"]\" || c == \"}\" {\n      if stack.len == 0 {\n        print(\"no\")\n        return\n      }\n      \n      let last = stack.pop()\n      if (c == \")\" && last != \"(\") ||\n         (c == \"]\" && last != \"[\") ||\n         (c == \"}\" && last != \"{\") {\n        print(\"no\")\n        return\n      }\n    }\n  }\n  \n  if stack.len == 0 {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n",
+     "feedback": "error: unterminated {interpolation} in string\n  --> main.tin:17:32\n   |\n17 |          (c == \"}\" && last != \"{\") {\n   |                                ^\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 1250,
+     "code": "fn main() {\n  let line = input(\"\")\n  let mut stack: string[] = []\n  \n  for c in line.chars() {\n    if c == \"(\" || c == \"[\" || c == \"{\" {\n      stack.push(str(c))\n    } else if c == \")\" || c == \"]\" || c == \"}\" {\n      if stack.len == 0 {\n        print(\"no\")\n        return\n      }\n      \n      let last = stack.pop()\n      if (c == \")\" && last != \"(\") ||\n         (c == \"]\" && last != \"[\") ||\n         (c == \"}\" && last != \"{\") {\n        print(\"no\")\n        return\n      }\n    }\n  }\n  \n  if stack.len == 0 {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n",
+     "feedback": "error: unterminated {interpolation} in string\n  --> main.tin:17:32\n   |\n17 |          (c == \"}\" && last != \"{\") {\n   |                                ^\n"
+    }
+   ]
+  },
+  {
+   "task": "max-of-list",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49717,
+    "out": 100
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1900,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  let max_number = max(numbers)\n  print(max_number)\n}\n",
+     "feedback": "error: max takes 2 argument(s), found 1\n --> main.tin:4:20\n  |\n4 |   let max_number = max(numbers)\n  |                    ^^^^^^^^^^^^\n  = note: signature: max(a: T, b: T)\n  = note: the largest item of an array is `xs.max()` (an Option: None when it is empty)\n  = fix: use .max()\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1536,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  let max_number = numbers.max().unwrap()\n  print(max_number)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "min-max",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 75204,
+    "out": 266
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 787,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  let min = numbers.reduce((acc, x) => if x < acc { x } else { acc })\n  let max = numbers.reduce((acc, x) => if x > acc { x } else { acc })\n  print(\"{min} {max}\")\n}\n",
+     "feedback": "error: reduce takes 3 argument(s), found 2\n --> main.tin:4:13\n  |\n4 |   let min = numbers.reduce((acc, x) => if x < acc { x } else { acc })\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  = note: signature: reduce(xs: T[], init: A, f: (A, T) => A)\n\nerror: reduce takes 3 argument(s), found 2\n --> main.tin:5:13\n  |\n5 |   let max = numbers.reduce((acc, x) => if x > acc { x } else { acc })\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  = note: signature: reduce(xs: T[], init: A, f: (A, T) => A)\n\n2 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1897,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  let min = numbers[0]\n  let max = numbers[0]\n  for n in numbers {\n    if n < min { min = n }\n    if n > max { max = n }\n  }\n  print(\"{min} {max}\")\n}\n",
+     "feedback": "error: 'min' is immutable\n --> main.tin:7:18\n  |\n7 |     if n < min { min = n }\n  |                  ^^^\n  = note: declare it with `var min = ...` to allow reassignment\n  = fix: declare min with var\n\nerror: 'max' is immutable\n --> main.tin:8:18\n  |\n8 |     if n > max { max = n }\n  |                  ^^^\n  = note: declare it with `var max = ...` to allow reassignment\n  = fix: declare max with var\n\n2 errors\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1355,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  var min = numbers[0]\n  var max = numbers[0]\n  for n in numbers {\n    if n < min { min = n }\n    if n > max { max = n }\n  }\n  print(\"{min} {max}\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "sort-ints",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 99796,
+    "out": 236
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1141,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  let sorted = nums.sort()\n  print(sorted.join(\" \"))\n}\n",
+     "feedback": "error: expected string[], found int[]\n --> main.tin:1:1\n  |\n1 | fn main() {\n  | ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1499,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  let sorted = nums.sort()\n  print(sorted.join(\" \"))\n}\n",
+     "feedback": "error: expected string[], found int[]\n --> main.tin:1:1\n  |\n1 | fn main() {\n  | ^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1320,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  let sorted = nums.sort()\n  print(sorted.join(\" \"))\n}\n",
+     "feedback": "error: expected string[], found int[]\n --> main.tin:1:1\n  |\n1 | fn main() {\n  | ^\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1368,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  let sorted = nums.sort()\n  print(sorted.join(\" \"))\n}\n",
+     "feedback": "error: expected string[], found int[]\n --> main.tin:1:1\n  |\n1 | fn main() {\n  | ^\n"
+    }
+   ]
+  },
+  {
+   "task": "sort-desc",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49678,
+    "out": 127
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1068,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  let sorted = numbers.sortBy((a, b) => a > b)\n  print(join(sorted, \" \"))\n}\n",
+     "feedback": "error: expected string[], found int[]\n --> main.tin:5:14\n  |\n5 |   print(join(sorted, \" \"))\n  |              ^^^^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1589,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  let sorted = numbers.sortBy((a, b) => a > b)\n  print(join(sorted.map((n) => str(n)), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "second-largest",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49795,
+    "out": 306
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1452,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).filter((n) => n.isSome()).map((n) => n.unwrap())\n  \n  if nums.len < 2 {\n    panic(\"Need at least two numbers\")\n  }\n  \n  let mut sorted = nums.sort()\n  let mut distinct = [sorted[0]]\n  \n  for i in 1..sorted.len {\n    if sorted[i] != distinct[distinct.len - 1] {\n      distinct.push(sorted[i])\n    }\n  }\n  \n  if distinct.len < 2 {\n    panic(\"Need at least two distinct numbers\")\n  }\n  \n  print(distinct[distinct.len - 2])\n}\n",
+     "feedback": "error: Tin writes a variable that can change as `var`, not `let mut`\n --> main.tin:9:3\n  |\n9 |   let mut sorted = nums.sort()\n  |   ^^^^^^^\n  = fix: use var\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1758,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).filter((n) => n.isSome()).map((n) => n.unwrap())\n  \n  if nums.len < 2 {\n    panic(\"Need at least two numbers\")\n  }\n  \n  var sorted = nums.sort()\n  var distinct = [sorted[0]]\n  \n  for i in 1..sorted.len {\n    if sorted[i] != distinct[distinct.len - 1] {\n      distinct.push(sorted[i])\n    }\n  }\n  \n  if distinct.len < 2 {\n    panic(\"Need at least two distinct numbers\")\n  }\n  \n  print(distinct[distinct.len - 2])\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "count-even",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24772,
+    "out": 73
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2617,
+     "code": "fn main() {\n  let line = input(\"\")\n  let numbers = line.trim().split(\" \").map(parseInt).filter((n) => n.isSome()).map((n) => n.unwrap())\n  let evenCount = numbers.filter((n) => n % 2 == 0).len\n  print(evenCount)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "dedupe-ordered",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 100064,
+    "out": 355
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 2437,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  var seen = newSet<int>()\n  var result: int[] = []\n  \n  for n in numbers {\n    if !seen.has(n) {\n      seen.add(n)\n      result.push(n)\n    }\n  }\n  \n  print(join(result, \" \"))\n}\n",
+     "feedback": "error: expected a value here, found ')'\n --> main.tin:4:26\n  |\n4 |   var seen = newSet<int>()\n  |                          ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 742,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  var seen = newSet<int>()\n  var result: int[] = []\n  \n  for n in numbers {\n    if !seen.has(n) {\n      seen.add(n)\n      result.push(n)\n    }\n  }\n  \n  print(join(result, \" \"))\n}\n",
+     "feedback": "error: expected a value here, found ')'\n --> main.tin:4:26\n  |\n4 |   var seen = newSet<int>()\n  |                          ^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 799,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  var seen = newSet<int>()\n  var result: int[] = []\n  \n  for n in numbers {\n    if !seen.has(n) {\n      seen.add(n)\n      result.push(n)\n    }\n  }\n  \n  print(join(result, \" \"))\n}\n",
+     "feedback": "error: expected a value here, found ')'\n --> main.tin:4:26\n  |\n4 |   var seen = newSet<int>()\n  |                          ^\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 890,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  var seen = newSet()\n  var result: int[] = []\n  \n  for n in numbers {\n    if !seen.has(n) {\n      seen.add(n)\n      result.push(n)\n    }\n  }\n  \n  print(join(result, \" \"))\n}\n",
+     "feedback": "error: cannot infer the type parameter T of newSet\n --> main.tin:4:14\n  |\n4 |   var seen = newSet()\n  |              ^^^^^^^^\n  = note: nothing here says what T is; write the type where the result goes: `let x: ... = newSet(...)`\n\nerror: expected string[], found int[]\n  --> main.tin:14:14\n   |\n14 |   print(join(result, \" \"))\n   |              ^^^^^^\n\n2 errors\n"
+    }
+   ]
+  },
+  {
+   "task": "running-sum",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24785,
+    "out": 73
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1444,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  var sum = 0\n  var results: string[] = []\n  for n in numbers {\n    sum += n\n    results.push(str(sum))\n  }\n  print(join(results, \" \"))\n}"
+    }
+   ]
+  },
+  {
+   "task": "rotate-left",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 4,
+   "final": "pass",
+   "tokens": {
+    "in": 100532,
+    "out": 509
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1026,
+     "code": "fn main() {\n  let k = parseInt(input(\"\")).or(0)\n  let line = input(\"\")\n  let nums = line.trim().split(\" \").map((s) => parseInt(s).or(0))\n  \n  if nums.len == 0 {\n    print(\"\")\n    return\n  }\n  \n  let n = nums.len\n  let k_normalized = k % n\n  \n  let rotated = nums.slice(k_normalized) + nums.slice(0, k_normalized)\n  \n  print(join(rotated.map((x) => str(x)), \" \"))\n}\n",
+     "feedback": "error: Array.slice takes 3 argument(s), found 2\n  --> main.tin:14:17\n   |\n14 |   let rotated = nums.slice(k_normalized) + nums.slice(0, k_normalized)\n   |                 ^^^^^^^^^^^^^^^^^^^^^^^^\n   = note: signature: Array.slice(xs: T[], from: int, to: int)\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 975,
+     "code": "fn main() {\n  let k = parseInt(input(\"\")).or(0)\n  let line = input(\"\")\n  let nums = line.trim().split(\" \").map((s) => parseInt(s).or(0))\n  \n  if nums.len == 0 {\n    print(\"\")\n    return\n  }\n  \n  let n = nums.len\n  let k_normalized = k % n\n  \n  let rotated = nums.slice(k_normalized, n) + nums.slice(0, k_normalized)\n  \n  print(join(rotated.map((x) => str(x)), \" \"))\n}\n",
+     "feedback": "error: '+' is not defined for int[]\n  --> main.tin:14:17\n   |\n14 |   let rotated = nums.slice(k_normalized, n) + nums.slice(0, k_normalized)\n   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 775,
+     "code": "fn main() {\n  let k = parseInt(input(\"\")).or(0)\n  let line = input(\"\")\n  let nums = line.trim().split(\" \").map((s) => parseInt(s).or(0))\n  \n  if nums.len == 0 {\n    print(\"\")\n    return\n  }\n  \n  let n = nums.len\n  let k_normalized = k % n\n  \n  let left_part = nums.slice(k_normalized, n)\n  let right_part = nums.slice(0, k_normalized)\n  let rotated = left_part + right_part\n  \n  print(join(rotated.map((x) => str(x)), \" \"))\n}\n",
+     "feedback": "error: '+' is not defined for int[]\n  --> main.tin:16:17\n   |\n16 |   let rotated = left_part + right_part\n   |                 ^^^^^^^^^^^^^^^^^^^^^^\n"
+    },
+    {
+     "round": 3,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2525,
+     "code": "fn main() {\n  let k = parseInt(input(\"\")).or(0)\n  let line = input(\"\")\n  let nums = line.trim().split(\" \").map((s) => parseInt(s).or(0))\n  \n  if nums.len == 0 {\n    print(\"\")\n    return\n  }\n  \n  let n = nums.len\n  let k_normalized = k % n\n  \n  let left_part = nums.slice(k_normalized, n)\n  let right_part = nums.slice(0, k_normalized)\n  let rotated = Array.concat(left_part, right_part)\n  \n  print(join(rotated.map((x) => str(x)), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "reverse-list",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49669,
+    "out": 109
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1082,
+     "code": "fn main() {\n  let line = input(\"\")\n  let numbers = line.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  let reversed = numbers.reverse()\n  print(join(reversed, \" \"))\n}\n",
+     "feedback": "error: expected string[], found int[]\n --> main.tin:5:14\n  |\n5 |   print(join(reversed, \" \"))\n  |              ^^^^^^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1903,
+     "code": "fn main() {\n  let line = input(\"\")\n  let numbers = line.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  let reversed = numbers.reverse()\n  print(join(reversed.map((n) => str(n)), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "max-subarray",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24793,
+    "out": 138
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1963,
+     "code": "fn main() {\n  let input = readLine().or(\"\")\n  let numbers = input.split(\" \").filter((s) => !s.isEmpty()).map((s) => parseInt(s).or(0))\n  \n  if numbers.len == 0 {\n    print(0)\n    return\n  }\n  \n  var maxSoFar = numbers[0]\n  var maxEndingHere = numbers[0]\n  \n  for i in 1..numbers.len {\n    maxEndingHere = max(numbers[i], maxEndingHere + numbers[i])\n    maxSoFar = max(maxSoFar, maxEndingHere)\n  }\n  \n  print(maxSoFar)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "two-sum",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49876,
+    "out": 209
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 2263,
+     "code": "fn main() {\n  let target = parseInt(input()).or(0)\n  let line = input()\n  let nums = line.split(\" \").map(s => parseInt(s).or(0))\n  \n  for i in 0..nums.len {\n    for j in (i + 1)..nums.len {\n      if nums[i] + nums[j] == target {\n        print(\"{i} {j}\")\n        return\n      }\n    }\n  }\n  \n  print(\"none\")\n}\n",
+     "feedback": "error: input takes 1 argument(s), found 0\n --> main.tin:2:25\n  |\n2 |   let target = parseInt(input()).or(0)\n  |                         ^^^^^^^\n  = note: signature: input(prompt: string)\n\nerror: input takes 1 argument(s), found 0\n --> main.tin:3:14\n  |\n3 |   let line = input()\n  |              ^^^^^^^\n  = note: signature: input(prompt: string)\n\n2 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1853,
+     "code": "fn main() {\n  let target = parseInt(input(\"\")).or(0)\n  let line = input(\"\")\n  let nums = line.split(\" \").map(s => parseInt(s).or(0))\n  \n  for i in 0..nums.len {\n    for j in (i + 1)..nums.len {\n      if nums[i] + nums[j] == target {\n        print(\"{i} {j}\")\n        return\n      }\n    }\n  }\n  \n  print(\"none\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "median",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49919,
+    "out": 341
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 1955,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  \n  if nums.len == 0 {\n    return\n  }\n  \n  nums = nums.sort()\n  \n  let len = nums.len\n  let median = if len % 2 == 1 {\n    nums[len / 2]\n  } else {\n    let mid1 = nums[len / 2 - 1]\n    let mid2 = nums[len / 2]\n    float(mid1 + mid2) / 2.0\n  }\n  \n  if len % 2 == 1 {\n    print(median)\n  } else {\n    print(\"{median:.1}\")\n  }\n}\n",
+     "feedback": "error: 'nums' is immutable\n --> main.tin:9:3\n  |\n9 |   nums = nums.sort()\n  |   ^^^^\n  = note: declare it with `var nums = ...` to allow reassignment\n  = fix: declare nums with var\n\nerror: branches have different types: int and float\n  --> main.tin:12:16\n   |\n12 |   let median = if len % 2 == 1 {\n   |                ^^^^^^^^^^^^^^^^^\n\n2 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2383,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  \n  if nums.len == 0 {\n    return\n  }\n  \n  var nums = nums.sort()\n  \n  let len = nums.len\n  let median = if len % 2 == 1 {\n    float(nums[len / 2])\n  } else {\n    let mid1 = nums[len / 2 - 1]\n    let mid2 = nums[len / 2]\n    float(mid1 + mid2) / 2.0\n  }\n  \n  if len % 2 == 1 {\n    print(int(median))\n  } else {\n    print(\"{median:.1}\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "mode",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49825,
+    "out": 346
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1558,
+     "code": "fn main() {\n  let line = input(\"\")\n  let nums = line.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  \n  if nums.len == 0 {\n    return\n  }\n  \n  var counts: Map<int, int> = newMap()\n  for n in nums {\n    let current = counts.getOr(n, 0)\n    counts.set(n, current + 1)\n  }\n  \n  let mut maxCount = 0\n  let mut mode = 0\n  \n  for k, v in counts {\n    if v > maxCount || (v == maxCount && (mode == 0 || k < mode)) {\n      maxCount = v\n      mode = k\n    }\n  }\n  \n  print(mode)\n}\n",
+     "feedback": "error: Tin writes a variable that can change as `var`, not `let mut`\n  --> main.tin:15:3\n   |\n15 |   let mut maxCount = 0\n   |   ^^^^^^^\n   = fix: use var\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2936,
+     "code": "fn main() {\n  let line = input(\"\")\n  let nums = line.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  \n  if nums.len == 0 {\n    return\n  }\n  \n  var counts: Map<int, int> = newMap()\n  for n in nums {\n    let current = counts.getOr(n, 0)\n    counts.set(n, current + 1)\n  }\n  \n  var maxCount = 0\n  var mode = 0\n  \n  for k, v in counts {\n    if v > maxCount || (v == maxCount && (mode == 0 || k < mode)) {\n      maxCount = v\n      mode = k\n    }\n  }\n  \n  print(mode)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "merge-sorted",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 75374,
+    "out": 775
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 2138,
+     "code": "fn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  \n  let nums1 = line1.split(\" \").filter((s) => s != \"\").map((s) => parseInt(s).or(0))\n  let nums2 = line2.split(\" \").filter((s) => s != \"\").map((s) => parseInt(s).or(0))\n  \n  let mut1 = 0\n  let mut2 = 0\n  let mut result: int[] = []\n  \n  while mut1 < nums1.len && mut2 < nums2.len {\n    if nums1[mut1] <= nums2[mut2] {\n      result.push(nums1[mut1])\n      mut1 += 1\n    } else {\n      result.push(nums2[mut2])\n      mut2 += 1\n    }\n  }\n  \n  while mut1 < nums1.len {\n    result.push(nums1[mut1])\n    mut1 += 1\n  }\n  \n  while mut2 < nums2.len {\n    result.push(nums2[mut2])\n    mut2 += 1\n  }\n  \n  print(join(result, \" \"))\n}\n",
+     "feedback": "error: Tin writes a variable that can change as `var`, not `let mut`\n  --> main.tin:10:3\n   |\n10 |   let mut result: int[] = []\n   |   ^^^^^^^\n   = fix: use var\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1916,
+     "code": "fn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  \n  let nums1 = line1.split(\" \").filter((s) => s != \"\").map((s) => parseInt(s).or(0))\n  let nums2 = line2.split(\" \").filter((s) => s != \"\").map((s) => parseInt(s).or(0))\n  \n  var mut1 = 0\n  var mut2 = 0\n  var result: int[] = []\n  \n  while mut1 < nums1.len && mut2 < nums2.len {\n    if nums1[mut1] <= nums2[mut2] {\n      result.push(nums1[mut1])\n      mut1 += 1\n    } else {\n      result.push(nums2[mut2])\n      mut2 += 1\n    }\n  }\n  \n  while mut1 < nums1.len {\n    result.push(nums1[mut1])\n    mut1 += 1\n  }\n  \n  while mut2 < nums2.len {\n    result.push(nums2[mut2])\n    mut2 += 1\n  }\n  \n  print(join(result, \" \"))\n}\n",
+     "feedback": "error: expected string[], found int[]\n  --> main.tin:32:14\n   |\n32 |   print(join(result, \" \"))\n   |              ^^^^^^\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2681,
+     "code": "fn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  \n  let nums1 = line1.split(\" \").filter((s) => s != \"\").map((s) => parseInt(s).or(0))\n  let nums2 = line2.split(\" \").filter((s) => s != \"\").map((s) => parseInt(s).or(0))\n  \n  var mut1 = 0\n  var mut2 = 0\n  var result: int[] = []\n  \n  while mut1 < nums1.len && mut2 < nums2.len {\n    if nums1[mut1] <= nums2[mut2] {\n      result.push(nums1[mut1])\n      mut1 += 1\n    } else {\n      result.push(nums2[mut2])\n      mut2 += 1\n    }\n  }\n  \n  while mut1 < nums1.len {\n    result.push(nums1[mut1])\n    mut1 += 1\n  }\n  \n  while mut2 < nums2.len {\n    result.push(nums2[mut2])\n    mut2 += 1\n  }\n  \n  let resultStr = result.map((x) => str(x))\n  print(join(resultStr, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "binary-search",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24794,
+    "out": 100
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2131,
+     "code": "fn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  \n  let nums = line1.trim().split(\" \").map((s) => parseInt(s.trim()).or(0))\n  let target = parseInt(line2.trim()).or(0)\n  \n  for i, num in nums {\n    if num == target {\n      print(i)\n      return\n    }\n  }\n  \n  print(-1)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "chunk",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 1,
+   "final": "wrong",
+   "tokens": {
+    "in": 24813,
+    "out": 121
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "wrong",
+     "passed": 0,
+     "total": 3,
+     "ms": 1960,
+     "code": "fn main() {\n  let k = parseInt(readLine().or(\"0\")).or(0)\n  if k <= 0 { return }\n  \n  let line = readLine().or(\"\")\n  let nums = line.trim().split(\" \").map((s) => parseInt(s).or(0))\n  \n  for i in 0..nums.len {\n    if i % k == 0 {\n      if i > 0 { print(\"\") }\n      print(nums[i])\n    } else {\n      write(\" {nums[i]}\")\n    }\n  }\n  print(\"\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "pairs-product",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24792,
+    "out": 76
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1716,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  var sum = 0\n  for i in 0..nums.len {\n    sum += nums[i] * nums[nums.len - 1 - i]\n  }\n  print(sum)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "missing-number",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 3,
+   "final": "wrong",
+   "tokens": {
+    "in": 74814,
+    "out": 250
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1107,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let nums = line.trim().split(\" \").map(parseInt).map(|x| x.unwrap())\n  let n = nums.len() - 1\n  let expectedSum = n * (n + 1) / 2\n  let actualSum = nums.sum()\n  print(expectedSum - actualSum)\n}\n",
+     "feedback": "error: unexpected '|'\n --> main.tin:3:55\n  |\n3 |   let nums = line.trim().split(\" \").map(parseInt).map(|x| x.unwrap())\n  |                                                       ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1101,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let nums = line.trim().split(\" \").map(parseInt).map((x) => x.unwrap())\n  let n = nums.len() - 1\n  let expectedSum = n * (n + 1) / 2\n  let actualSum = nums.sum()\n  print(expectedSum - actualSum)\n}\n",
+     "feedback": "error: no method 'len' for int[]\n --> main.tin:4:11\n  |\n4 |   let n = nums.len() - 1\n  |           ^^^^^^^^\n  = note: did you mean 'ln'?\n  = fix: use ln\n"
+    },
+    {
+     "round": 2,
+     "stage": "wrong",
+     "passed": 0,
+     "total": 4,
+     "ms": 1545,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let nums = line.trim().split(\" \").map(parseInt).map((x) => x.unwrap())\n  let n = nums.len - 1\n  let expectedSum = n * (n + 1) / 2\n  let actualSum = nums.sum()\n  print(expectedSum - actualSum)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "move-zeros",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 75196,
+    "out": 340
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 839,
+     "code": "fn main() {\n  let line = input(\"\")\n  let nums = line.trim().split(\" \").map((s) => parseInt(s.trim()).or(0))\n  let nonZeros: int[] = []\n  let zeros: int[] = []\n  \n  for n in nums {\n    if n == 0 {\n      zeros.push(0)\n    } else {\n      nonZeros.push(n)\n    }\n  }\n  \n  let result = nonZeros.concat(zeros)\n  print(join(result, \" \"))\n}\n",
+     "feedback": "error: cannot push onto this: 'zeros' is immutable\n --> main.tin:9:7\n  |\n9 |       zeros.push(0)\n  |       ^^^^^\n  = note: declare it with `var zeros = ...` to change it\n  = fix: declare zeros with var\n\nerror: cannot push onto this: 'nonZeros' is immutable\n  --> main.tin:11:7\n   |\n11 |       nonZeros.push(n)\n   |       ^^^^^^^^\n   = note: declare it with `var nonZeros = ...` to change it\n   = fix: declare nonZeros with var\n\nerror: expected string[], found int[]\n  --> main.tin:16:14\n   |\n16 |   print(join(result, \" \"))\n   |              ^^^^^^\n\n3 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1179,
+     "code": "fn main() {\n  let line = input(\"\")\n  let nums = line.trim().split(\" \").map((s) => parseInt(s.trim()).or(0))\n  var nonZeros: int[] = []\n  var zeros: int[] = []\n  \n  for n in nums {\n    if n == 0 {\n      zeros.push(0)\n    } else {\n      nonZeros.push(n)\n    }\n  }\n  \n  let result = nonZeros.concat(zeros)\n  print(join(result, \" \"))\n}\n",
+     "feedback": "error: expected string[], found int[]\n  --> main.tin:16:14\n   |\n16 |   print(join(result, \" \"))\n   |              ^^^^^^\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2424,
+     "code": "fn main() {\n  let line = input(\"\")\n  let nums = line.trim().split(\" \").map((s) => parseInt(s.trim()).or(0))\n  var nonZeros: int[] = []\n  var zeros: int[] = []\n  \n  for n in nums {\n    if n == 0 {\n      zeros.push(0)\n    } else {\n      nonZeros.push(n)\n    }\n  }\n  \n  let result = nonZeros.concat(zeros)\n  print(join(result.map((n) => str(n)), \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "is-sorted",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24783,
+    "out": 98
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1793,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map((s) => parseInt(s).or(0))\n  \n  if nums.len <= 1 {\n    print(\"yes\")\n    return\n  }\n  \n  for i in 1..nums.len {\n    if nums[i] < nums[i-1] {\n      print(\"no\")\n      return\n    }\n  }\n  \n  print(\"yes\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "longest-increasing-run",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24781,
+    "out": 142
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2485,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  \n  if numbers.len == 0 {\n    print(0)\n    return\n  }\n  \n  var maxLength = 1\n  var currentLength = 1\n  \n  for i in 1..numbers.len {\n    if numbers[i] > numbers[i - 1] {\n      currentLength += 1\n      maxLength = max(maxLength, currentLength)\n    } else {\n      currentLength = 1\n    }\n  }\n  \n  print(maxLength)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "matrix-transpose",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24806,
+    "out": 172
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 3218,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.split(\" \")\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  \n  var matrix: int[][] = []\n  for i in 0..r {\n    let line = input(\"\")\n    let parts = line.split(\" \")\n    var row: int[] = []\n    for j in 0..c {\n      let val = parseInt(parts[j]).or(0)\n      row.push(val)\n    }\n    matrix.push(row)\n  }\n  \n  for j in 0..c {\n    var row: string[] = []\n    for i in 0..r {\n      row.push(str(matrix[i][j]))\n    }\n    print(join(row, \" \"))\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "matrix-diag-sum",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49934,
+    "out": 462
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 2594,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"0\")).or(0)\n  var grid: int[][] = []\n  \n  for i in 0..n {\n    let line = readLine().or(\"\")\n    let row: int[] = []\n    let parts = line.trim().split(\" \")\n    for part in parts {\n      if part != \"\" {\n        row.push(parseInt(part).or(0))\n      }\n    }\n    grid.push(row)\n  }\n  \n  var sum = 0\n  \n  // Primary diagonal (top-left to bottom-right)\n  for i in 0..n {\n    sum += grid[i][i]\n  }\n  \n  // Secondary diagonal (top-right to bottom-left)\n  for i in 0..n {\n    sum += grid[i][n - 1 - i]\n  }\n  \n  // If n is odd, subtract the middle element once (it was added twice)\n  if n % 2 == 1 {\n    let mid = n / 2\n    sum -= grid[mid][mid]\n  }\n  \n  print(sum)\n}\n",
+     "feedback": "error: cannot push onto this: 'row' is immutable\n  --> main.tin:11:9\n   |\n11 |         row.push(parseInt(part).or(0))\n   |         ^^^\n   = note: declare it with `var row = ...` to change it\n   = fix: declare row with var\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1860,
+     "code": "fn main() {\n  let n = parseInt(readLine().or(\"0\")).or(0)\n  var grid: int[][] = []\n  \n  for i in 0..n {\n    let line = readLine().or(\"\")\n    var row: int[] = []\n    let parts = line.trim().split(\" \")\n    for part in parts {\n      if part != \"\" {\n        row.push(parseInt(part).or(0))\n      }\n    }\n    grid.push(row)\n  }\n  \n  var sum = 0\n  \n  // Primary diagonal (top-left to bottom-right)\n  for i in 0..n {\n    sum += grid[i][i]\n  }\n  \n  // Secondary diagonal (top-right to bottom-left)\n  for i in 0..n {\n    sum += grid[i][n - 1 - i]\n  }\n  \n  // If n is odd, subtract the middle element once (it was added twice)\n  if n % 2 == 1 {\n    let mid = n / 2\n    sum -= grid[mid][mid]\n  }\n  \n  print(sum)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "product-except-self",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 100405,
+    "out": 512
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1931,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).map(|x| x.unwrap_or(0))\n  \n  let totalProduct = nums.reduce((acc, x) => acc * x, 1)\n  let result = nums.map((x) => if x == 0 { \n    nums.filter((y) => y != 0).reduce((acc, y) => acc * y, 1)\n  } else { \n    totalProduct / x \n  })\n  \n  print(join(result.map(str), \" \"))\n}\n",
+     "feedback": "error: unexpected '|'\n --> main.tin:3:56\n  |\n3 |   let nums = input.trim().split(\" \").map(parseInt).map(|x| x.unwrap_or(0))\n  |                                                        ^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 798,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).map((x) => x.or(0))\n  \n  let totalProduct = nums.reduce((acc, x) => acc * x, 1)\n  let result = nums.map((x) => if x == 0 { \n    nums.filter((y) => y != 0).reduce((acc, y) => acc * y, 1)\n  } else { \n    totalProduct / x \n  })\n  \n  print(join(result.map(str), \" \"))\n}\n",
+     "feedback": "error: cannot tell the type of 'acc'; annotate it: (acc: int) => ...\n --> main.tin:5:35\n  |\n5 |   let totalProduct = nums.reduce((acc, x) => acc * x, 1)\n  |                                   ^^^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1035,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).map((x) => x.or(0))\n  \n  let totalProduct = nums.reduce((acc: int, x: int) => acc * x, 1)\n  let result = nums.map((x) => if x == 0 { \n    nums.filter((y) => y != 0).reduce((acc: int, y: int) => acc * y, 1)\n  } else { \n    totalProduct / x \n  })\n  \n  print(join(result.map(str), \" \"))\n}\n",
+     "feedback": "error: expected ((int, int) => int, int) => (int, int) => int, found int\n --> main.tin:5:65\n  |\n5 |   let totalProduct = nums.reduce((acc: int, x: int) => acc * x, 1)\n  |                                                                 ^\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1033,
+     "code": "fn main() {\n  let input = input(\"\")\n  let nums = input.trim().split(\" \").map(parseInt).map((x) => x.or(0))\n  \n  let totalProduct = nums.reduce((acc, x) => acc * x, 1)\n  let result = nums.map((x) => if x == 0 { \n    nums.filter((y) => y != 0).reduce((acc, y) => acc * y, 1)\n  } else { \n    totalProduct / x \n  })\n  \n  print(join(result.map(str), \" \"))\n}\n",
+     "feedback": "error: cannot tell the type of 'acc'; annotate it: (acc: int) => ...\n --> main.tin:5:35\n  |\n5 |   let totalProduct = nums.reduce((acc, x) => acc * x, 1)\n  |                                   ^^^\n"
+    }
+   ]
+  },
+  {
+   "task": "word-freq",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49897,
+    "out": 322
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1269,
+     "code": "fn main() {\n  let line = input(\"\")\n  let words = line.trim().split(\" \").filter((w) => w != \"\")\n  \n  var counts: Map<string, int> = newMap()\n  for word in words {\n    if counts.has(word) {\n      counts.set(word, counts.get(word) + 1)\n    } else {\n      counts.set(word, 1)\n    }\n  }\n  \n  let entries = counts.entries()\n  let sorted = entries.sortBy((a, b) => {\n    if a.1 != b.1 {\n      return a.1 > b.1\n    }\n    return a.0 < b.0\n  })\n  \n  for (word, count) in sorted {\n    print(\"{word} {count}\")\n  }\n}\n",
+     "feedback": "error: '+' needs both sides to have the same type, found Option<int> and int\n --> main.tin:8:24\n  |\n8 |       counts.set(word, counts.get(word) + 1)\n  |                        ^^^^^^^^^^^^^^^^^^^^\n  = note: this Option<int> may hold no int: take the value out with `.or(fallback)`, a `match`, or `?` in a function that returns Option\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1605,
+     "code": "fn main() {\n  let line = input(\"\")\n  let words = line.trim().split(\" \").filter((w) => w != \"\")\n  \n  var counts: Map<string, int> = newMap()\n  for word in words {\n    let current = counts.get(word).or(0)\n    counts.set(word, current + 1)\n  }\n  \n  let entries = counts.entries()\n  let sorted = entries.sortBy((a, b) => {\n    if a.1 != b.1 {\n      return a.1 > b.1\n    }\n    return a.0 < b.0\n  })\n  \n  for (word, count) in sorted {\n    print(\"{word} {count}\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "group-anagrams",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 101223,
+    "out": 909
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1442,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  var words: string[] = []\n  for _ in 0..n {\n    words.push(input(\"\"))\n  }\n  \n  // Create a map from sorted letters to list of words\n  var anagramGroups: Map<string, string[]> = newMap()\n  for word in words {\n    let sorted = word.chars().sort().join(\"\")\n    if !anagramGroups.has(sorted) {\n      anagramGroups.set(sorted, [])\n    }\n    anagramGroups.get(sorted).push(word)\n  }\n  \n  // Convert map to array of groups\n  var groups: string[][] = []\n  for _, group in anagramGroups {\n    // Sort words in each group\n    group = group.sort()\n    groups.push(group)\n  }\n  \n  // Sort groups by their first word\n  groups = groups.sortBy((a, b) => a[0] < b[0])\n  \n  // Print each group\n  for group in groups {\n    print(join(group, \" \"))\n  }\n}\n",
+     "feedback": "error: expected string[], found char[]\n --> main.tin:1:1\n  |\n1 | fn main() {\n  | ^\n\nerror: cannot change this: 'group' is the value of a for loop over anagramGroups, a read-only view\n  --> main.tin:22:5\n   |\n22 |     group = group.sort()\n   |     ^^^^^\n   = note: change the entry through its key: `for _, group in anagramGroups { anagramGroups[_]... }` (anagramGroups must be a var)\n\n2 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1417,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  var words: string[] = []\n  for _ in 0..n {\n    words.push(input(\"\"))\n  }\n  \n  // Create a map from sorted letters to list of words\n  var anagramGroups: Map<string, string[]> = newMap()\n  for word in words {\n    let sorted = word.chars().sort().join(\"\")\n    if !anagramGroups.has(sorted) {\n      anagramGroups.set(sorted, [])\n    }\n    anagramGroups.get(sorted).push(word)\n  }\n  \n  // Convert map to array of groups\n  var groups: string[][] = []\n  for _, group in anagramGroups {\n    // Sort words in each group\n    var sortedGroup = group.sort()\n    groups.push(sortedGroup)\n  }\n  \n  // Sort groups by their first word\n  groups = groups.sortBy((a, b) => a[0] < b[0])\n  \n  // Print each group\n  for group in groups {\n    print(join(group, \" \"))\n  }\n}\n",
+     "feedback": "error: expected string[], found char[]\n --> main.tin:1:1\n  |\n1 | fn main() {\n  | ^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 2158,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  var words: string[] = []\n  for _ in 0..n {\n    words.push(input(\"\"))\n  }\n  \n  // Create a map from sorted letters to list of words\n  var anagramGroups: Map<string, string[]> = newMap()\n  for word in words {\n    let sorted = word.chars().sort().join(\"\")\n    if !anagramGroups.has(sorted) {\n      anagramGroups.set(sorted, [])\n    }\n    anagramGroups.get(sorted).push(word)\n  }\n  \n  // Convert map to array of groups\n  var groups: string[][] = []\n  for _, group in anagramGroups {\n    // Sort words in each group\n    var sortedGroup = group.sort()\n    groups.push(sortedGroup)\n  }\n  \n  // Sort groups by their first word\n  groups = groups.sortBy((a, b) => a[0] < b[0])\n  \n  // Print each group\n  for group in groups {\n    print(join(group, \" \"))\n  }\n}\n",
+     "feedback": "error: expected string[], found char[]\n --> main.tin:1:1\n  |\n1 | fn main() {\n  | ^\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 2294,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  var words: string[] = []\n  for _ in 0..n {\n    words.push(input(\"\"))\n  }\n  \n  // Create a map from sorted letters to list of words\n  var anagramGroups: Map<string, string[]> = newMap()\n  for word in words {\n    let sorted = word.chars().sort().join(\"\")\n    if !anagramGroups.has(sorted) {\n      anagramGroups.set(sorted, [])\n    }\n    anagramGroups.get(sorted).push(word)\n  }\n  \n  // Convert map to array of groups\n  var groups: string[][] = []\n  for _, group in anagramGroups {\n    // Sort words in each group\n    var sortedGroup = group.sort()\n    groups.push(sortedGroup)\n  }\n  \n  // Sort groups by their first word\n  groups = groups.sortBy((a, b) => a[0] < b[0])\n  \n  // Print each group\n  for group in groups {\n    print(join(group, \" \"))\n  }\n}\n",
+     "feedback": "error: expected string[], found char[]\n --> main.tin:1:1\n  |\n1 | fn main() {\n  | ^\n"
+    }
+   ]
+  },
+  {
+   "task": "isomorphic",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 75324,
+    "out": 713
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1662,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.split(\" \")\n  if parts.len != 2 {\n    print(\"no\")\n    return\n  }\n  \n  let src = parts[0]\n  let dst = parts[1]\n  \n  if src.len != dst.len {\n    print(\"no\")\n    return\n  }\n  \n  var mapping: Map<char, char> = newMap()\n  var reverseMapping: Map<char, char> = newMap()\n  \n  for i in 0..src.len {\n    let sc = src.charAt(i)\n    let dc = dst.charAt(i)\n    \n    // Check if we already have a mapping for src char\n    if mapping.has(sc) {\n      if mapping.get(sc) != dc {\n        print(\"no\")\n        return\n      }\n    } else {\n      // Check if destination char is already mapped to by another source char\n      if reverseMapping.has(dc) {\n        print(\"no\")\n        return\n      }\n      mapping.set(sc, dc)\n      reverseMapping.set(dc, sc)\n    }\n  }\n  \n  print(\"yes\")\n}\n",
+     "feedback": "error: expected char, found string\n  --> main.tin:25:20\n   |\n25 |     if mapping.has(sc) {\n   |                    ^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1370,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.split(\" \")\n  if parts.len != 2 {\n    print(\"no\")\n    return\n  }\n  \n  let src = parts[0]\n  let dst = parts[1]\n  \n  if src.len != dst.len {\n    print(\"no\")\n    return\n  }\n  \n  var mapping: Map<char, char> = newMap()\n  var reverseMapping: Map<char, char> = newMap()\n  \n  for i in 0..src.len {\n    let sc = src.chars()[i]\n    let dc = dst.chars()[i]\n    \n    // Check if we already have a mapping for src char\n    if mapping.has(sc) {\n      if mapping.get(sc) != dc {\n        print(\"no\")\n        return\n      }\n    } else {\n      // Check if destination char is already mapped to by another source char\n      if reverseMapping.has(dc) {\n        print(\"no\")\n        return\n      }\n      mapping.set(sc, dc)\n      reverseMapping.set(dc, sc)\n    }\n  }\n  \n  print(\"yes\")\n}\n",
+     "feedback": "error: '!=' needs both sides to have the same type, found Option<char> and char\n  --> main.tin:26:10\n   |\n26 |       if mapping.get(sc) != dc {\n   |          ^^^^^^^^^^^^^^^^^^^^^\n   = note: this Option<char> may hold no char: take the value out with `.or(fallback)`, a `match`, or `?` in a function that returns Option\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1966,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.split(\" \")\n  if parts.len != 2 {\n    print(\"no\")\n    return\n  }\n  \n  let src = parts[0]\n  let dst = parts[1]\n  \n  if src.len != dst.len {\n    print(\"no\")\n    return\n  }\n  \n  var mapping: Map<char, char> = newMap()\n  var reverseMapping: Map<char, char> = newMap()\n  \n  for i in 0..src.len {\n    let sc = src.chars()[i]\n    let dc = dst.chars()[i]\n    \n    // Check if we already have a mapping for src char\n    if mapping.has(sc) {\n      if mapping.get(sc).or('\\0') != dc {\n        print(\"no\")\n        return\n      }\n    } else {\n      // Check if destination char is already mapped to by another source char\n      if reverseMapping.has(dc) {\n        print(\"no\")\n        return\n      }\n      mapping.set(sc, dc)\n      reverseMapping.set(dc, sc)\n    }\n  }\n  \n  print(\"yes\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "majority",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49803,
+    "out": 270
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1129,
+     "code": "fn main() {\n  let line = input(\"\")\n  let nums = line.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  let target = nums.len / 2 + 1\n  \n  var counts: Map<int, int> = newMap()\n  for n in nums {\n    let current = counts.getOr(n, 0)\n    counts.set(n, current + 1)\n  }\n  \n  let result = counts.entries().find((k, v) => v >= target)\n  match result {\n    Some((num, _)) => print(num),\n    None => print(\"none\")\n  }\n}\n",
+     "feedback": "error: this function should take 1 parameter(s), found 2\n  --> main.tin:12:38\n   |\n12 |   let result = counts.entries().find((k, v) => v >= target)\n   |                                      ^^^^^^^^^^^^^^^^^^^^^\n   = note: a function of type ((int, int)) => bool goes here: `(x) => ...`\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2558,
+     "code": "fn main() {\n  let line = input(\"\")\n  let nums = line.trim().split(\" \").map((s) => parseInt(s).unwrap())\n  let target = nums.len / 2 + 1\n  \n  var counts: Map<int, int> = newMap()\n  for n in nums {\n    let current = counts.getOr(n, 0)\n    counts.set(n, current + 1)\n  }\n  \n  let result = counts.entries().find((entry) => entry.1 >= target)\n  match result {\n    Some((num, _)) => print(num),\n    None => print(\"none\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "char-histogram",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24794,
+    "out": 105
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1620,
+     "code": "fn main() {\n  let input = input(\"\")\n  var counts: Map<char, int> = newMap()\n  var order: char[] = []\n  \n  for c in input.chars() {\n    if !counts.has(c) {\n      order.push(c)\n    }\n    counts[c] = counts.getOr(c, 0) + 1\n  }\n  \n  for c in order {\n    let count = counts[c]\n    print(\"{c} {string.repeat(\"*\", count)}\")\n  }\n}"
+    }
+   ]
+  },
+  {
+   "task": "unique-count",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 74892,
+    "out": 221
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1988,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  let unique = newSet()\n  for n in numbers {\n    unique.add(n)\n  }\n  print(unique.size)\n}\n",
+     "feedback": "error: cannot infer the type parameter T of newSet\n --> main.tin:4:16\n  |\n4 |   let unique = newSet()\n  |                ^^^^^^^^\n  = note: nothing here says what T is; write the type where the result goes: `let x: ... = newSet(...)`\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1907,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  let unique: Set<int> = newSet()\n  for n in numbers {\n    unique.add(n)\n  }\n  print(unique.size)\n}\n",
+     "feedback": "error: cannot call 'add', which changes its argument: 'unique' is immutable\n --> main.tin:6:5\n  |\n6 |     unique.add(n)\n  |     ^^^^^^\n  = note: declare it with `var unique = ...` to change it\n  = fix: declare unique with var\n\nerror: Set<int> has no field 'size'\n --> main.tin:8:9\n  |\n8 |   print(unique.size)\n  |         ^^^^^^^^^^^\n  = note: 'size' is a method: call it, `unique.size()`\n  = fix: call size()\n\n2 errors\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2064,
+     "code": "fn main() {\n  let input = input(\"\")\n  let numbers = input.trim().split(\" \").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  var unique: Set<int> = newSet()\n  for n in numbers {\n    unique.add(n)\n  }\n  print(unique.size())\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "intersection",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 50148,
+    "out": 423
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1213,
+     "code": "fn main() {\n  let line1 = input(\"\")\n  let line2 = input(\"\")\n  \n  let nums1 = line1.split(\" \")\n    |> filter(s => s != \"\")\n    |> map(s => parseInt(s).unwrap())\n    |> sort\n  \n  let nums2 = line2.split(\" \")\n    |> filter(s => s != \"\")\n    |> map(s => parseInt(s).unwrap())\n    |> sort\n  \n  let set1: Set<int> = newSet()\n  for n in nums1 {\n    set1.add(n)\n  }\n  \n  let set2: Set<int> = newSet()\n  for n in nums2 {\n    set2.add(n)\n  }\n  \n  let common: int[] = []\n  for n in set1 {\n    if set2.has(n) {\n      common.push(n)\n    }\n  }\n  \n  common = sort(common)\n  \n  if common.len == 0 {\n    print(\"\")\n  } else {\n    print(join(common, \" \"))\n  }\n}\n",
+     "feedback": "error: cannot call 'add', which changes its argument: 'set1' is immutable\n  --> main.tin:17:5\n   |\n17 |     set1.add(n)\n   |     ^^^^\n   = note: declare it with `var set1 = ...` to change it\n   = fix: declare set1 with var\n\nerror: cannot call 'add', which changes its argument: 'set2' is immutable\n  --> main.tin:22:5\n   |\n22 |     set2.add(n)\n   |     ^^^^\n   = note: declare it with `var set2 = ...` to change it\n   = fix: declare set2 with var\n\nerror: cannot push onto this: 'common' is immutable\n  --> main.tin:28:7\n   |\n28 |       common.push(n)\n   |       ^^^^^^\n   = note: declare it with `var common = ...` to change it\n   = fix: declare common with var\n\nerror: 'common' is immutable\n  --> main.tin:32:3\n   |\n32 |   common = sort(common)\n   |   ^^^^^^\n   = note: declare it with `var common = ...` to allow reassignment\n   = fix: declare common with var\n\nerror: expected string[], found int[]\n  --> main.tin:37:16\n   |\n37 |     print(join(common, \" \"))\n   |                ^^^^^^\n\n5 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1863,
+     "code": "fn main() {\n  let line1 = input(\"\")\n  let line2 = input(\"\")\n  \n  let nums1 = line1.split(\" \")\n    |> filter(s => s != \"\")\n    |> map(s => parseInt(s).unwrap())\n    |> sort\n  \n  let nums2 = line2.split(\" \")\n    |> filter(s => s != \"\")\n    |> map(s => parseInt(s).unwrap())\n    |> sort\n  \n  var set1: Set<int> = newSet()\n  for n in nums1 {\n    set1.add(n)\n  }\n  \n  var set2: Set<int> = newSet()\n  for n in nums2 {\n    set2.add(n)\n  }\n  \n  var common: int[] = []\n  for n in set1 {\n    if set2.has(n) {\n      common.push(n)\n    }\n  }\n  \n  common = sort(common)\n  \n  if common.len == 0 {\n    print(\"\")\n  } else {\n    print(join(common.map(n => str(n)), \" \"))\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "phonebook",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24807,
+    "out": 132
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1574,
+     "code": "fn main() {\n  let n = parseInt(input(\"\").trim()).or(0)\n  var map: Map<string, int> = newMap()\n  \n  for _ in 0..n {\n    let line = input(\"\")\n    let parts = line.trim().split(\" \")\n    if parts.len >= 2 {\n      let name = parts[0]\n      let number = parseInt(parts[1]).or(0)\n      map[name] = number\n    }\n  }\n  \n  let query = input(\"\").trim()\n  match map.get(query) {\n    Some(number) => print(number)\n    None => print(\"not found\")\n  }\n}"
+    }
+   ]
+  },
+  {
+   "task": "letters-sorted-by-freq",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49901,
+    "out": 306
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1210,
+     "code": "fn main() {\n  let input = input(\"\")\n  let counts: Map<char, int> = newMap()\n  \n  for c in input.chars() {\n    if c.isLetter() {\n      let current = counts.getOr(c, 0)\n      counts.set(c, current + 1)\n    }\n  }\n  \n  let pairs: (char, int)[] = counts.entries().toArray()\n  let sorted = pairs.sortBy((a, b) => {\n    if a.1 != b.1 {\n      return a.1 > b.1\n    }\n    return a.0 < b.0\n  })\n  \n  let result = sorted.map((p) => str(p.0)).join(\"\")\n  print(result)\n}",
+     "feedback": "error: cannot call 'set', which changes its argument: 'counts' is immutable\n --> main.tin:8:7\n  |\n8 |       counts.set(c, current + 1)\n  |       ^^^^^^\n  = note: declare it with `var counts = ...` to change it\n  = fix: declare counts with var\n\nerror: no method 'toArray' for (char, int)[]\n  --> main.tin:12:30\n   |\n12 |   let pairs: (char, int)[] = counts.entries().toArray()\n   |                              ^^^^^^^^^^^^^^^^^^^^^^^^\n   = note: x.f(y) is sugar for f(x, y): any function whose first parameter fits can be called as a method\n\n2 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2397,
+     "code": "fn main() {\n  let input = input(\"\")\n  var counts: Map<char, int> = newMap()\n  \n  for c in input.chars() {\n    if c.isLetter() {\n      let current = counts.getOr(c, 0)\n      counts.set(c, current + 1)\n    }\n  }\n  \n  let pairs: (char, int)[] = counts.entries()\n  let sorted = pairs.sortBy((a, b) => {\n    if a.1 != b.1 {\n      return a.1 > b.1\n    }\n    return a.0 < b.0\n  })\n  \n  let result = sorted.map((p) => str(p.0)).join(\"\")\n  print(result)\n}"
+    }
+   ]
+  },
+  {
+   "task": "top-k",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49950,
+    "out": 559
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 4711,
+     "code": "fn main() {\n  let k = parseInt(input(\"\")).or(0)\n  let line = input(\"\")\n  let nums = line.split(\" \").filter((s) => s != \"\").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  \n  // Count frequencies\n  var freq: Map<int, int> = newMap()\n  for n in nums {\n    let current = freq.get(n).or(0)\n    freq.set(n, current + 1)\n  }\n  \n  // Create list of (frequency, value) pairs\n  var items: (int, int)[] = []\n  for k, v in freq {\n    items.push((v, k))\n  }\n  \n  // Sort by frequency (descending) then by value (ascending)\n  items = items.sortBy((a, b) => {\n    if a.0 != b.0 {\n      return a.0 > b.0  // higher frequency first\n    }\n    return a.1 < b.1  // smaller value first\n  })\n  \n  // Take first k items and print them\n  var result: int[] = []\n  for i in 0..min(k, items.len) {\n    result.push(items[i].1)\n  }\n  \n  print(join(result, \" \"))\n}\n",
+     "feedback": "error: expected string[], found int[]\n  --> main.tin:33:14\n   |\n33 |   print(join(result, \" \"))\n   |              ^^^^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 3392,
+     "code": "fn main() {\n  let k = parseInt(input(\"\")).or(0)\n  let line = input(\"\")\n  let nums = line.split(\" \").filter((s) => s != \"\").map(parseInt).filter((x) => x.isSome()).map((x) => x.unwrap())\n  \n  // Count frequencies\n  var freq: Map<int, int> = newMap()\n  for n in nums {\n    let current = freq.get(n).or(0)\n    freq.set(n, current + 1)\n  }\n  \n  // Create list of (frequency, value) pairs\n  var items: (int, int)[] = []\n  for k, v in freq {\n    items.push((v, k))\n  }\n  \n  // Sort by frequency (descending) then by value (ascending)\n  items = items.sortBy((a, b) => {\n    if a.0 != b.0 {\n      return a.0 > b.0  // higher frequency first\n    }\n    return a.1 < b.1  // smaller value first\n  })\n  \n  // Take first k items and print them\n  var result: string[] = []\n  for i in 0..min(k, items.len) {\n    result.push(str(items[i].1))\n  }\n  \n  print(join(result, \" \"))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "csv-sum-column",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49873,
+    "out": 366
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1145,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  if line == \"\" {\n    print(\"0\")\n    return\n  }\n  \n  let headers = line.split(\",\")\n  let amountIndex = -1\n  for i, header in headers {\n    if header == \"amount\" {\n      amountIndex = i\n      break\n    }\n  }\n  \n  if amountIndex == -1 {\n    print(\"0\")\n    return\n  }\n  \n  var total = 0\n  while true {\n    let line = readLine().or(\"\")\n    if line == \"\" {\n      break\n    }\n    \n    let fields = line.split(\",\")\n    if fields.len > amountIndex {\n      let amountStr = fields[amountIndex]\n      let amount = parseInt(amountStr).or(0)\n      total += amount\n    }\n  }\n  \n  print(total)\n}\n",
+     "feedback": "error: 'amountIndex' is immutable\n  --> main.tin:12:7\n   |\n12 |       amountIndex = i\n   |       ^^^^^^^^^^^\n   = note: declare it with `var amountIndex = ...` to allow reassignment\n   = fix: declare amountIndex with var\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1999,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  if line == \"\" {\n    print(\"0\")\n    return\n  }\n  \n  let headers = line.split(\",\")\n  var amountIndex = -1\n  for i, header in headers {\n    if header == \"amount\" {\n      amountIndex = i\n      break\n    }\n  }\n  \n  if amountIndex == -1 {\n    print(\"0\")\n    return\n  }\n  \n  var total = 0\n  while true {\n    let line = readLine().or(\"\")\n    if line == \"\" {\n      break\n    }\n    \n    let fields = line.split(\",\")\n    if fields.len > amountIndex {\n      let amountStr = fields[amountIndex]\n      let amount = parseInt(amountStr).or(0)\n      total += amount\n    }\n  }\n  \n  print(total)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "parse-time",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24780,
+    "out": 89
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1610,
+     "code": "fn main() {\n  let input = input(\"\")\n  let parts = input.trim().split(\":\")\n  let hours = parseInt(parts[0]).or(0)\n  let minutes = parseInt(parts[1]).or(0)\n  let seconds = parseInt(parts[2]).or(0)\n  let total = hours * 3600 + minutes * 60 + seconds\n  print(total)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "format-seconds",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24795,
+    "out": 92
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1717,
+     "code": "fn main() {\n  let input = input(\"\")\n  let seconds = parseInt(input.trim()).or(0)\n  \n  let hours = seconds / 3600\n  let minutes = (seconds % 3600) / 60\n  let remaining_seconds = seconds % 60\n  \n  print(\"{hours:0>2}:{minutes:0>2}:{remaining_seconds:0>2}\")\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "kv-parse",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 1,
+   "final": "wrong",
+   "tokens": {
+    "in": 24800,
+    "out": 108
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "wrong",
+     "passed": 2,
+     "total": 3,
+     "ms": 1929,
+     "code": "fn main() {\n  let input = input(\"\")\n  let pairs = input.split(\";\")\n  var kvMap: Map<string, string> = newMap()\n  \n  for pair in pairs {\n    let parts = pair.split(\"=\")\n    if parts.len == 2 {\n      kvMap[parts[0]] = parts[1]\n    }\n  }\n  \n  let keys = sort(kvMap.keys())\n  \n  for key in keys {\n    print(\"{key}: {kvMap[key]}\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "ipv4-valid",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49915,
+    "out": 388
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 1986,
+     "code": "fn isValidIPv4(ip: string): bool {\n  let parts = ip.split(\".\")\n  if parts.len != 4 { return false }\n  \n  for part in parts {\n    if part.len == 0 { return false }\n    \n    // Check for leading zeros (except for \"0\" itself)\n    if part.len > 1 && part.charAt(0) == '0' { return false }\n    \n    // Check that all characters are digits\n    for c in part.chars() {\n      if !c.isDigit() { return false }\n    }\n    \n    // Parse the number\n    let num = parseInt(part).unwrap()\n    if num < 0 || num > 255 { return false }\n  }\n  \n  true\n}\n\nfn main() {\n  let input = input(\"\")\n  if isValidIPv4(input) {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n",
+     "feedback": "error: '==' compares a char with a string\n --> main.tin:9:24\n  |\n9 |     if part.len > 1 && part.charAt(0) == '0' { return false }\n  |                        ^^^^^^^^^^^^^^^^^^^^^\n  = note: a char is written in single quotes: 'a'; or turn the char into text with str(c)\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2090,
+     "code": "fn isValidIPv4(ip: string): bool {\n  let parts = ip.split(\".\")\n  if parts.len != 4 { return false }\n  \n  for part in parts {\n    if part.len == 0 { return false }\n    \n    // Check for leading zeros (except for \"0\" itself)\n    if part.len > 1 && part.charAt(0) == \"0\" { return false }\n    \n    // Check that all characters are digits\n    for c in part.chars() {\n      if !c.isDigit() { return false }\n    }\n    \n    // Parse the number\n    let num = parseInt(part).unwrap()\n    if num < 0 || num > 255 { return false }\n  }\n  \n  true\n}\n\nfn main() {\n  let input = input(\"\")\n  if isValidIPv4(input) {\n    print(\"yes\")\n  } else {\n    print(\"no\")\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "eval-rpn",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24783,
+    "out": 151
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 1850,
+     "code": "fn main() {\n  let line = input(\"\")\n  let tokens = line.trim().split(\" \")\n  var stack: int[] = []\n  \n  for token in tokens {\n    if token == \"+\" {\n      let b = stack.pop()\n      let a = stack.pop()\n      stack.push(a + b)\n    } else if token == \"-\" {\n      let b = stack.pop()\n      let a = stack.pop()\n      stack.push(a - b)\n    } else if token == \"*\" {\n      let b = stack.pop()\n      let a = stack.pop()\n      stack.push(a * b)\n    } else {\n      stack.push(parseInt(token).or(0))\n    }\n  }\n  \n  print(stack[0])\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "simple-calc",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 2,
+   "final": "wrong",
+   "tokens": {
+    "in": 49896,
+    "out": 412
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 2414,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.trim().split(\" \")\n  if parts.len != 3 {\n    print(\"error\")\n    return\n  }\n  \n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[2]).or(0)\n  let op = parts[1]\n  \n  let result = match op {\n    \"+\" => a + b,\n    \"-\" => a - b,\n    \"*\" => a * b,\n    \"/\" => if b == 0 {\n      print(\"error\")\n      return\n    } else {\n      if a < 0 != b < 0 && a % b != 0 {\n        (a - (if a < 0 { 1 } else { -1 })) / b\n      } else {\n        a / b\n      }\n    },\n    _ => {\n      print(\"error\")\n      return\n    }\n  }\n  \n  print(result)\n}\n",
+     "feedback": "error: '!=' needs both sides to have the same type, found bool and int\n  --> main.tin:21:10\n   |\n21 |       if a < 0 != b < 0 && a % b != 0 {\n   |          ^^^^^^^^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "wrong",
+     "passed": 4,
+     "total": 5,
+     "ms": 2692,
+     "code": "fn main() {\n  let line = input(\"\")\n  let parts = line.trim().split(\" \")\n  if parts.len != 3 {\n    print(\"error\")\n    return\n  }\n  \n  let a = parseInt(parts[0]).or(0)\n  let b = parseInt(parts[2]).or(0)\n  let op = parts[1]\n  \n  let result = match op {\n    \"+\" => a + b,\n    \"-\" => a - b,\n    \"*\" => a * b,\n    \"/\" => if b == 0 {\n      print(\"error\")\n      return\n    } else {\n      if (a < 0) != (b < 0) && a % b != 0 {\n        (a - (if a < 0 { 1 } else { -1 })) / b\n      } else {\n        a / b\n      }\n    },\n    _ => {\n      print(\"error\")\n      return\n    }\n  }\n  \n  print(result)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "grade-letter",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24822,
+    "out": 143
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 2028,
+     "code": "fn main() {\n  while true {\n    match readLine() {\n      Some(line) => {\n        let parts = line.trim().split(\" \")\n        if parts.len != 2 { continue }\n        let name = parts[0]\n        let score = parseInt(parts[1]).or(0)\n        let grade = if score >= 90 { \"A\" } else if score >= 80 { \"B\" } else if score >= 70 { \"C\" } else if score >= 60 { \"D\" } else { \"F\" }\n        print(\"{name} {grade}\")\n      }\n      None => break\n    }\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "bank-balance",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 3,
+   "final": "pass",
+   "tokens": {
+    "in": 75240,
+    "out": 348
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1060,
+     "code": "fn main() {\n  var balance = 0\n  while true {\n    match readLine() {\n      Some(line) => {\n        if line.startsWith(\"deposit \") {\n          let amount = parseInt(line.substring(8)).or(0)\n          balance += amount\n        } else if line.startsWith(\"withdraw \") {\n          let amount = parseInt(line.substring(9)).or(0)\n          if balance >= amount {\n            balance -= amount\n          }\n        }\n      }\n      None => break\n    }\n  }\n  print(balance)\n}\n",
+     "feedback": "error: no method 'substring' for string\n --> main.tin:7:33\n  |\n7 |           let amount = parseInt(line.substring(8)).or(0)\n  |                                 ^^^^^^^^^^^^^^\n  = note: in Tin it is slice\n  = fix: use slice\n\nerror: no method 'substring' for string\n  --> main.tin:10:33\n   |\n10 |           let amount = parseInt(line.substring(9)).or(0)\n   |                                 ^^^^^^^^^^^^^^\n   = note: in Tin it is slice\n   = fix: use slice\n\n2 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1952,
+     "code": "fn main() {\n  var balance = 0\n  while true {\n    match readLine() {\n      Some(line) => {\n        if line.startsWith(\"deposit \") {\n          let amount = parseInt(line.slice(8)).or(0)\n          balance += amount\n        } else if line.startsWith(\"withdraw \") {\n          let amount = parseInt(line.slice(9)).or(0)\n          if balance >= amount {\n            balance -= amount\n          }\n        }\n      }\n      None => break\n    }\n  }\n  print(balance)\n}\n",
+     "feedback": "error: string.slice takes 3 argument(s), found 2\n --> main.tin:7:33\n  |\n7 |           let amount = parseInt(line.slice(8)).or(0)\n  |                                 ^^^^^^^^^^^^^\n  = note: signature: string.slice(s: string, from: int, to: int)\n\nerror: string.slice takes 3 argument(s), found 2\n  --> main.tin:10:33\n   |\n10 |           let amount = parseInt(line.slice(9)).or(0)\n   |                                 ^^^^^^^^^^^^^\n   = note: signature: string.slice(s: string, from: int, to: int)\n\n2 errors\n"
+    },
+    {
+     "round": 2,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1628,
+     "code": "fn main() {\n  var balance = 0\n  while true {\n    match readLine() {\n      Some(line) => {\n        if line.startsWith(\"deposit \") {\n          let amount = parseInt(line.slice(8, line.len)).or(0)\n          balance += amount\n        } else if line.startsWith(\"withdraw \") {\n          let amount = parseInt(line.slice(9, line.len)).or(0)\n          if balance >= amount {\n            balance -= amount\n          }\n        }\n      }\n      None => break\n    }\n  }\n  print(balance)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "roman-to-int",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 50023,
+    "out": 444
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 2283,
+     "code": "fn romanToInt(roman: string): int {\n  let values = mapOf([\n    (\"I\", 1),\n    (\"V\", 5),\n    (\"X\", 10),\n    (\"L\", 50),\n    (\"C\", 100),\n    (\"D\", 500),\n    (\"M\", 1000)\n  ])\n  \n  var total = 0\n  var i = 0\n  \n  while i < roman.len {\n    let current = roman.charAt(i)\n    let currentValue = values.get(current)\n    \n    if i + 1 < roman.len {\n      let next = roman.charAt(i + 1)\n      let nextValue = values.get(next)\n      \n      if currentValue < nextValue {\n        total += nextValue - currentValue\n        i += 2\n        continue\n      }\n    }\n    \n    total += currentValue\n    i += 1\n  }\n  \n  total\n}\n\nfn main() {\n  let input = input(\"\")\n  print(romanToInt(input.trim()))\n}\n",
+     "feedback": "error: '<' is not defined for Option<int>: it has no order\n  --> main.tin:23:10\n   |\n23 |       if currentValue < nextValue {\n   |          ^^^^^^^^^^^^^^^^^^^^^^^^\n   = note: give it one with a compare method (the Ord trait): negative if a comes first, 0 if equal, positive after\n   = note:   fn Option.compare(a: Option<int>, b: Option<int>): int\n   = note: or compare a field: `a.x < b.x`\n   = fix: add Option.compare\n\nerror: '+' needs both sides to have the same type, found int and Option<int>\n  --> main.tin:30:5\n   |\n30 |     total += currentValue\n   |     ^^^^^^^^^^^^^^^^^^^^^\n   = note: this Option<int> may hold no int: take the value out with `.or(fallback)`, a `match`, or `?` in a function that returns Option\n\n2 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 2483,
+     "code": "fn romanToInt(roman: string): int {\n  let values = mapOf([\n    (\"I\", 1),\n    (\"V\", 5),\n    (\"X\", 10),\n    (\"L\", 50),\n    (\"C\", 100),\n    (\"D\", 500),\n    (\"M\", 1000)\n  ])\n  \n  var total = 0\n  var i = 0\n  \n  while i < roman.len {\n    let current = roman.charAt(i)\n    let currentValue = values.get(current).or(0)\n    \n    if i + 1 < roman.len {\n      let next = roman.charAt(i + 1)\n      let nextValue = values.get(next).or(0)\n      \n      if currentValue < nextValue {\n        total += nextValue - currentValue\n        i += 2\n        continue\n      }\n    }\n    \n    total += currentValue\n    i += 1\n  }\n  \n  total\n}\n\nfn main() {\n  let input = input(\"\")\n  print(romanToInt(input.trim()))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "int-to-roman",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49867,
+    "out": 464
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 5,
+     "ms": 2955,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n < 1 || n > 3999 {\n    print(\"Input must be between 1 and 3999\")\n    return\n  }\n  \n  let numerals = [\n    (1000, \"M\"),\n    (900, \"CM\"),\n    (500, \"D\"),\n    (400, \"CD\"),\n    (100, \"C\"),\n    (90, \"XC\"),\n    (50, \"L\"),\n    (40, \"XL\"),\n    (10, \"X\"),\n    (9, \"IX\"),\n    (5, \"V\"),\n    (4, \"IV\"),\n    (1, \"I\")\n  ]\n  \n  let result = \"\"\n  var remaining = n\n  \n  for (value, numeral) in numerals {\n    while remaining >= value {\n      result = result + numeral\n      remaining = remaining - value\n    }\n  }\n  \n  print(result)\n}\n",
+     "feedback": "error: 'result' is immutable\n  --> main.tin:31:7\n   |\n31 |       result = result + numeral\n   |       ^^^^^^\n   = note: declare it with `var result = ...` to allow reassignment\n   = fix: declare result with var\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 5,
+     "total": 5,
+     "ms": 4927,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  if n < 1 || n > 3999 {\n    print(\"Input must be between 1 and 3999\")\n    return\n  }\n  \n  let numerals = [\n    (1000, \"M\"),\n    (900, \"CM\"),\n    (500, \"D\"),\n    (400, \"CD\"),\n    (100, \"C\"),\n    (90, \"XC\"),\n    (50, \"L\"),\n    (40, \"XL\"),\n    (10, \"X\"),\n    (9, \"IX\"),\n    (5, \"V\"),\n    (4, \"IV\"),\n    (1, \"I\")\n  ]\n  \n  var result = \"\"\n  var remaining = n\n  \n  for (value, numeral) in numerals {\n    while remaining >= value {\n      result = result + numeral\n      remaining = remaining - value\n    }\n  }\n  \n  print(result)\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "fizzbuzz-n",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24823,
+    "out": 106
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 3,
+     "total": 3,
+     "ms": 1946,
+     "code": "fn main() {\n  let input = input(\"\")\n  let n = parseInt(input.trim()).or(0)\n  \n  for i in 1..(n + 1) {\n    if i % 15 == 0 {\n      print(\"FizzBuzz\")\n    } else if i % 3 == 0 {\n      print(\"Fizz\")\n    } else if i % 5 == 0 {\n      print(\"Buzz\")\n    } else {\n      print(i)\n    }\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "pascal-row",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 2,
+   "final": "pass",
+   "tokens": {
+    "in": 49758,
+    "out": 257
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1587,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 0 || n > 30 {\n    panic(\"n must be between 0 and 30\")\n  }\n  \n  var row: int[] = [1]\n  for i in 0..n {\n    var nextRow: int[] = [1]\n    for j in 1..row.len {\n      nextRow.push(row[j-1] + row[j])\n    }\n    nextRow.push(1)\n    row = nextRow\n  }\n  \n  print(join(row, \" \"))\n}",
+     "feedback": "error: expected string[], found int[]\n  --> main.tin:17:14\n   |\n17 |   print(join(row, \" \"))\n   |              ^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2389,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 0 || n > 30 {\n    panic(\"n must be between 0 and 30\")\n  }\n  \n  var row: int[] = [1]\n  for i in 0..n {\n    var nextRow: int[] = [1]\n    for j in 1..row.len {\n      nextRow.push(row[j-1] + row[j])\n    }\n    nextRow.push(1)\n    row = nextRow\n  }\n  \n  print(join(row.map(int => str(int)), \" \"))\n}"
+    }
+   ]
+  },
+  {
+   "task": "triangle-stars",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 1,
+   "final": "wrong",
+   "tokens": {
+    "in": 24778,
+    "out": 64
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "wrong",
+     "passed": 0,
+     "total": 3,
+     "ms": 1337,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 1 { return }\n  \n  for i in 1..(n + 1) {\n    let line = \"*\".repeat(i - 1)\n    print(line)\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "climb-stairs",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "runtime",
+   "tokens": {
+    "in": 100196,
+    "out": 456
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "runtime",
+     "passed": 0,
+     "total": 4,
+     "ms": 3668,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 1 || n > 80 {\n    return\n  }\n  \n  var dp: int[] = filled(0, n + 1)\n  dp[0] = 1\n  \n  for i in 1..n+1 {\n    dp[i] = dp[i-1]\n    if i >= 2 {\n      dp[i] += dp[i-2]\n    }\n  }\n  \n  print(dp[n])\n}\n",
+     "feedback": "exit 1 on input:\n1\n\n\npanic: index 0 is out of bounds for an array of length 0 at line 8:3\n  in main\n"
+    },
+    {
+     "round": 1,
+     "stage": "runtime",
+     "passed": 0,
+     "total": 4,
+     "ms": 2048,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 1 || n > 80 {\n    return\n  }\n  \n  var dp: int[] = filled(0, n + 1)\n  dp[0] = 1\n  \n  for i in 1..n+1 {\n    dp[i] = dp[i-1]\n    if i >= 2 {\n      dp[i] += dp[i-2]\n    }\n  }\n  \n  print(dp[n])\n}\n",
+     "feedback": "exit 1 on input:\n1\n\n\npanic: index 0 is out of bounds for an array of length 0 at line 8:3\n  in main\n"
+    },
+    {
+     "round": 2,
+     "stage": "runtime",
+     "passed": 0,
+     "total": 4,
+     "ms": 1881,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 1 || n > 80 {\n    return\n  }\n  \n  var dp: int[] = filled(0, n + 1)\n  dp[0] = 1\n  \n  for i in 1..n+1 {\n    dp[i] = dp[i-1]\n    if i >= 2 {\n      dp[i] += dp[i-2]\n    }\n  }\n  \n  print(dp[n])\n}\n",
+     "feedback": "exit 1 on input:\n1\n\n\npanic: index 0 is out of bounds for an array of length 0 at line 8:3\n  in main\n"
+    },
+    {
+     "round": 3,
+     "stage": "runtime",
+     "passed": 0,
+     "total": 4,
+     "ms": 2317,
+     "code": "fn main() {\n  let n = parseInt(input(\"\")).or(0)\n  if n < 1 || n > 80 {\n    return\n  }\n  \n  var dp: int[] = filled(0, n + 1)\n  dp[0] = 1\n  \n  for i in 1..n+1 {\n    dp[i] = dp[i-1]\n    if i >= 2 {\n      dp[i] += dp[i-2]\n    }\n  }\n  \n  print(dp[n])\n}\n",
+     "feedback": "exit 1 on input:\n1\n\n\npanic: index 0 is out of bounds for an array of length 0 at line 8:3\n  in main\n"
+    }
+   ]
+  },
+  {
+   "task": "coin-change",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24800,
+    "out": 184
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3246,
+     "code": "fn main() {\n  let amount = parseInt(input(\"\").trim()).or(0)\n  let coinsStr = input(\"\").trim()\n  let coins = coinsStr.split(\" \").map(s => parseInt(s.trim()).or(0)).filter(n => n > 0)\n  \n  if coins.len == 0 {\n    print(-1)\n    return\n  }\n  \n  var dp: int[] = filled(amount + 1, amount + 1)\n  dp[0] = 0\n  \n  for i in 1..(amount + 1) {\n    for coin in coins {\n      if coin <= i {\n        dp[i] = min(dp[i], dp[i - coin] + 1)\n      }\n    }\n  }\n  \n  if dp[amount] > amount {\n    print(-1)\n  } else {\n    print(dp[amount])\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "lcs-length",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "runtime",
+   "tokens": {
+    "in": 100747,
+    "out": 818
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 3,
+     "ms": 1243,
+     "code": "fn main() {\n  let s1 = input(\"\")\n  let s2 = input(\"\")\n  \n  let m = s1.len\n  let n = s2.len\n  \n  // Create a 2D DP array\n  var dp: int[][] = filled(filled(0, n + 1), m + 1)\n  \n  // Fill the DP table\n  for i in 1..(m + 1) {\n    for j in 1..(n + 1) {\n      if s1.charAt(i - 1) == s2.charAt(j - 1) {\n        dp[i][j] = dp[i - 1][j - 1] + 1\n      } else {\n        dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])\n      }\n    }\n  }\n  \n  print(dp[m][n])\n}\n",
+     "feedback": "error: expected int, found int[]\n --> main.tin:9:28\n  |\n9 |   var dp: int[][] = filled(filled(0, n + 1), m + 1)\n  |                            ^^^^^^^^^^^^^^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "runtime",
+     "passed": 0,
+     "total": 3,
+     "ms": 2681,
+     "code": "fn main() {\n  let s1 = input(\"\")\n  let s2 = input(\"\")\n  \n  let m = s1.len\n  let n = s2.len\n  \n  // Create a 2D DP array\n  var dp: int[][] = []\n  for _ in 0..(m + 1) {\n    dp.push(filled(0, n + 1))\n  }\n  \n  // Fill the DP table\n  for i in 1..(m + 1) {\n    for j in 1..(n + 1) {\n      if s1.charAt(i - 1) == s2.charAt(j - 1) {\n        dp[i][j] = dp[i - 1][j - 1] + 1\n      } else {\n        dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])\n      }\n    }\n  }\n  \n  print(dp[m][n])\n}\n",
+     "feedback": "exit 1 on input:\nabcde\nace\n\n\npanic: index 1 is out of bounds for an array of length 0 at line 18:9\n  in main\n"
+    },
+    {
+     "round": 2,
+     "stage": "runtime",
+     "passed": 0,
+     "total": 3,
+     "ms": 2240,
+     "code": "fn main() {\n  let s1 = input(\"\")\n  let s2 = input(\"\")\n  \n  let m = s1.len\n  let n = s2.len\n  \n  // Create a 2D DP array\n  var dp: int[][] = []\n  for _ in 0..(m + 1) {\n    dp.push(filled(0, n + 1))\n  }\n  \n  // Fill the DP table\n  for i in 1..(m + 1) {\n    for j in 1..(n + 1) {\n      if s1.charAt(i - 1) == s2.charAt(j - 1) {\n        dp[i][j] = dp[i - 1][j - 1] + 1\n      } else {\n        dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])\n      }\n    }\n  }\n  \n  print(dp[m][n])\n}\n",
+     "feedback": "exit 1 on input:\nabcde\nace\n\n\npanic: index 1 is out of bounds for an array of length 0 at line 18:9\n  in main\n"
+    },
+    {
+     "round": 3,
+     "stage": "runtime",
+     "passed": 0,
+     "total": 3,
+     "ms": 3449,
+     "code": "fn main() {\n  let s1 = input(\"\")\n  let s2 = input(\"\")\n  \n  let m = s1.len\n  let n = s2.len\n  \n  // Create a 2D DP array\n  var dp: int[][] = []\n  for _ in 0..(m + 1) {\n    dp.push(filled(0, n + 1))\n  }\n  \n  // Fill the DP table\n  for i in 1..(m + 1) {\n    for j in 1..(n + 1) {\n      if s1.charAt(i - 1) == s2.charAt(j - 1) {\n        dp[i][j] = dp[i - 1][j - 1] + 1\n      } else {\n        dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])\n      }\n    }\n  }\n  \n  print(dp[m][n])\n}\n",
+     "feedback": "exit 1 on input:\nabcde\nace\n\n\npanic: index 1 is out of bounds for an array of length 0 at line 18:9\n  in main\n"
+    }
+   ]
+  },
+  {
+   "task": "edit-distance",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": true,
+   "rounds": 4,
+   "final": "pass",
+   "tokens": {
+    "in": 101533,
+    "out": 1157
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 1161,
+     "code": "fn levenshtein(a: string, b: string): int {\n  let m = a.len\n  let n = b.len\n  var dp: int[][] = filled(filled(0, n + 1), m + 1)\n  \n  for i in 0..m + 1 {\n    dp[i][0] = i\n  }\n  \n  for j in 0..n + 1 {\n    dp[0][j] = j\n  }\n  \n  for i in 1..m + 1 {\n    for j in 1..n + 1 {\n      if a.charAt(i - 1) == b.charAt(j - 1) {\n        dp[i][j] = dp[i - 1][j - 1]\n      } else {\n        dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])\n      }\n    }\n  }\n  \n  dp[m][n]\n}\n\nfn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  print(levenshtein(line1, line2))\n}\n",
+     "feedback": "error: expected int, found int[]\n --> main.tin:4:28\n  |\n4 |   var dp: int[][] = filled(filled(0, n + 1), m + 1)\n  |                            ^^^^^^^^^^^^^^^^\n\nerror: min takes 2 argument(s), found 3\n  --> main.tin:19:24\n   |\n19 |         dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])\n   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n   = note: signature: min(a: T, b: T)\n\n2 errors\n"
+    },
+    {
+     "round": 1,
+     "stage": "runtime",
+     "passed": 0,
+     "total": 4,
+     "ms": 2223,
+     "code": "fn levenshtein(a: string, b: string): int {\n  let m = a.len\n  let n = b.len\n  var dp: int[][] = []\n  for _ in 0..m + 1 {\n    dp.push(filled(0, n + 1))\n  }\n  \n  for i in 0..m + 1 {\n    dp[i][0] = i\n  }\n  \n  for j in 0..n + 1 {\n    dp[0][j] = j\n  }\n  \n  for i in 1..m + 1 {\n    for j in 1..n + 1 {\n      if a.charAt(i - 1) == b.charAt(j - 1) {\n        dp[i][j] = dp[i - 1][j - 1]\n      } else {\n        let insert = dp[i][j - 1]\n        let delete = dp[i - 1][j]\n        let replace = dp[i - 1][j - 1]\n        dp[i][j] = 1 + min(min(insert, delete), replace)\n      }\n    }\n  }\n  \n  dp[m][n]\n}\n\nfn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  print(levenshtein(line1, line2))\n}\n",
+     "feedback": "exit 1 on input:\nkitten\nsitting\n\n\npanic: index 0 is out of bounds for an array of length 0 at line 10:5\n  in levenshtein\n  in main\n"
+    },
+    {
+     "round": 2,
+     "stage": "runtime",
+     "passed": 0,
+     "total": 4,
+     "ms": 3256,
+     "code": "fn levenshtein(a: string, b: string): int {\n  let m = a.len\n  let n = b.len\n  var dp: int[][] = []\n  for _ in 0..m + 1 {\n    dp.push(filled(0, n + 1))\n  }\n  \n  for i in 0..m + 1 {\n    dp[i][0] = i\n  }\n  \n  for j in 0..n + 1 {\n    dp[0][j] = j\n  }\n  \n  for i in 1..m + 1 {\n    for j in 1..n + 1 {\n      if a.charAt(i - 1) == b.charAt(j - 1) {\n        dp[i][j] = dp[i - 1][j - 1]\n      } else {\n        let insert = dp[i][j - 1]\n        let delete = dp[i - 1][j]\n        let replace = dp[i - 1][j - 1]\n        dp[i][j] = 1 + min(min(insert, delete), replace)\n      }\n    }\n  }\n  \n  dp[m][n]\n}\n\nfn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  print(levenshtein(line1, line2))\n}\n",
+     "feedback": "exit 1 on input:\nkitten\nsitting\n\n\npanic: index 0 is out of bounds for an array of length 0 at line 10:5\n  in levenshtein\n  in main\n"
+    },
+    {
+     "round": 3,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 2675,
+     "code": "fn levenshtein(a: string, b: string): int {\n  let m = a.len\n  let n = b.len\n  var dp: int[][] = []\n  for i in 0..m + 1 {\n    var row: int[] = []\n    for _ in 0..n + 1 {\n      row.push(0)\n    }\n    dp.push(row)\n  }\n  \n  for i in 0..m + 1 {\n    dp[i][0] = i\n  }\n  \n  for j in 0..n + 1 {\n    dp[0][j] = j\n  }\n  \n  for i in 1..m + 1 {\n    for j in 1..n + 1 {\n      if a.charAt(i - 1) == b.charAt(j - 1) {\n        dp[i][j] = dp[i - 1][j - 1]\n      } else {\n        let insert = dp[i][j - 1]\n        let delete = dp[i - 1][j]\n        let replace = dp[i - 1][j - 1]\n        dp[i][j] = 1 + min(min(insert, delete), replace)\n      }\n    }\n  }\n  \n  dp[m][n]\n}\n\nfn main() {\n  let line1 = readLine().or(\"\")\n  let line2 = readLine().or(\"\")\n  print(levenshtein(line1, line2))\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "grid-paths",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": true,
+   "passFb": true,
+   "rounds": 1,
+   "final": "pass",
+   "tokens": {
+    "in": 24791,
+    "out": 235
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "pass",
+     "passed": 4,
+     "total": 4,
+     "ms": 3445,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.trim().split(\" \")\n  let r = parseInt(parts[0]).or(1)\n  let c = parseInt(parts[1]).or(1)\n  \n  // Create a 2D array to store the number of paths to each cell\n  var dp: int[][] = filled(r, filled(c, 0))\n  \n  // Base case: there's one way to reach any cell in the first row\n  for j in 0..c {\n    dp[0][j] = 1\n  }\n  \n  // Base case: there's one way to reach any cell in the first column\n  for i in 0..r {\n    dp[i][0] = 1\n  }\n  \n  // Fill the dp table\n  for i in 1..r {\n    for j in 1..c {\n      dp[i][j] = dp[i-1][j] + dp[i][j-1]\n    }\n  }\n  \n  print(dp[r-1][c-1])\n}\n"
+    }
+   ]
+  },
+  {
+   "task": "bfs-grid",
+   "lang": "tin",
+   "model": "bedrock:qwen.qwen3-coder-30b-a3b-v1:0",
+   "pass1": false,
+   "passFb": false,
+   "rounds": 4,
+   "final": "compile",
+   "tokens": {
+    "in": 103212,
+    "out": 2310
+   },
+   "log": [
+    {
+     "round": 0,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 2549,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  \n  var grid: string[][] = []\n  for _ in 0..r {\n    let row = readLine().or(\"\")\n    var chars: string[] = []\n    for i in 0..c {\n      chars.push(row.charAt(i))\n    }\n    grid.push(chars)\n  }\n  \n  // BFS\n  type State = { row: int, col: int, steps: int }\n  var queue: State[] = [State { row: 0, col: 0, steps: 0 }]\n  var visited: Set<string> = newSet()\n  visited.add(\"0,0\")\n  \n  while queue.len > 0 {\n    let current = queue.pop()\n    if current.row == r - 1 && current.col == c - 1 {\n      print(current.steps)\n      return\n    }\n    \n    // Check up\n    if current.row > 0 {\n      let nr = current.row - 1\n      let nc = current.col\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push(State { row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check down\n    if current.row < r - 1 {\n      let nr = current.row + 1\n      let nc = current.col\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push(State { row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check left\n    if current.col > 0 {\n      let nr = current.row\n      let nc = current.col - 1\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push(State { row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check right\n    if current.col < c - 1 {\n      let nr = current.row\n      let nc = current.col + 1\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push(State { row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n  }\n  \n  print(-1)\n}\n",
+     "feedback": "error: unexpected 'type'\n  --> main.tin:18:3\n   |\n18 |   type State = { row: int, col: int, steps: int }\n   |   ^^^^\n"
+    },
+    {
+     "round": 1,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 2413,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  \n  var grid: string[][] = []\n  for _ in 0..r {\n    let row = readLine().or(\"\")\n    var chars: string[] = []\n    for i in 0..c {\n      chars.push(row.charAt(i))\n    }\n    grid.push(chars)\n  }\n  \n  // BFS\n  var queue: { row: int, col: int, steps: int }[] = [{ row: 0, col: 0, steps: 0 }]\n  var visited: Set<string> = newSet()\n  visited.add(\"0,0\")\n  \n  while queue.len > 0 {\n    let current = queue.pop()\n    if current.row == r - 1 && current.col == c - 1 {\n      print(current.steps)\n      return\n    }\n    \n    // Check up\n    if current.row > 0 {\n      let nr = current.row - 1\n      let nc = current.col\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push({ row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check down\n    if current.row < r - 1 {\n      let nr = current.row + 1\n      let nc = current.col\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push({ row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check left\n    if current.col > 0 {\n      let nr = current.row\n      let nc = current.col - 1\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push({ row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check right\n    if current.col < c - 1 {\n      let nr = current.row\n      let nc = current.col + 1\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push({ row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n  }\n  \n  print(-1)\n}\n",
+     "feedback": "error: expected a type, found '{'\n  --> main.tin:18:14\n   |\n18 |   var queue: { row: int, col: int, steps: int }[] = [{ row: 0, col: 0, steps: 0 }]\n   |              ^\n"
+    },
+    {
+     "round": 2,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 6025,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  \n  var grid: string[][] = []\n  for _ in 0..r {\n    let row = readLine().or(\"\")\n    var chars: string[] = []\n    for i in 0..c {\n      chars.push(row.charAt(i))\n    }\n    grid.push(chars)\n  }\n  \n  // BFS\n  type Cell = { row: int, col: int, steps: int }\n  var queue: Cell[] = [Cell { row: 0, col: 0, steps: 0 }]\n  var visited: Set<string> = newSet()\n  visited.add(\"0,0\")\n  \n  while queue.len > 0 {\n    let current = queue.pop()\n    if current.row == r - 1 && current.col == c - 1 {\n      print(current.steps)\n      return\n    }\n    \n    // Check up\n    if current.row > 0 {\n      let nr = current.row - 1\n      let nc = current.col\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push(Cell { row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check down\n    if current.row < r - 1 {\n      let nr = current.row + 1\n      let nc = current.col\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push(Cell { row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check left\n    if current.col > 0 {\n      let nr = current.row\n      let nc = current.col - 1\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push(Cell { row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check right\n    if current.col < c - 1 {\n      let nr = current.row\n      let nc = current.col + 1\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push(Cell { row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n  }\n  \n  print(-1)\n}\n",
+     "feedback": "error: unexpected 'type'\n  --> main.tin:18:3\n   |\n18 |   type Cell = { row: int, col: int, steps: int }\n   |   ^^^^\n"
+    },
+    {
+     "round": 3,
+     "stage": "compile",
+     "passed": 0,
+     "total": 4,
+     "ms": 2605,
+     "code": "fn main() {\n  let line = readLine().or(\"\")\n  let parts = line.split(\" \")\n  let r = parseInt(parts[0]).or(0)\n  let c = parseInt(parts[1]).or(0)\n  \n  var grid: string[][] = []\n  for _ in 0..r {\n    let row = readLine().or(\"\")\n    var chars: string[] = []\n    for i in 0..c {\n      chars.push(row.charAt(i))\n    }\n    grid.push(chars)\n  }\n  \n  // BFS\n  var queue: { row: int, col: int, steps: int }[] = [{ row: 0, col: 0, steps: 0 }]\n  var visited: Set<string> = newSet()\n  visited.add(\"0,0\")\n  \n  while queue.len > 0 {\n    let current = queue.pop()\n    if current.row == r - 1 && current.col == c - 1 {\n      print(current.steps)\n      return\n    }\n    \n    // Check up\n    if current.row > 0 {\n      let nr = current.row - 1\n      let nc = current.col\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push({ row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check down\n    if current.row < r - 1 {\n      let nr = current.row + 1\n      let nc = current.col\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push({ row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check left\n    if current.col > 0 {\n      let nr = current.row\n      let nc = current.col - 1\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push({ row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n    \n    // Check right\n    if current.col < c - 1 {\n      let nr = current.row\n      let nc = current.col + 1\n      let key = \"{nr},{nc}\"\n      if !visited.has(key) && grid[nr][nc] != \"#\" {\n        visited.add(key)\n        queue.push({ row: nr, col: nc, steps: current.steps + 1 })\n      }\n    }\n  }\n  \n  print(-1)\n}\n",
+     "feedback": "error: expected a type, found '{'\n  --> main.tin:18:14\n   |\n18 |   var queue: { row: int, col: int, steps: int }[] = [{ row: 0, col: 0, steps: 0 }]\n   |              ^\n"
+    }
+   ]
+  }
+ ]
+}

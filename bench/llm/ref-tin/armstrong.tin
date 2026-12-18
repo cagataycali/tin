@@ -1,0 +1,23 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let s = line.trim()
+  let cs = s.chars()
+  let k = cs.len
+  var total: i64 = i64(0)
+  for c in cs {
+    let d = i64(int(c) - int('0'))
+    var p: i64 = i64(1)
+    for i in 0..k {
+      p = p * d
+    }
+    total = total + p
+  }
+  if k > 0 && str(total) == s {
+    print("yes")
+  } else {
+    print("no")
+  }
+}

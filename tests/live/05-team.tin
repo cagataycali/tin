@@ -1,0 +1,38 @@
+// Live case 5: agent → agent delegation. Only the Researcher can reach the data, so the
+// Lead's answer can contain the made-up number only if the delegation really happened.
+
+/// The population of a city, from our private census (in people).
+tool fn census(city: string): int => if city.lower().contains("tinville") { 4242 } else { 0 }
+
+/// Looks up facts in the private census. Ask it one question in plain words.
+agent Researcher {
+  system: "You answer with the census tool and reply with the number only."
+  tools: [census]
+  on toolCall(name, input) => print("call Researcher {name} {input}")
+}
+
+agent Lead {
+  system: "You answer questions. You have no data yourself: ask the Researcher. Reply in one sentence."
+  tools: [Researcher]
+  on toolCall(name, input) => print("call Lead {name} {input}")
+}
+
+type Report = {
+  city: string
+  people: int
+}
+
+fn check(name: string, ok: bool, detail: string) {
+  if ok { print("ok {name}") } else { print("not ok {name}: {detail}") }
+}
+
+fn main() {
+  match Lead.try("How many people live in Tinville?") {
+    Ok(s) => check("team.delegates", s.contains("4242") || s.contains("4,242"), s)
+    Err(e) => check("team.delegates", false, "{e}")
+  }
+  check("team.sub-turns", Researcher.turns() >= 2, "Researcher turns={Researcher.turns()}")
+  // a typed reply that needs the sub-agent's answer
+  let r: Report = Lead("Report the population of Tinville.")
+  check("team.typed", r.people == 4242, "{r.people}")
+}

@@ -1,0 +1,22 @@
+fn main() {
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let nums = line.words().map(w => i64(parseInt(w).or(0)))
+  let n = nums.len
+  var out: i64[] = []
+  var acc = i64(1)
+  for x in nums {
+    out.push(acc)
+    acc = acc * x
+  }
+  var suf = i64(1)
+  var i = n - 1
+  while i >= 0 {
+    out[i] = out[i] * suf
+    suf = suf * nums[i]
+    i -= 1
+  }
+  print(out.map(v => str(v)).join(" "))
+}

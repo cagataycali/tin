@@ -1,0 +1,426 @@
+// The typed IR, in Tin: a port of src/ir.ts. Types are interned (a type is an int, its index in
+// Ir.types, and two types are the same exactly when their ids are equal, as `same` compares
+// typeStr in TS). IR nodes live in one arena (Ir.nodes) and refer to their children by index, so
+// building a node never copies a tree; functions are indexes into Ir.funcs.
+//
+// irDump writes the text tests/selfhost-ir.ts writes for the TS checker's Program.
+
+import "./ast.tin"
+import "./text.tin"
+
+type Field = { name: string, ty: int, off: int, doc: Option<string> }
+
+type Variant = { name: string, tag: int, positional: bool, fields: Field[], size: int }
+
+/// A bounded generic's type parameter while its body is checked against its bounds.
+type Opaque = { fnName: string, bounds: string[] }
+
+type Ty =
+  /// int i64 float bool char string void never agent duration frequency angle
+  | TyPrim(string)
+  | TyArray(int)
+  | TyFn { params: int[], ret: int }
+  | TyTask(int)
+/// decl: index into the checker's type declarations
+  | TyStruct { name: string, decl: int, args: int[], fields: Field[], size: int, opaque: Option<Opaque> }
+  | TyEnum { name: string, decl: int, args: int[], variants: Variant[] }
+
+fn tInt(): int => 0
+fn tI64(): int => 1
+fn tFloat(): int => 2
+fn tBool(): int => 3
+fn tChar(): int => 4
+fn tStr(): int => 5
+fn tVoid(): int => 6
+fn tNever(): int => 7
+fn tAgent(): int => 8
+fn tDuration(): int => 9
+fn tFrequency(): int => 10
+fn tAngle(): int => 11
+
+/// One function. ret is -1 while a recursive function's inferred return type is unknown.
+type Func = {
+  name: string,
+  params: int[],
+  ret: int,
+  /// all locals, parameters first
+  locals: int[],
+  /// -1: no body (yet)
+  body: int,
+  exportName: Option<string>,
+  label: Option<string>,
+  span: Option<Span>,
+  tool: bool,
+  guarded: bool,
+  route: bool,
+  user: bool,
+}
+
+/// Width of a load or store: i32 i64 f64 u8.
+type IR =
+  /// big: an i64 constant in decimal ("" for an i32 one)
+  | IInt { v: int, big: string, t: int }
+  | IFloat { v: float, t: int }
+  | ILocal { id: int, t: int }
+  | ISet { id: int, v: int, t: int }
+  | IBin { op: string, l: int, r: int, t: int }
+  | IUn { op: string, e: int, t: int }
+  | ICall { fnId: int, args: int[], t: int, approved: bool }
+  | ICalli { callee: int, args: int[], params: int[], t: int }
+  | IHost { name: string, args: int[], t: int }
+/// b: -1 when there is no else
+  | IIf { c: int, a: int, b: int, t: int }
+  | ISeq { items: int[], t: int }
+/// cond and step: -1 when absent
+  | ILoop { cond: int, body: int, step: int, t: int }
+  | IBreak(int)
+  | IContinue(int)
+/// the resumable lowering's frame exit (compiler/resumable.tin): an IExit anywhere in body leaves the block at once
+  | IExitBlock { body: int, t: int }
+  | IExit(int)
+  | IReturn { v: int, t: int }
+  | ILoad { p: int, off: int, w: string, t: int }
+  | IStore { p: int, off: int, v: int, w: string, t: int }
+  | IData { id: int, t: int }
+  | IFnref { fnId: int, t: int }
+  | IDrop { e: int, t: int }
+  | IAlloc { size: int, t: int }
+  | ICopy { d: int, s: int, n: int, t: int }
+  | IFree { p: int, t: int }
+  | IUnreachable(int)
+/// the address of the first heap block: below it is static data, never freed
+  | IHeapBase(int)
+/// TS 'catch': run call; 0, or the message of a Tin panic thrown inside it. cell: the catch count, save: a local
+  | ICatch { call: int, cell: int, save: int, t: int }
+/// TS 'throw': a Tin panic as a wasm exception (tag 0)
+  | IThrow { v: int, t: int }
+
+type Blob = { bytes: int[], relocs: Reloc[] }
+
+type Reloc = { off: int, fnId: int }
+
+/// The IR arena, the interned types and the functions.
+type Ir = {
+  nodes: IR[],
+  types: Ty[],
+  names: string[],
+  byName: Map<string, int>,
+  funcs: Func[],
+  data: Blob[],
+}
+
+fn newIr(): Ir {
+  var ir = Ir { nodes: [], types: [], names: [], byName: newMap(), funcs: [], data: [] }
+  for p in ["int", "i64", "float", "bool", "char", "string", "void", "never", "agent", "duration", "frequency", "angle"] {
+    let name = if p == "agent" { "Agent" } else if p == "duration" { "Duration" } else if p == "frequency" { "Frequency" } else if p == "angle" { "Angle" } else { p }
+    intern(&ir, name, TyPrim(p))
+  }
+  ir
+}
+
+/// The id of the type named `name` (its typeStr), adding `t` under it when it is new.
+fn intern(ir: inout Ir, name: string, t: Ty): int {
+  match ir.byName.get(name) {
+    Some(id) => return id
+    None => {}
+  }
+  let id = ir.types.len
+  ir.types.push(t)
+  ir.names.push(name)
+  ir.byName.set(name, id)
+  id
+}
+
+fn typeStr(ir: Ir, t: int): string => if t < 0 { "?" } else { ir.names[t] }
+
+fn arrayOf(ir: inout Ir, elem: int): int {
+  let e = ir.names[elem]
+  let shown = match ir.types[elem] {
+    TyFn { params, ret } => "({e})"
+    _ => e
+  }
+  intern(&ir, shown + "[]", TyArray(elem))
+}
+
+fn fnType(ir: inout Ir, params: int[], ret: int): int {
+  var ps: string[] = []
+  for p in params { ps.push(ir.names[p]) }
+  intern(&ir, "(" + join(ps, ", ") + ") => " + ir.names[ret], TyFn { params, ret })
+}
+
+fn taskOf(ir: inout Ir, inner: int): int => intern(&ir, "Task<" + ir.names[inner] + ">", TyTask(inner))
+
+/// Sharing (src/checker.ts SHARE): strings and enum values never change in place, so a copy is one more holder of the
+/// same block instead of a deep copy. The count of extra holders is the second word of the block's header; __free takes
+/// one away and frees at none (compiler/codegen.tin). Same programs, same output. TIN_SHARE=0 compiles with deep copies.
+fn shareOn(): bool => env("TIN_SHARE") != "0"
+
+/// The primitive kind of a type ("int", "string", ...), or "array" "fn" "task" "struct" "enum".
+fn kindOf(ir: Ir, t: int): string => match ir.types[t] {
+  TyPrim(k) => k
+  TyArray(_) => "array"
+  TyFn { params } => "fn"
+  TyTask(_) => "task"
+  TyStruct { name } => "struct"
+  TyEnum { name } => "enum"
+}
+
+fn isF64(ir: Ir, t: int): bool => t == tFloat() || t == tDuration() || t == tFrequency() || t == tAngle()
+
+/// Bytes a value of this type occupies inside a struct, array, or closure.
+fn sizeOf(ir: Ir, t: int): int => if isF64(ir, t) || t == tI64() { 8 } else { 4 }
+
+fn widthOf(ir: Ir, t: int): string => if isF64(ir, t) { "f64" } else if t == tI64() { "i64" } else { "i32" }
+
+// ── nodes ─────────────────────────────────────────────────────────────
+
+fn node(ir: inout Ir, n: IR): int {
+  ir.nodes.push(n)
+  ir.nodes.len - 1
+}
+
+fn irT(ir: Ir, id: int): int => match ir.nodes[id] {
+  IInt { t } => t
+  IFloat { t } => t
+  ILocal { t } => t
+  ISet { t } => t
+  IBin { t } => t
+  IUn { t } => t
+  ICall { t } => t
+  ICalli { t } => t
+  IHost { t } => t
+  IIf { t } => t
+  ISeq { t } => t
+  ILoop { t } => t
+  IBreak(t) => t
+  IContinue(t) => t
+  IExitBlock { t } => t
+  IExit(t) => t
+  IReturn { t } => t
+  ILoad { t } => t
+  IStore { t } => t
+  IData { t } => t
+  IFnref { t } => t
+  IDrop { t } => t
+  IAlloc { t } => t
+  ICopy { t } => t
+  IFree { t } => t
+  IUnreachable(t) => t
+  IHeapBase(t) => t
+  ICatch { t } => t
+  IThrow { t } => t
+}
+
+/// The same node with another type (TS: `{ ...ir, t }`).
+fn retyped(n: IR, t: int): IR => match n {
+  IInt { v, big } => IInt { v, big, t }
+  IFloat { v } => IFloat { v, t }
+  ILocal { id } => ILocal { id, t }
+  ISet { id, v } => ISet { id, v, t }
+  IBin { op, l, r } => IBin { op, l, r, t }
+  IUn { op, e } => IUn { op, e, t }
+  ICall { fnId, args, approved } => ICall { fnId, args, t, approved }
+  ICalli { callee, args, params } => ICalli { callee, args, params, t }
+  IHost { name, args } => IHost { name, args, t }
+  IIf { c, a, b } => IIf { c, a, b, t }
+  ISeq { items } => ISeq { items, t }
+  ILoop { cond, body, step } => ILoop { cond, body, step, t }
+  IBreak(_) => IBreak(t)
+  IContinue(_) => IContinue(t)
+  IExitBlock { body } => IExitBlock { body, t }
+  IExit(_) => IExit(t)
+  IReturn { v } => IReturn { v, t }
+  ILoad { p, off, w } => ILoad { p, off, w, t }
+  IStore { p, off, v, w } => IStore { p, off, v, w, t }
+  IData { id } => IData { id, t }
+  IFnref { fnId } => IFnref { fnId, t }
+  IDrop { e } => IDrop { e, t }
+  IAlloc { size } => IAlloc { size, t }
+  ICopy { d, s, n } => ICopy { d, s, n, t }
+  IFree { p } => IFree { p, t }
+  IUnreachable(_) => IUnreachable(t)
+  IHeapBase(_) => IHeapBase(t)
+  ICatch { call, cell, save } => ICatch { call, cell, save, t }
+  IThrow { v } => IThrow { v, t }
+}
+
+fn irAs(ir: inout Ir, id: int, t: int): int => node(&ir, retyped(ir.nodes[id], t))
+
+fn iInt(ir: inout Ir, v: int): int => node(&ir, IInt { v, big: "", t: tInt() })
+fn iIntT(ir: inout Ir, v: int, t: int): int => node(&ir, IInt { v, big: "", t })
+fn iLocal(ir: inout Ir, id: int, t: int): int => node(&ir, ILocal { id, t })
+fn iSet(ir: inout Ir, id: int, v: int): int => node(&ir, ISet { id, v, t: tVoid() })
+fn iSeq(ir: inout Ir, items: int[], t: int): int => node(&ir, ISeq { items, t })
+fn iBin(ir: inout Ir, op: string, l: int, r: int, t: int): int => node(&ir, IBin { op, l, r, t })
+fn iUn(ir: inout Ir, op: string, e: int, t: int): int => node(&ir, IUn { op, e, t })
+fn iCall(ir: inout Ir, fnId: int, args: int[]): int => node(&ir, ICall { fnId, args, t: ir.funcs[fnId].ret, approved: false })
+fn iIf(ir: inout Ir, c: int, a: int, b: int, t: int): int => node(&ir, IIf { c, a, b, t })
+fn iLoad(ir: inout Ir, p: int, off: int, t: int): int => node(&ir, ILoad { p, off, w: widthOf(ir, t), t })
+fn iStore(ir: inout Ir, p: int, off: int, v: int): int => node(&ir, IStore { p, off, v, w: widthOf(ir, irT(ir, v)), t: tVoid() })
+fn iUnreachable(ir: inout Ir): int => node(&ir, IUnreachable(tNever()))
+
+/// A value whose result is not used: void and never stay as they are.
+fn discard(ir: inout Ir, id: int): int {
+  let t = irT(ir, id)
+  if t == tVoid() || t == tNever() { return id }
+  node(&ir, IDrop { e: id, t: tVoid() })
+}
+
+// ── walking the tree (src/opt.ts children/remap, src/caps.ts children) ──
+
+/// The IR children of a node, in TS's key order.
+fn kids(n: IR): int[] => match n {
+  ISet { v } => [v]
+  IBin { l, r } => [l, r]
+  IUn { e } => [e]
+  ICall { args } => args
+  ICalli { callee, args } => {
+    var out = [callee]
+    for a in args { out.push(a) }
+    out
+  }
+  IHost { args } => args
+  IIf { c, a, b } => if b >= 0 { [c, a, b] } else { [c, a] }
+  ISeq { items } => items
+  ILoop { cond, body, step } => {
+    var out: int[] = []
+    if cond >= 0 { out.push(cond) }
+    out.push(body)
+    if step >= 0 { out.push(step) }
+    out
+  }
+  IReturn { v } => if v >= 0 { [v] } else { [] }
+  ILoad { p } => [p]
+  IStore { p, v } => [p, v]
+  IDrop { e } => [e]
+  IAlloc { size } => [size]
+  ICopy { d, s, n: k } => [d, s, k]
+  IFree { p } => [p]
+  ICatch { call, cell } => [call, cell]
+  IThrow { v } => [v]
+  IExitBlock { body } => [body]
+  _ => []
+}
+
+/// The node with its children replaced (in the order kids gives them) and local ids mapped.
+fn rebuilt(n: IR, ks: int[], idMap: int[]): IR => match n {
+  ILocal { id, t } => ILocal { id: if idMap.len > 0 { idMap[id] } else { id }, t }
+  ISet { id, t } => ISet { id: if idMap.len > 0 { idMap[id] } else { id }, v: ks[0], t }
+  IBin { op, t } => IBin { op, l: ks[0], r: ks[1], t }
+  IUn { op, t } => IUn { op, e: ks[0], t }
+  ICall { fnId, t, approved } => ICall { fnId, args: ks, t, approved }
+  ICalli { params, t } => ICalli { callee: ks[0], args: ks.slice(1, ks.len), params, t }
+  IHost { name, t } => IHost { name, args: ks, t }
+  IIf { b, t } => IIf { c: ks[0], a: ks[1], b: if b >= 0 { ks[2] } else { -1 }, t }
+  ISeq { t } => ISeq { items: ks, t }
+  ILoop { cond, step, t } => {
+    var k = 0
+    var c = -1
+    if cond >= 0 {
+      c = ks[0]
+      k = 1
+    }
+    let body = ks[k]
+    ILoop { cond: c, body, step: if step >= 0 { ks[k + 1] } else { -1 }, t }
+  }
+  IReturn { v, t } => IReturn { v: if v >= 0 { ks[0] } else { -1 }, t }
+  ILoad { off, w, t } => ILoad { p: ks[0], off, w, t }
+  IStore { off, w, t } => IStore { p: ks[0], off, v: ks[1], w, t }
+  IDrop { t } => IDrop { e: ks[0], t }
+  IAlloc { t } => IAlloc { size: ks[0], t }
+  ICopy { t } => ICopy { d: ks[0], s: ks[1], n: ks[2], t }
+  IFree { t } => IFree { p: ks[0], t }
+  ICatch { save, t } => ICatch { call: ks[0], cell: ks[1], save: if idMap.len > 0 { idMap[save] } else { save }, t }
+  IThrow { t } => IThrow { v: ks[0], t }
+  IExitBlock { t } => IExitBlock { body: ks[0], t }
+  _ => n
+}
+
+// ── the text form (tests/selfhost-ir.ts) ───────────────────────────────
+
+fn dumpMany(ir: Ir, xs: int[]): string {
+  var out = ""
+  for x in xs { out += " " + dumpNode(ir, x) }
+  out
+}
+
+fn dumpNode(ir: Ir, id: int): string {
+  if id < 0 { return "_" }
+  match ir.nodes[id] {
+    IInt { v, big, t } => if big != "" { "(int {big} {typeStr(ir, t)})" } else { "(int {v} {typeStr(ir, t)})" }
+    IFloat { v, t } => "(float {v} {typeStr(ir, t)})"
+    ILocal { id, t } => "(local {id} {typeStr(ir, t)})"
+    ISet { id, v } => "(set {id} {dumpNode(ir, v)})"
+    IBin { op, l, r, t } => "({op} {dumpNode(ir, l)} {dumpNode(ir, r)} {typeStr(ir, t)})"
+    IUn { op, e, t } => "({op} {dumpNode(ir, e)} {typeStr(ir, t)})"
+    ICall { fnId, args, t, approved } => "(call {fnId}" + (if approved { " approved" } else { "" }) + dumpMany(ir, args) + " {typeStr(ir, t)})"
+    ICalli { callee, args, params, t } => {
+      var ps: string[] = []
+      for p in params { ps.push(typeStr(ir, p)) }
+      "(calli {dumpNode(ir, callee)} [" + join(ps, ", ") + "]" + dumpMany(ir, args) + " {typeStr(ir, t)})"
+    }
+    IHost { name, args, t } => "(host {name}" + dumpMany(ir, args) + " {typeStr(ir, t)})"
+    IIf { c, a, b, t } => "(if {dumpNode(ir, c)} {dumpNode(ir, a)} {dumpNode(ir, b)} {typeStr(ir, t)})"
+    ISeq { items, t } => "(seq" + dumpMany(ir, items) + " {typeStr(ir, t)})"
+    ILoop { cond, body, step } => "(loop {dumpNode(ir, cond)} {dumpNode(ir, body)} {dumpNode(ir, step)})"
+    IBreak(t) => "(break {typeStr(ir, t)})"
+    IContinue(t) => "(continue {typeStr(ir, t)})"
+    IExitBlock { body } => "(exitblock {dumpNode(ir, body)})"
+    IExit(_) => "(exit)"
+    IUnreachable(t) => "(unreachable {typeStr(ir, t)})"
+    IReturn { v, t } => "(return {dumpNode(ir, v)} {typeStr(ir, t)})"
+    ILoad { p, off, w, t } => "(load {w} {off} {dumpNode(ir, p)} {typeStr(ir, t)})"
+    IStore { p, off, v, w } => "(store {w} {off} {dumpNode(ir, p)} {dumpNode(ir, v)})"
+    IData { id, t } => "(data {id} {typeStr(ir, t)})"
+    IFnref { fnId, t } => "(fnref {fnId} {typeStr(ir, t)})"
+    IDrop { e } => "(drop {dumpNode(ir, e)})"
+    IAlloc { size, t } => "(alloc {dumpNode(ir, size)} {typeStr(ir, t)})"
+    ICopy { d, s, n } => "(copy {dumpNode(ir, d)} {dumpNode(ir, s)} {dumpNode(ir, n)})"
+    IFree { p } => "(free {dumpNode(ir, p)})"
+    IHeapBase(_) => "(heapbase)"
+    ICatch { call, cell, save } => "(catch {dumpNode(ir, call)} {dumpNode(ir, cell)} {save})"
+    IThrow { v } => "(throw {dumpNode(ir, v)})"
+  }
+}
+
+fn hex2(b: int): string {
+  let digits = "0123456789abcdef"
+  digits.slice(b / 16, b / 16 + 1) + digits.slice(b % 16, b % 16 + 1)
+}
+
+/// Everything but the M (metadata) line, which the checker writes.
+fn dumpFuncsData(ir: Ir, hosts: string[]): string {
+  var out: string[] = []
+  var i = 0
+  while i < ir.funcs.len {
+    let f = ir.funcs[i]
+    var flags: string[] = []
+    match f.exportName {
+      Some(x) => flags.push("export=" + jsonStr(x))
+      None => {}
+    }
+    if f.tool { flags.push("tool") }
+    if f.guarded { flags.push("guarded") }
+    if f.route { flags.push("route") }
+    if f.user { flags.push("user") }
+    var ps: string[] = []
+    for p in f.params { ps.push(typeStr(ir, p)) }
+    var ls: string[] = []
+    for l in f.locals { ls.push(typeStr(ir, l)) }
+    let fl = if flags.len > 0 { " " + join(flags, " ") } else { "" }
+    out.push("F {i} " + jsonStr(f.name) + " (" + join(ps, ", ") + ") " + typeStr(ir, f.ret) + fl)
+    out.push("  L " + join(ls, ", "))
+    out.push("  " + dumpNode(ir, f.body))
+    i += 1
+  }
+  i = 0
+  while i < ir.data.len {
+    var line = "D {i} "
+    for b in ir.data[i].bytes { line += hex2(b) }
+    for r in ir.data[i].relocs { line += " @{r.off}={r.fnId}" }
+    out.push(line)
+    i += 1
+  }
+  out.push("H " + join(hosts, " "))
+  join(out, "\n")
+}

@@ -1,0 +1,31 @@
+---
+import LearnPage from '../../components/LearnPage.astro'
+import Learn from '../../components/Learn.astro'
+import TheYes from '../../components/diagrams/TheYes.astro'
+import AgentLoop from '../../components/diagrams/AgentLoop.astro'
+---
+<LearnPage slug="tools">
+
+<AgentLoop />
+
+<p>A <code>tool fn</code> is a function the model may call.</p>
+<Learn file="37-todo/tool" />
+
+<h2 id="guarded">Say yes first</h2>
+<TheYes />
+<Learn file="37-todo/guarded" />
+<pre tabindex="0"><code>{`allow remove({"job":"test"})? [y/N]`}</code></pre>
+<p>In a terminal, <code>y</code> runs it; <code>n</code> or <kbd>Enter</kbd> refuses.</p>
+<Learn file="37-todo/yes" />
+
+<h2 id="skip">No skipping</h2>
+<Learn file="37-todo/direct.fails" />
+
+<h2 id="approve">Ask yourself</h2>
+<Learn file="37-todo/approve" />
+
+<h2 id="caps">Who can reach it</h2>
+<Learn file="37-todo/reach.caps" />
+<p><a href="../../ref/agents/#taint">What a reply may reach</a></p>
+
+</LearnPage>

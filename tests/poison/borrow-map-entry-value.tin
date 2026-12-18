@@ -1,0 +1,41 @@
+// a change to a map entry whose value or argument changes the map: what is put back is the entry as it is then
+type T = { name: string, kids: string[], n: int }
+type B = { m: Map<string, T> }
+fn grow(m: inout Map<string, T>): string { for i in 0..40 { m.set("k{i}", T { name: "v{i}", kids: [], n: i }) }
+  m["a"] = T { name: "changed{1}", kids: ["x{2}"], n: 7 }
+  "+g{3}" }
+fn num(m: inout Map<string, T>): int { let _s = grow(&m)
+  100 }
+fn grow2(b: inout B): string { grow(&b.m) }
+fn start(): Map<string, T> { var m: Map<string, T> = newMap()
+  m["a"] = T { name: "a{4}", kids: ["c{5}"], n: 1 }
+  m }
+fn key(): string { print("key")
+  "a" }
+fn both(t: inout T, s: string) { t.kids.push(s) }
+fn main() {
+  var b = B { m: start() }
+  b.m["a"].name = grow2(&b)
+  print(b.m["a"])
+  var m = start()
+  m[key()].name = grow(&m)
+  print(m["a"])
+  m = start()
+  m["a"].kids.push(grow(&m))
+  print(m["a"])
+  m = start()
+  m["a"].n += num(&m)
+  print(m["a"])
+  m = start()
+  m["a"].kids[0] += grow(&m)
+  print(m["a"])
+  m = start()
+  both(&m["a"], grow(&m))
+  print(m["a"])
+  var g: Map<string, i64[]> = newMap()
+  g["x"] = [1]
+  g["x"].push({ g["y"] = [2]
+    5000000000 })
+  var j = ["j{1}", "k"]
+  print("{g} {j}")
+}

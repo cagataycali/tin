@@ -1,0 +1,11 @@
+---
+// A labelled token: the value that travels (a call, a reply, a result). Invisible in the still drawing; its class from
+// motion.ts travel() moves it and shows it.
+interface Props { text: string; move: string; tone?: 'ok' | 'warm'; /** a place of its own, for a token that only appears (motion.ts show()) */ at?: [x: number, y: number] }
+const { text, move, tone, at } = Astro.props
+const w = Math.max(44, Math.ceil(text.length * 7.9) + 20)
+---
+<g class:list={['tok', tone, move]} transform={at && `translate(${at[0]} ${at[1]})`}>
+  <rect x={-w / 2} y="-13" width={w} height="26" rx="13" />
+  <text y="4.5">{text}</text>
+</g>

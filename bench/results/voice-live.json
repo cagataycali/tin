@@ -1,0 +1,39 @@
+{
+ "when": "2026-11-16T16:25Z",
+ "what": "a voice agent (openai-realtime:gpt-realtime-2.1-mini, weather tool) deployed to <name>.tin.ad; bench/voice/ws-client.mjs streams tests/fixtures/audio/weather-paris.wav (2.16 s, 16 kHz PCM16, real-time 100 ms chunks) to wss://<name>.tin.ad/agents/Concierge/ws from a MacBook",
+ "smoke_bidi": "npm run smoke:bidi -- openai-realtime with TIN_SMOKE_OPENAI_REALTIME=openai-realtime:gpt-realtime-2.1-mini: call pass (11.4 s, 2.4 s audio, tool weather {city: Paris}, said: It's 18 degrees and sunny in Paris right now.), barge-in pass (7.8 s)",
+ "runs": [
+  {
+   "openMs": 762,
+   "replyAfterSpeechEndMs": 1163,
+   "replyAudioS": 5.8,
+   "transcript": "user: What is the weather in Paris right now?\nassistant: Sure, let me check the current conditions in Paris.\nassistant: It’s 18 degrees and sunny in Paris right now."
+  },
+  {
+   "openMs": 470,
+   "helloMs": 473,
+   "speechS": 2.16,
+   "speechEndMs": 2757,
+   "firstAudioMs": 4048,
+   "replyAfterSpeechEndMs": 1291,
+   "replyAudioS": 3,
+   "outRate": 24000,
+   "clears": 0,
+   "transcript": "user: What is the weather in Paris right now?\nassistant: Paris is 18 degrees and sunny right now.",
+   "totalMs": 8796
+  },
+  {
+   "openMs": 670,
+   "helloMs": 678,
+   "speechS": 2.16,
+   "speechEndMs": 2958,
+   "firstAudioMs": 3917,
+   "replyAfterSpeechEndMs": 959,
+   "replyAudioS": 6.05,
+   "outRate": 24000,
+   "clears": 0,
+   "transcript": "user: What is the weather in Paris right now?\nassistant: Okay, let me check the current weather in Paris for you.\nassistant: It's 18 degrees and sunny in Paris right now.",
+   "totalMs": 9577
+  }
+ ]
+}

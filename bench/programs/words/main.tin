@@ -1,0 +1,38 @@
+// Strings: build a text, split it, count words in a map, write JSON by hand.
+
+/// Park-Miller "minimal standard" random numbers (Schrage's method: never overflows 32 bits).
+fn nextRand(s: int): int {
+  let t = 16807 * (s % 127773) - 2836 * (s / 127773)
+  if t <= 0 { t + 2147483647 } else { t }
+}
+
+fn main() {
+  let syl = ["ka", "to", "ri", "ne", "su", "lo", "mi", "pa"]
+  var seed = 42
+  var parts: string[] = []
+  for i in 0..1000000 {
+    seed = nextRand(seed)
+    let r = seed % 512
+    parts.push(syl[r % 8] + syl[r / 8 % 8] + syl[r / 64])
+  }
+  let text = join(parts, " ")
+
+  var counts: Map<string, int> = newMap()
+  for w in text.split(" ") {
+    counts.set(w, counts.get(w).or(0) + 1)
+  }
+
+  var fields: string[] = []
+  var best = ""
+  var bestN = 0
+  for k in sort(counts.keys()) {
+    let n = counts.get(k).or(0)
+    fields.push("\"{k}\":{n}")
+    if n > bestN {
+      best = k
+      bestN = n
+    }
+  }
+  let json = "\{" + join(fields, ",") + "\}"
+  print("{text.len} chars, {counts.len} distinct words, json {json.len} chars, top {best} x{bestN}")
+}

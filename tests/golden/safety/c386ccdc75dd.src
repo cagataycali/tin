@@ -1,0 +1,11 @@
+import js "./m.mjs"
+extern fn run(cmd: string): string
+type Plan = { cmd: string, why: string }
+type Action = | List | Status
+agent Planner { model: "x", system: "plan" }
+fn main() {
+  match Planner.try("x") {
+    Ok(r) => print(run(r)),
+    Err(e) => print(e),
+  }
+}

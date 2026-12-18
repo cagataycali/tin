@@ -1,0 +1,7 @@
+error: '*' needs both sides to have the same type, found int and float
+ --> task-2.tin:4:18
+  |
+4 |   print("Total: {apples * pricePerApple}")
+  |                  ^^^^^^^^^^^^^^^^^^^^^^
+  = note: Tin never converts numbers silently: use float(x) or int(x)
+  = fix: wrap it in float(...)

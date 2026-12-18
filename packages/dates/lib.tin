@@ -1,0 +1,144 @@
+// Dates for people, on top of std/time: "3 minutes ago", month and weekday names, ISO week numbers, business days,
+// and a few more input formats. Pure: pass the current time in (time.current()), so it is testable.
+import "std/time"
+
+fn months(): string[] => ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+fn days(): string[] => ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+/// "November" for 11.
+fn monthName(m: int): string => months()[m - 1]
+
+/// "Friday" for a date that is a Friday.
+fn weekdayName(d: time.Date): string => days()[d.weekday() - 1]
+
+/// "Fri 20 Nov 2026".
+fn short(d: time.Date): string => "{weekdayName(d).slice(0, 3)} {d.day} {monthName(d.month).slice(0, 3)} {d.year}"
+
+/// "November 20, 2026".
+fn long(d: time.Date): string => "{monthName(d.month)} {d.day}, {d.year}"
+
+fn unit(n: int, one: string): string => if n == 1 { "1 {one}" } else { "{n} {one}s" }
+
+/// A span of seconds in words, rounded down to its largest unit: "45 seconds", "3 minutes", "2 days".
+fn span(seconds: float): string {
+  let s = int(if seconds < 0.0 { 0.0 - seconds } else { seconds })
+  if s < 60 { unit(s, "second") }
+  else if s < 3600 { unit(s / 60, "minute") }
+  else if s < 86400 { unit(s / 3600, "hour") }
+  else if s < 86400 * 30 { unit(s / 86400, "day") }
+  else if s < 86400 * 365 { unit(s / (86400 * 30), "month") }
+  else { unit(s / (86400 * 365), "year") }
+}
+
+/// `then` relative to `current`: "just now", "5 minutes ago", "in 2 days".
+fn ago(then: time.Instant, current: time.Instant): string {
+  let d = time.secondsBetween(then, current)
+  if d < 10.0 && d > 0.0 - 10.0 { "just now" } else if d > 0.0 { "{span(d)} ago" } else { "in {span(d)}" }
+}
+
+/// The ISO 8601 week (year, week 1–53): weeks start on Monday, week 1 holds the year's first Thursday.
+fn isoWeek(d: time.Date): (int, int) {
+  let thursday = d.addDays(4 - d.weekday())
+  let jan1 = time.date(thursday.year, 1, 1).unwrap()
+  (thursday.year, time.daysBetween(jan1, thursday) / 7 + 1)
+}
+
+/// True on Saturday and Sunday.
+fn weekend(d: time.Date): bool => d.weekday() >= 6
+
+/// The date `n` working days (Monday–Friday) after `d` (before it when n < 0).
+fn addBusinessDays(d: time.Date, n: int): time.Date {
+  var out = d
+  var left = if n < 0 { 0 - n } else { n }
+  let step = if n < 0 { 0 - 1 } else { 1 }
+  while left > 0 {
+    out = out.addDays(step)
+    if !weekend(out) { left = left - 1 }
+  }
+  out
+}
+
+/// Working days from `a` up to (not including) `b`.
+fn businessDaysBetween(a: time.Date, b: time.Date): int {
+  var n = 0
+  var d = a
+  while d.before(b) {
+    if !weekend(d) { n = n + 1 }
+    d = d.addDays(1)
+  }
+  n
+}
+
+fn monthOf(word: string): Option<int> {
+  let w = word.lower().slice(0, 3)
+  var i = 1
+  for m in months() {
+    if m.lower().slice(0, 3) == w { return Some(i) }
+    i = i + 1
+  }
+  None
+}
+
+/// A date from "2026-11-20", "20 Nov 2026", "Nov 20, 2026", "November 20 2026" or "20.11.2026" (day first; the US
+/// "11/20/2026" is ambiguous and refused on purpose).
+fn parse(s: string): Result<time.Date, string> {
+  let t = s.trim()
+  if t.contains("/") { return Err("'{t}': slashes are ambiguous (day/month or month/day); use 2026-11-20") }
+  if t.len == 10 && t.slice(4, 5) == "-" { return time.parseDate(t) }
+  if t.contains(".") {
+    let ps = t.split(".")
+    if ps.len == 3 {
+      match (parseInt(ps[0]), parseInt(ps[1]), parseInt(ps[2])) {
+        (Some(d), Some(m), Some(y)) => return time.date(y, m, d)
+        _ => {}
+      }
+    }
+    return Err("'{t}' is not a date")
+  }
+  let ws = t.replace(",", " ").words()
+  if ws.len != 3 { return Err("'{t}' is not a date") }
+  match (parseInt(ws[0]), monthOf(ws[1]), parseInt(ws[2])) {
+    (Some(d), Some(m), Some(y)) => return time.date(y, m, d)
+    _ => {}
+  }
+  match (monthOf(ws[0]), parseInt(ws[1]), parseInt(ws[2])) {
+    (Some(m), Some(d), Some(y)) => time.date(y, m, d)
+    _ => Err("'{t}' is not a date")
+  }
+}
+
+fn day(s: string): time.Date => time.parseDate(s).unwrap()
+
+test "names" {
+  assertEq(short(day("2026-11-20")), "Fri 20 Nov 2026")
+  assertEq(long(day("2026-11-20")), "November 20, 2026")
+}
+
+test "relative" {
+  let now = time.parseInstant("2026-11-20T12:00:00Z").unwrap()
+  assertEq(ago(time.parseInstant("2026-11-20T11:55:00Z").unwrap(), now), "5 minutes ago")
+  assertEq(ago(time.parseInstant("2026-11-22T12:00:00Z").unwrap(), now), "in 2 days")
+  assertEq(ago(now, now), "just now")
+  assertEq(span(3600.0), "1 hour")
+}
+
+test "iso weeks" {
+  assertEq(isoWeek(day("2026-11-20")), (2026, 47))
+  assertEq(isoWeek(day("2021-01-03")), (2020, 53))
+  assertEq(isoWeek(day("2024-12-30")), (2025, 1))
+}
+
+test "business days" {
+  assertEq(addBusinessDays(day("2026-11-20"), 1), day("2026-11-23"))
+  assertEq(addBusinessDays(day("2026-11-23"), 0 - 1), day("2026-11-20"))
+  assertEq(businessDaysBetween(day("2026-11-16"), day("2026-11-23")), 5)
+}
+
+test "parse formats" {
+  assertEq(parse("20 Nov 2026"), Ok(day("2026-11-20")))
+  assertEq(parse("Nov 20, 2026"), Ok(day("2026-11-20")))
+  assertEq(parse("november 20 2026"), Ok(day("2026-11-20")))
+  assertEq(parse("20.11.2026"), Ok(day("2026-11-20")))
+  assert(parse("11/20/2026").isErr())
+  assert(parse("31 Feb 2026").isErr())
+}

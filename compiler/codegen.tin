@@ -1,0 +1,1488 @@
+// The code generator in Tin: typed IR -> a WebAssembly binary, byte by byte. A port of
+// src/codegen.ts (and of the outlineEntryLoops pass in src/opt.ts, and markSyncTools in
+// src/compiler.ts), written to give the very same bytes: tests/selfhost-codegen.test.ts.
+//
+// Bytes are ints 0..255 in an int[] (Tin has no byte buffer you can grow cheaply yet).
+
+import "./ir.tin"
+import "./host.tin"
+import "./text.tin"
+import "./resumable.tin"
+
+/// backtrace: the shadow stack of frame ids a WASI/native shim prints on a panic (src/codegen.ts options.backtrace)
+/// poison: freed memory is filled and never reused; heapLimit: past it is out of memory (0: no limit; agent-written code)
+type GenOpts = { dataStart: int, tableStart: int, outline: bool, backtrace: bool, resumable: bool, poison: bool, heapLimit: int }
+
+fn defaultGenOpts(): GenOpts => GenOpts { dataStart: 16, tableStart: 0, outline: true, backtrace: false, resumable: false, poison: false, heapLimit: 0 }
+
+type LoopT = { brk: int, cont: int }
+
+type Gen = {
+  typeKeys: Map<string, int>,
+  typeDefs: int[][],
+  hostIndex: Map<string, int>,
+  fnIndex: int[],
+  slots: int[],
+  table: int[],
+  tableStart: int,
+  addrs: int[],
+  code: int[],
+  depth: int,
+  /// the depth of the resumable lowering's exit block (one per function at most; src/codegen.ts exitAt)
+  exitAt: int,
+  loops: LoopT[],
+  taskSave: int,
+  heapStart: int,
+  /// per function: its backtrace frame id, or -1 (not on the shadow stack)
+  btId: int[],
+  /// the backtrace state blob's address (0 = no backtraces)
+  btAddr: int,
+  /// a throw or a catch was emitted: the module declares tag 0, (param i32)
+  usesTag: bool,
+  /// lazy self-recursion frames (src/codegen.ts recTwin): per function its twin F$rec, or -1 ...
+  recTwin: int[],
+  /// ... and for a twin the function it was made from, or -1
+  recOrig: int[],
+  /// per function: it can be on the stack when a panic happens (btPrune)
+  canPanic: bool[],
+  /// per function: a lazy leaf frame, pushed right before a call that never returns (lazyLeaves)
+  lazy: bool[],
+}
+
+fn BT_MAX(): int => 1024
+
+/// The depth on entry is kept in local d (the function's first extra local, src/codegen.ts btPush):
+///   d = depth; if d < BT_MAX { ids[d] = id }; depth = d + 1      ...      return: depth = d
+fn btPush(code: inout int[], a: int, id: int, d: int) {
+  code.push(65)
+  sleb(&code, a)
+  for b in [40, 2, 0, 33] { code.push(b) }
+  uleb(&code, d)
+  code.push(32)
+  uleb(&code, d)
+  code.push(65)
+  sleb(&code, BT_MAX())
+  for b in [73, 4, 64, 32] { code.push(b) }
+  uleb(&code, d)
+  for b in [65, 4, 108, 65] { code.push(b) }
+  sleb(&code, a)
+  for b in [106, 65] { code.push(b) }
+  sleb(&code, id)
+  for b in [54, 2] { code.push(b) }
+  uleb(&code, 12)
+  code.push(11)
+  code.push(65)
+  sleb(&code, a)
+  code.push(32)
+  uleb(&code, d)
+  for b in [65, 1, 106, 54, 2, 0] { code.push(b) }
+}
+
+/// return: depth = d
+fn btPop(code: inout int[], a: int, d: int) {
+  code.push(65)
+  sleb(&code, a)
+  code.push(32)
+  uleb(&code, d)
+  for b in [54, 2, 0] { code.push(b) }
+}
+
+/// The backtrace names (src/codegen.ts): one entry per function tin run would name, "C"/"L" + the name, \0-joined.
+fn btNames(ir: Ir, ids: inout int[]): int[] {
+  var entries: string[] = []
+  for f in ir.funcs {
+    let lp = lastNumbered(f.name, ":loop")
+    let isLoop = lp != ""
+    var n = if isLoop { lp } else { f.name }
+    if n.endsWith("$ref") { n = n.slice(0, n.len - 4) }
+    if n.startsWith("__") || n.startsWith("$") || (n.startsWith("invoke") && isDigits(n.slice(6, n.len))) {
+      ids.push(-1)
+      continue
+    }
+    let lam = lastNumbered(n, "$fn")
+    if lam != "" { n = "a lambda in " + lam } else {
+      let task = lastNumbered(n, "$task")
+      if task != "" { n = "a task spawned in " + task }
+    }
+    let key = (if isLoop { "L" } else { "C" }) + n
+    var id = entries.indexOf(key)
+    if id < 0 {
+      entries.push(key)
+      id = entries.len - 1
+    }
+    ids.push(id)
+  }
+  var out: int[] = []
+  var k = 0
+  while k < entries.len {
+    if k > 0 { out.push(0) }
+    for b in utf8(entries[k]) { out.push(b) }
+    k += 1
+  }
+  out
+}
+
+/// A panic prints the shadow stack (a native trap only the frames that were kept), so a function that can never be on the
+/// stack when one happens needs no frame (src/codegen.ts): nothing it runs calls a host, throws, catches, allocates
+/// or calls through the table, directly or through the functions it calls. Its id becomes -1; the names stay.
+fn btPrune(ir: Ir, ids: inout int[]): bool[] {
+  var panics = filled(ir.funcs.len, false)
+  var calls: int[][] = []
+  for f in 0..ir.funcs.len {
+    var out: int[] = []
+    // no body, or a task (rewound and re-entered): always a frame
+    var hit = ir.funcs[f].body < 0 || lastNumbered(ir.funcs[f].name, "$task") != ""
+    var stack: int[] = []
+    if ir.funcs[f].body >= 0 { stack.push(ir.funcs[f].body) }
+    while stack.len > 0 {
+      let n = stack.pop()
+      match ir.nodes[n] {
+        IHost {} => { hit = true }
+        IThrow {} => { hit = true }
+        ICatch {} => { hit = true }
+        ICalli {} => { hit = true }
+        IAlloc {} => { hit = true }
+        ICall { fnId } => out.push(fnId)
+        _ => {}
+      }
+      for k in kids(ir.nodes[n]) { stack.push(k) }
+    }
+    panics[f] = hit
+    calls.push(out)
+  }
+  var changed = true
+  while changed {
+    changed = false
+    for f in 0..ir.funcs.len {
+      if !panics[f] {
+        for g in calls[f] {
+          if !panics[f] && panics[g] {
+            panics[f] = true
+            changed = true
+          }
+        }
+      }
+    }
+  }
+  for f in 0..ids.len {
+    if f < ir.funcs.len && !panics[f] { ids[f] = -1 }
+  }
+  panics
+}
+
+/// Lazy frames for self-recursion (src/codegen.ts recTwin): a function with a frame that calls itself directly and
+/// has no catch, no calli, no suspending host and is not a task gets a twin F$rec(params…, d). Returns the twins'
+/// originals in order; the twins are pushed onto ir.funcs.
+fn recTwins(ir: inout Ir, ids: int[]): int[] {
+  var origs: int[] = []
+  let n0 = ir.funcs.len
+  for f in 0..n0 {
+    if f < ids.len && ids[f] >= 0 && ir.funcs[f].body >= 0 && lastNumbered(ir.funcs[f].name, "$task") == "" {
+      var fine = true
+      var selfRec = false
+      var stack: int[] = [ir.funcs[f].body]
+      while stack.len > 0 {
+        let n = stack.pop()
+        match ir.nodes[n] {
+          ICatch {} => { fine = false }
+          ICalli {} => { fine = false }
+          IHost { name } => {
+            let susp = match hostSig(name) {
+              Some(s) => s.suspends
+              None => false
+            }
+            if susp { fine = false }
+          }
+          ICall { fnId } => if fnId == f { selfRec = true }
+          _ => {}
+        }
+        for k in kids(ir.nodes[n]) { stack.push(k) }
+      }
+      if fine && selfRec { origs.push(f) }
+    }
+  }
+  for f in origs {
+    let fn0 = ir.funcs[f]
+    let p = fn0.params.len
+    var params: int[] = []
+    for t in fn0.params { params.push(t) }
+    params.push(tInt())
+    var locals: int[] = []
+    for i in 0..fn0.locals.len {
+      if i == p { locals.push(tInt()) }
+      locals.push(fn0.locals[i])
+    }
+    if fn0.locals.len == p { locals.push(tInt()) }
+    ir.funcs.push(Func { name: fn0.name + "$rec", params, ret: fn0.ret, locals, body: fn0.body, exportName: None, label: None, span: None, tool: false, guarded: false, route: false, user: false })
+  }
+  origs
+}
+
+/// A panic site (src/codegen.ts isPanicSite): a call to a function whose body has type never, or the host panic.
+fn panicSite(ir: Ir, n: int): bool => match ir.nodes[n] {
+  ICall { fnId } => ir.funcs[fnId].body >= 0 && irT(ir, ir.funcs[fnId].body) == tNever()
+  IHost { name } => name == "panic"
+  _ => false
+}
+
+/// Lazy leaf frames (src/codegen.ts lazyLeaf): a function with a frame whose only ways to panic are panic sites
+/// whose arguments touch nothing pushes its frame right before the site and never pops.
+fn lazyLeaves(ir: Ir, ids: int[], panics: bool[], origs: int[]): bool[] {
+  var out = filled(ir.funcs.len, false)
+  for f in 0..ids.len {
+    if ids[f] >= 0 && ir.funcs[f].body >= 0 && lastNumbered(ir.funcs[f].name, "$task") == "" && !origs.contains(f) {
+      var fine = true
+      var stack: int[] = [ir.funcs[f].body]
+      var inSite: bool[] = [false]
+      while stack.len > 0 && fine {
+        let n = stack.pop()
+        let within = inSite.pop()
+        let site = panicSite(ir, n)
+        let bad = match ir.nodes[n] {
+          IHost {} => true
+          IThrow {} => true
+          ICatch {} => true
+          ICalli {} => true
+          IAlloc {} => true
+          ICall { fnId } => fnId < panics.len && panics[fnId]
+          _ => false
+        }
+        if (site && within) || (!site && bad) { fine = false }
+        for k in kids(ir.nodes[n]) {
+          stack.push(k)
+          inSite.push(within || site)
+        }
+      }
+      if fine { out[f] = true }
+    }
+  }
+  out
+}
+
+/// a local's index in function f: a twin has its depth parameter d at the original's parameter count
+fn locIdx(g: Gen, ir: Ir, f: int, id: int): int {
+  let o = g.recOrig[f]
+  if o >= 0 && id >= ir.funcs[o].params.len { id + 1 } else { id }
+}
+
+/// In a twin, right before something that can panic: write the frames it skipped (src/codegen.ts sync)
+///   k = depth; loop { if k > d || k >= BT_MAX break; ids[k] = id(F); k += 1 }; depth = d + 1
+fn recSync(g: inout Gen, ir: Ir, f: int) {
+  let o = g.recOrig[f]
+  if o < 0 { return }
+  let p = ir.funcs[o].params.len
+  let k = ir.funcs[f].locals.len
+  g.code.push(65)
+  sleb(&g.code, g.btAddr)
+  append(&g.code, [40, 2, 0, 33])
+  uleb(&g.code, k)
+  append(&g.code, [2, 64, 3, 64, 32])
+  uleb(&g.code, k)
+  g.code.push(32)
+  uleb(&g.code, p)
+  append(&g.code, [75, 13, 1, 32])
+  uleb(&g.code, k)
+  g.code.push(65)
+  sleb(&g.code, BT_MAX())
+  append(&g.code, [79, 13, 1, 32])
+  uleb(&g.code, k)
+  append(&g.code, [65, 4, 108, 65])
+  sleb(&g.code, g.btAddr)
+  append(&g.code, [106, 65])
+  sleb(&g.code, g.btId[o])
+  append(&g.code, [54, 2])
+  uleb(&g.code, 12)
+  g.code.push(32)
+  uleb(&g.code, k)
+  append(&g.code, [65, 1, 106, 33])
+  uleb(&g.code, k)
+  append(&g.code, [12, 0, 11, 11, 65])
+  sleb(&g.code, g.btAddr)
+  g.code.push(32)
+  uleb(&g.code, p)
+  append(&g.code, [65, 1, 106, 54, 2, 0])
+}
+
+fn isDigits(s: string): bool {
+  if s.len == 0 { return false }
+  for i in 0..s.len {
+    if s.byteAt(i) < 48 || s.byteAt(i) > 57 { return false }
+  }
+  true
+}
+
+/// /^(.*)<sep>\d+$/: the part before the last <sep><digits> at the end, or ""
+fn lastNumbered(n: string, sep: string): string {
+  var j = n.len
+  while j > 0 && n.byteAt(j - 1) >= 48 && n.byteAt(j - 1) <= 57 { j -= 1 }
+  if j == n.len || j < sep.len || n.slice(j - sep.len, j) != sep { return "" }
+  n.slice(0, j - sep.len)
+}
+
+fn I32(): int => 127
+fn I64(): int => 126
+fn F64(): int => 124
+
+fn valType(ir: Ir, t: int): int => if isF64(ir, t) { F64() } else if t == tI64() { I64() } else { I32() }
+
+fn hasValue(t: int): bool => t != tVoid() && t != tNever()
+
+// ── binary encoding helpers ──────────────────────────────────────────────
+
+fn uleb(out: inout int[], n0: int) {
+  var n = n0
+  while true {
+    var b = n & 127
+    n = n.ushr(7)
+    if n != 0 { b = b | 128 }
+    out.push(b)
+    if n == 0 { return }
+  }
+}
+
+fn sleb(out: inout int[], n0: int) {
+  var n = n0
+  while true {
+    let b = n & 127
+    n = n.shr(7)
+    if (n == 0 && (b & 64) == 0) || (n == -1 && (b & 64) != 0) {
+      out.push(b)
+      return
+    }
+    out.push(b | 128)
+  }
+}
+
+fn sleb64(out: inout int[], n0: i64) {
+  var n = n0
+  while true {
+    let b = (n & 127).lo32()
+    n = n.shr(7)
+    if (n == 0 && (b & 64) == 0) || (n == -1 && (b & 64) != 0) {
+      out.push(b)
+      return
+    }
+    out.push(b | 128)
+  }
+}
+
+fn ulebOf(n: int): int[] {
+  var out: int[] = []
+  uleb(&out, n)
+  out
+}
+
+fn slebOf(n: int): int[] {
+  var out: int[] = []
+  sleb(&out, n)
+  out
+}
+
+fn f64Bytes(out: inout int[], v: float) {
+  let bits = v.bits()
+  for i in 0..8 { out.push(bits.ushr(8 * i).lo32() & 255) }
+}
+
+fn append(out: inout int[], xs: int[]) {
+  for x in xs { out.push(x) }
+}
+
+fn utf8(s: string): int[] {
+  var out: int[] = []
+  for i in 0..s.len { out.push(s.byteAt(i)) }
+  out
+}
+
+fn nameBytes(s: string): int[] {
+  var out: int[] = []
+  uleb(&out, s.len)
+  for i in 0..s.len { out.push(s.byteAt(i)) }
+  out
+}
+
+fn vec(items: int[][]): int[] {
+  var out: int[] = []
+  uleb(&out, items.len)
+  for it in items { append(&out, it) }
+  out
+}
+
+fn section(out: inout int[], id: int, body: int[]) {
+  out.push(id)
+  uleb(&out, body.len)
+  append(&out, body)
+}
+
+/// An exact decimal (i64 range) as an i64; accumulates downwards so the minimum parses too.
+fn decI64(d: string): i64 {
+  let neg = d.startsWith("-")
+  var n: i64 = 0
+  var i = if neg { 1 } else { 0 }
+  while i < d.len {
+    n = n * 10 - i64(d.byteAt(i) - 48)
+    i += 1
+  }
+  if neg { n } else { 0 - n }
+}
+
+fn opBytes(op: string): int[] => match op {
+  "i32.eqz" => [69]
+  "i32.eq" => [70]
+  "i32.ne" => [71]
+  "i32.lt_s" => [72]
+  "i32.lt_u" => [73]
+  "i32.gt_s" => [74]
+  "i32.gt_u" => [75]
+  "i32.le_s" => [76]
+  "i32.le_u" => [77]
+  "i32.ge_s" => [78]
+  "i32.ge_u" => [79]
+  "f64.eq" => [97]
+  "f64.ne" => [98]
+  "f64.lt" => [99]
+  "f64.gt" => [100]
+  "f64.le" => [101]
+  "f64.ge" => [102]
+  "i32.add" => [106]
+  "i32.sub" => [107]
+  "i32.mul" => [108]
+  "i32.div_s" => [109]
+  "i32.rem_s" => [111]
+  "i32.and" => [113]
+  "i32.or" => [114]
+  "i32.xor" => [115]
+  "i32.shl" => [116]
+  "i32.shr_s" => [117]
+  "i32.shr_u" => [118]
+  "i32.rotl" => [119]
+  "i32.rotr" => [120]
+  "f64.abs" => [153]
+  "f64.neg" => [154]
+  "f64.ceil" => [155]
+  "f64.floor" => [156]
+  "f64.trunc" => [157]
+  "f64.nearest" => [158]
+  "f64.sqrt" => [159]
+  "f64.add" => [160]
+  "f64.sub" => [161]
+  "f64.mul" => [162]
+  "f64.div" => [163]
+  "f64.min" => [164]
+  "f64.max" => [165]
+  "i64.eqz" => [80]
+  "i64.eq" => [81]
+  "i64.ne" => [82]
+  "i64.lt_s" => [83]
+  "i64.gt_s" => [85]
+  "i64.le_s" => [87]
+  "i64.le_u" => [88]
+  "i64.ge_s" => [89]
+  "i64.add" => [124]
+  "i64.sub" => [125]
+  "i64.mul" => [126]
+  "i64.div_s" => [127]
+  "i64.rem_s" => [129]
+  "i64.and" => [131]
+  "i64.or" => [132]
+  "i64.xor" => [133]
+  "i64.shl" => [134]
+  "i64.shr_s" => [135]
+  "i64.shr_u" => [136]
+  "i64.rotl" => [137]
+  "i64.rotr" => [138]
+  "i64.ctz" => [122]
+  "i64.extend_i32_u" => [173]
+  "i64.extend_i32_s" => [172]
+  "i64.reinterpret_f64" => [189]
+  "f64.reinterpret_i64" => [191]
+  "i32.wrap_i64" => [167]
+  "f64.convert_i64_s" => [185]
+  "f64.convert_i32_s" => [183]
+  "i64.trunc_sat_f64_s" => [252, 6]
+  "i32.trunc_sat_f64_s" => [252, 2]
+  _ => panic("internal: no opcode for {op}")
+}
+
+// ── types ────────────────────────────────────────────────────────────
+
+fn typeIndex(g: inout Gen, params: int[], ret: int): int {
+  var ps: string[] = []
+  for p in params { ps.push("{p}") }
+  let key = join(ps, ",") + ">" + (if ret < 0 { "" } else { "{ret}" })
+  match g.typeKeys.get(key) {
+    Some(i) => return i
+    None => {}
+  }
+  let idx = g.typeDefs.len
+  g.typeKeys.set(key, idx)
+  var d = [96]
+  uleb(&d, params.len)
+  append(&d, params)
+  if ret < 0 { d.push(0) } else {
+    d.push(1)
+    d.push(ret)
+  }
+  g.typeDefs.push(d)
+  idx
+}
+
+fn sigOf(g: inout Gen, ir: Ir, params: int[], ret: int): int {
+  var vs: int[] = []
+  for p in params { vs.push(valType(ir, p)) }
+  typeIndex(&g, vs, if hasValue(ret) { valType(ir, ret) } else { -1 })
+}
+
+fn slotOf(g: inout Gen, f: int): int {
+  if g.slots[f] < 0 {
+    g.slots[f] = g.tableStart + g.table.len
+    g.table.push(f)
+  }
+  g.slots[f]
+}
+
+fn blockType(ir: Ir, t: int): int => if hasValue(t) { valType(ir, t) } else { 64 }
+
+// ── function bodies ──────────────────────────────────────────────────
+
+fn emit(g: inout Gen, ir: Ir, f: int, x: int) {
+  match ir.nodes[x] {
+    IInt { v, big, t } => if t == tI64() {
+      g.code.push(66)
+      sleb64(&g.code, if big != "" { decI64(big) } else { i64(v) })
+    } else {
+      g.code.push(65)
+      sleb(&g.code, v)
+    }
+    IFloat { v } => {
+      g.code.push(68)
+      f64Bytes(&g.code, v)
+    }
+    ILocal { id } => {
+      g.code.push(32)
+      uleb(&g.code, locIdx(g, ir, f, id))
+    }
+    ISet { id, v } => {
+      emit(&g, ir, f, v)
+      g.code.push(33)
+      uleb(&g.code, locIdx(g, ir, f, id))
+    }
+    IBin { op, l, r } => {
+      emit(&g, ir, f, l)
+      emit(&g, ir, f, r)
+      append(&g.code, opBytes(op))
+    }
+    IUn { op, e } => {
+      emit(&g, ir, f, e)
+      append(&g.code, opBytes(op))
+    }
+    ICall { fnId, args } => {
+      for a in args { emit(&g, ir, f, a) }
+      let o = g.recOrig[f]
+      let selfF = if o >= 0 { o } else if g.recTwin[f] >= 0 { f } else { -1 }
+      if selfF >= 0 && fnId == selfF {
+        // the callee's depth, one below this frame; F itself then puts depth back to d0 + 1
+        g.code.push(32)
+        uleb(&g.code, if o >= 0 { ir.funcs[o].params.len } else { ir.funcs[f].locals.len })
+        append(&g.code, [65, 1, 106, 16])
+        uleb(&g.code, g.fnIndex[g.recTwin[selfF]])
+        if o < 0 {
+          g.code.push(65)
+          sleb(&g.code, g.btAddr)
+          g.code.push(32)
+          uleb(&g.code, ir.funcs[f].locals.len)
+          append(&g.code, [65, 1, 106, 54, 2, 0])
+        }
+      } else {
+        if o >= 0 && g.canPanic[fnId] { recSync(&g, ir, f) }
+        if g.lazy[f] && panicSite(ir, x) { btPush(&g.code, g.btAddr, g.btId[f], ir.funcs[f].locals.len) }
+        g.code.push(16)
+        uleb(&g.code, g.fnIndex[fnId])
+      }
+    }
+    ICalli { callee, args, params, t } => {
+      for a in args { emit(&g, ir, f, a) }
+      emit(&g, ir, f, callee)
+      g.code.push(17)
+      uleb(&g.code, sigOf(&g, ir, params, t))
+      g.code.push(0)
+    }
+    IHost { name, args } => {
+      for a in args { emit(&g, ir, f, a) }
+      if name == "grants_get" {
+        g.code.push(35)
+        g.code.push(2)
+        return
+      }
+      if name == "grants_set" {
+        g.code.push(36)
+        g.code.push(2)
+        return
+      }
+      recSync(&g, ir, f)
+      if g.lazy[f] && name == "panic" { btPush(&g.code, g.btAddr, g.btId[f], ir.funcs[f].locals.len) }
+      let hi = match g.hostIndex.get(name) {
+        Some(i) => i
+        None => panic("internal: host {name} is not imported")
+      }
+      let susp = match hostSig(name) {
+        Some(s) => s.suspends
+        None => false
+      }
+      if susp {
+        // Other tasks run while this one is suspended and change the current-task global, so keep
+        // our value on this stack and put it back the moment we resume.
+        if g.taskSave < 0 { g.taskSave = ir.funcs[f].locals.len + (if g.btId[f] >= 0 { 1 } else { 0 }) }
+        g.code.push(35)
+        g.code.push(1)
+        g.code.push(33)
+        uleb(&g.code, g.taskSave)
+        g.code.push(16)
+        uleb(&g.code, hi)
+        g.code.push(32)
+        uleb(&g.code, g.taskSave)
+        g.code.push(36)
+        g.code.push(1)
+      } else {
+        g.code.push(16)
+        uleb(&g.code, hi)
+      }
+    }
+    IIf { c, a, b, t } => {
+      emit(&g, ir, f, c)
+      g.code.push(4)
+      g.code.push(blockType(ir, t))
+      g.depth += 1
+      emit(&g, ir, f, a)
+      if b >= 0 {
+        g.code.push(5)
+        emit(&g, ir, f, b)
+      }
+      g.depth -= 1
+      g.code.push(11)
+      if t == tNever() { g.code.push(0) }
+    }
+    ISeq { items } => for it in items { emit(&g, ir, f, it) }
+    ILoop { cond, body, step } => {
+      g.code.push(2)
+      g.code.push(64)
+      g.depth += 1
+      let brk = g.depth
+      g.code.push(3)
+      g.code.push(64)
+      g.depth += 1
+      if cond >= 0 {
+        emit(&g, ir, f, cond)
+        g.code.push(69)
+        g.code.push(13)
+        uleb(&g.code, g.depth - brk)
+      }
+      g.code.push(2)
+      g.code.push(64)
+      g.depth += 1
+      g.loops.push(LoopT { brk, cont: g.depth })
+      emit(&g, ir, f, body)
+      g.loops.pop()
+      g.depth -= 1
+      g.code.push(11)
+      if step >= 0 { emit(&g, ir, f, step) }
+      g.code.push(12)
+      g.code.push(0)
+      g.depth -= 1
+      g.code.push(11)
+      g.depth -= 1
+      g.code.push(11)
+    }
+    IExitBlock { body } => {
+      g.code.push(2)
+      g.code.push(64)
+      g.depth += 1
+      g.exitAt = g.depth
+      emit(&g, ir, f, body)
+      g.depth -= 1
+      g.code.push(11)
+    }
+    IExit(_) => {
+      g.code.push(12)
+      uleb(&g.code, g.depth - g.exitAt)
+    }
+    IBreak(_) => {
+      g.code.push(12)
+      uleb(&g.code, g.depth - g.loops[g.loops.len - 1].brk)
+    }
+    IContinue(_) => {
+      g.code.push(12)
+      uleb(&g.code, g.depth - g.loops[g.loops.len - 1].cont)
+    }
+    IReturn { v } => {
+      if v >= 0 { emit(&g, ir, f, v) }
+      if g.btId[f] >= 0 && !g.lazy[f] { btPop(&g.code, g.btAddr, ir.funcs[f].locals.len) }
+      g.code.push(15)
+    }
+    ILoad { p, off, w } => {
+      emit(&g, ir, f, p)
+      if w == "u8" {
+        g.code.push(45)
+        g.code.push(0)
+      } else if w == "f64" {
+        g.code.push(43)
+        g.code.push(2)
+      } else if w == "i64" {
+        g.code.push(41)
+        g.code.push(2)
+      } else {
+        g.code.push(40)
+        g.code.push(2)
+      }
+      uleb(&g.code, off)
+    }
+    IStore { p, off, v, w } => {
+      emit(&g, ir, f, p)
+      emit(&g, ir, f, v)
+      if w == "u8" {
+        g.code.push(58)
+        g.code.push(0)
+      } else if w == "f64" {
+        g.code.push(57)
+        g.code.push(2)
+      } else if w == "i64" {
+        g.code.push(55)
+        g.code.push(2)
+      } else {
+        g.code.push(54)
+        g.code.push(2)
+      }
+      uleb(&g.code, off)
+    }
+    IData { id } => {
+      g.code.push(65)
+      sleb(&g.code, g.addrs[id])
+    }
+    IFnref { fnId } => {
+      g.code.push(65)
+      let s = slotOf(&g, fnId)
+      sleb(&g.code, s)
+    }
+    IDrop { e } => {
+      emit(&g, ir, f, e)
+      g.code.push(26)
+    }
+    IAlloc { size } => {
+      emit(&g, ir, f, size)
+      recSync(&g, ir, f)
+      g.code.push(16)
+      uleb(&g.code, g.hostIndex.len)
+    }
+    IFree { p } => {
+      emit(&g, ir, f, p)
+      g.code.push(16)
+      uleb(&g.code, g.hostIndex.len + 5)
+    }
+    ICopy { d, s, n } => {
+      emit(&g, ir, f, d)
+      emit(&g, ir, f, s)
+      emit(&g, ir, f, n)
+      append(&g.code, [252, 10, 0, 0])
+    }
+    IUnreachable(_) => g.code.push(0)
+    IHeapBase(_) => {
+      g.code.push(65)
+      sleb(&g.code, g.heapStart + FREE_LISTS() + 8)
+    }
+    IThrow { v } => {
+      emit(&g, ir, f, v)
+      recSync(&g, ir, f)
+      append(&g.code, [8, 0])
+      g.usesTag = true
+    }
+    ICatch { call, cell, save } => {
+      // src/codegen.ts 'catch': cell += 1; [save = bt depth]; block { block { try_table (catch tag0 → 0) { call } 0; br 1 } };
+      // [bt depth = save]; cell -= 1
+      g.usesTag = true
+      catchBump(&g, ir, f, cell, 1)
+      let bt = g.btId[f] >= 0
+      if bt {
+        g.code.push(65)
+        sleb(&g.code, g.btAddr)
+        append(&g.code, [40, 2, 0, 33])
+        uleb(&g.code, save)
+      }
+      append(&g.code, [2, I32(), 2, I32(), 31, 64, 1, 0, 0, 0])
+      g.depth += 3
+      emit(&g, ir, f, call)
+      let ct = irT(ir, call)
+      if ct != tVoid() && ct != tNever() { g.code.push(26) }
+      g.depth -= 3
+      append(&g.code, [11, 65, 0, 12, 1, 11, 11])
+      if bt {
+        g.code.push(65)
+        sleb(&g.code, g.btAddr)
+        g.code.push(32)
+        uleb(&g.code, save)
+        append(&g.code, [54, 2, 0])
+      }
+      catchBump(&g, ir, f, cell, -1)
+    }
+  }
+}
+
+fn catchBump(g: inout Gen, ir: Ir, f: int, cell: int, d: int) {
+  emit(&g, ir, f, cell)
+  emit(&g, ir, f, cell)
+  append(&g.code, [40, 2, 0, 65])
+  sleb(&g.code, d)
+  append(&g.code, [106, 54, 2, 0])
+}
+
+fn funcBody(g: inout Gen, ir: Ir, f: int): int[] {
+  let fn0 = ir.funcs[f]
+  if fn0.body < 0 { panic("internal: function {fn0.name} has no body") }
+  g.code = []
+  g.depth = 0
+  g.exitAt = -1
+  g.loops = []
+  g.taskSave = -1
+  if g.btId[f] >= 0 && !g.lazy[f] { btPush(&g.code, g.btAddr, g.btId[f], fn0.locals.len) }
+  emit(&g, ir, f, fn0.body)
+  if irT(ir, fn0.body) == tNever() && hasValue(fn0.ret) { g.code.push(0) } else if g.btId[f] >= 0 && !g.lazy[f] { btPop(&g.code, g.btAddr, fn0.locals.len) }
+  g.code.push(11)
+  // locals (beyond the parameters), run-length encoded
+  var extra: int[] = []
+  var i = fn0.params.len
+  while i < fn0.locals.len {
+    extra.push(valType(ir, fn0.locals[i]))
+    i += 1
+  }
+  if g.btId[f] >= 0 { extra.push(I32()) }
+  if g.recOrig[f] >= 0 { extra.push(I32()) }
+  if g.taskSave >= 0 { extra.push(I32()) }
+  var groups: int[][] = []
+  i = 0
+  while i < extra.len {
+    var j = i
+    while j < extra.len && extra[j] == extra[i] { j += 1 }
+    var gr: int[] = []
+    uleb(&gr, j - i)
+    gr.push(extra[i])
+    groups.push(gr)
+    i = j
+  }
+  var body = vec(groups)
+  append(&body, g.code)
+  var out: int[] = []
+  uleb(&out, body.len)
+  append(&out, body)
+  out
+}
+
+// ── IR walking (src/opt.ts children/remap/walk) ─────────────────────────
+
+/// A copy of the tree at x with every local id passed through idMap.
+fn remapTree(ir: inout Ir, x: int, idMap: int[]): int {
+  let n = ir.nodes[x]
+  var ks: int[] = []
+  for k in kids(n) { ks.push(remapTree(&ir, k, idMap)) }
+  node(&ir, rebuilt(n, ks, idMap))
+}
+
+type LoopUse = { returns: bool, used: Set<int>, written: Set<int> }
+
+fn scanLoop(ir: Ir, x: int, u: inout LoopUse) {
+  let n = ir.nodes[x]
+  match n {
+    IReturn { v } => u.returns = true
+    // (and a catch keeps a local of its own the outlined copy would not have: those loops stay too)
+    ICatch { call } => u.returns = true
+    ILocal { id } => u.used.add(id)
+    ISet { id } => {
+      u.used.add(id)
+      u.written.add(id)
+    }
+    _ => {}
+  }
+  for k in kids(n) { scanLoop(ir, k, &u) }
+}
+
+// ── inlineByteAt (src/opt.ts): s.byteAt(i) as its check and its load, with no call ──
+
+/// Read twice with the same result and no effect: a local, a constant, a string literal, a field of one of those.
+fn byteAtCheap(ir: Ir, x: int, depth: int): bool => match ir.nodes[x] {
+  ILocal { id } => true
+  IInt { v } => true
+  IData { id } => true
+  ILoad { p } => depth < 2 && byteAtCheap(ir, p, depth + 1)
+  _ => false
+}
+
+/// ba: string.byteAt; f: the function; tmp: its local for an index that is not cheap (-1 until it needs one)
+type ByteAtWalk = { ba: int, f: int, tmp: int }
+
+fn byteAtVisit(ir: inout Ir, w: inout ByteAtWalk, x: int): int {
+  let nd = ir.nodes[x]
+  let ks0 = kids(nd)
+  var y = x
+  if ks0.len > 0 {
+    var ks: int[] = []
+    for k in ks0 { ks.push(byteAtVisit(&ir, &w, k)) }
+    y = node(&ir, rebuilt(nd, ks, []))
+  }
+  var args: int[] = []
+  match ir.nodes[y] {
+    ICall { fnId, args: a } => if fnId == w.ba { args = a }
+    _ => {}
+  }
+  if args.len != 2 || !byteAtCheap(ir, args[0], 0) { return y }
+  let s = args[0]
+  var i = args[1]
+  var first = -1
+  var call = y
+  if !byteAtCheap(ir, i, 0) {
+    if w.tmp < 0 {
+      ir.funcs[w.f].locals.push(tInt())
+      w.tmp = ir.funcs[w.f].locals.len - 1
+    }
+    first = iSet(&ir, w.tmp, i)
+    i = iLocal(&ir, w.tmp, tInt())
+    call = iCall(&ir, w.ba, [s, i])
+  }
+  // (each use its own copy of s and i)
+  let len = node(&ir, ILoad { p: remapTree(&ir, s, []), off: 0, w: "i32", t: tInt() })
+  let at = iBin(&ir, "i32.add", remapTree(&ir, s, []), remapTree(&ir, i, []), tInt())
+  let byte = node(&ir, ILoad { p: at, off: 4, w: "u8", t: tInt() })
+  let inRange = iBin(&ir, "i32.lt_u", remapTree(&ir, i, []), len, tBool())
+  let checked = iIf(&ir, inRange, byte, call, tInt())
+  if first >= 0 { iSeq(&ir, [first, checked], tInt()) } else { checked }
+}
+
+/// Every string.byteAt(s, i) with s cheap: if i <u s.len { load8(s + 4 + i) } else { the call, which panics }.
+fn inlineByteAt(ir: inout Ir) {
+  var ba = -1
+  var i = 0
+  while i < ir.funcs.len {
+    if ir.funcs[i].name == "string.byteAt" && ba < 0 { ba = i }
+    i += 1
+  }
+  if ba < 0 { return }
+  var f = 0
+  while f < ir.funcs.len {
+    if f != ba && ir.funcs[f].body >= 0 {
+      var w = ByteAtWalk { ba, f, tmp: -1 }
+      let b = byteAtVisit(&ir, &w, ir.funcs[f].body)
+      ir.funcs[f].body = b
+    }
+    f += 1
+  }
+}
+
+// ── outlineEntryLoops (src/opt.ts): long loops of main and tests run in their own function ──
+
+fn CHUNK(): int => 16384
+
+fn outlineLoop(ir: inout Ir, owner: int, lp: int, n: int): int {
+  // a `return` inside would have to leave the caller too; such loops stay where they are
+  var u = LoopUse { returns: false, used: newSet(), written: newSet() }
+  scanLoop(ir, lp, &u)
+  if u.returns { return -1 }
+  var shared: int[] = []
+  for id in u.used.values() { shared.push(id) }
+  shared = shared.sort()
+  let nl = ir.funcs[owner].locals.len
+  var offsets = filled(nl, 0)
+  var inner = filled(nl, 0)
+  var size = 0
+  var i = 0
+  while i < shared.len {
+    offsets[shared[i]] = size
+    inner[shared[i]] = i + 1
+    // every slot is 8-aligned, so i64 and f64 values are too
+    size += 8
+    i += 1
+  }
+  let types = ir.funcs[owner].locals
+  var locals = [tInt()]
+  for id in shared { locals.push(types[id]) }
+  locals.push(tInt())
+  locals.push(tInt())
+  let fid = ir.funcs.len
+  ir.funcs.push(Func { name: ir.funcs[owner].name + ":loop{n}", params: [tInt()], ret: tInt(), locals, body: -1, exportName: None, label: None, span: None, tool: false, guarded: false, route: false, user: false })
+  let counter = shared.len + 1
+  let code = shared.len + 2
+  let mapped = remapTree(&ir, lp, inner)
+  let (mcond, mbody, mstep) = match ir.nodes[mapped] {
+    ILoop { cond, body, step } => (cond, body, step)
+    _ => (-1, -1, -1)
+  }
+  let brk = node(&ir, IBreak(tVoid()))
+  let frame = iLocal(&ir, 0, tInt())
+  // every CHUNK passes, hand control back with code 1 so the caller calls again
+  let ch = iInt(&ir, CHUNK())
+  let eq = iBin(&ir, "i32.eq", iLocal(&ir, counter, tInt()), ch, tBool())
+  let one = iInt(&ir, 1)
+  let hand = iSeq(&ir, [iSet(&ir, code, one), brk], tVoid())
+  var head = [iIf(&ir, eq, hand, -1, tVoid())]
+  let inc = iBin(&ir, "i32.add", iLocal(&ir, counter, tInt()), iInt(&ir, 1), tInt())
+  head.push(iSet(&ir, counter, inc))
+  // the loop's own condition moves to the top of the body, after the chunk check, so it is
+  // evaluated exactly once per pass, also across a hand-back
+  if mcond >= 0 {
+    let nc = iUn(&ir, "i32.eqz", mcond, tBool())
+    head.push(iIf(&ir, nc, brk, -1, tVoid()))
+  }
+  head.push(mbody)
+  var items: int[] = []
+  for id in shared { items.push(iSet(&ir, inner[id], node(&ir, ILoad { p: frame, off: offsets[id], w: widthOf(ir, types[id]), t: types[id] }))) }
+  items.push(iSet(&ir, counter, iInt(&ir, 0)))
+  items.push(iSet(&ir, code, iInt(&ir, 0)))
+  items.push(node(&ir, ILoop { cond: -1, body: iSeq(&ir, head, tVoid()), step: mstep, t: tVoid() }))
+  for id in shared {
+    if u.written.has(id) { items.push(node(&ir, IStore { p: frame, off: offsets[id], v: iLocal(&ir, inner[id], types[id]), w: widthOf(ir, types[id]), t: tVoid() })) }
+  }
+  items.push(iLocal(&ir, code, tInt()))
+  ir.funcs[fid].body = iSeq(&ir, items, tInt())
+  // at the loop's old place: fill a frame, call until the loop is done, read the results back
+  ir.funcs[owner].locals.push(tInt())
+  let fl = ir.funcs[owner].locals.len - 1
+  ir.funcs[owner].locals.push(tInt())
+  let r = ir.funcs[owner].locals.len - 1
+  let fp = iLocal(&ir, fl, tInt())
+  var out = [iSet(&ir, fl, node(&ir, IAlloc { size: iInt(&ir, max(size, 8)), t: tInt() }))]
+  for id in shared { out.push(node(&ir, IStore { p: fp, off: offsets[id], v: iLocal(&ir, id, types[id]), w: widthOf(ir, types[id]), t: tVoid() })) }
+  let callIt = iSet(&ir, r, iCall(&ir, fid, [fp]))
+  let ne = iBin(&ir, "i32.ne", iLocal(&ir, r, tInt()), iInt(&ir, 1), tBool())
+  let stop = iIf(&ir, ne, brk, -1, tVoid())
+  out.push(node(&ir, ILoop { cond: -1, body: iSeq(&ir, [callIt, stop], tVoid()), step: -1, t: tVoid() }))
+  for id in shared {
+    if u.written.has(id) { out.push(iSet(&ir, id, node(&ir, ILoad { p: fp, off: offsets[id], w: widthOf(ir, types[id]), t: types[id] }))) }
+  }
+  out.push(node(&ir, IFree { p: fp, t: tVoid() }))
+  iSeq(&ir, out, tVoid())
+}
+
+type Counter = { n: int }
+
+fn outlineVisit(ir: inout Ir, owner: int, x: int, c: inout Counter): int {
+  let nd = ir.nodes[x]
+  match nd {
+    ILoop { cond } => {
+      let k = c.n
+      c.n += 1
+      let o = outlineLoop(&ir, owner, x, k)
+      return if o >= 0 { o } else { x }
+    }
+    _ => {}
+  }
+  let ks0 = kids(nd)
+  if ks0.len == 0 { return x }
+  var ks: int[] = []
+  for k in ks0 { ks.push(outlineVisit(&ir, owner, k, &c)) }
+  node(&ir, rebuilt(nd, ks, []))
+}
+
+/// Replace the outermost loops of `main` and test blocks with outlined, re-entrant ones.
+fn outlineEntryLoops(ir: inout Ir) {
+  var entries: int[] = []
+  var i = 0
+  while i < ir.funcs.len {
+    let f = ir.funcs[i]
+    let entry = match f.exportName {
+      Some(x) => x == "main" || x.startsWith("test:")
+      None => false
+    }
+    if f.body >= 0 && entry { entries.push(i) }
+    i += 1
+  }
+  for owner in entries {
+    var c = Counter { n: 0 }
+    let b = outlineVisit(&ir, owner, ir.funcs[owner].body, &c)
+    ir.funcs[owner].body = b
+  }
+}
+
+// ── markSyncTools (src/compiler.ts): a tool that can never suspend is called directly ──
+
+fn blocksOrCalls(ir: Ir, x: int, calls: inout int[]): bool {
+  let n = ir.nodes[x]
+  match n {
+    ICalli { callee } => return true
+    IHost { name } => {
+      let susp = match hostSig(name) {
+        Some(s) => s.suspends
+        None => false
+      }
+      if susp || name == "spawn" || name.startsWith("task_") || name.startsWith("agent_") { return true }
+    }
+    ICall { fnId } => calls.push(fnId)
+    _ => {}
+  }
+  for k in kids(n) {
+    if blocksOrCalls(ir, k, &calls) { return true }
+  }
+  false
+}
+
+fn isSync(ir: Ir, tf: int): bool {
+  var seen: Set<int> = newSet()
+  seen.add(tf)
+  var queue = [tf]
+  while queue.len > 0 {
+    let f = queue.pop()
+    if ir.funcs[f].body < 0 { return false }
+    var calls: int[] = []
+    if blocksOrCalls(ir, ir.funcs[f].body, &calls) { return false }
+    for c in calls {
+      if !seen.has(c) {
+        seen.add(c)
+        queue.push(c)
+      }
+    }
+  }
+  true
+}
+
+/// TS markSyncTools: `"sync":true` on every meta tool whose function can never suspend.
+fn markSyncTools(ir: Ir, metaTools: inout string[], toolFns: int[]) {
+  var i = 0
+  while i < metaTools.len && i < toolFns.len {
+    if isSync(ir, toolFns[i]) {
+      let m = metaTools[i]
+      metaTools[i] = m.slice(0, m.len - 1) + ",\"sync\":true}"
+    }
+    i += 1
+  }
+}
+
+fn metaOf(types: string[], tools: string[], agents: string, extra: string): string => "\{\"types\":[" + join(types, ",") + "],\"tools\":[" + join(tools, ",") + "],\"agents\":[" + agents + "]" + extra + "}"
+
+// ── the module ───────────────────────────────────────────────────────
+
+fn FREE_LISTS(): int => 128
+fn OOM_FLAG(): int => 12
+fn OOM_MAGIC(): int => 558714703
+
+fn oomBytes(): int[] {
+  var o = [65, OOM_FLAG(), 65]
+  sleb(&o, OOM_MAGIC())
+  append(&o, [54, 2, 0, 0])
+  o
+}
+
+fn allocBody(heapStart: int, heapLimit: int): int[] {
+  let fl = cat([[65], slebOf(heapStart)])
+  let slot = cat([fl, [32, 1, 65, 2, 116, 106]])
+  let oom = oomBytes()
+  var b = [1, 3, 127]
+  b = cat([b, [65, 32, 32, 0, 65, 7, 106, 103, 107, 33, 1]])
+  b = cat([b, [32, 1, 65, 4, 73, 4, 64, 65, 4, 33, 1, 11]])
+  b = cat([b, [32, 1, 65, 30, 75, 4, 64], oom, [11]])
+  b = cat([b, [65, 1, 32, 1, 116, 33, 2]])
+  b = cat([b, slot, [40, 2, 0, 34, 3]])
+  b = cat([b, [4, 64]])
+  b = cat([b, slot, [32, 3, 40, 2, 4, 54, 2, 0]])
+  if shareOn() { b = cat([b, [32, 3, 65, 0, 54, 2, 4]]) } // no extra holders
+  b = cat([b, [32, 2, 65], slebOf(128), [77, 4, 64]])
+  b = cat([b, [32, 3, 65, 8, 106, 33, 1]])
+  b = cat([b, [3, 64, 32, 1, 66, 0, 55, 3, 0, 32, 1, 65, 8, 106, 34, 1, 32, 3, 32, 2, 106, 73, 13, 0, 11]])
+  b = cat([b, [5]])
+  b = cat([b, [32, 3, 65, 8, 106, 65, 0, 32, 2, 65, 8, 107, 252, 11, 0]])
+  b = cat([b, [11]])
+  b = cat([b, [32, 3, 65, 8, 106, 15]])
+  b = cat([b, [11]])
+  b = cat([b, [35, 0, 33, 3]])
+  b = cat([b, [35, 0, 32, 2, 106, 36, 0]])
+  b = cat([b, [35, 0, 32, 3, 73, 4, 64], oom, [11]])
+  // a heap limit (agent-written code): past it is out of memory too
+  if heapLimit > 0 { b = cat([b, [35, 0, 65], slebOf(heapLimit), [75, 4, 64], oom, [11]]) }
+  b = cat([b, [35, 0, 63, 0, 65, 16, 116, 75]])
+  b = cat([b, [4, 64]])
+  b = cat([b, [35, 0, 63, 0, 65, 16, 116, 107, 65, 16, 118, 65, 16, 106]])
+  b = cat([b, [64, 0, 65], slebOf(-1), [70]])
+  b = cat([b, [4, 64], oom, [11]])
+  b = cat([b, [11]])
+  b = cat([b, [32, 3, 32, 1, 54, 2, 0]])
+  if shareOn() { b = cat([b, [32, 3, 65, 0, 54, 2, 4]]) }
+  b = cat([b, [32, 3, 65, 8, 106]])
+  cat([b, [11]])
+}
+
+/// Sharing (ir.tin shareOn): a block with extra holders loses one and stays. A count of all ones is never taken from
+/// (the checker's share functions never count past it): that block is kept for good.
+fn releaseOne(): int[] => if shareOn() { [32, 0, 40, 2, 4, 4, 64, 32, 0, 40, 2, 4, 65, 127, 71, 4, 64, 32, 0, 32, 0, 40, 2, 4, 65, 1, 107, 54, 2, 4, 11, 15, 11] } else { [] }
+
+fn freeBody(heapStart: int): int[] {
+  let fl = cat([[65], slebOf(heapStart)])
+  var b = [0]
+  b = cat([b, [32, 0, 65], slebOf(heapStart + FREE_LISTS() + 8), [73, 4, 64, 15, 11]])
+  b = cat([b, [32, 0, 65, 8, 107, 33, 0]])
+  b = cat([b, releaseOne()])
+  b = cat([b, [32, 0], fl, [32, 0, 40, 2, 0, 65, 2, 116, 106, 40, 2, 0, 54, 2, 4]])
+  b = cat([b, fl, [32, 0, 40, 2, 0, 65, 2, 116, 106, 32, 0, 54, 2, 0]])
+  cat([b, [11]])
+}
+
+/// A debugging aid for the compiler's own frees (src/codegen.ts poisonBody): a freed block is filled with 0xAB and never
+/// reused, and freeing it twice traps.
+fn poisonBody(heapStart: int): int[] {
+  var b = [0]
+  b = cat([b, [32, 0, 65], slebOf(heapStart + FREE_LISTS() + 8), [73, 4, 64, 15, 11]])
+  b = cat([b, [32, 0, 65, 8, 107, 33, 0]])
+  b = cat([b, [32, 0, 40, 2, 0, 65, 63, 70, 4, 64, 0, 11]])
+  b = cat([b, releaseOne()])
+  b = cat([b, [32, 0, 65, 8, 106, 65], slebOf(171), [65, 1, 32, 0, 40, 2, 0, 116, 65, 8, 107, 252, 11, 0]])
+  b = cat([b, [32, 0, 65, 63, 54, 2, 0]])
+  cat([b, [11]])
+}
+
+fn invokeBody(g: inout Gen, n: int): int[] {
+  var code = [0]
+  for i in 0..n + 1 {
+    code.push(32)
+    code.push(i)
+  }
+  append(&code, [32, 0, 40, 2, 0, 17])
+  let ti = typeIndex(&g, filled(n + 1, I32()), -1)
+  uleb(&code, ti)
+  code.push(0)
+  code.push(11)
+  code
+}
+
+fn cat(parts: int[][]): int[] {
+  var out: int[] = []
+  for p in parts { append(&out, p) }
+  out
+}
+
+fn sized(b: int[]): int[] {
+  var out: int[] = []
+  uleb(&out, b.len)
+  append(&out, b)
+  out
+}
+
+/// The wasm module for a checked program: TS generate(prog) with default options.
+/// metaAgents: meta.agents joined with commas; metaExtra: the meta keys after agents (`,"imports":[...]`), as the checker writes them.
+fn generate(ir0: Ir, hosts0: string[], metaTypes: string[], metaTools0: string[], toolFns: int[], metaAgents: string, metaExtra: string, opts: GenOpts): int[] {
+  var ir = ir0
+  var metaTools = metaTools0
+  markSyncTools(ir, &metaTools, toolFns)
+  let tableStart = opts.tableStart
+  let dataStart = opts.dataStart
+  // performance only (see src/opt.ts): s.byteAt(i) without a call, and long loops in main and tests get optimized code
+  inlineByteAt(&ir)
+  if opts.outline { outlineEntryLoops(&ir) }
+  // (without resumable: __as_cell() is 0, so a WASI shim runs main as is)
+  var hasCell = false
+  for f in ir.funcs {
+    match f.exportName {
+      Some(x) => if x == "__as_cell" { hasCell = true }
+      None => {}
+    }
+  }
+  // hosts without JSPI (WASI, native): tasks suspend by unwinding the stack into memory (compiler/resumable.tin)
+  if opts.resumable { resumable(&ir) } else if !hasCell { ir.funcs.push(Func { name: "__as_cell", params: [], ret: tInt(), locals: [], body: iInt(&ir, 0), exportName: Some("__as_cell"), label: None, span: None, tool: false, guarded: false, route: false, user: false }) }
+  // what a WASI shim calls back (wasi-shim/src/agents.rs): stubs that trap when the program has no agent runtime
+  // (G10: `for (n, arity) in [...]` does not parse; no tuple pattern in for)
+  for stub in [("__tin_agent_init", 5), ("__tin_agent_opts", 2), ("__tin_otel", 4), ("__raw_conv_drop", 1), ("__raw_conv_abandon", 3), ("__raw_sys_copy", 1), ("__raw_sys_drop", 1)] {
+    let (n, arity) = stub
+    var has = false
+    for f in ir.funcs {
+      match f.exportName {
+        Some(x) => if x == n { has = true }
+        None => {}
+      }
+    }
+    if !has {
+      let ps = filled(arity, tInt())
+      ir.funcs.push(Func { name: n, params: ps, ret: tInt(), locals: ps, body: iUnreachable(&ir), exportName: Some(n), label: None, span: None, tool: false, guarded: false, route: false, user: false })
+    }
+  }
+  // the panic backtrace's shadow stack (src/codegen.ts backtrace, a WASI/native build option): 0 = none
+  var hasBt = false
+  for f in ir.funcs {
+    match f.exportName {
+      Some(x) => if x == "__tin_bt" { hasBt = true }
+      None => {}
+    }
+  }
+  var btIds: int[] = []
+  var btState = -1
+  var panics: bool[] = []
+  var recOrigs: int[] = []
+  var lazy: bool[] = []
+  let nBefore = ir.funcs.len
+  if opts.backtrace {
+    let names = btNames(ir, &btIds)
+    panics = btPrune(ir, &btIds)
+    recOrigs = recTwins(&ir, btIds)
+    lazy = lazyLeaves(ir, btIds, panics, recOrigs)
+    ir.data.push(Blob { bytes: names, relocs: [] })
+    ir.data.push(Blob { bytes: filled(12 + 4 * BT_MAX(), 0), relocs: [] })
+    btState = ir.data.len - 1
+  }
+  // the cell of the running __catch count (src/checker.ts catchCell) that a WASI shim reads; 0 = never caught
+  var hasCatch = false
+  for f in ir.funcs {
+    match f.exportName {
+      Some(x) => if x == "__tin_catch_cell" { hasCatch = true }
+      None => {}
+    }
+  }
+  if !hasCatch { ir.funcs.push(Func { name: "__tin_catch_cell", params: [], ret: tInt(), locals: [], body: iInt(&ir, 0), exportName: Some("__tin_catch_cell"), label: None, span: None, tool: false, guarded: false, route: false, user: false }) }
+  if !hasBt {
+    let body = if btState >= 0 { node(&ir, IData { id: btState, t: tInt() }) } else { iInt(&ir, 0) }
+    ir.funcs.push(Func { name: "__tin_bt", params: [], ret: tInt(), locals: [], body, exportName: Some("__tin_bt"), label: None, span: None, tool: false, guarded: false, route: false, user: false })
+  }
+  while btIds.len < ir.funcs.len { btIds.push(-1) }
+  while panics.len < ir.funcs.len { panics.push(false) }
+  while lazy.len < ir.funcs.len { lazy.push(false) }
+  var recTwin = filled(ir.funcs.len, -1)
+  var recOrig = filled(ir.funcs.len, -1)
+  for j in 0..recOrigs.len {
+    recTwin[recOrigs[j]] = nBefore + j
+    recOrig[nBefore + j] = recOrigs[j]
+  }
+  // grants_get / grants_set are global 2 of the module (src/grants.ts), never imported
+  var imported: string[] = []
+  for h in hosts0 {
+    if h != "grants_get" && h != "grants_set" { imported.push(h) }
+  }
+  let grantsBits = hosts0.contains("grants_get") || hosts0.contains("grants_set")
+  let hosts = imported.sort()
+  var g = Gen { typeKeys: newMap(), typeDefs: [], hostIndex: newMap(), fnIndex: [], slots: [], table: [], tableStart, addrs: [], code: [], depth: 0, exitAt: -1, loops: [], taskSave: -1, heapStart: 0, btId: btIds, btAddr: 0, usesTag: false, recTwin, recOrig, canPanic: panics, lazy }
+  var i = 0
+  while i < hosts.len {
+    g.hostIndex.set(hosts[i], i)
+    i += 1
+  }
+  let allocIdx = hosts.len
+  let freeIdx = hosts.len + 5
+  i = 0
+  while i < ir.funcs.len {
+    g.fnIndex.push(hosts.len + 6 + i)
+    g.slots.push(-1)
+    i += 1
+  }
+  // ── static data layout ──
+  var dataEnd = dataStart
+  for blob in ir.data {
+    g.addrs.push(dataEnd)
+    dataEnd = (dataEnd + blob.bytes.len + 7) & -8
+  }
+  let heapStart = (dataEnd + 15) & -8
+  g.heapStart = heapStart
+  if btState >= 0 {
+    let na = g.addrs[btState - 1]
+    let nl = ir.data[btState - 1].bytes.len
+    for k in 0..4 {
+      ir.data[btState].bytes[4 + k] = na.ushr(8 * k) & 255
+      ir.data[btState].bytes[8 + k] = nl.ushr(8 * k) & 255
+    }
+    g.btAddr = g.addrs[btState]
+  }
+  // ── function bodies ──
+  var bodies: int[][] = []
+  i = 0
+  while i < ir.funcs.len {
+    bodies.push(funcBody(&g, ir, i))
+    i += 1
+  }
+  // ── builtins: allocator, invoke0..3, free ──
+  var builtinBodies = [sized(allocBody(heapStart, opts.heapLimit))]
+  for n in 0..4 { builtinBodies.push(sized(invokeBody(&g, n))) }
+  builtinBodies.push(sized(if opts.poison { poisonBody(heapStart) } else { freeBody(heapStart) }))
+  var builtinTypes = [typeIndex(&g, [I32()], I32())]
+  for n in 0..4 { builtinTypes.push(typeIndex(&g, filled(n + 1, I32()), -1)) }
+  builtinTypes.push(typeIndex(&g, [I32()], -1))
+  // ── data segment (after bodies, so every table slot is known) ──
+  var dataBytes = filled(dataEnd - dataStart, 0)
+  i = 0
+  while i < ir.data.len {
+    let at = g.addrs[i] - dataStart
+    let blob = ir.data[i]
+    var j = 0
+    while j < blob.bytes.len {
+      dataBytes[at + j] = blob.bytes[j]
+      j += 1
+    }
+    for r in blob.relocs {
+      let s = slotOf(&g, r.fnId)
+      for k in 0..4 { dataBytes[at + r.off + k] = s.ushr(8 * k) & 255 }
+    }
+    i += 1
+  }
+  // ── sections ──
+  var funcTypes: int[] = []
+  for f in ir.funcs { funcTypes.push(sigOf(&g, ir, f.params, f.ret)) }
+  var importEntries: int[][] = []
+  for h in hosts {
+    let sig = match hostSig(h) {
+      Some(s) => s
+      None => panic("internal: unknown host {h}")
+    }
+    var ps: int[] = []
+    for p in sig.params { ps.push(if p == "float" || p == "duration" { F64() } else { I32() }) }
+    let ret = if sig.ret == "void" { -1 } else if sig.ret == "float" || sig.ret == "duration" { F64() } else { I32() }
+    var e = nameBytes("tin")
+    append(&e, nameBytes(h))
+    e.push(0)
+    uleb(&e, typeIndex(&g, ps, ret))
+    importEntries.push(e)
+  }
+  let pages = (heapStart + FREE_LISTS() + 1 + 65535) / 65536 + 1
+  var exports: int[][] = [cat([nameBytes("memory"), [2, 0]]), cat([nameBytes("__task"), [3, 1]])]
+  if grantsBits { exports.push(cat([nameBytes("__grants"), [3, 2]])) }
+  exports.push(cat([nameBytes("__alloc"), [0], ulebOf(allocIdx)]))
+  exports.push(cat([nameBytes("__free"), [0], ulebOf(freeIdx)]))
+  for n in 0..4 { exports.push(cat([nameBytes("__invoke{n}"), [0], ulebOf(hosts.len + 1 + n)])) }
+  i = 0
+  while i < ir.funcs.len {
+    match ir.funcs[i].exportName {
+      Some(x) => exports.push(cat([nameBytes(x), [0], ulebOf(g.fnIndex[i])]))
+      None => {}
+    }
+    i += 1
+  }
+  var fnNames: int[][] = []
+  i = 0
+  while i < hosts.len {
+    fnNames.push(cat([ulebOf(i), nameBytes("host.{hosts[i]}")]))
+    i += 1
+  }
+  fnNames.push(cat([ulebOf(allocIdx), nameBytes("alloc")]))
+  for n in 0..4 { fnNames.push(cat([ulebOf(hosts.len + 1 + n), nameBytes("invoke{n}")])) }
+  fnNames.push(cat([ulebOf(freeIdx), nameBytes("free")]))
+  i = 0
+  while i < ir.funcs.len {
+    fnNames.push(cat([ulebOf(g.fnIndex[i]), nameBytes(ir.funcs[i].name)]))
+    i += 1
+  }
+  let names = vec(fnNames)
+  let nameSection = cat([nameBytes("name"), [1], ulebOf(names.len), names])
+  let metaSection = cat([nameBytes("tin.meta"), utf8(metaOf(metaTypes, metaTools, metaAgents, metaExtra))])
+  let tagType = if g.usesTag { typeIndex(&g, [I32()], -1) } else { -1 }
+  var out = [0, 97, 115, 109, 1, 0, 0, 0]
+  section(&out, 1, vec(g.typeDefs))
+  section(&out, 2, vec(importEntries))
+  var fts: int[][] = []
+  for t in builtinTypes { fts.push(ulebOf(t)) }
+  for t in funcTypes { fts.push(ulebOf(t)) }
+  section(&out, 3, vec(fts))
+  section(&out, 4, vec([cat([[112, 0], ulebOf(max(tableStart + g.table.len, 1))])]))
+  section(&out, 5, vec([cat([[0], ulebOf(pages)])]))
+  if g.usesTag { section(&out, 13, vec([cat([[0], ulebOf(tagType)])])) }
+  var globals = [cat([[127, 1, 65], slebOf(heapStart + FREE_LISTS()), [11]]), [127, 1, 65, 0, 11]]
+  if grantsBits { globals.push([127, 1, 65, 0, 11]) }
+  section(&out, 6, vec(globals))
+  section(&out, 7, vec(exports))
+  if g.table.len > 0 {
+    var els: int[][] = []
+    for f in g.table { els.push(ulebOf(g.fnIndex[f])) }
+    section(&out, 9, vec([cat([[0, 65], slebOf(tableStart), [11], vec(els)])]))
+  }
+  var all = builtinBodies
+  for b in bodies { all.push(b) }
+  section(&out, 10, vec(all))
+  if dataBytes.len > 0 { section(&out, 11, vec([cat([[0, 65], slebOf(dataStart), [11], ulebOf(dataBytes.len), dataBytes])])) }
+  section(&out, 0, nameSection)
+  section(&out, 0, metaSection)
+  out
+}

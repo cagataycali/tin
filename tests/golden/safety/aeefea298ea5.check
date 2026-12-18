@@ -1,0 +1,10 @@
+error: tool 'go' lets the model choose a response header without anyone approving it
+ --> aeefea298ea5.tin:1:1
+  |
+1 | tool fn go(to: string): Response => Response { status: 302, headers: mapOf([("Location", to)]), body: "" }
+  | ^^^^^^^^^^
+  = note: the model picks every argument of a tool call, so its parameter 'to' is model output like a reply
+  = note: mark it `guarded tool fn go` so a person approves each call (tin caps then lists it under needs approval)
+  = note: or a header from outside is an open redirect (Location) or a set cookie: write the header yourself, match on the parameter and set the header inside each case to a value the program writes, or encodeUri it to keep it a path
+  = fix: mark go as guarded
+[exit 1]

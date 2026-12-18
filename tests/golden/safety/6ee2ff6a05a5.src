@@ -1,0 +1,1 @@
+server Api grants [net.listen, net.fetch] { get "/p/:u" (req) => match fetch("https://x.example/{escapeHtml(req.params.at("u"))}") { Ok(b) => b, Err(e) => e } }

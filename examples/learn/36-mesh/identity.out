@@ -1,0 +1,6 @@
+$ tin mesh ca
+mesh CA in ~/.tin/mesh/ca (keep ca.key on one machine); issue identities with `tin mesh cert NAME`
+$ tin mesh cert lab
+identity "lab" in ~/.tin/mesh/identity (answers for no device); strands-robots accepts it too
+$ tin mesh whoami
+lab (~/.tin/mesh/identity)

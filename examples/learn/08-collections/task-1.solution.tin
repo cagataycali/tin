@@ -1,0 +1,14 @@
+fn largest(xs: int[]): Option<int> {
+  if xs.isEmpty() { return None }
+  var best = xs[0]
+  for x in xs {
+    if x > best { best = x }
+  }
+  Some(best)
+}
+
+fn main() {
+  print(largest([4, 19, 7]))
+  let none: int[] = []
+  print(largest(none))
+}

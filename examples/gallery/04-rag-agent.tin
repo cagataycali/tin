@@ -1,0 +1,72 @@
+// RAG agent: a small handbook is split into passages and indexed by word (TF-IDF scores, no embedding service);
+// the agent's search tool returns the best passages and the agent answers from them, citing the section.
+// Runs offline on the mock model; set model: "claude-opus-5-5" for real answers.
+
+type Passage = { section: string, text: string }
+
+fn handbook(): Passage[] => [
+  Passage { section: "leave", text: "Every employee gets 25 days of paid leave a year. Unused days carry over until March." },
+  Passage { section: "expenses", text: "Submit expenses within 30 days with a receipt. Meals on travel are covered up to 60 euros a day." },
+  Passage { section: "laptops", text: "Laptops are replaced every three years. Ask IT for a loaner while yours is repaired." },
+  Passage { section: "travel", text: "Book travel through the portal. Trains are preferred for trips under four hours." },
+]
+
+fn words(s: string): string[] {
+  var out: string[] = []
+  for w in s.lower().replace(".", " ").replace(",", " ").replace("?", " ").split(" ") {
+    if w.len > 2 { out.push(w) }
+  }
+  out
+}
+
+// How many passages each word appears in, for the inverse document frequency.
+fn docFreq(ps: Passage[]): Map<string, int> {
+  var df: Map<string, int> = newMap()
+  for p in ps {
+    var seen: Set<string> = newSet()
+    for w in words(p.text) { seen.add(w) }
+    for w in seen { df.set(w, df.get(w).or(0) + 1) }
+  }
+  df
+}
+
+fn score(query: string, p: Passage, df: Map<string, int>, n: int): float {
+  let text = words(p.text)
+  var s = 0.0
+  for q in words(query) {
+    var tf = 0
+    for w in text { if w == q { tf += 1 } }
+    if tf > 0 { s += float(tf) * ln(float(n) / float(df.get(q).or(1))) }
+  }
+  s
+}
+
+/// Search the employee handbook. Returns the best passages with their section names.
+tool fn search(
+  /// what to look for, in plain words
+  query: string,
+): string {
+  let df = docFreq(handbook())
+  var best: (float, Passage)[] = []
+  for p in handbook() {
+    let s = score(query, p, df, handbook().len)
+    if s > 0.0 { best.push((s, p)) }
+  }
+  let ranked = best.sortBy((a, b) => a.0 > b.0)
+  if ranked.isEmpty() { return "no passage matches '{query}'" }
+  ranked.slice(0, 2).map(b => "[{b.1.section}] {b.1.text}").join("\n")
+}
+
+/// Answers questions about the company handbook.
+agent Hr {
+  model: "mock"
+  system: "Answer only from the passages search returns, and name the section in brackets."
+  tools: [search]
+  on toolCall(name, input) => print("  search {input}")
+}
+
+fn main() {
+  print(Hr("search for 'paid leave days'"))
+  print(Hr("search for 'meals travel receipt'"))
+  print(Hr("search for 'parking'"))
+}

@@ -1,0 +1,24 @@
+{
+  "name": "tree-sitter-tin",
+  "version": "0.1.0",
+  "description": "Tin grammar for tree-sitter",
+  "private": true,
+  "license": "Apache-2.0",
+  "main": "grammar.js",
+  "tree-sitter": [
+    {
+      "scope": "source.tin",
+      "file-types": [
+        "tin"
+      ],
+      "highlights": "queries/highlights.scm"
+    }
+  ],
+  "devDependencies": {
+    "tree-sitter-cli": "0.25.10"
+  },
+  "scripts": {
+    "generate": "tree-sitter generate",
+    "test": "tree-sitter test"
+  }
+}

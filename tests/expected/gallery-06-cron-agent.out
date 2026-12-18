@@ -1,0 +1,6 @@
+30 9 * * 1-5   next: ["2026-11-20T09:30:00Z", "2026-11-23T09:30:00Z", "2026-11-24T09:30:00Z"]
+*/15 * * * *   next: ["2026-11-20T09:00:00Z", "2026-11-20T09:15:00Z", "2026-11-20T09:30:00Z"]
+0 0 1 */3 *    next: ["2027-01-01T00:00:00Z", "2027-04-01T00:00:00Z", "2027-07-01T00:00:00Z"]
+61 * * * *     error: '61' is outside 0-59
+2026-11-20T09:30:00Z mock: #812 login loop on Safari (3 days); #820 CSV export times out (1 day)
+2026-11-23T09:30:00Z mock: #812 login loop on Safari (3 days); #820 CSV export times out (1 day)

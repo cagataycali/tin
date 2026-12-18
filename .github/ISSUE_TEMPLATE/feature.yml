@@ -1,0 +1,20 @@
+name: Feature / language proposal
+description: Propose a feature, std module or language change.
+labels: ["proposal"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to write today, and why is it hard in Tin?
+    validations:
+      required: true
+  - type: textarea
+    id: sketch
+    attributes:
+      label: What it could look like
+      render: tin
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives / prior art

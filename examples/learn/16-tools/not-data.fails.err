@@ -1,0 +1,5 @@
+error: a (int) => int cannot cross the agent boundary — tool parameters, tool results and typed agent replies must be plain data
+ --> not-data.tin:2:15
+  |
+2 | tool fn twice(f: (int) => int, x: int): int => f(f(x))
+  |               ^^^^^^^^^^^^^^^

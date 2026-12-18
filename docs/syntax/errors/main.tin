@@ -1,0 +1,22 @@
+fn parsePort(text: string): Result<int, string> {
+  match parseInt(text) {
+    Some(n) => if n > 0 && n < 65536 { Ok(n) } else { Err("port {n} is out of range") }
+    None => Err("'{text}' is not a number")
+  }
+}
+
+fn address(line: string): Result<string, string> {
+  let parts = line.split(":")
+  if parts.len != 2 { return Err("expected host:port") }
+  let port = parsePort(parts[1])?
+  Ok("{parts[0]} on {port}")
+}
+
+fn main() {
+  for line in ["localhost:8080", "example.com:http", "nonsense"] {
+    match address(line) {
+      Ok(a) => print("ok    {a}")
+      Err(why) => print("error {why}")
+    }
+  }
+}

@@ -1,0 +1,6 @@
+agent Counter { model: "mock" }
+
+fn main() {
+  let pets: int = Counter("I have 3 cats and 4 dogs. How many pets in total?")
+  print(pets)
+}

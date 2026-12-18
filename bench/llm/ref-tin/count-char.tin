@@ -1,0 +1,16 @@
+fn main() {
+  let s = readLine().or("")
+  let t = readLine().or("")
+  let sc = s.chars().filter((ch) => ch != '\r')
+  let tc = t.chars().filter((ch) => ch != '\r')
+  if tc.len == 0 {
+    print(0)
+    return
+  }
+  let target = tc[0]
+  var n = 0
+  for ch in sc {
+    if ch == target { n += 1 }
+  }
+  print(n)
+}

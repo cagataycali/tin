@@ -1,0 +1,18 @@
+fn grade(s: int): string {
+  if s >= 90 { "A" } else if s >= 80 { "B" } else if s >= 70 { "C" } else if s >= 60 { "D" } else { "F" }
+}
+
+fn main() {
+  loop {
+    match readLine() {
+      Some(line) => {
+        let ws = line.trim().words()
+        if ws.len == 2 {
+          let score = parseInt(ws[1]).or(0)
+          print("{ws[0]} {grade(score)}")
+        }
+      }
+      None => break
+    }
+  }
+}

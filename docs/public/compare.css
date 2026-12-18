@@ -1,0 +1,23 @@
+/* /compare/ in Wind-up: features down, languages across, on the plate of m.css with Tin's column on the wash; on a phone
+   each feature is a block, one line per language. m.css tokens only. */
+.compare { font-size: var(--s1); }
+.compare th, .compare td { vertical-align: top; text-align: left; }
+.compare td:nth-child(2) { background: var(--wash); padding-right: 8px; }
+.compare .limit { color: var(--mute); }
+.compare th:first-child { padding-left: 16px; }
+@media (min-width: 720px) {
+  .compare { width: min(var(--wide), 100vw - 48px); margin-left: 50%; transform: translateX(-50%); }
+  .compare thead th:nth-child(2), .compare td:nth-child(2) { padding-left: 8px; }
+}
+@media (max-width: 719px) {
+  .compare, .compare tbody { display: block; }
+  .compare thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .compare tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .compare tr:last-child { border-bottom: 0; }
+  .compare tbody th { display: block; padding: 0 12px 4px; border: 0; }
+  .compare td { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 8px; padding: 4px 12px; border: 0; overflow-wrap: anywhere; }
+  .compare td::before { content: attr(data-l); color: var(--mute); }
+  .compare td:nth-child(2) { margin: 0; padding: 4px 12px; }
+}
+.notes { font-size: var(--s1); color: var(--mute); }
+.notes a { color: inherit; }

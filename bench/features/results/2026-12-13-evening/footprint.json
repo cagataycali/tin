@@ -1,0 +1,124 @@
+{
+  "date": "2026-12-14T02:50:09.068Z",
+  "tin": "0.1.0",
+  "node": "v26.13.0",
+  "install": {
+    "npm": {
+      "app": {
+        "what": "the app: Express, ws, AI SDK, zod, MCP SDK",
+        "packages": 102,
+        "MiB": 46.8125,
+        "installScripts": 0
+      },
+      "http": {
+        "what": "Express",
+        "packages": 65,
+        "MiB": 3.87109375,
+        "installScripts": 0
+      },
+      "websocket": {
+        "what": "ws",
+        "packages": 1,
+        "MiB": 0.19921875,
+        "installScripts": 0
+      },
+      "agent": {
+        "what": "AI SDK + zod",
+        "packages": 11,
+        "MiB": 28.359375,
+        "installScripts": 0
+      },
+      "agent-openai": {
+        "what": "OpenAI Agents SDK + zod",
+        "packages": 27,
+        "MiB": 93.09375,
+        "installScripts": 0
+      },
+      "mcp": {
+        "what": "MCP SDK",
+        "packages": 92,
+        "MiB": 26.4765625,
+        "installScripts": 0
+      },
+      "x402": {
+        "what": "x402-express + x402-fetch + viem",
+        "packages": 497,
+        "MiB": 742.6796875,
+        "installScripts": 3
+      },
+      "async": {
+        "what": "p-limit + p-queue",
+        "packages": 3,
+        "MiB": 0.1875,
+        "installScripts": 0
+      },
+      "mesh": {
+        "what": "zenoh-ts",
+        "packages": 95,
+        "MiB": 17.0625,
+        "installScripts": 0
+      },
+      "typescript": {
+        "what": "TypeScript + tsx",
+        "packages": 6,
+        "MiB": 40.9296875,
+        "installScripts": 1
+      },
+      "all": {
+        "what": "all of the above",
+        "packages": 644,
+        "MiB": 866.203125,
+        "installScripts": 4
+      }
+    },
+    "strands": {
+      "what": "Strands Agents + OpenAI (Python, wheels only)",
+      "packages": 52,
+      "MiB": 97.96875,
+      "installScripts": 0
+    },
+    "tin": {
+      "tin CLI (Node)": {
+        "files": 196,
+        "MiB": 6.62109375
+      },
+      "tinc (native compiler, one file)": {
+        "files": 1,
+        "MiB": 10.759590148925781
+      },
+      "native tools": {
+        "wabt (wasm2c)": 18.765625,
+        "zenoh-c (mesh)": 25.484375,
+        "Mbed TLS (https)": 20.37890625,
+        "SQLite": 11.9296875
+      },
+      "packages": 0,
+      "installScripts": 0
+    }
+  },
+  "build": {
+    "tin check app.tin (ms)": 84.72391699999935,
+    "tin build --native (ms)": 17408.582875,
+    "tin build --target wasi, without the ws routes (ms)": 1167.9664170000033
+  },
+  "ship": {
+    "Tin native executable (MiB)": 3.28350830078125,
+    "Tin WASI module, without the ws routes (MiB)": 0.5081577301025391,
+    "Node app: node_modules (MiB)": 46.8125,
+    "Node app: bun build --compile (MiB)": 87.97436714172363,
+    "Node runtime itself (MiB)": 283.6615447998047
+  },
+  "startup": {
+    "Tin native (ms)": 1.4015829999989364,
+    "tin run (ms)": 69.96775000001071,
+    "node (ms)": 21.71570800000336,
+    "bun (ms)": 76.13770900000236,
+    "python3 (ms)": 13.30975000000035
+  },
+  "grants": {
+    "start, no grants (ms)": 1.3368329999939306,
+    "start, grants held by macOS (ms)": 5.455541999996058,
+    "200 × exec cat, no grants (ms)": 190.8180410000059,
+    "200 × exec cat, held (ms)": 194.5139579999959
+  }
+}

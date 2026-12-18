@@ -1,0 +1,11 @@
+/// Permanently delete a file.
+guarded tool fn deleteFile(path: string): string => "deleted {path}"
+/// Power off.
+guarded tool fn halt() { print("halting") }
+fn main() {
+  match approve deleteFile("old.zip") {
+    Ok(msg) => print(msg)
+    Err(why) => print("not done: {why}")
+  }
+  print(approve halt())
+}

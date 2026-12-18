@@ -1,0 +1,27 @@
+fn main() {
+  var bal: i64 = 0
+  loop {
+    match readLine() {
+      Some(line) => {
+        let ws = line.trim().words()
+        if ws.len >= 2 {
+          match parseInt(ws[1]) {
+            Some(n) => {
+              let v = i64(n)
+              if ws[0] == "deposit" {
+                bal = bal + v
+              } else if ws[0] == "withdraw" {
+                if bal - v >= i64(0) {
+                  bal = bal - v
+                }
+              }
+            }
+            None => {}
+          }
+        }
+      }
+      None => break
+    }
+  }
+  print(bal)
+}

@@ -1,0 +1,32 @@
+// run: --replay tests/tapes/gallery-26-data-agent.json
+// Data agent that writes code: instead of one tool call per row, Claude writes a short Tin program (code: true)
+// that calls the tools and does the arithmetic, and that program runs sandboxed with only those tools. Questions
+// that need many lookups take one model turn. npm test replays a recorded Claude Haiku run.
+
+type Sale = { region: string, month: int, units: int, unitPriceCents: int }
+
+/// The regions that report sales.
+tool fn regions(): string[] => ["north", "south", "east"]
+
+/// Monthly sales of one region in 2026 (months 1 to 6).
+tool fn sales(region: string): Result<Sale[], string> {
+  let base = match region {
+    "north" => 120,
+    "south" => 90,
+    "east" => 150,
+    _ => return Err("no region {region}"),
+  }
+  Ok(range(1, 7).map(m => Sale { region, month: m, units: base + m * 7 % 23, unitPriceCents: 1999 }))
+}
+
+agent Analyst {
+  model: "bedrock:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  system: "Answer questions about sales. For several lookups or any arithmetic, write one program with run_code. Amounts in euros, two decimals. Be brief."
+  tools: [regions, sales]
+  code: true
+  on toolCall(name, input) => print(if name == "run_code" { "  (the model wrote a program)" } else { "    program calls {name} {input}" })
+}
+
+fn main() {
+  print(Analyst("Which region had the highest revenue in the first half of 2026, and what was each region's revenue?"))
+}

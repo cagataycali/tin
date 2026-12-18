@@ -1,0 +1,19 @@
+agent Menu
+  tools:           price
+  can call freely: price
+  needs approval:  nothing
+  capabilities:    model
+
+agent Till
+  tools:           Menu (agent), today, charge (guarded)
+  can call freely: price, today
+  needs approval:  charge  (pre-approve: TIN_APPROVE=charge)
+  capabilities:    model, clock
+
+tools
+  price   free     pure
+  today   free     clock
+  charge  guarded  pure
+
+main
+  capabilities:    clock, model, output

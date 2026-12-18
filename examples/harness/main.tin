@@ -1,0 +1,20 @@
+// Your own agent CLI: the Tin model on this machine, with a shell.   tin run main.tin
+// Each command the model picks waits for your y/N (TIN_APPROVE=shell runs them without asking).
+// Ctrl-C stops a turn; Ctrl-D ends the session.
+
+/// Run a shell command on this computer and return what it printed.
+guarded tool fn shell(command: string): string => match exec("/bin/sh", ["-c", command]) {
+  Ok(r) => r.stdout + r.stderr,
+  Err(e) => e,
+}
+
+agent Tin { tools: [shell] }
+
+fn main() {
+  while true {
+    match prompt("\n# ") {
+      Some(q) => if q != "" { print(Tin(q)) },
+      None => break,
+    }
+  }
+}

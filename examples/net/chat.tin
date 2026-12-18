@@ -1,0 +1,42 @@
+// A chat room over WebSockets: ws "/room/:id" { open / message / close }.
+//   tin serve examples/net/chat.tin
+//   then connect ws://localhost:8080/room/lobby?nick=ada from two browsers (or websocat)
+// Each connection keeps its own Member (what open returns); "/nick bob" renames, anything else goes to the room.
+
+type Member = { room: string, nick: string }
+
+server Chat grants [net.listen(8080)] {
+  ws "/room/:id" {
+    maxMessage: 4096
+    onSlow: drop
+    idle: 60s
+    open(c): Member => {
+      let room = "room:" + c.param("id")
+      c.subscribe(room).or(0)
+      let nick = c.query.getOr("nick", "guest{c.id}")
+      wsPublish(room, WsText("{nick} joined"))
+      Member { room, nick }
+    }
+    message(c, m, me: inout Member) {
+      match m {
+        WsText(t) => if t.startsWith("/nick ") {
+          let old = me.nick
+          me.nick = t.slice(6, t.len).trim()
+          wsPublish(me.room, WsText("{old} is now {me.nick}"))
+        } else {
+          c.publish(me.room, WsText("{me.nick}: {t}"))
+        }
+        WsBinary(_) => c.close(1003, "text only")
+      }
+    }
+    close(c, code, reason, me: Member) {
+      wsPublish(me.room, WsText("{me.nick} left"))
+    }
+  }
+
+  // an announcement from outside: POST /announce/lobby with the text as the body
+  post "/announce/:room" (req) => {
+    let n = wsPublish("room:" + req.params.getOr("room", ""), WsText("📣 {req.body}"))
+    "sent to {n}"
+  }
+}

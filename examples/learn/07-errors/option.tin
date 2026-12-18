@@ -1,0 +1,15 @@
+// Option<T> is Some(value) or None. There is no null.
+fn findUser(id: int): Option<string> {
+  if id == 1 { return Some("ada") }
+  if id == 2 { return Some("grace") }
+  None
+}
+
+fn main() {
+  print(findUser(1))
+  print(findUser(9))
+  match findUser(2) {
+    Some(name) => print("found {name}")
+    None => print("no such user")
+  }
+}

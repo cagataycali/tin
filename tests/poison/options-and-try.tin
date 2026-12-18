@@ -1,0 +1,23 @@
+fn firstLong(xs: string[]): Option<string> {
+  for x in xs { if x.len > 2 { return Some(x) } }
+  None
+}
+fn chain(o: Option<string>): Option<string> {
+  let v = o?
+  Some(v + "?")
+}
+fn main() {
+  var keep: Option<string>[] = []
+  for i in 0..20 {
+    let xs = ["a", "bb", "ccc{i}"]
+    let f = firstLong(xs)
+    keep.push(chain(f))
+    keep.push(chain(None))
+  }
+  print(keep[0])
+  print(keep[39])
+  print(keep.len)
+  let o = keep.pop()
+  print(o)
+  print(keep[2].or("none"))
+}

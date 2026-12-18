@@ -1,0 +1,10 @@
+// Returns a function. Each one remembers its own `by`.
+fn multiplier(by: int): (int) => int => (x: int) => x * by
+
+fn main() {
+  let double = multiplier(2)
+  let triple = multiplier(3)
+  print(double(5))
+  print(triple(5))
+  print([1, 2, 3].map(triple))
+}

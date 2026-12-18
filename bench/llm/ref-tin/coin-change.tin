@@ -1,0 +1,46 @@
+fn parseNums(line: string): int[] {
+  var out: int[] = []
+  for w in line.trim().split(" ") {
+    let t = w.trim()
+    if t.len == 0 { continue }
+    match parseInt(t) {
+      Some(n) => out.push(n)
+      None => {}
+    }
+  }
+  out
+}
+
+fn main() {
+  let first = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let amount = parseInt(first.trim()).or(0)
+  let second = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let coins = parseNums(second)
+  let inf = 1000000
+  var dp: int[] = []
+  for i in 0..(amount + 1) {
+    dp.push(inf)
+  }
+  dp[0] = 0
+  for a in 1..(amount + 1) {
+    for c in coins {
+      if c > 0 && c <= a {
+        let prev = dp[a - c]
+        if prev != inf && prev + 1 < dp[a] {
+          dp[a] = prev + 1
+        }
+      }
+    }
+  }
+  if dp[amount] == inf {
+    print(-1)
+  } else {
+    print(dp[amount])
+  }
+}

@@ -1,0 +1,31 @@
+---
+import LearnPage from '../../components/LearnPage.astro'
+import Learn from '../../components/Learn.astro'
+import Task from '../../components/Task.astro'
+import Ask from '../../components/diagrams/Ask.astro'
+---
+<LearnPage slug="thinks">
+
+<Ask />
+
+<p>An <code>agent</code> asks a model; <code>"mock"</code> is a pretend one.</p>
+<Learn file="37-todo/ask" />
+
+<h2 id="typed">Ask for a type</h2>
+<Learn file="37-todo/typed" />
+
+<h2 id="real">A real model</h2>
+<pre tabindex="0"><code>{`model: "openai:gpt-6.2-sol"      // set OPENAI_API_KEY
+model: "claude-opus-5-5"        // set ANTHROPIC_API_KEY
+model: "gemini:gemini-3.8-flash" // set GEMINI_API_KEY`}</code></pre>
+<p>Or run <a href="../../ref/providers/#local">our model on your Mac</a>.</p>
+
+<h2 id="tasks">Try it</h2>
+<Task chapter="37-todo" n={1} title="Ask twice" level={1}>
+  <p>Ask <code>Helper</code> <code>Suggest a job for today.</code>, then <code>And one for tomorrow.</code>, and print both.</p>
+</Task>
+<Task chapter="37-todo" n={2} title="A job" level={2}>
+  <p>Get the <code>'test'</code> job, 3 hours, as a <code>Job</code> and print <code>test: 3</code>.</p>
+</Task>
+
+</LearnPage>

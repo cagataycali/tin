@@ -1,0 +1,8 @@
+error: the handler of GET /run needs 'proc', which server 'S' does not grant
+ --> fceb745e3135.tin:2:3
+  |
+2 |   get "/run" (req) => match exec("date", []) { Ok(r) => r.stdout, Err(e) => e }
+  |   ^^^^^^^^^^
+  = note: path: GET /run → exec (run programs (exec, execInherit))
+  = note: add it: `grants [net.listen(8080), proc]`
+[exit 1]

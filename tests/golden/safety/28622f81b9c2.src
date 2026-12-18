@@ -1,0 +1,6 @@
+server S grants [net.listen] {
+  get "/c" (req) => respond(200, "{req.cookie("sid")} {req.cookie("q")} {req.cookie("none")}").setCookie(cookie("sid", "abc").path("/").maxAge(90s).httpOnly().secure().sameSite("None")).setCookie(cookie("theme", "dark"))
+  get "/bad" (req) => respond(200, "x").setCookie(cookie("a", "b c"))
+  get "/badname" (req) => respond(200, "x").setCookie(cookie("a b", "c"))
+  get "/none" (req) => respond(200, "x").setCookie(cookie("a", "b").sameSite("None"))
+}

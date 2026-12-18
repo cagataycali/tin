@@ -1,0 +1,13 @@
+fn main() {
+  let line = match readLine() {
+    Some(s) => s
+    None => ""
+  }
+  var seen: Set<char> = newSet()
+  for c in line.lower().chars() {
+    if c >= 'a' && c <= 'z' {
+      seen.add(c)
+    }
+  }
+  if seen.len == 26 { print("yes") } else { print("no") }
+}

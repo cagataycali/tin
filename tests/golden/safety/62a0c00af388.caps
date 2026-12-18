@@ -1,0 +1,7 @@
+error: a route path starts with '/': "x"
+ --> 62a0c00af388.tin:1:38
+  |
+1 | server Api grants [net.listen] { get "x" => "a" }
+  |                                      ^^^
+  = fix: add the leading /
+[exit 1]

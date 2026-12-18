@@ -1,0 +1,133 @@
+// `tinc fix <file.tin>`: the compiler's suggested fixes, one at a time, until the file compiles or there is no
+// suggestion (src/cli.ts fix). The diagnostics are the ones `check --json` prints, so a fix applied here is the
+// fix an editor or a model is offered. The file is written only when a fix was applied.
+
+/// The byte offset of (line, col) in src; col counts UTF-16 units from 1, as diagnostics do.
+fn fixOffset(src: string, line: int, col: int): int {
+  var i = 0
+  var at = 1
+  while i < src.len && at < line {
+    if src.byteAt(i) == 10 { at += 1 }
+    i += 1
+  }
+  var c = 1
+  while i < src.len && c < col {
+    let b = src.byteAt(i)
+    c += if b >= 240 { 2 } else { 1 }
+    i += 1
+    while i < src.len && src.byteAt(i) >= 128 && src.byteAt(i) < 192 { i += 1 }
+  }
+  i
+}
+
+/// The names a stub method panics with: panic("<name> is not written yet")
+fn fixStubs(text: string, out: inout string[]) {
+  let suffix = " is not written yet"
+  var from = 0
+  while from < text.len {
+    let k = text.slice(from, text.len).indexOf("panic(\"")
+    if k < 0 { return }
+    let at = from + k + 7
+    from = from + k + 1
+    let q = text.slice(at, text.len).indexOf("\"")
+    if q < 0 { continue }
+    let body = text.slice(at, at + q)
+    if body.len > suffix.len && body.endsWith(suffix) && at + q + 1 < text.len && text.byteAt(at + q + 1) == 41 {
+      out.push(body.slice(0, body.len - suffix.len))
+    }
+  }
+}
+
+fn fixWrite(file: string, src: string): bool {
+  match writeFile(file, src) {
+    Ok(_) => true
+    Err(e) => {
+      eprint("{me()}: cannot write {file}: {e}")
+      false
+    }
+  }
+}
+
+fn cmdFix(args: string[]): int {
+  var file = ""
+  for a in args {
+    if a == "--" { break }
+    if !a.startsWith("-") && file == "" { file = a }
+  }
+  if file == "" {
+    if !exists("main.tin") {
+      var here: string[] = []
+      for f in listDir(".").or([]).sort() { if f.endsWith(".tin") { here.push(f) } }
+      let list = if here.len > 0 { "; the .tin files here: " + join(here.slice(0, min(8, here.len)), ", ") + (if here.len > 8 { ", ..." } else { "" }) } else { "" }
+      eprint("{me()} fix: which file? there is no main.tin here{list}\n  {me()} fix <file.tin>    ({me()} --help lists every command)")
+      return 2
+    }
+    file = "main.tin"
+  }
+  var src = match readFile(file) {
+    Ok(s) => s
+    Err(_) => {
+      eprint("{me()}: cannot read {file}")
+      return 2
+    }
+  }
+  var stubs: string[] = []
+  // fixes that compile with a value or arm the compiler chose: never silent
+  var guesses: string[] = []
+  for round in 0..50 {
+    let j = match bundle(file, src) {
+      Ok(x) => x
+      Err(s) => {
+        eprint("{me()}: " + s.msg)
+        return 1
+      }
+    }
+    let failure = match checkSource(j, file) {
+      Ok(_) => {
+        let made = if guesses.len > 0 { "; {guesses.len} of them made something up, check " + (if guesses.len == 1 { "it" } else { "them" }) + ":" } else { "" }
+        print(if round > 0 { "{file}: compiles after {round} fix(es){made}" } else { "{file}: ok, nothing to fix" })
+        for g in guesses { print("  {g}") }
+        // a stub method compiles but panics: say so, so "compiles" is not read as "done"
+        if stubs.len > 0 { print("{stubs.len} stub(s) panic until you write them: " + join(stubs, ", ")) }
+        if round > 0 && !fixWrite(file, src) { return 2 }
+        return 0
+      }
+      Err(s) => s
+    }
+    // something this binary cannot compile: say so, and leave the file as it was
+    if failure.code == 3 {
+      eprint(stopText(failure))
+      return 3
+    }
+    let diags = parseJson(stopJson(failure)).or(Null).field("diagnostics").items()
+    // the first error in this file that has a fix: an error without one doesn't stop the others
+    var applied = false
+    for d in diags {
+      if !d.has("fix") || d.field("file").asStr().or("") != file { continue }
+      let f = d.field("fix")
+      let s = fixOffset(src, f.field("line").asInt().or(1), f.field("col").asInt().or(1))
+      let e = max(s, fixOffset(src, f.field("endLine").asInt().or(1), f.field("endCol").asInt().or(1)))
+      let text = f.field("text").asStr().or("")
+      if src.slice(s, e) == text { continue }
+      let line = d.field("line").asInt().or(0)
+      let msg = d.field("message").asStr().or("")
+      let label = f.field("label").asStr().or("")
+      let placeholder = f.field("placeholder").asStr().or("")
+      print("{file}:{line}: {msg}\n  fix: {label}" + (if placeholder != "" { " (a placeholder)" } else { "" }))
+      if placeholder != "" { guesses.push("line {line}: {placeholder}") }
+      fixStubs(text, &stubs)
+      src = src.slice(0, s) + text + src.slice(e, src.len)
+      applied = true
+      break
+    }
+    if !applied {
+      if round > 0 && !fixWrite(file, src) { return 2 }
+      eprint(stopText(failure))
+      if guesses.len > 0 { eprint("\nplaceholders already written, check them:\n" + join(map(guesses, (g) => "  {g}"), "\n")) }
+      eprint("\n{me()} fix: {round} fix(es) applied; " + (if diags.len == 1 { "this error has" } else { "these {diags.len} errors have" }) + " no automatic fix")
+      return 1
+    }
+  }
+  eprint("{me()} fix: gave up after 50 rounds")
+  1
+}

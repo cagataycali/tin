@@ -1,0 +1,13 @@
+/// A counter.
+tool fn one(): int => 1
+
+agent Busy {
+  model: "mock"
+  tools: [one]
+  code: true
+  on toolResult(name, output, ok) => print("  {name} ok={ok}: {output}")
+}
+
+fn main() {
+  print(Busy("run_code 'fn f(): int => 1  fn main() \{ print(await spawn f()) \}'"))
+}

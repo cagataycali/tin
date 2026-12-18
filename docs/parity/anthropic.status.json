@@ -1,0 +1,2044 @@
+{
+ "strict": true,
+ "note": "Statuses for scripts/anthropic-parity.mjs. Exact ids win over the longest `prefix*` rule. Unlisted ids are missing (core).",
+ "rules": {
+  "param:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "not passed through yet"
+  },
+  "thinking:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "TIN_THINKING env only; per-agent `thinking:` pending"
+  },
+  "thinking.field:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "per-agent `thinking:` pending"
+  },
+  "output_config:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "cache_control:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "metadata:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "tool:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "tool_choice:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "tool_choice.field:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "server_tool:*": {
+   "status": "missing",
+   "lane": "tools",
+   "why": "APARITY-TOOLS"
+  },
+  "block.in:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "block.out:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "image.source:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "document.source:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "document.field:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "citation:*": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().citations (as sent); text blocks keep them in the conversation",
+   "verified": "fixture"
+  },
+  "event:*": {
+   "status": "supported",
+   "lane": "core",
+   "how": "std/models/anthropic.tin reads every stream event",
+   "verified": "live"
+  },
+  "delta:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "stop_reason:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "usage:*": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().usage (input, output, cacheRead, cacheWrite, thinking) and .raw (the usage object as sent: cache_creation by TTL, server_tool_use, service_tier, speed, inference_geo, iterations, fallback_credit)",
+   "verified": "live"
+  },
+  "message:*": {
+   "status": "missing",
+   "lane": "core",
+   "why": "pending"
+  },
+  "beta:*": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture"
+  },
+  "endpoint:*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "organization/admin/managed-platform API, not part of a model call or the agent primitive; reachable with fetch() and a header"
+  },
+  "error:*": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture"
+  },
+  "param:model": {
+   "status": "supported",
+   "lane": "core",
+   "how": "agent `model:`",
+   "verified": "live"
+  },
+  "param:max_tokens": {
+   "status": "supported",
+   "lane": "core",
+   "how": "agent `maxTokens:`",
+   "verified": "live"
+  },
+  "param:messages": {
+   "status": "supported",
+   "lane": "core",
+   "how": "the agent loop builds the conversation",
+   "verified": "live"
+  },
+  "param:system": {
+   "status": "supported",
+   "lane": "core",
+   "how": "agent `system:`",
+   "verified": "live"
+  },
+  "param:stream": {
+   "status": "supported",
+   "lane": "core",
+   "how": "always streamed; text deltas reach onText",
+   "verified": "live"
+  },
+  "param:tools": {
+   "status": "supported",
+   "lane": "core",
+   "how": "agent `tools:` (tool fn → custom tool with input_schema from the type)",
+   "verified": "live"
+  },
+  "tool:name": {
+   "status": "supported",
+   "lane": "core",
+   "how": "tool fn name",
+   "verified": "live"
+  },
+  "tool:description": {
+   "status": "supported",
+   "lane": "core",
+   "how": "/// doc comment",
+   "verified": "live"
+  },
+  "tool:input_schema": {
+   "status": "supported",
+   "lane": "core",
+   "how": "from the parameter types",
+   "verified": "live"
+  },
+  "block.in:text": {
+   "status": "supported",
+   "lane": "core",
+   "how": "user/assistant text",
+   "verified": "live"
+  },
+  "block.in:tool_use": {
+   "status": "supported",
+   "lane": "core",
+   "how": "assistant tool calls sent back",
+   "verified": "live"
+  },
+  "block.in:tool_result": {
+   "status": "supported",
+   "lane": "core",
+   "how": "tool fn results, is_error on failure",
+   "verified": "live"
+  },
+  "block.in:thinking": {
+   "status": "supported",
+   "lane": "core",
+   "how": "assistant turns go back as the raw blocks, signature included",
+   "verified": "live"
+  },
+  "block.in:redacted_thinking": {
+   "status": "supported",
+   "lane": "core",
+   "how": "raw blocks round-trip, data included",
+   "verified": "fixture",
+   "liveWhy": "the API redacts thinking only when its safety systems flag the reasoning; it cannot be triggered on purpose, so the round trip is fixture-checked"
+  },
+  "block.out:text": {
+   "status": "supported",
+   "lane": "core",
+   "how": "reply text",
+   "verified": "live"
+  },
+  "block.out:tool_use": {
+   "status": "supported",
+   "lane": "core",
+   "how": "tool calls",
+   "verified": "live"
+  },
+  "block.out:thinking": {
+   "status": "supported",
+   "lane": "core",
+   "how": "kept in raw with its signature",
+   "verified": "live"
+  },
+  "block.out:redacted_thinking": {
+   "status": "supported",
+   "lane": "core",
+   "how": "kept in raw",
+   "verified": "fixture",
+   "liveWhy": "the API redacts thinking only when its safety systems flag the reasoning; it cannot be triggered on purpose, so the round trip is fixture-checked"
+  },
+  "delta:text_delta": {
+   "status": "supported",
+   "lane": "core",
+   "how": "streamed to onText",
+   "verified": "live"
+  },
+  "delta:input_json_delta": {
+   "status": "supported",
+   "lane": "core",
+   "how": "tool input assembled",
+   "verified": "live"
+  },
+  "delta:thinking_delta": {
+   "status": "supported",
+   "lane": "core",
+   "how": "assembled into the thinking block",
+   "verified": "live"
+  },
+  "delta:signature_delta": {
+   "status": "supported",
+   "lane": "core",
+   "how": "assembled into the signature",
+   "verified": "live"
+  },
+  "stop_reason:end_turn": {
+   "status": "supported",
+   "lane": "core",
+   "how": "stop \"end\"",
+   "verified": "live"
+  },
+  "stop_reason:max_tokens": {
+   "status": "supported",
+   "lane": "core",
+   "how": "stop \"max_tokens\"",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "stop_reason:tool_use": {
+   "status": "supported",
+   "lane": "core",
+   "how": "runs the tools",
+   "verified": "live"
+  },
+  "stop_reason:refusal": {
+   "status": "supported",
+   "lane": "core",
+   "how": "stop \"refusal\" + stop_details",
+   "verified": "fixture",
+   "liveWhy": "a refusal cannot be provoked reliably (or appropriately) on purpose; fixture from the API reference"
+  },
+  "usage:input_tokens": {
+   "status": "supported",
+   "lane": "core",
+   "how": "inputTokens",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "usage:output_tokens": {
+   "status": "supported",
+   "lane": "core",
+   "how": "outputTokens",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "message:content": {
+   "status": "supported",
+   "lane": "core",
+   "how": "reply blocks",
+   "verified": "live"
+  },
+  "message:stop_reason": {
+   "status": "supported",
+   "lane": "core",
+   "how": "stop",
+   "verified": "live"
+  },
+  "message:usage": {
+   "status": "supported",
+   "lane": "core",
+   "how": "tokens",
+   "verified": "live"
+  },
+  "message:role": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "always \"assistant\""
+  },
+  "message:type": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "always \"message\""
+  },
+  "cache_control:type": {
+   "status": "supported",
+   "lane": "core",
+   "how": "automatic ephemeral breakpoints on system, tools, last user turn",
+   "verified": "live",
+   "evidence": "live: tests/live/23-anthropic-options.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "param:mcp_servers": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "mcpServers: { name: { url: \"https://…\", token: env(\"…\") } } (beta mcp-client-2025-11-20 added; cap: net)",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "param:container": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "container: \"cntr_…\"",
+   "verified": "fixture",
+   "liveWhy": "an explicit container: id is fixture-only; the response container going back on the next request (message:container) is live-verified"
+  },
+  "message:container": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "response container.id is kept on the assistant message; the next request of the conversation (and every pause_turn continuation) sends it back as container — SDK path, Tin provider, WASI/native loop (tests/pause-turn.test.ts, server-tools.test.ts)",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "endpoint:messages.create": {
+   "status": "supported",
+   "lane": "core",
+   "how": "the agent primitive",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "endpoint:beta.messages.create": {
+   "status": "supported",
+   "lane": "core",
+   "how": "same call with betas",
+   "verified": "live",
+   "evidence": "live: tests/live/23-anthropic-options.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "endpoint:messages.countTokens": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "import \"std/anthropic\": c.countTokens(req) / c.countText(model, system, text)",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "endpoint:beta.messages.countTokens": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "c.beta(name).countTokens(req)",
+   "verified": "fixture",
+   "liveWhy": "beta: route is the same endpoint with an anthropic-beta header; the GA call is live-verified"
+  },
+  "endpoint:messages.batches.*": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "c.createBatch([batchRequest(id, params) | batchText(...)]), c.batch(id), c.batches(), c.waitBatch, c.batchResults(id) → BatchResult[] (JSONL), c.cancelBatch, c.deleteBatch",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "endpoint:beta.messages.batches.*": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "same calls with c.beta(name)",
+   "verified": "fixture",
+   "liveWhy": "same endpoints with an anthropic-beta header; the GA calls are live-verified"
+  },
+  "endpoint:models.*": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "c.models() (all pages) / c.model(id) → ModelInfo, .supports(\"thinking\")",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "endpoint:beta.models.*": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "same calls with c.beta(name)",
+   "verified": "fixture",
+   "liveWhy": "same endpoints with an anthropic-beta header; the GA calls are live-verified"
+  },
+  "endpoint:files.*": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "c.upload/uploadPath, c.files(), c.file(id), c.download(id), c.deleteFile(id); fileDocument/fileImage/containerUpload blocks",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "endpoint:beta.files.*": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "same calls with c.beta(\"files-api-2025-04-14\")",
+   "verified": "fixture",
+   "liveWhy": "same endpoints with an anthropic-beta header; the GA calls are live-verified"
+  },
+  "block.in:server_tool_use": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (server_tool_use input from input_json_delta); tests/pause-turn.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.out:server_tool_use": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (server_tool_use input from input_json_delta); tests/pause-turn.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.in:web_search_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (server_tool_use input from input_json_delta); tests/pause-turn.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.out:web_search_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (server_tool_use input from input_json_delta); tests/pause-turn.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.in:web_fetch_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.out:web_fetch_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.in:code_execution_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "fixture",
+   "liveWhy": "returned only by code_execution_20250522 (legacy, Python-only); the live versions 20250825/20260521 returned bash_code_execution_tool_result, which is live-verified on the same raw path"
+  },
+  "block.out:code_execution_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "fixture",
+   "liveWhy": "returned only by code_execution_20250522 (legacy, Python-only); the live versions 20250825/20260521 returned bash_code_execution_tool_result, which is live-verified on the same raw path"
+  },
+  "block.in:bash_code_execution_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.out:bash_code_execution_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.in:text_editor_code_execution_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "fixture",
+   "liveWhy": "the model chose bash in every live code execution run; the block takes the same raw path as bash_code_execution_tool_result (live)"
+  },
+  "block.out:text_editor_code_execution_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "fixture",
+   "liveWhy": "the model chose bash in every live code execution run; the block takes the same raw path as bash_code_execution_tool_result (live)"
+  },
+  "block.in:tool_search_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.out:tool_search_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.in:container_upload": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "A.ask([containerUpload(fileId), text(...)]) (prelude part); raw Json for batches: anthropic.containerUpload(id)",
+   "verified": "live",
+   "evidence": "live: tests/live/24-anthropic-files-in-messages.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "block.out:container_upload": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (the generic raw path)",
+   "verified": "fixture",
+   "liveWhy": "replies seen live never carried a container_upload block (the API echoes none); the input block is live-verified (block.in:container_upload)"
+  },
+  "block.in:mcp_tool_use": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.out:mcp_tool_use": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.in:mcp_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.out:mcp_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (mcp_tool_use input from input_json_delta); tests/server-tools.test.ts",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.in:mcp_tool_listing": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (the generic raw path)",
+   "verified": "fixture",
+   "liveWhy": "no live reply carried one (DeepWiki answered with mcp_tool_use/mcp_tool_result, both live); same generic raw path"
+  },
+  "block.out:mcp_tool_listing": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (the generic raw path)",
+   "verified": "fixture",
+   "liveWhy": "no live reply carried one (DeepWiki answered with mcp_tool_use/mcp_tool_result, both live); same generic raw path"
+  },
+  "block.in:advisor_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (the generic raw path, as tests/server-tools.test.ts)",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "block.out:advisor_tool_result": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "kept in the reply raw and sent back verbatim (the generic raw path, as tests/server-tools.test.ts)",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "usage:server_tool_use": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().raw.field(\"server_tool_use\") (web_search_requests, web_fetch_requests)",
+   "verified": "live",
+   "evidence": "live: tests/live/22-anthropic-server-tools.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "beta:files-api-2025-04-14": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "c.beta(\"files-api-2025-04-14\") (pass-through)",
+   "verified": "fixture",
+   "liveWhy": "Files is GA: the live Files calls need no beta; the header is a pass-through (beta headers reach the wire live)"
+  },
+  "beta:mcp-client-*": {
+   "status": "missing",
+   "lane": "tools"
+  },
+  "beta:code-execution-2025-05-22": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { codeExecution: { version: \"20250522\" } } + betas: [\"code-execution-2025-05-22\"] (pass-through)",
+   "verified": "fixture",
+   "liveWhy": "the beta that goes with code_execution_20250522 (not run, see there); beta headers reach the wire live (anthropic.betas.on_wire)"
+  },
+  "beta:computer-use-*": {
+   "status": "missing",
+   "lane": "tools"
+  },
+  "beta:message-batches-2024-09-24": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "c.beta(\"message-batches-2024-09-24\") (pass-through)",
+   "verified": "fixture",
+   "liveWhy": "Batches is GA: the live batch calls need no beta; the header is a pass-through (beta headers reach the wire live)"
+  },
+  "beta:token-counting-2024-11-01": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "c.beta(\"token-counting-2024-11-01\") (pass-through)",
+   "verified": "fixture",
+   "liveWhy": "count_tokens is GA: the live call needs no beta; the header is a pass-through (beta headers reach the wire live)"
+  },
+  "beta:advisor-tool-2026-03-01": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "added by serverTools: { advisor: … }",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "beta:skills-2025-10-02": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "pass-through: betas: [\"skills-2025-10-02\"] + body: { container: <Json with skills> } (skill management endpoints are n/a)",
+   "verified": "pass-through",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:agent-memory-2026-07-22": {
+   "status": "n/a",
+   "lane": "tools",
+   "why": "managed memory stores (beta.memoryStores, an admin resource outside a model call, like CORE's n/a endpoints); the memory tool itself is clientTools: { memory: … }; the header passes through betas: [...]"
+  },
+  "beta:admin-user-sign-out-*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "platform/admin beta for a non-Messages API; any beta string can still be sent with `betas: [...]`"
+  },
+  "beta:analytics-usage-cost-*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "platform/admin beta for a non-Messages API; any beta string can still be sent with `betas: [...]`"
+  },
+  "beta:ce-plugins-*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "platform/admin beta for a non-Messages API; any beta string can still be sent with `betas: [...]`"
+  },
+  "beta:ce-user-management-*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "platform/admin beta for a non-Messages API; any beta string can still be sent with `betas: [...]`"
+  },
+  "beta:spend-limit-reads-*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "platform/admin beta for a non-Messages API; any beta string can still be sent with `betas: [...]`"
+  },
+  "beta:telemetry-destinations-*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "platform/admin beta for a non-Messages API; any beta string can still be sent with `betas: [...]`"
+  },
+  "beta:webhooks-*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "platform/admin beta for a non-Messages API; any beta string can still be sent with `betas: [...]`"
+  },
+  "beta:managed-agents-*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "platform/admin beta for a non-Messages API; any beta string can still be sent with `betas: [...]`"
+  },
+  "beta:dreaming-*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "platform/admin beta for a non-Messages API; any beta string can still be sent with `betas: [...]`"
+  },
+  "beta:mcp-tunnels-*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "platform/admin beta for a non-Messages API; any beta string can still be sent with `betas: [...]`"
+  },
+  "beta:user-profiles-*": {
+   "status": "supported",
+   "lane": "core",
+   "how": "betas: [...] plus headers: { \"anthropic-user-profile-id\": ... } (param:user_profile_id)",
+   "verified": "fixture"
+  },
+  "server_tool:memory_20250818": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { memory: f } + tool fn f(input: string) => anthropic.memoryAt(path, input) (std handler: every documented command, traversal-proof); tests/client-tools.test.ts (tin run + native) — LIVE on bedrock-anthropic Haiku 4.5 2026-11-16: memory create through anthropic.memoryAt",
+   "verified": "live"
+  },
+  "stop_reason:pause_turn": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "the agent loop sends the paused reply back unchanged and continues (counts as a turn); answer = text of every request of the turn — JS runtime, SDK + Tin fetch provider, WASI/native loop (tests/pause-turn.test.ts)",
+   "verified": "fixture",
+   "liveWhy": "not triggered live: one request with 12 web searches (100k tokens) and one with 14 sequential code executions (claude-haiku-5-5, 2026-11-16) both ended end_turn; the API decides when a turn pauses, so the continuation is fixture-verified (tests/pause-turn.test.ts, also on a native binary)"
+  },
+  "param:thinking": {
+   "status": "supported",
+   "lane": "core",
+   "how": "thinking: adaptive | budget(n) | betweenTools | off",
+   "verified": "live"
+  },
+  "thinking:adaptive": {
+   "status": "supported",
+   "lane": "core",
+   "how": "thinking: adaptive",
+   "verified": "live",
+   "evidence": "live: tests/live/23-anthropic-options.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "thinking:enabled": {
+   "status": "supported",
+   "lane": "core",
+   "how": "thinking: budget(8000)",
+   "verified": "live"
+  },
+  "thinking:disabled": {
+   "status": "supported",
+   "lane": "core",
+   "how": "thinking: off",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "thinking:between_tools": {
+   "status": "supported",
+   "lane": "core",
+   "how": "thinking: betweenTools",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "thinking.field:adaptive.display": {
+   "status": "supported",
+   "lane": "core",
+   "how": "thinkingDisplay: summarized | omitted",
+   "verified": "live",
+   "evidence": "live: tests/live/23-anthropic-options.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "thinking.field:enabled.display": {
+   "status": "supported",
+   "lane": "core",
+   "how": "thinkingDisplay: summarized | omitted",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "thinking.field:enabled.budget_tokens": {
+   "status": "supported",
+   "lane": "core",
+   "how": "budget(n), n >= 1024 checked at compile time",
+   "verified": "live"
+  },
+  "param:stop_sequences": {
+   "status": "supported",
+   "lane": "core",
+   "how": "stop: [\"...\"]",
+   "verified": "live"
+  },
+  "param:tool_choice": {
+   "status": "supported",
+   "lane": "core",
+   "how": "toolChoice: auto | any | none | <tool name>",
+   "verified": "live"
+  },
+  "tool_choice:auto": {
+   "status": "supported",
+   "lane": "core",
+   "how": "toolChoice: auto",
+   "verified": "live"
+  },
+  "tool_choice:any": {
+   "status": "supported",
+   "lane": "core",
+   "how": "toolChoice: any",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "tool_choice:none": {
+   "status": "supported",
+   "lane": "core",
+   "how": "toolChoice: none",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "tool_choice:tool": {
+   "status": "supported",
+   "lane": "core",
+   "how": "toolChoice: <one of the agent tools>",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "tool_choice.field:tool.name": {
+   "status": "supported",
+   "lane": "core",
+   "how": "the tool name, checked against tools: [...]",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "tool_choice.field:auto.disable_parallel_tool_use": {
+   "status": "supported",
+   "lane": "core",
+   "how": "parallelTools: false",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "tool_choice.field:any.disable_parallel_tool_use": {
+   "status": "supported",
+   "lane": "core",
+   "how": "parallelTools: false",
+   "verified": "fixture",
+   "liveWhy": "the same disable_parallel_tool_use field as auto.disable_parallel_tool_use (live, tests/live/26) under a different choice type; fixture for this combination"
+  },
+  "tool_choice.field:tool.disable_parallel_tool_use": {
+   "status": "supported",
+   "lane": "core",
+   "how": "parallelTools: false",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "param:metadata": {
+   "status": "supported",
+   "lane": "core",
+   "how": "metadata: { userId: ... }",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "metadata:user_id": {
+   "status": "supported",
+   "lane": "core",
+   "how": "metadata: { userId: ... }",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "param:service_tier": {
+   "status": "supported",
+   "lane": "core",
+   "how": "serviceTier: auto | standardOnly",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "param:speed": {
+   "status": "supported",
+   "lane": "core",
+   "how": "speed: standard | fast",
+   "verified": "fixture",
+   "liveWhy": "not run live yet; fixture-checked against the API reference — a beta request field: the feature behind it was not exercised"
+  },
+  "param:inference_geo": {
+   "status": "supported",
+   "lane": "core",
+   "how": "inferenceGeo: \"us\"",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "param:output_config": {
+   "status": "supported",
+   "lane": "core",
+   "how": "effort: (format: see output_config:format)",
+   "verified": "live",
+   "evidence": "live: tests/live/23-anthropic-options.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "output_config:effort": {
+   "status": "supported",
+   "lane": "core",
+   "how": "effort: low | medium | high | xhigh | max",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "cache_control:ttl": {
+   "status": "supported",
+   "lane": "core",
+   "how": "cache: { ttl: 5min | 1h } on every automatic breakpoint",
+   "verified": "live",
+   "evidence": "live: tests/live/23-anthropic-options.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "param:betas": {
+   "status": "supported",
+   "lane": "core",
+   "how": "betas: [\"...\"] → anthropic-beta (merged with headers: and implied betas)",
+   "verified": "live"
+  },
+  "param:user_profile_id": {
+   "status": "supported",
+   "lane": "core",
+   "how": "header param: headers: { \"anthropic-user-profile-id\": ... }",
+   "verified": "fixture",
+   "liveWhy": "a header (anthropic-user-profile-id) for the user-profiles beta; headers: reach the wire live (tests/live/23), but no user profile exists on this account"
+  },
+  "param:billing_policy": {
+   "status": "supported",
+   "lane": "core",
+   "how": "pass-through: body: { billing_policy: { type: \"billing_policy\", bill_to: \"user_profile\" } } with betas: [\"user-profiles-billing-2026-10-01\"] and headers: { \"anthropic-user-profile-id\": ... }",
+   "verified": "fixture",
+   "liveWhy": "bills the customer behind a user profile; no user profile exists on this account (same as param:user_profile_id)"
+  },
+  "param:workspace_id": {
+   "status": "supported",
+   "lane": "core",
+   "how": "header param: headers: { \"anthropic-workspace-id\": ... }",
+   "verified": "fixture",
+   "liveWhy": "a header (anthropic-workspace-id); headers: reach the wire live (tests/live/23), but this key is scoped to one workspace, so the field changes nothing visible"
+  },
+  "beta:interleaved-thinking-2025-05-14": {
+   "status": "supported",
+   "lane": "core",
+   "how": "interleaved: true (typed helper)",
+   "verified": "live"
+  },
+  "server_tool:text_editor_20250728": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { textEditor: { tool: f, version: \"20250728\", maxCharacters } } + anthropic.textEditor(root).call(input) — LIVE on bedrock-anthropic Haiku 4.5 2026-11-16: view dir, view file, str_replace fixed primes.py",
+   "verified": "live"
+  },
+  "removed:*": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "removed from the Messages API (SDK 1.8.0 has no such param; 400 since API version 2026-10-21). On anthropic:/claude-* models temperature:/topP:/topK: are a compile error whose note points to effort:; other providers still take them"
+  },
+  "server_tool:web_search_20250305": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { webSearch: { maxUses, allowedDomains|blockedDomains, userLocation, responseInclusion, version: \"20250305\" } } (tests/server-tools.test.ts)",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "server_tool:web_search_20260209": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { webSearch: { maxUses, allowedDomains|blockedDomains, userLocation, responseInclusion, version: \"20260209\" } } (tests/server-tools.test.ts)",
+   "verified": "fixture",
+   "liveWhy": "another version of a tool whose 20250305 and 20260318 version is live-verified: the same lowering, only the type string differs; not run separately to keep spend small"
+  },
+  "server_tool:web_search_20260318": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { webSearch: { maxUses, allowedDomains|blockedDomains, userLocation, responseInclusion, version: \"20260318\" } } (tests/server-tools.test.ts)",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "server_tool:web_fetch_20250910": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { webFetch: { maxUses, allowedDomains|blockedDomains, citations, maxContentTokens, useCache, version: \"20250910\" } }",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "server_tool:web_fetch_20260209": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { webFetch: { maxUses, allowedDomains|blockedDomains, citations, maxContentTokens, useCache, version: \"20260209\" } }",
+   "verified": "fixture",
+   "liveWhy": "another version of a tool whose 20250910 and 20260318 version is live-verified: the same lowering, only the type string differs; not run separately to keep spend small"
+  },
+  "server_tool:web_fetch_20260309": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { webFetch: { maxUses, allowedDomains|blockedDomains, citations, maxContentTokens, useCache, version: \"20260309\" } }",
+   "verified": "fixture",
+   "liveWhy": "another version of a tool whose 20250910 and 20260318 version is live-verified: the same lowering, only the type string differs; not run separately to keep spend small"
+  },
+  "server_tool:web_fetch_20260318": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { webFetch: { maxUses, allowedDomains|blockedDomains, citations, maxContentTokens, useCache, version: \"20260318\" } }",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "server_tool:code_execution_20250522": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { codeExecution: { version: \"20250522\" } } (cap: code)",
+   "verified": "fixture",
+   "liveWhy": "another version of a tool whose 20250825 and 20260521 version is live-verified: the same lowering, only the type string differs; not run separately to keep spend small"
+  },
+  "server_tool:code_execution_20250825": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { codeExecution: { version: \"20250825\" } } (cap: code)",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "server_tool:code_execution_20260120": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { codeExecution: { version: \"20260120\" } } (cap: code)",
+   "verified": "fixture",
+   "liveWhy": "another version of a tool whose 20250825 and 20260521 version is live-verified: the same lowering, only the type string differs; not run separately to keep spend small"
+  },
+  "server_tool:code_execution_20260521": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { codeExecution: { version: \"20260521\" } } (cap: code)",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "server_tool:tool_search_tool_bm25_20251119": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { toolSearch: { kind: bm25 } }",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "server_tool:tool_search_tool_regex_20251119": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { toolSearch: { kind: regex } }",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "server_tool:mcp_toolset": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "mcpServers: { name: { url, token, tools: [allow] | deny: [..], deferLoading } } → one mcp_toolset each",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "beta:mcp-client-2025-11-20": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "added by mcpServers:",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "beta:mcp-client-2026-09-15": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "betas: [\"mcp-client-2026-09-15\"] (pass-through; pinned tool lists via body:)",
+   "verified": "fixture",
+   "liveWhy": "pass-through via betas: [...] (beta headers reach the wire live); the connector itself is live-verified with mcp-client-2025-11-20"
+  },
+  "server_tool:text_editor_20241022": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { textEditor: { tool: f, version: \"20241022\" } } + anthropic.textEditor(root).call(input)",
+   "verified": "fixture",
+   "liveWhy": "another version of a tool whose 20250728 version is live-verified: the same lowering, only the type string differs; not run separately to keep spend small"
+  },
+  "server_tool:text_editor_20250124": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { textEditor: { tool: f, version: \"20250124\" } } + anthropic.textEditor(root).call(input)",
+   "verified": "fixture",
+   "liveWhy": "another version of a tool whose 20250728 version is live-verified: the same lowering, only the type string differs; not run separately to keep spend small"
+  },
+  "server_tool:text_editor_20250429": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { textEditor: { tool: f, version: \"20250429\" } } + anthropic.textEditor(root).call(input)",
+   "verified": "fixture",
+   "liveWhy": "another version of a tool whose 20250728 version is live-verified: the same lowering, only the type string differs; not run separately to keep spend small"
+  },
+  "server_tool:bash_20241022": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { bash: { tool: f, version: \"20241022\" } } — the tool fn runs the command (the program decides how; guarded recommended)",
+   "verified": "fixture",
+   "liveWhy": "another version of a tool whose 20250124 version is live-verified: the same lowering, only the type string differs; not run separately to keep spend small"
+  },
+  "server_tool:bash_20250124": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { bash: { tool: f, version: \"20250124\" } } — the tool fn runs the command (the program decides how; guarded recommended) — LIVE on bedrock-anthropic Haiku 4.5 2026-11-16: bash tool_use reached the tool fn",
+   "verified": "live"
+  },
+  "server_tool:computer_20241022": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { computer: { tool: f, width, height, display, version: \"20241022\" } } (+ its computer-use beta)",
+   "verified": "fixture",
+   "liveWhy": "another version of a tool whose 20250124 version is live-verified: the same lowering, only the type string differs; not run separately to keep spend small"
+  },
+  "server_tool:computer_20250124": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { computer: { tool: f, width, height, display, version: \"20250124\" } } (+ its computer-use beta); a screenshot is returned with anthropic.screenshot(png) — LIVE on bedrock-anthropic Haiku 4.5 2026-11-16: screenshot returned as an image tool result and described",
+   "verified": "live"
+  },
+  "server_tool:computer_20251124": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { computer: { tool: f, width, height, display, version: \"20251124\" } } (+ its computer-use beta)",
+   "verified": "fixture",
+   "liveWhy": "another version of a tool whose 20250124 version is live-verified: the same lowering, only the type string differs; not run separately to keep spend small"
+  },
+  "beta:computer-use-2024-10-22": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "added by clientTools: { computer | textEditor/bash version \"20241022\" }",
+   "verified": "fixture",
+   "liveWhy": "added with the 2024-10-22 client tool versions (fixture); beta headers reach the wire live (anthropic.betas.on_wire)"
+  },
+  "beta:computer-use-2025-01-24": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "added by clientTools: { computer | textEditor/bash version \"20241022\" }",
+   "verified": "fixture",
+   "liveWhy": "added with computer_20250124, which ran live on Bedrock (betas in the body there); on api.anthropic.com beta headers reach the wire live (anthropic.betas.on_wire)"
+  },
+  "beta:computer-use-2025-11-24": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "added by clientTools: { computer | textEditor/bash version \"20241022\" }",
+   "verified": "fixture",
+   "liveWhy": "added with computer_20251124 (fixture); beta headers reach the wire live (anthropic.betas.on_wire)"
+  },
+  "server_tool:advisor_20260301": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "serverTools: { advisor: { model: \"…\", maxUses, maxTokens } } (+ beta advisor-tool-2026-03-01)",
+   "verified": "live",
+   "evidence": "live: tests/live/2x-anthropic-*.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tapes tests/tapes/aparity-live-*.json replayed in tests/aparity-live.test.ts"
+  },
+  "server_tool:computer_toolset_20260801": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { computerToolset: { tool: f, configs: {…} } }: every member call → tool fn f(input: string) as {\"name\", \"input\"}",
+   "verified": "fixture",
+   "liveWhy": "a toolset needs a real screen loop answering its member calls; the single computer tool ran live (computer_20250124) and the toolset lowering is fixture-verified"
+  },
+  "server_tool:browser_toolset_20260801": {
+   "status": "supported",
+   "lane": "tools",
+   "how": "clientTools: { browserToolset: { tool: f, configs: {…} } }: every member call → tool fn f(input: string) as {\"name\", \"input\"}",
+   "verified": "fixture",
+   "liveWhy": "a toolset needs a real browser loop answering its member calls; the lowering is fixture-verified"
+  },
+  "beta:mcp-client-2025-04-04": {
+   "status": "n/a",
+   "lane": "tools",
+   "why": "deprecated MCP connector version (docs: Deprecated version: mcp-client-2025-04-04); mcpServers: sends mcp-client-2025-11-20; the old header still passes through betas: [...]"
+  },
+  "message:id": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().id",
+   "verified": "live"
+  },
+  "message:model": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().model",
+   "verified": "live"
+  },
+  "message:stop_sequence": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().stopSequence",
+   "verified": "live"
+  },
+  "message:stop_details": {
+   "status": "supported",
+   "lane": "core",
+   "how": "refusal: AgentError Refused(explanation or category)",
+   "verified": "fixture",
+   "liveWhy": "a refusal cannot be provoked reliably (or appropriately) on purpose; fixture from the API reference"
+  },
+  "stop_reason:stop_sequence": {
+   "status": "supported",
+   "lane": "core",
+   "how": "the answer ends there; A.lastReply().stopReason + stopSequence",
+   "verified": "live"
+  },
+  "stop_reason:model_context_window_exceeded": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Cut), message says the context window is full; lastReply().stopReason",
+   "verified": "fixture",
+   "liveWhy": "needs one request that fills the model's whole context window (hundreds of thousands of tokens) — too costly for a parity check; fixture"
+  },
+  "stop_reason:compaction": {
+   "status": "supported",
+   "lane": "core",
+   "how": "continued like pause_turn: the reply goes back unchanged and the model carries on",
+   "verified": "fixture",
+   "liveWhy": "compaction triggers only once a conversation passes its input-token trigger, so a live run needs a long and costly conversation; checked against the API reference examples (fixture) instead"
+  },
+  "error:RetryableError": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "an SDK-internal marker class for its own retry loop, not an API response"
+  },
+  "error:APIUserAbortError": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "aborting is task.stop() / within(...) in Tin: the call is dropped and the task stops (Stopped), no error value"
+  },
+  "block.in:image": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.ask([text(...), image(bytes, mediaType) | imageUrl(url) | imageFile(id)])",
+   "verified": "live"
+  },
+  "block.in:document": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.ask([pdf(bytes) | pdfUrl(url) | document(text) | documentChunks([...]) | documentFile(id), ...])",
+   "verified": "live"
+  },
+  "block.in:search_result": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.ask([searchResult(source, title, texts), ...])",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "image.source:base64": {
+   "status": "supported",
+   "lane": "core",
+   "how": "image(bytes, mediaType)",
+   "verified": "live"
+  },
+  "image.source:url": {
+   "status": "supported",
+   "lane": "core",
+   "how": "imageUrl(url)",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "image.source:file": {
+   "status": "supported",
+   "lane": "core",
+   "how": "imageFile(fileId)",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "document.source:base64": {
+   "status": "supported",
+   "lane": "core",
+   "how": "pdf(bytes)",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "document.source:url": {
+   "status": "supported",
+   "lane": "core",
+   "how": "pdfUrl(url)",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "document.source:text": {
+   "status": "supported",
+   "lane": "core",
+   "how": "document(text)",
+   "verified": "live"
+  },
+  "document.source:content": {
+   "status": "supported",
+   "lane": "core",
+   "how": "documentChunks(chunks)",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "document.source:file": {
+   "status": "supported",
+   "lane": "core",
+   "how": "documentFile(fileId)",
+   "verified": "live",
+   "evidence": "live: tests/live/24-anthropic-files-in-messages.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "document.field:title": {
+   "status": "supported",
+   "lane": "core",
+   "how": ".titled(t)",
+   "verified": "live"
+  },
+  "document.field:context": {
+   "status": "supported",
+   "lane": "core",
+   "how": ".context(c)",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "document.field:citations": {
+   "status": "supported",
+   "lane": "core",
+   "how": ".cited()",
+   "verified": "live"
+  },
+  "document.field:cache_control": {
+   "status": "supported",
+   "lane": "core",
+   "how": ".cached(5min | 1h)",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "delta:citations_delta": {
+   "status": "supported",
+   "lane": "core",
+   "how": "assembled into the text block and A.lastReply().citations",
+   "verified": "live"
+  },
+  "output_config:format": {
+   "status": "supported",
+   "lane": "core",
+   "how": "output: json — typed replies (let x: T = A.ask(q)) through structured outputs, schema from the Tin type; output: tool (default) keeps the answer tool",
+   "verified": "live"
+  },
+  "param:output_format": {
+   "status": "n/a",
+   "lane": "core",
+   "why": "the beta spelling of output_config.format (structured-outputs-2025-11-13); Tin sends the GA output_config.format, which every model with structured outputs takes"
+  },
+  "output_config:task_budget": {
+   "status": "supported",
+   "lane": "core",
+   "how": "taskBudget: { ... } (beta task-budgets; add betas:)",
+   "verified": "fixture",
+   "liveWhy": "not run live yet; fixture-checked against the API reference — a beta request field: the feature behind it was not exercised"
+  },
+  "param:cache_control": {
+   "status": "supported",
+   "lane": "core",
+   "how": "cache: server (or { ttl: 1h, server: true }): top-level cache_control, the API places the breakpoint",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "param:compaction": {
+   "status": "supported",
+   "lane": "core",
+   "how": "compaction: { type: \"summarize\", ... } (beta; add betas:)",
+   "verified": "fixture",
+   "liveWhy": "compaction triggers only once a conversation passes its input-token trigger, so a live run needs a long and costly conversation; checked against the API reference examples (fixture) instead"
+  },
+  "param:context_management": {
+   "status": "supported",
+   "lane": "core",
+   "how": "contextManagement: { edits: [...] } (beta; add betas:)",
+   "verified": "fixture",
+   "liveWhy": "not run live yet; fixture-checked against the API reference — a beta request field: the feature behind it was not exercised"
+  },
+  "param:fallbacks": {
+   "status": "supported",
+   "lane": "core",
+   "how": "fallbacks: { ... } (beta)",
+   "verified": "fixture",
+   "liveWhy": "a server-side fallback happens only when the requested model cannot serve the request (overloaded/unavailable); a client cannot force it, so only the fixture shows it"
+  },
+  "param:fallback_credit_token": {
+   "status": "supported",
+   "lane": "core",
+   "how": "fallbackCreditToken: \"...\" (beta)",
+   "verified": "fixture",
+   "liveWhy": "a server-side fallback happens only when the requested model cannot serve the request (overloaded/unavailable); a client cannot force it, so only the fixture shows it"
+  },
+  "param:thread": {
+   "status": "supported",
+   "lane": "core",
+   "how": "thread: { ... } (beta message threads)",
+   "verified": "fixture",
+   "liveWhy": "not run live yet; fixture-checked against the API reference — a beta request field: the feature behind it was not exercised"
+  },
+  "param:diagnostics": {
+   "status": "supported",
+   "lane": "core",
+   "how": "diagnostics: { previous_message_id: ... }",
+   "verified": "fixture",
+   "liveWhy": "not run live yet; fixture-checked against the API reference — a beta request field: the feature behind it was not exercised"
+  },
+  "message:context_management": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().extra.field(\"context_management\")",
+   "verified": "fixture",
+   "liveWhy": "not run live yet; fixture-checked against the API reference — a beta request field: the feature behind it was not exercised"
+  },
+  "message:diagnostics": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().extra.field(\"diagnostics\")",
+   "verified": "fixture",
+   "liveWhy": "not run live yet; fixture-checked against the API reference — a beta request field: the feature behind it was not exercised"
+  },
+  "message:input_transformations": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().extra.field(\"input_transformations\")",
+   "verified": "fixture",
+   "liveWhy": "not run live yet; fixture-checked against the API reference — a beta request field: the feature behind it was not exercised"
+  },
+  "block.out:compaction": {
+   "status": "supported",
+   "lane": "core",
+   "how": "assembled from compaction_delta; goes back unchanged (raw)",
+   "verified": "fixture",
+   "liveWhy": "compaction triggers only once a conversation passes its input-token trigger, so a live run needs a long and costly conversation; checked against the API reference examples (fixture) instead"
+  },
+  "block.in:compaction": {
+   "status": "supported",
+   "lane": "core",
+   "how": "the compaction block goes back as the API sent it",
+   "verified": "fixture",
+   "liveWhy": "compaction triggers only once a conversation passes its input-token trigger, so a live run needs a long and costly conversation; checked against the API reference examples (fixture) instead"
+  },
+  "delta:compaction_delta": {
+   "status": "supported",
+   "lane": "core",
+   "how": "content + encrypted_content assembled into the compaction block",
+   "verified": "fixture",
+   "liveWhy": "compaction triggers only once a conversation passes its input-token trigger, so a live run needs a long and costly conversation; checked against the API reference examples (fixture) instead"
+  },
+  "block.out:fallback": {
+   "status": "supported",
+   "lane": "core",
+   "how": "kept in raw and sent back unchanged",
+   "verified": "fixture",
+   "liveWhy": "a server-side fallback happens only when the requested model cannot serve the request (overloaded/unavailable); a client cannot force it, so only the fixture shows it"
+  },
+  "block.in:fallback": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent back as the API produced it (raw)",
+   "verified": "fixture",
+   "liveWhy": "a server-side fallback happens only when the requested model cannot serve the request (overloaded/unavailable); a client cannot force it, so only the fixture shows it"
+  },
+  "block.in:tool_addition": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.ask([toolAddition(def), ...]) (beta mid-conversation tool changes)",
+   "verified": "fixture",
+   "liveWhy": "not run live yet; fixture-checked against the API reference — a beta request field: the feature behind it was not exercised"
+  },
+  "block.in:tool_removal": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.ask([toolRemoval(def), ...])",
+   "verified": "fixture",
+   "liveWhy": "not run live yet; fixture-checked against the API reference — a beta request field: the feature behind it was not exercised"
+  },
+  "tool:strict": {
+   "status": "supported",
+   "lane": "core",
+   "how": "strictTools: true, or toolFields: { name: { strict: true } }",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "tool:cache_control": {
+   "status": "supported",
+   "lane": "core",
+   "how": "toolFields: { name: { cache_control: {...} } } (the automatic breakpoint goes on the last tool)",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "tool:defer_loading": {
+   "status": "supported",
+   "lane": "core",
+   "how": "toolFields: { name: { defer_loading: true } }",
+   "verified": "live",
+   "evidence": "live: tests/live/22-anthropic-server-tools.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "tool:eager_input_streaming": {
+   "status": "supported",
+   "lane": "core",
+   "how": "toolFields: { name: { eager_input_streaming: true } }",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "tool:input_examples": {
+   "status": "supported",
+   "lane": "core",
+   "how": "toolFields: { name: { input_examples: [...] } }",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "tool:allowed_callers": {
+   "status": "supported",
+   "lane": "core",
+   "how": "toolFields: { name: { allowed_callers: [...] } }",
+   "verified": "fixture",
+   "liveWhy": "only meaningful with programmatic tool calling from the code execution container, which has not been run; fixture"
+  },
+  "tool:type": {
+   "status": "supported",
+   "lane": "core",
+   "how": "custom tools are sent without type (the API default \"custom\"); toolFields: { name: { type: \"custom\" } } sets it",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "citation:char_location": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().citations (as sent); text blocks keep them in the conversation",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "citation:content_block_location": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().citations (as sent); text blocks keep them in the conversation",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "citation:search_result_location": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().citations (as sent); text blocks keep them in the conversation",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "citation:page_location": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().citations (as sent); text blocks keep them in the conversation",
+   "verified": "live",
+   "evidence": "live: tests/live/25-anthropic-request-fields.tin on api.anthropic.com claude-haiku-5-5 (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "citation:web_search_result_location": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.lastReply().citations (as sent); text blocks keep them in the conversation",
+   "verified": "live",
+   "evidence": "live: tests/live/26-anthropic-more-fields.tin on api.anthropic.com (2026-11-16), tape replayed in tests/aparity-live.test.ts"
+  },
+  "beta:cache-diagnosis-2026-04-07": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:compact-2026-01-12": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:compact-2026-09-04": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:context-1m-2025-08-07": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:context-management-2025-06-27": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:dev-full-thinking-2025-05-14": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:experimental-claude-tag-2026-10-21": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:extended-cache-ttl-2025-04-11": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:fallback-credit-2026-06-01": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:fallback-credit-2026-07-01": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:fast-mode-2026-02-01": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:inline-tools-2026-09-15": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:message-threads-2026-08-12": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:mid-conversation-output-config-2026-07-01": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:mid-conversation-system-clear-at-2026-08-21": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:mid-conversation-tool-changes-2026-07-01": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:model-context-window-exceeded-2025-08-26": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:output-128k-2025-02-19": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:output-300k-2026-03-24": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:pdfs-2024-09-25": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:prompt-caching-2024-07-31": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:server-side-fallback-2026-06-01": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:server-side-fallback-2026-07-01": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:structured-outputs-2025-11-13": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:task-budgets-2026-03-13": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:thinking-binding-controls-2026-08-01": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:thinking-display-updates-2026-08-18": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:thinking-token-count-2026-05-13": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:token-efficient-tools-2025-02-19": {
+   "status": "supported",
+   "lane": "core",
+   "how": "sent with betas: [...] (header pass-through); the feature itself is its own param/block item",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:user-profiles-2026-03-24": {
+   "status": "supported",
+   "lane": "core",
+   "how": "betas: [...] plus headers: { \"anthropic-user-profile-id\": ... } (param:user_profile_id)",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:user-profiles-2026-08-18": {
+   "status": "supported",
+   "lane": "core",
+   "how": "betas: [...] plus headers: { \"anthropic-user-profile-id\": ... } (param:user_profile_id)",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "beta:user-profiles-2026-09-04": {
+   "status": "supported",
+   "lane": "core",
+   "how": "betas: [...] plus headers: { \"anthropic-user-profile-id\": ... } (param:user_profile_id)",
+   "verified": "fixture",
+   "liveWhy": "betas: values reach the wire verbatim as anthropic-beta (live, tests/live/23 wire check), but the feature behind this beta was not exercised live; fixture"
+  },
+  "error:AnthropicError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:APIConnectionError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:APIConnectionTimeoutError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:AuthenticationError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:AvailableToolsLimitExceededError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:BadRequestError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:ClientClosedRequestError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:CompactionBlockAmbiguousError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:CompactionBlockMisplacedError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:CompactionContentMismatchError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:CompactionIncompleteTurnError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:CompactionNothingToSummarizeError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:CompactionSignatureInvalidError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:CompactionToolChangesMismatchError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:CompactionTooManyToolReferencesError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:CompactionUnavailableError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:ConflictError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:ContentTooLargeError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:GatewayTimeoutError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:InternalServerError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:NotFoundError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:NotImplementedError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:OverloadedError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:PermissionDeniedError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:PreconditionFailedError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:RateLimitError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:RequestHeaderFieldsTooLargeError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:RequestTimeoutError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:ServiceUnavailableError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:ThreadAlreadyContinuedError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:ThreadContinueInFlightError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:ThreadFingerprintMismatchError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:ThreadNotFoundError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:ThreadUnsupportedRequestError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:ToolNameConflictError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:ToolReferenceUnresolvedError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  },
+  "error:UnprocessableEntityError": {
+   "status": "supported",
+   "lane": "core",
+   "how": "A.try → Err(Failed(message)): the message names the status and the API error text, plus \"(request <id>)\"; A.lastReply().status/.error; 429/5xx/529 retried with backoff, retry-after(-ms) honoured",
+   "verified": "fixture",
+   "liveWhy": "error classes are one path: any non-2xx becomes Err(Failed(message)) with the status, API error text and request id (seen live on a 400, e.g. thinking between_tools on Haiku 5.5); this status/type cannot be provoked on demand, so it is fixture-checked"
+  }
+ },
+ "extras": [
+  {
+   "kind": "removed",
+   "name": "temperature",
+   "from": "docs api/versioning (2026-10-21): removed, 400 on every model"
+  },
+  {
+   "kind": "removed",
+   "name": "top_p",
+   "from": "docs api/versioning (2026-10-21): removed, 400 on every model"
+  },
+  {
+   "kind": "removed",
+   "name": "top_k",
+   "from": "docs api/versioning (2026-10-21): removed, 400 on every model"
+  }
+ ]
+}

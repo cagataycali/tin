@@ -1,0 +1,9 @@
+error: in POST /p: the request's input reaches the URL of fetch
+ --> 55601dccf6e3.tin:2:3
+  |
+2 |   post "/p" (req) => fetch("https://{encodeUri(req.body)}/").or("")
+  |   ^^^^^^^^^
+  = note: everything in the request (path params, query, headers, body) comes from the client
+  = note: write the scheme, the host and a / yourself, then put the value through encodeUri(...) (https://api.example.com/search?q={encodeUri(value)}): encodeUri does not stop a value from being the host name
+  = note: this is how injection (SQL, shell, URL) is stopped at compile time
+[exit 1]

@@ -1,0 +1,16 @@
+// FUZZ finding 3 (std, the same on every backend — a consistency issue, not a backend mismatch):
+// print / interpolation spell infinity "inf", but x.fixed(n) spells it "Infinity" (JS toFixed's word).
+//   tin run, --native, WASI:  inf / inf / Infinity / -Infinity / NaN / NaN / [inf, NaN]
+// Also from the same probe, consistent everywhere but undocumented: upper()/lower() are ASCII-only ("é".upper() == "é"),
+// (1e21).fixed(2) == "1e+21".
+fn main() {
+  let x = 1.0 / 0.0
+  let n = 0.0 / 0.0
+  print(x)
+  print("{x}")
+  print(x.fixed(2))
+  print((-x).fixed(2))
+  print(n)
+  print(n.fixed(2))
+  print([x, n])
+}

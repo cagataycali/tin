@@ -1,0 +1,81 @@
+// UUIDs (RFC 9562). v4 is random; v7 starts with the Unix time in milliseconds, so v7 ids sort by creation time.
+
+fn dashed(h: string): string => "{h.slice(0, 8)}-{h.slice(8, 12)}-{h.slice(12, 16)}-{h.slice(16, 20)}-{h.slice(20, 32)}"
+
+/// A random (version 4) UUID, like "3b241101-e2bb-4255-8caf-4136c566a962".
+fn v4(): string => uuid()
+
+/// The UUID for 16 bytes, with the version and variant bits set.
+fn fromBytes(b: Bytes, version: int): string {
+  var xs = b.toArray()
+  xs[6] = (xs[6] & 15) | (version * 16)
+  xs[8] = (xs[8] & 63) | 128
+  dashed(bytesOf(xs).hex())
+}
+
+/// A version 7 UUID for a Unix time in milliseconds: the time in the first 48 bits, the rest random.
+fn v7At(ms: i64): string {
+  var xs = randomBytes(16).toArray()
+  for i in 0..6 { xs[i] = int(ms.shr(8 * (5 - i)) & i64(255)) }
+  fromBytes(bytesOf(xs), 7)
+}
+
+/// A time-ordered (version 7) UUID for now.
+fn v7(): string => v7At(i64(unixMillis()))
+
+fn isHex(c: char): bool => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+
+/// True when `s` is a UUID in the 8-4-4-4-12 form (any version, either case).
+fn valid(s: string): bool {
+  if s.len != 36 { return false }
+  var i = 0
+  for c in s.chars() {
+    let dash = i == 8 || i == 13 || i == 18 || i == 23
+    if dash { if c != '-' { return false } } else if !isHex(c) { return false }
+    i = i + 1
+  }
+  true
+}
+
+/// The version digit of a UUID (4 for v4, 7 for v7).
+fn version(s: string): Result<int, string> {
+  if !valid(s) { return Err("not a UUID: {s}") }
+  let c = s.slice(14, 15)
+  match parseInt(c) { Some(v) => Ok(v), None => Ok(10 + "abcdef".indexOf(c.lower())) }
+}
+
+/// The 16 bytes of a UUID.
+fn bytes(s: string): Result<Bytes, string> {
+  if !valid(s) { return Err("not a UUID: {s}") }
+  hexBytes(s.replace("-", "").lower())
+}
+
+/// The Unix time in milliseconds inside a v7 UUID.
+fn v7Millis(s: string): Result<i64, string> {
+  if version(s)? != 7 { return Err("not a version 7 UUID: {s}") }
+  let xs = bytes(s)?.toArray()
+  var ms = i64(0)
+  for i in 0..6 { ms = ms * i64(256) + i64(xs[i]) }
+  Ok(ms)
+}
+
+test "v4 shape" {
+  let u = v4()
+  assert(valid(u))
+  assertEq(version(u), Ok(4))
+}
+
+test "v7 carries its time and sorts" {
+  let a = v7At(i64(1700000000) * i64(1000))
+  let b = v7At(i64(1700000000) * i64(1000) + i64(1))
+  assertEq(version(a), Ok(7))
+  assertEq(v7Millis(a), Ok(i64(1700000000) * i64(1000)))
+  assert(a.compare(b) < 0)
+  assertEq(a.slice(19, 20) == "8" || a.slice(19, 20) == "9" || a.slice(19, 20) == "a" || a.slice(19, 20) == "b", true)
+}
+
+test "valid" {
+  assert(valid("3b241101-e2bb-4255-8caf-4136c566a962"))
+  assert(!valid("3b241101e2bb42558caf4136c566a962"))
+  assert(!valid("3b241101-e2bb-4255-8caf-4136c566a96g"))
+}

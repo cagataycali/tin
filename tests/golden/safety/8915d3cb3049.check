@@ -1,0 +1,120 @@
+error: unknown name 'mesh'
+ --> 8915d3cb3049.tin:3:11
+  |
+3 |   let u = mesh.ask("peer", "where?").unwrap()
+  |           ^^^^
+
+error: '__mesh_peers' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:18:14
+   |
+18 |   let text = __mesh_peers()?
+   |              ^^^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_ask' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:23:63
+   |
+23 | fn ask(peer: string, text: string): Result<string, string> => __mesh_ask(peer, text, 60s)
+   |                                                               ^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_ask' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:26:86
+   |
+26 | fn askWithin(peer: string, text: string, limit: Duration): Result<string, string> => __mesh_ask(peer, text, limit)
+   |                                                                                      ^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_put' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:30:3
+   |
+30 |   __mesh_put(key, value.stringify())?
+   |   ^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_sub' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:38:49
+   |
+38 | fn subscribe(key: string): Sub => Sub { handle: __mesh_sub(key) }
+   |                                                 ^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_next' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:42:14
+   |
+42 |   let text = __mesh_next(s.handle, limit)?
+   |              ^^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_estop' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:50:3
+   |
+50 |   __mesh_estop(tenant, selector)?
+   |   ^^^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_serve' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:64:11
+   |
+64 |   let h = __mesh_serve(name, false)?
+   |           ^^^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_serve' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:75:11
+   |
+75 |   let h = __mesh_serve(name, true)?
+   |           ^^^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_take' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:84:14
+   |
+84 |   let text = __mesh_take(s.handle, limit)?
+   |              ^^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_answer' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:92:3
+   |
+92 |   __mesh_answer(s.handle, a.turn, text, true)?
+   |   ^^^^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_answer' is the standard library's own: a program cannot use it
+  --> 8915d3cb3049.tin:98:3
+   |
+98 |   __mesh_answer(s.handle, a.turn, why, false)?
+   |   ^^^^^^^^^^^^^
+   = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_devices' is the standard library's own: a program cannot use it
+   --> 8915d3cb3049.tin:109:14
+    |
+109 |   let text = __mesh_devices(tenant, 3s)?
+    |              ^^^^^^^^^^^^^^
+    = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_rpc' is the standard library's own: a program cannot use it
+   --> 8915d3cb3049.tin:115:14
+    |
+115 |   let text = __mesh_rpc(tenant, device, "observe", "\{\}", 5s)?
+    |              ^^^^^^^^^^
+    = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_rpc' is the standard library's own: a program cannot use it
+   --> 8915d3cb3049.tin:121:14
+    |
+121 |   let text = __mesh_rpc(tenant, device, "describe", "\{\}", 5s)?
+    |              ^^^^^^^^^^
+    = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+error: '__mesh_act' is the standard library's own: a program cannot use it
+   --> 8915d3cb3049.tin:130:14
+    |
+130 |   let text = __mesh_act(tenant, device, args.stringify(), 10s)?
+    |              ^^^^^^^^^^
+    = note: a name starting __ that the standard library declares is not part of the language: call the public function that does what you need (url.parse, csv.parse, ...), or give your own function another name
+
+17 errors
+[exit 1]

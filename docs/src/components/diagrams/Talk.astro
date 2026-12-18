@@ -1,0 +1,54 @@
+---
+// Chapter 9 (learn/voice): a voice agent's session. You say something; the agent calls its tool while the session goes
+// on, then speaks; each step comes to the program as an event.
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion } from './motion'
+const m = motion('talk', 12)
+const events = ['CallingTool weather', 'ToolReturned', 'Said(18C and clear…)', 'TurnDone']
+const lit = [m.show([2.0, 3.4]), m.show([3.8, 5.0]), m.show([5.2, 7.4]), m.show([7.4, 9.0])]
+const agent = m.show([1.3, 7.4])
+const tool = m.show([2.8, 3.9])
+const wide = {
+  say: m.travel([[165, 30], [205, 30]], 0.4, 1.3, 1.5),
+  call: m.travel([[270, 166], [270, 178]], 2.2, 2.8, 3.0), back: m.travel([[270, 178], [270, 166]], 3.8, 4.4, 4.6),
+}
+const narrow = {
+  say: m.travel([[86, 66], [86, 86]], 0.4, 1.3, 1.5),
+  call: m.travel([[86, 164], [86, 178]], 2.2, 2.8, 3.0), back: m.travel([[86, 178], [86, 164]], 3.8, 4.4, 4.6),
+}
+---
+<Figure id="talk" motion={m} title="A voice agent's session, as events"
+  desc="Your program says weather in Oslo to the voice agent Concierge. It calls its weather tool while the session goes on, the tool returns, and it speaks the answer. Each step arrives as an event: CallingTool, ToolReturned, Said, then TurnDone."
+  wide={[600, 236]} narrow={[340, 400]}>
+  <Fragment slot="wide">
+    <Box x={1} y={4} w={130} h={52} title="s.say(…)" code sub="your program" />
+    <Arrow d="M131 30H214C232 30 240 50 240 86" head={[240, 88, 'd']} />
+    <Box x={200} y={90} w={140} h={60} title="Concierge" sub="voice agent" tone="agent" on={agent} />
+    <Arrow d="M256 150V186" head={[256, 188, 'd']} />
+    <Arrow d="M284 188V152" head={[284, 150, 'u']} tone="ok" />
+    <Box x={200} y={190} w={140} h={42} title="weather()" code on={tool} />
+    <Arrow d="M340 120H398" head={[398, 120, 'r']} />
+    {events.map((e, i) => <Box x={400} y={36 + i * 46} w={199} h={34} r={17} title={e} code on={lit[i]} lit={i === 2 ? 'ok' : undefined} />)}
+    <text class="m" x="400" y="22">events</text>
+    <Token text="Oslo?" move={wide.say} />
+    <Token text="Oslo" move={wide.call} />
+    <Token text="18C" tone="ok" move={wide.back} />
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={8} y={1} w={156} h={52} title="s.say(…)" code sub="your program" />
+    <Arrow d="M86 53V96" head={[86, 98, 'd']} />
+    <Box x={8} y={100} w={156} h={56} title="Concierge" sub="voice agent" tone="agent" on={agent} />
+    <Arrow d="M70 156V188" head={[70, 190, 'd']} />
+    <Arrow d="M102 190V158" head={[102, 156, 'u']} tone="ok" />
+    <Box x={8} y={192} w={156} h={40} title="weather()" code on={tool} />
+    <Arrow d="M164 128H190C200 128 204 140 204 152V250" head={[204, 252, 'd']} />
+    {events.map((e, i) => <Box x={20} y={256 + i * 36} w={300} h={30} r={15} title={e} code on={lit[i]} lit={i === 2 ? 'ok' : undefined} />)}
+    <Token text="Oslo?" move={narrow.say} />
+    <Token text="Oslo" move={narrow.call} />
+    <Token text="18C" tone="ok" move={narrow.back} />
+  </Fragment>
+  The tool runs while the session goes on; <code>V.talk(mic(), speaker())</code> runs a whole call with your microphone and speaker.
+</Figure>

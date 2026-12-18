@@ -1,0 +1,26 @@
+agent Planner
+  tools:           none
+  can call freely: nothing
+  needs approval:  nothing
+  capabilities:    model
+
+agent Rover
+  tools:           drive, stock
+  can call freely: drive, stock
+  needs approval:  nothing
+  capabilities:    model, clock, output
+
+agent Arm
+  tools:           pick, scrap (guarded)
+  can call freely: pick
+  needs approval:  scrap  (pre-approve: TIN_APPROVE=scrap)
+  capabilities:    model, clock, output
+
+tools
+  drive  free     clock
+  stock  free     pure
+  pick   free     clock
+  scrap  guarded  pure
+
+main
+  capabilities:    clock, model, output, spawn

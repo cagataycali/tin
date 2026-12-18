@@ -1,0 +1,10 @@
+/// d
+tool fn m(input: string): string => ""
+/// d
+tool fn w(q: string): string => q
+agent A {
+  model: "openai:gpt-5.1"
+  tools: [m]
+  clientTools: { bash: m }
+}
+fn main() { print(A("q")) }

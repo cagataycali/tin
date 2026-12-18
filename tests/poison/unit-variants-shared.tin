@@ -1,0 +1,28 @@
+// Payload-free variants (Empty, None, Red) are shared constants: stored, copied, replaced and
+// dropped many times without being copied; nothing may free or change them.
+type Tree =
+  | Empty
+  | Node { left: Tree, right: Tree, v: int }
+type Color = | Red | Green | Rgb(int, int, int)
+
+fn leaf(v: int): Tree => Node { left: Empty, right: Empty, v: v }
+fn sum(t: Tree): int => match t {
+  Empty => 0
+  Node { left, right, v } => v + sum(left) + sum(right)
+}
+
+fn main() {
+  var ts: Tree[] = []
+  for i in 0..100 { ts.push(if i % 2 == 0 { Empty } else { leaf(i) }) }
+  for i in 0..100 { ts[i] = Empty }
+  var t = Empty
+  for i in 0..50 { t = Node { left: t, right: Empty, v: i } }
+  var cs = [Red, Green, Rgb(1, 2, 3), Red]
+  var c = Red
+  for i in 0..10 { c = cs[i % 4] }
+  var o: Option<int[]> = None
+  for i in 0..10 { o = if i % 3 == 0 { None } else { Some([i]) } }
+  let e = Empty
+  let copies = [e, e, Empty]
+  print("{sum(t)} {ts.len} {c} {o} {copies.len} {sum(Node { left: leaf(1), right: Empty, v: 2 })} {Red} {o == None}")
+}

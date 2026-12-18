@@ -1,0 +1,3 @@
+fn main() {
+  match exec("echo", []) { Ok(_) => print("ran"), Err(e) => print(e) }
+}

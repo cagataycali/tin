@@ -1,0 +1,19 @@
+fn main() {
+  let line = readLine().or("")
+  let n0 = parseInt(line.trim()).or(1)
+  var n = i64(n0)
+  let one = i64(1)
+  let two = i64(2)
+  let three = i64(3)
+  let zero = i64(0)
+  var steps = 0
+  while n != one {
+    if n % two == zero {
+      n = n / two
+    } else {
+      n = n * three + one
+    }
+    steps += 1
+  }
+  print(steps)
+}

@@ -1,0 +1,15 @@
+
+/// Answers support questions.
+agent Support { model: "mock" }
+type Order = { id: int, item: string }
+server Api grants [net.listen(8080), model] {
+  get "/" => "hello"
+  get "/hello/:name" (req) => "hi {req.params.at("name")}"
+  get "/hello/me" => "static first"
+  post "/ask" (req) { Support(req.body) }
+  get "/order/:id" (req): Order => Order { id: 7, item: req.params.at("id") }
+  get "/teapot" => respond(418, "short and stout")
+  get "/q" (req) => req.query.getOr("x", "none") + " " + req.headers.getOr("x-tag", "-")
+  get "/boom" => { let xs = [1]; "{xs[3]}" }
+  delete "/thing/:id" (req) { print("deleted {req.params.at("id")}") }
+}

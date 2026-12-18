@@ -1,0 +1,5 @@
+server S grants [net.listen(8080), net.fetch] {
+  post "/p" (req) {
+    match http("GET", req.body, [], "".bytes()) { Ok(_) => "ok", Err(e) => e }
+  }
+}

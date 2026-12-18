@@ -1,0 +1,8 @@
+import "./lib/joints.tin"
+
+// joints.tin already has a type called Joint
+type Joint = { name: string }
+
+fn main() {
+  print(Joint { name: "elbow" })
+}

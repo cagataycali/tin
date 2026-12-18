@@ -1,0 +1,2195 @@
+// tinc: the Tin compiler written in Tin, as a command. It reads app.tin and the files it imports,
+// and writes the same app.wasm as `tin build app.tin`, with the same diagnostics as `tin check`.
+// Built natively it needs no Node and no wasm runtime:
+//
+//   tin build compiler/tinc.tin --native -o tinc
+//   ./tinc build app.tin -o app.wasm      ./tinc check app.tin      ./tinc version
+//
+// Exit status: 0 ok, 1 the program has errors, 2 usage (or a file it cannot read), 3 something tinc
+// cannot compile yet (it says so; `tin build` can).
+
+import "./parser.tin"
+import "./check.tin"
+import "./codegen.tin"
+import "./std.tin"
+import "./wasi.tin"
+import "./nojs.tin"
+import "./serve.tin"
+import "./native.tin"
+import "./fmt.tin"
+import "./caps.tin"
+import "./dotenv.tin"
+import "./scaffold.tin"
+import "./taperun.tin"
+import "./testrun.tin"
+import "./web.tin"
+import "./model.tin"
+import "./cloud.tin"
+import "./pkg.tin"
+import "./fix.tin"
+import "./doc.tin"
+import "./mcp.tin"
+import "./meshcli.tin"
+import "./repl.tin"
+import "./lsp.tin"
+import "./analysis.tin"
+import "./serverun.tin"
+import "./watch.tin"
+import "./outguard.tin"
+
+let VERSION = "0.1.0"
+
+type Seg = { file: string, start: int, end: int, ns: string, std: bool }
+/// wide: built for a host without JS (Checker.wideOverflow, as src/compiler.ts sets it from options.backtrace)
+/// hooks: what --record / --replay / --trace / --yes add to the pass that makes the executable (compiler/taperun.tin)
+/// testing: checked as `tin test` checks (CompileOptions.tests: a file of tests needs no main)
+type Joined = { src: string, segs: Seg[], wide: bool, hooks: Hooks, testing: bool, modes: Modes }
+/// What `build` and `check` are told besides the files, for the hosts that drive the compiler (web/tinc.js), as
+/// src/compiler.ts CompileOptions: --serve (a file of agents needs no main), --tests (a file of tests needs no main),
+/// --action (code an agent wrote: fuel, a heap limit, externs are its tools), --poison (freed memory is poisoned),
+/// --one-file (no file system behind the program: a file or package import is refused, std modules still come along),
+/// --segments <list> (the file is already several files joined, as src/modules.ts bundle joins them; the list says
+/// which bytes are which: a line each, "start end std(0|1) name-it-was-imported-as file", tab separated).
+/// exports: --export <fn>, more functions the module exports (CompileOptions.extraExports).
+/// library: --library, the module is compiled for the host that asked, as src/compiler.ts compile() does: not a build to
+/// ship, so the js target is not marked deployed (web/tinc.js compile).
+/// deployed: CompileOptions.deployed (cmdBuild sets it for a build).
+type Modes = { serve: bool, action: bool, tests: bool, poison: bool, oneFile: bool, segments: string, exports: string[], library: bool, deployed: bool }
+/// A failure before compiling: the message and the exit status.
+type Stop = { msg: string, code: int }
+
+// ── paths (no cwd host call: PWD from the environment, when there is one) ──
+
+fn normPath(p: string): string {
+  let abs = p.startsWith("/")
+  var out: string[] = []
+  for part in p.split("/") {
+    if part == "" || part == "." { continue }
+    if part == ".." && out.len > 0 && out[out.len - 1] != ".." {
+      out = out.slice(0, out.len - 1)
+      continue
+    }
+    if part == ".." && abs { continue }
+    out.push(part)
+  }
+  let body = join(out, "/")
+  if abs { "/" + body } else if body == "" { "." } else { body }
+}
+
+fn dirOf(p: string): string {
+  var i = p.len - 1
+  while i >= 0 && p.byteAt(i) != 47 { i -= 1 }
+  if i < 0 { "." } else if i == 0 { "/" } else { p.slice(0, i) }
+}
+
+fn baseOf(p: string): string {
+  var i = p.len - 1
+  while i >= 0 && p.byteAt(i) != 47 { i -= 1 }
+  p.slice(i + 1, p.len)
+}
+
+/// The path as an absolute one when PWD is known (what files are told apart by).
+fn absPath(p: string): string {
+  let pwd = env("PWD")
+  if p.startsWith("/") || pwd == "" { normPath(p) } else { normPath(pwd + "/" + p) }
+}
+
+/// A path for messages: relative to the working directory when it is inside it (src/modules.ts tcshown).
+fn tcshown(p: string): string {
+  if p.startsWith("std:") { return p.slice(4, p.len) }
+  let pwd = normPath(env("PWD"))
+  let a = absPath(p)
+  if env("PWD") == "" { return a }
+  if a.startsWith(pwd + "/") { a.slice(pwd.len + 1, a.len) } else if a == pwd { "." } else { a }
+}
+
+// ── import "./x.tin": the files joined into one source (src/modules.ts bundle) ──
+
+fn isSpace(c: int): bool => c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12
+
+fn isIdent(s: string): bool {
+  if s.len == 0 { return false }
+  var i = 0
+  while i < s.len {
+    let c = s.byteAt(i)
+    let letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+    if !letter && !(i > 0 && c >= 48 && c <= 57) { return false }
+    i += 1
+  }
+  true
+}
+
+/// `import "spec"` or `import "spec" as name` filling the whole line: (spec, name or "").
+fn importOf(line: string): Option<(string, string)> {
+  if !line.startsWith("import") { return None }
+  var i = 6
+  let ws = i
+  while i < line.len && isSpace(line.byteAt(i)) { i += 1 }
+  if i == ws || i >= line.len || line.byteAt(i) != 34 { return None }
+  let open = i + 1
+  var close = open
+  while close < line.len && line.byteAt(close) != 34 { close += 1 }
+  if close >= line.len || close == open { return None }
+  let spec = line.slice(open, close)
+  var rest = line.slice(close + 1, line.len)
+  var alias = ""
+  var j = 0
+  while j < rest.len && (rest.byteAt(j) == 32 || rest.byteAt(j) == 9) { j += 1 }
+  if j > 0 && rest.slice(j, rest.len).startsWith("as") {
+    var k = j + 2
+    let ks = k
+    while k < rest.len && (rest.byteAt(k) == 32 || rest.byteAt(k) == 9) { k += 1 }
+    var m = k
+    while m < rest.len && rest.byteAt(m) != 32 && rest.byteAt(m) != 9 { m += 1 }
+    if k > ks && isIdent(rest.slice(k, m)) {
+      alias = rest.slice(k, m)
+      j = m
+      while j < rest.len && (rest.byteAt(j) == 32 || rest.byteAt(j) == 9) { j += 1 }
+    }
+  }
+  if j < rest.len && alias == "" {
+    // only blanks may follow
+    var t = 0
+    while t < rest.len && (rest.byteAt(t) == 32 || rest.byteAt(t) == 9) { t += 1 }
+    if t < rest.len { return None }
+  } else if j < rest.len { return None }
+  Some((spec, alias))
+}
+
+/// A package import (src/modules.ts): "name", "name/sub/file", "@scope/name", "@scope/name/sub".
+fn isPackageSpec(spec: string): bool {
+  if spec.len == 0 || spec.contains("..") { return false }
+  var i = 0
+  if spec.byteAt(0) == 64 {
+    // @scope/: lowercase letters, digits and -
+    i = 1
+    if i >= spec.len || !isLowerDigit(spec.byteAt(i)) { return false }
+    while i < spec.len && spec.byteAt(i) != 47 {
+      if !(isLowerDigit(spec.byteAt(i)) || spec.byteAt(i) == 45) { return false }
+      i += 1
+    }
+    if i >= spec.len - 1 { return false }
+    i += 1
+  }
+  // the name: a lowercase letter, then lowercase letters, digits, _ and -
+  if !(spec.byteAt(i) >= 97 && spec.byteAt(i) <= 122) { return false }
+  while i < spec.len && spec.byteAt(i) != 47 {
+    let c = spec.byteAt(i)
+    if !(isLowerDigit(c) || c == 95 || c == 45) { return false }
+    i += 1
+  }
+  if i == spec.len { return true }
+  // the file inside it
+  if i == spec.len - 1 { return false }
+  i += 1
+  while i < spec.len {
+    let c = spec.byteAt(i)
+    if !(isLowerDigit(c) || (c >= 65 && c <= 90) || c == 95 || c == 46 || c == 45 || c == 47) { return false }
+    i += 1
+  }
+  true
+}
+
+fn isLowerDigit(c: int): bool => (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
+
+type FilePart = { file: string, text: string, ns: string, std: bool }
+
+fn reservedNames(): string[] => ["string", "int", "i64", "float", "bool", "Array", "Map", "Option", "Result", "Agent", "Task", "Duration", "Frequency", "Angle", "std"]
+
+/// A dependency as tin.toml / tin.lock say it: (path dir or "", git url or "").
+type Dep = { name: string, path: string, git: string, found: bool }
+
+/// The text inside "..." after `key =` on a line, or "".
+fn tomlStr(line: string, key: string): string {
+  let at = line.indexOf(key)
+  if at < 0 { return "" }
+  let rest = line.slice(at + key.len, line.len).trim()
+  if !rest.startsWith("=") { return "" }
+  let v = rest.slice(1, rest.len).trim()
+  if !v.startsWith("\"") { return "" }
+  let end = v.slice(1, v.len).indexOf("\"")
+  if end < 0 { "" } else { v.slice(1, end + 1) }
+}
+
+/// [dependencies] name = { path = "..." } / { git = "..." } in tin.toml (the subset tin add writes).
+fn manifestDep(text: string, name: string): Dep {
+  var inDeps = false
+  for raw in text.split("\n") {
+    let line = raw.trim()
+    if line.startsWith("[") { inDeps = line == "[dependencies]" }
+    // name = ..., or "name" = ... (registry names like "@tin/tools" are quoted)
+    let quoted = "\"" + name + "\""
+    let key = if line.startsWith(quoted) { quoted } else if line.startsWith(name) { name } else { "" }
+    if inDeps && key != "" {
+      let rest = line.slice(key.len, line.len).trim()
+      if rest.startsWith("=") {
+        return Dep { name, path: tomlStr(rest, "path"), git: tomlStr(rest, "git"), found: true }
+      }
+    }
+  }
+  Dep { name, path: "", git: "", found: false }
+}
+
+/// The source of a [[package]] in tin.lock ("path+../x", "git+..."), or "".
+fn lockSource(text: string, name: string): string {
+  var cur = ""
+  for raw in text.split("\n") {
+    let line = raw.trim()
+    if line.startsWith("[[") { cur = "" }
+    let n = tomlStr(line, "name")
+    if line.startsWith("name") && n != "" { cur = n }
+    if line.startsWith("source") && cur == name { return tomlStr(line, "source") }
+  }
+  ""
+}
+
+/// A field of a [[package]] in tin.lock, or "".
+fn lockField(text: string, name: string, key: string): string {
+  var cur = ""
+  for raw in text.split("\n") {
+    let line = raw.trim()
+    if line.startsWith("[[") { cur = "" }
+    let n = tomlStr(line, "name")
+    if line.startsWith("name") && n != "" { cur = n }
+    if line.startsWith(key) && cur == name { return tomlStr(line, key) }
+  }
+  ""
+}
+
+/// sha256 over the package's .tin files and tin.toml, sorted by path (src/pkg.ts checksum).
+fn packageChecksum(dir: string): string {
+  var parts: Bytes[] = []
+  pkgWalk(dir, "", &parts)
+  var all = bytesOf([])
+  for p in parts { all = all.concat(p) }
+  "sha256:" + sha256(all).hex()
+}
+
+fn pkgWalk(dir: string, rel: string, parts: inout Bytes[]) {
+  let here = if rel == "" { dir } else { dir + "/" + rel }
+  let nul = bytesOf([0])
+  for name in listDir(here).or([]) {
+    if name == ".git" || name == ".tin" || name == "node_modules" { continue }
+    let r = if rel == "" { name } else { rel + "/" + name }
+    if isDir(dir + "/" + r) {
+      pkgWalk(dir, r, &parts)
+    } else if name.endsWith(".tin") || name == "tin.toml" {
+      parts.push(r.bytes().concat(nul).concat(readBytes(dir + "/" + r).or(bytesOf([]))).concat(nul))
+    }
+  }
+}
+
+/// The nearest folder at or above the main file with a tin.toml.
+fn findRoot(mainFile: string): string {
+  var d = dirOf(absPath(mainFile))
+  while true {
+    if exists(d + "/tin.toml") { return d }
+    let up = dirOf(d)
+    if up == d { return "" }
+    d = up
+  }
+  ""
+}
+
+/// import "pkg/file": a package's file (src/pkg.ts resolvePackageImport, for path packages): (file, its name).
+fn packageImport(mainFile: string, spec: string): Result<(string, string), Stop> {
+  let parts = spec.split("/")
+  let scoped = spec.startsWith("@")
+  let name = if scoped { parts[0] + "/" + parts[1] } else { parts[0] }
+  let first = if scoped { 2 } else { 1 }
+  let sub = join(parts.slice(first, parts.len), "/")
+  let last = if parts.len > first { parts[parts.len - 1] } else { parts[first - 1] }
+  let alias = (if last.endsWith(".tin") { last.slice(0, last.len - 4) } else { last }).replace("-", "_")
+  let root = findRoot(mainFile)
+  if root == "" { return Err(Stop { msg: "import \"{spec}\": no tin.toml found above {baseOf(mainFile)}; a package import needs a project: tin add <git url|path>", code: 1 }) }
+  let lock = readFile(root + "/tin.lock").or("")
+  let manifest = readFile(root + "/tin.toml").or("")
+  let source = lockSource(lock, name)
+  let dep = manifestDep(manifest, name)
+  if source == "" && !dep.found {
+    let rel = tcshown(root + "/tin.toml")
+    return Err(Stop { msg: "import \"{spec}\": no package named '{name}' in {rel}; add it with: tin add {name} (from the registry), or tin add <git url|path> --name {name}", code: 1 })
+  }
+  let dir = if source.startsWith("path+") { normPath(root + "/" + source.slice(5, source.len)) } else if dep.path != "" { normPath(root + "/" + dep.path) } else { root + "/.tin/pkgs/" + name }
+  if !exists(dir) { return Err(Stop { msg: "import \"{spec}\": package '{name}' is not installed; run: tin install", code: 1 }) }
+  // a git package runs only as locked: an edited cache is refused, like cargo does (src/pkg.ts)
+  let sum = lockField(lock, name, "checksum")
+  if (source.startsWith("git+") || source.startsWith("registry+")) && sum != "" && packageChecksum(dir) != sum {
+    return Err(Stop { msg: "import \"{spec}\": package '{name}' in .tin/pkgs/{name} does not match tin.lock (its files were changed); run: tin install", code: 1 })
+  }
+  let base = if sub != "" { if sub.endsWith(".tin") { sub.slice(0, sub.len - 4) } else { sub } } else { "lib" }
+  for f in [dir + "/" + base + ".tin", dir + "/src/" + base + ".tin"] {
+    if exists(f) { return Ok((f, alias)) }
+  }
+  let shownDir = tcshown(dir)
+  Err(Stop { msg: "import \"{spec}\": package '{name}' has no {base}.tin (looked in {shownDir} and its src/)", code: 1 })
+}
+
+fn bundle(file: string, src: string): Result<Joined, Stop> => bundleAs(file, src, false)
+
+/// The import this line is, for the files to join. alone (the program is one file): its imports of other files stay in
+/// it, and the parser refuses them as src/compiler.ts does.
+fn importIn(line: string, alone: bool): Option<(string, string)> {
+  let found = importOf(line)
+  match found {
+    Some(im) => if alone && !im.0.startsWith("std/") {
+      var stays: Option<(string, string)> = None
+      return stays
+    }
+    None => {}
+  }
+  found
+}
+
+fn bundleAs(file: string, src: string, oneFile: bool): Result<Joined, Stop> {
+  var seen: string[] = [absPath(file)]
+  /// how each file (by absolute path) was imported: "" flat, or its name
+  var howKeys: string[] = [absPath(file)]
+  var howVals: string[] = [""]
+  var parts: FilePart[] = []
+  var pending: (string, string)[] = [(file, src)]
+  var first = true
+  while pending.len > 0 {
+    let path = pending[0].0
+    let text = pending[0].1
+    pending = pending.slice(1, pending.len)
+    var lines: string[] = []
+    for line in text.split("\n") {
+      match importIn(line, oneFile && !path.startsWith("std:")) {
+        None => lines.push(line)
+        Some(im) => {
+          let spec = im.0
+          var alias = im.1
+          let at = tcshown(path)
+          var target = ""
+          if path.startsWith("std:") && spec.startsWith("./") {
+            // a std module importing a sibling, e.g. std/anthropic.tin → ./models/common.tin
+            let sib = dirOf(path.slice(4, path.len)) + "/" + spec.slice(2, spec.len)
+            if stdFile(sib).isNone() { return Err(Stop { msg: "{at}: cannot import \"{spec}\": no such std file", code: 1 }) }
+            target = "std:" + sib
+          } else if spec.startsWith(".") {
+            if !spec.endsWith(".tin") { return Err(Stop { msg: "{at}: import \"{spec}\": a file import ends in .tin, like import \"./util.tin\"; for JavaScript write import js \"{spec}\"", code: 1 }) }
+            target = normPath(dirOf(path) + "/" + spec)
+          } else if spec.endsWith(".tin") && !spec.contains("/") {
+            return Err(Stop { msg: "{at}: import \"{spec}\": a file import starts with ./ — write import \"./{spec}\"", code: 1 })
+          } else if spec.startsWith("std/") && !spec.contains("..") {
+            // the standard library written in Tin: import "std/anthropic" is std/anthropic.tin, named anthropic
+            let key = if spec.endsWith(".tin") { spec } else { spec + ".tin" }
+            if stdFile(key).isNone() || key.startsWith("std/models/") {
+              var mods: string[] = []
+              for k in stdFileNames() {
+                if !k.startsWith("std/models/") { mods.push("\"" + k.slice(0, k.len - 4) + "\"") }
+              }
+              let list = if mods.len > 0 { join(mods, ", ") } else { "none" }
+              return Err(Stop { msg: "{at}: import \"{spec}\": no such std module; std modules: {list}", code: 1 })
+            }
+            target = "std:" + key
+            if alias == "" { alias = baseOf(key.slice(0, key.len - 4)) }
+          } else if !isPackageSpec(spec) {
+            return Err(Stop { msg: "{at}: import \"{spec}\": a Tin import is a relative path to a .tin file (import \"./util.tin\") or a package from tin.toml (import \"geometry/vec\"); for JavaScript write import js \"{spec}\"", code: 1 })
+          } else {
+            match packageImport(file, spec) {
+              Ok(found) => {
+                target = found.0
+                if alias == "" { alias = found.1 }
+              }
+              Err(e) => return Err(Stop { msg: "{at}: " + e.msg, code: e.code })
+            }
+          }
+          let key = if target.startsWith("std:") { target } else { absPath(target) }
+          let up = if alias.len > 0 { alias.byteAt(0) >= 65 && alias.byteAt(0) <= 90 } else { false }
+          if alias != "" && (reservedNames().contains(alias) || up) { return Err(Stop { msg: "{at}: import \"{spec}\" as {alias}: a module name is lowercase and not a built-in type name", code: 1 }) }
+          let hi = howKeys.indexOf(key)
+          if hi >= 0 && howVals[hi] != alias {
+            let was = if howVals[hi] != "" { "as " + howVals[hi] } else { "without a name" }
+            let now = if alias != "" { "as " + alias } else { "without a name" }
+            return Err(Stop { msg: "{at}: \"{spec}\" is imported {now} here but {was} elsewhere; import a file one way", code: 1 })
+          }
+          var k = 0
+          while k < howKeys.len {
+            if alias != "" && howVals[k] == alias && howKeys[k] != key { return Err(Stop { msg: "{at}: two different files are imported as {alias}", code: 1 }) }
+            k += 1
+          }
+          if hi >= 0 { howVals[hi] = alias } else {
+            howKeys.push(key)
+            howVals.push(alias)
+          }
+          if !seen.contains(key) {
+            seen.push(key)
+            if target.startsWith("std:") {
+              pending.push((target, stdFile(target.slice(4, target.len)).or("")))
+            } else {
+              match readFile(target) {
+                Ok(body) => pending.push((target, body))
+                Err(_) => return Err(Stop { msg: "{at}: cannot import \"{spec}\": no such file", code: 1 })
+              }
+            }
+          }
+          lines.push(" ".repeat(line.len))
+        }
+      }
+    }
+    let hk = howKeys.indexOf(if path.startsWith("std:") { path } else { absPath(path) })
+    parts.push(FilePart { file: if first { file } else { tcshown(path) }, text: join(lines, "\n"), ns: if hk >= 0 { howVals[hk] } else { "" }, std: path.startsWith("std:") })
+    first = false
+  }
+  if parts.len == 1 { return Ok(Joined { src: parts[0].text, segs: [], wide: false, hooks: noHooks(), testing: false, modes: noModes() }) }
+  var segs: Seg[] = []
+  var out = ""
+  for p in parts {
+    if out.len > 0 { out += "\n" }
+    segs.push(Seg { file: p.file, start: out.len, end: out.len + p.text.len, ns: p.ns, std: p.std })
+    out += p.text
+  }
+  Ok(Joined { src: out, segs, wide: false, hooks: noHooks(), testing: false, modes: noModes() })
+}
+
+// ── import ... as ns: its declarations are ns.name (src/compiler.ts check + src/checker.ts qualify) ──
+
+type Qualified = { decls: Decl[], modules: string[], declNs: Map<int, string>, libDecls: int[] }
+
+fn renamed(d: Decl, name: string): Decl => match d {
+  DFn(f) => {
+    var g = f
+    g.name = name
+    DFn(g)
+  }
+  DType(t) => {
+    var u = t
+    u.name = name
+    DType(u)
+  }
+  DConst { ty, value, prelude, span } => DConst { name, ty, value, prelude, span }
+  DAgent { body, voice, grants, doc, prelude, span } => DAgent { name, body, voice, grants, doc, prelude, span }
+  DTrait { methods, doc, prelude, span } => DTrait { name, methods, doc, prelude, span }
+  _ => d
+}
+
+fn qualify(j: Joined, decls: Decl[]): Qualified {
+  var nsOfDecl: string[] = []
+  var declNs: Map<int, string> = newMap()
+  var libDecls: int[] = []
+  for d in decls {
+    var ns = ""
+    let sp = declSpan(d)
+    let isImport = match d {
+      DImport { name } => true
+      _ => false
+    }
+    if !isImport {
+      for g in j.segs {
+        if g.ns != "" && sp.s >= g.start && sp.s <= g.end && ns == "" { ns = g.ns }
+        if g.std && sp.s >= g.start && sp.s <= g.end { libDecls.push(sp.s) }
+      }
+    }
+    nsOfDecl.push(ns)
+    if ns != "" { declNs.set(sp.s, ns) }
+  }
+  var modules: string[] = []
+  var out: Decl[] = []
+  var i = 0
+  while i < decls.len {
+    let d = decls[i]
+    let ns = nsOfDecl[i]
+    i += 1
+    if ns == "" {
+      out.push(d)
+      continue
+    }
+    let kind = match d {
+      DFn(f) => if f.extern { "" } else { "fn" }
+      DType(_) => "type"
+      DConst { name } => "const"
+      DAgent { name } => "agent"
+      DTrait { name } => "trait"
+      _ => ""
+    }
+    if kind == "" {
+      out.push(d)
+      continue
+    }
+    if !modules.contains(ns) { modules.push(ns) }
+    let name = declName(d)
+    let dot = name.indexOf(".")
+    if kind == "fn" && dot > 0 {
+      // a method: on one of the module's own types it is ns.Type.m
+      let recv = name.slice(0, dot)
+      var own = false
+      var k = 0
+      while k < decls.len {
+        let named = match decls[k] {
+          DType(t) => t.name
+          DAgent { name } => name
+          DRobot(r) => r.name
+          DTrait { name } => name
+          DConst { name } => name
+          _ => ""
+        }
+        if nsOfDecl[k] == ns && named == recv { own = true }
+        k += 1
+      }
+      out.push(if own { renamed(d, ns + "." + name) } else { d })
+      continue
+    }
+    out.push(renamed(d, ns + "." + name))
+  }
+  Qualified { decls: out, modules, declNs, libDecls }
+}
+
+// ── diagnostics, as src/errors.ts formatError prints them (columns in UTF-16 units, like JS) ──
+
+/// UTF-16 units of the bytes s..e of text.
+fn units(text: string, s: int, e: int): int {
+  var n = 0
+  var i = max(s, 0)
+  let end = min(e, text.len)
+  while i < end {
+    let c = text.byteAt(i)
+    if c < 128 || c >= 192 { n += if c >= 240 { 2 } else { 1 } }
+    i += 1
+  }
+  n
+}
+
+type LineCol = { line: int, col: int, start: int }
+
+fn lineCol(text: string, pos: int): LineCol {
+  var line = 1
+  var start = 0
+  var i = 0
+  let end = min(pos, text.len)
+  while i < end {
+    if text.byteAt(i) == 10 {
+      line += 1
+      start = i + 1
+    }
+    i += 1
+  }
+  LineCol { line, col: units(text, start, end) + 1, start }
+}
+
+fn lineAt(text: string, n: int): string {
+  let lines = text.split("\n")
+  if n - 1 < lines.len { lines[n - 1] } else { "" }
+}
+
+fn formatDiag(msg: string, notes: string[], fixLabel: string, text: string, file: string, s: int, e: int): string {
+  let lc = lineCol(text, s)
+  let line = lineAt(text, lc.line)
+  let pad = " ".repeat("{lc.line}".len)
+  let width = max(1, min(if e > s { units(text, s, e) } else { e - s }, units(line, 0, line.len) - lc.col + 1))
+  var out = ["error: {msg}", "{pad}--> {file}:{lc.line}:{lc.col}", "{pad} |", "{lc.line} | {line}", "{pad} | " + " ".repeat(lc.col - 1) + "^".repeat(width)]
+  for n in notes { out.push("{pad} = note: {n}") }
+  if fixLabel != "" { out.push("{pad} = fix: {fixLabel}") }
+  join(out, "\n")
+}
+
+fn segOf(j: Joined, pos: int): Option<Seg> {
+  for g in j.segs {
+    if pos >= g.start && pos <= g.end { return Some(g) }
+  }
+  None
+}
+
+/// The first declaration (in source order) named like the one an "already defined" error is about.
+fn otherDecl(decls: Decl[], name: string, here: int): Option<Span> {
+  for d in decls {
+    let sp = declSpan(d)
+    if declName(d) == name && sp.s != here { return Some(sp) }
+  }
+  None
+}
+
+type DiagParts = { msg: string, notes: string[], fixLabel: string, text: string, file: string, s: int, e: int, off: int }
+
+/// What an error shows (the file it is in, its notes): render and --json both use it.
+fn diagParts(j: Joined, file: string, decls: Decl[], d: Diag): DiagParts {
+  let fixLabel = match d.fix {
+    Some(f) => f.label
+    None => ""
+  }
+  if d.inPrelude { return DiagParts { msg: d.msg, notes: d.notes, fixLabel, text: stdSource(), file: "<std>", s: d.s, e: d.e, off: 0 } }
+  var notes = d.notes
+  // 'x' is already defined: say where the other one is, in whichever file it was (src/compiler.ts)
+  let q = "' is already defined"
+  if d.msg.startsWith("'") && d.msg.endsWith(q) || d.msg.startsWith("a program has one server; '") {
+    let name = if d.msg.startsWith("'") { d.msg.slice(1, d.msg.len - q.len) } else { "" }
+    let other = if name != "" { otherDecl(decls, name, d.s) } else { firstServer(decls, d.s) }
+    match other {
+      Some(o) => {
+        let os = segOf(j, o.s)
+        let otext = match os {
+          Some(g) => j.src.slice(g.start, g.end)
+          None => j.src
+        }
+        let ostart = match os {
+          Some(g) => g.start
+          None => 0
+        }
+        let ofile = match os {
+          Some(g) => g.file
+          None => file
+        }
+        let hfile = match segOf(j, d.s) {
+          Some(g) => g.file
+          None => file
+        }
+        var more = ["the other one is at {ofile}:{lineCol(otext, o.s - ostart).line}"]
+        if ofile != hfile { more.push("rename one, or import one of the files as a name (`import \"./x.tin\" as x`) so both can stay") }
+        for n in notes { more.push(n) }
+        notes = more
+      }
+      None => {}
+    }
+  }
+  match segOf(j, d.s) {
+    Some(g) => if g.start > 0 { return DiagParts { msg: d.msg, notes, fixLabel, text: j.src.slice(g.start, g.end), file: g.file, s: d.s - g.start, e: d.e - g.start, off: g.start } }
+    None => {}
+  }
+  DiagParts { msg: d.msg, notes, fixLabel, text: j.src, file, s: d.s, e: d.e, off: 0 }
+}
+
+fn render(j: Joined, file: string, decls: Decl[], d: Diag): string {
+  let p = diagParts(j, file, decls, d)
+  formatDiag(p.msg, p.notes, p.fixLabel, p.text, p.file, p.s, p.e)
+}
+
+/// src/errors.ts toDiagnostic, as JSON
+fn diagJson(j: Joined, file: string, decls: Decl[], d: Diag): OJ {
+  let p = diagParts(j, file, decls, d)
+  let a = lineCol(p.text, p.s)
+  let b = lineCol(p.text, max(p.e, p.s))
+  var notes: OJ[] = []
+  for n in p.notes { notes.push(OJStr(n)) }
+  var es: (string, OJ)[] = [("message", OJStr(p.msg)), ("file", OJStr(p.file)), ("line", OJNum(float(a.line))), ("col", OJNum(float(a.col))), ("endLine", OJNum(float(b.line))), ("endCol", OJNum(float(b.col))), ("notes", OJArr(notes))]
+  match d.fix {
+    Some(f) => if !d.inPrelude {
+      let fs = f.s - p.off
+      let fe = f.e - p.off
+      let fa = lineCol(p.text, fs)
+      let fb = lineCol(p.text, fe)
+      var ff = [("label", OJStr(f.label)), ("line", OJNum(float(fa.line))), ("col", OJNum(float(fa.col))), ("endLine", OJNum(float(fb.line))), ("endCol", OJNum(float(fb.col))), ("text", OJStr(f.text)), ("start", OJNum(float(units(p.text, 0, fs)))), ("end", OJNum(float(units(p.text, 0, fe))))]
+      if f.placeholder != "" { ff.push(("placeholder", OJStr(f.placeholder))) }
+      es.push(("fix", OJObj(ff)))
+    }
+    None => {}
+  }
+  OJObj(es)
+}
+
+/// a Stop's message for people (the part before a NUL; failed() puts the --json diagnostics after it)
+fn stopText(s: Stop): string {
+  let k = s.msg.indexOf("\u{0}")
+  if k < 0 { s.msg } else { s.msg.slice(0, k) }
+}
+
+/// the --json form of a failed check: {"ok": false, "diagnostics": [...]} (src/cli.ts), or "" when there is none
+fn stopJson(s: Stop): string {
+  let k = s.msg.indexOf("\u{0}")
+  if k < 0 { "" } else { s.msg.slice(k + 1, s.msg.len) }
+}
+
+fn firstServer(decls: Decl[], here: int): Option<Span> {
+  for d in decls {
+    match d {
+      DServer(s) => if s.span.s != here { return Some(s.span) }
+      _ => {}
+    }
+  }
+  None
+}
+
+// ── compiling ──
+
+type Checked = { ck: Ck, decls: Decl[] }
+
+fn lexDiag(e: LexErr): Diag => Diag { msg: e.msg, s: e.s, e: e.e, notes: e.notes, fix: e.fix, inPrelude: false, unsupported: false }
+
+fn hasServerDecl(decls: Decl[]): bool {
+  for d in decls {
+    match d {
+      DServer(_) => return true
+      _ => {}
+    }
+  }
+  false
+}
+
+/// Every error a check finds, as `tin check` reports them: the first in the source, then up to 29 more.
+fn allErrors(ck: Ck, first: Diag): Diag[] {
+  var mine = false
+  for x in ck.errors {
+    if x.s == first.s && x.msg == first.msg { mine = true }
+  }
+  if !mine { return [first] }
+  // stable sort by position (insertion), like Array.prototype.sort
+  var all: Diag[] = []
+  for x in ck.errors {
+    var at = all.len
+    while at > 0 && all[at - 1].s > x.s { at -= 1 }
+    var next: Diag[] = all.slice(0, at)
+    next.push(x)
+    for y in all.slice(at, all.len) { next.push(y) }
+    all = next
+  }
+  all.slice(0, min(all.len, 30))
+}
+
+/// A part of the standard library, parsed (only when the program can need it: `want`).
+fn libDecls(text: string, want: bool): Result<Decl[], Stop> {
+  if !want { return Ok([]) }
+  match parse(text, true) {
+    Ok(ds) => Ok(ds)
+    Err(e) => Err(Stop { msg: "internal: a standard library part does not parse: {e.msg}", code: 3 })
+  }
+}
+
+fn checkSource(j: Joined, file: string): Result<Checked, Stop> => checkSourceWith(j, file, "", false, [], false)
+
+fn checkSourceWith(j: Joined, file: string, extra: string, noJs: bool, exports: string[], policyTin: bool): Result<Checked, Stop> => checkSourceAs(j, file, extra, noJs, exports, false, None, policyTin)
+
+/// With CompileOptions for hosts without JS: extra library source (the generated agent runtime), its functions to
+/// export, and noJsAgents (typed replies etc. call it).
+/// serve: CompileOptions.serve (agents need no main); wasiServe: the server dispatcher for hosts without JS (src/wasi-serve.ts),
+/// added with a copy of each route's handler as __route<i>, and __tin_serve exported.
+/// policyTin: learned policies run in Tin (std/nn) instead of the policy_* imports (src/wasi-agents.ts compileNoJs)
+fn checkSourceAs(j: Joined, file: string, extra: string, noJs: bool, exports: string[], serve: bool, wasiServe: Option<string>, policyTin: bool): Result<Checked, Stop> {
+  let std = parseStd(j.hooks)?
+  var ck = emptyChecker(j.src, j.testing || j.hooks.test || j.modes.tests, j.modes.action)
+  let decls = checkInto(&ck, std, j, file, extra, noJs, exports, serve, wasiServe, policyTin)?
+  Ok(Checked { ck, decls })
+}
+
+/// The standard library's declarations (what record, replay, trace and --yes change of it included).
+fn parseStd(hooks: Hooks): Result<Decl[], Stop> {
+  match parse(hookStd(hooks, stdSource()), true) {
+    Ok(ds) => Ok(ds)
+    Err(e) => Err(Stop { msg: "internal: the standard library does not parse: {e.msg}", code: 3 })
+  }
+}
+
+/// checkSourceAs into a checker of the caller's (emptyChecker), over a standard library already parsed, which is only
+/// read: neither is copied. Returns the program's own declarations.
+fn checkInto(ck: inout Ck, std: Decl[], j: Joined, file: string, extra: string, noJs: bool, exports: string[], serve: bool, wasiServe: Option<string>, policyTin: bool): Result<Decl[], Stop> {
+  // each parsed list lives only as long as it is read: values are copied into what holds them, so a list kept to the end
+  // of this function stays in memory through the whole check
+  let q = {
+    let parsed = match parse(j.src, false) {
+      Ok(ds) => ds
+      Err(e) => return Err(failed(j, file, [], [lexDiag(e)]))
+    }
+    qualify(j, parsed)
+  }
+  let decls = q.decls
+  var rb = false
+  for d in decls {
+    match d {
+      DRobot(_) => { rb = true }
+      _ => {}
+    }
+  }
+  var exportNames = exports
+  var runtimeNames: string[] = []
+  var wsExports: string[] = []
+  var hubCatch = false
+  // where the declarations the compiler wrote as program text start: library code, as the file's own never is
+  var entryDecls: int[] = []
+  // the lists declared from are built and let go in this block: kept to the end, they stay in memory through the check
+  let declared = {
+    let libs = Libs { serve: libDecls(serveSource(), hasServerDecl(decls))?, robot: libDecls(robotPreludeSource(), rb)?, worldOther: libDecls(robotWorldPreludeSource(), rb)?, kinOnly: libDecls(robotKinOnlyPreludeSource(), rb)?, policyHost: libDecls(if !policyTin { policyHostPreludeSource() } else if j.src.contains("holosoma") { policyTinHolosomaPreludeSource() } else { policyTinPreludeSource() }, rb)?, policyNone: libDecls(policyNonePreludeSource(), rb)?, mount: libDecls(robotMountPreludeSource(), rb)?, mountNone: libDecls(robotMountNonePreludeSource(), rb)?, meshWorld: libDecls(robotMeshWorldPreludeSource(), rb)?, meshWorldNone: libDecls(robotMeshWorldNonePreludeSource(), rb)? }
+    // what comes after the standard library: its other parts, then the program
+    var all = withLibs([], libs, decls, j.src)
+    // ws "/p" { ... } (src/compiler.ts): the user's handler fns, then one driver fn per route (exported last)
+    // a native server's hub (its generated source accepts connections): every handler under __catch (src/wasi-serve.ts hubCatch)
+    hubCatch = match wasiServe {
+      Some(ws) => ws.contains("__host_wsp_accept()")
+      None => false
+    }
+    match addWsHandlers(&all, hubCatch) {
+      Ok(ns) => { wsExports = ns }
+      Err(d) => return Err(Stop { msg: d.msg, code: 3 })
+    }
+    match wasiServe {
+      Some(ws) => {
+        for d in decls {
+          match d {
+            DServer(sd) => {
+              var i = 0
+              for r in sd.routes {
+                var f = r.fnDecl
+                f.name = "__route{i}"
+                all.push(DFn(f))
+                i += 1
+              }
+            }
+            _ => {}
+          }
+        }
+        match parse(ws, true) {
+          Ok(ds) => for d in ds { all.push(d) }
+          Err(e) => return Err(Stop { msg: "internal: the generated server does not parse: {e.msg}", code: 3 })
+        }
+        exportNames = ["__tin_serve", "__tin_serve_main", "__tin_ws_hub"]
+        for x in exports { exportNames.push(x) }
+      }
+      None => {}
+    }
+    let hooked = match hookExtra(j.hooks, extra) {
+      Ok(t) => t
+      Err(why) => return Err(Stop { msg: why, code: 3 })
+    }
+    if hooked != "" {
+      match parse(hooked, true) {
+        Ok(ds) => for d in ds {
+          match d {
+            DFn(f) => runtimeNames.push(f.name)
+            _ => {}
+          }
+          all.push(d)
+        }
+        Err(e) => return Err(Stop { msg: "internal: the generated runtime does not parse: {e.msg}", code: 3 })
+      }
+    }
+    if j.hooks.test || j.hooks.mcp {
+      // the test executable (src/compiler.ts testDispatch): the program's main is set aside, ours runs the test it is given
+      // (tinc mcp: ours serves the tools, compiler/mcp.tin)
+      var i = 0
+      while i < all.len {
+        match all[i] {
+          DFn(f) => if f.name == "main" && !f.prelude { all[i] = renamed(all[i], "__user_main") }
+          _ => {}
+        }
+        i += 1
+      }
+      // parsed past the program's last byte, so its spans are nobody else's
+      let entry = if j.hooks.mcp { "__tin_mcp_main" } else { "__tin_dispatch" }
+      match parse(" ".repeat(j.src.len + 1) + "\nfn main() \{ {entry}() }\n", false) {
+        Ok(ds) => for d in ds {
+          // the compiler's own, so it may call the library's __ entry (src/compiler.ts testDispatch marks its main lib)
+          match d {
+            DFn(f) => entryDecls.push(f.span.s)
+            _ => {}
+          }
+          all.push(d)
+        }
+        Err(e) => return Err(Stop { msg: "internal: the test dispatcher does not parse: {e.msg}", code: 3 })
+      }
+    }
+    for d in std {
+      match declareTop(&ck, d) {
+        Ok(_) => {}
+        Err(why) => return Err(failed(j, file, decls, [why]))
+      }
+    }
+    for d in all {
+      match declareTop(&ck, d) {
+        Ok(_) => {}
+        Err(why) => return Err(failed(j, file, decls, [why]))
+      }
+    }
+    true
+  }
+  ck.noJs = noJs
+  ck.wideOverflow = j.wide
+  // a server without JS decides its guarded calls itself, approve f() included (src/wasi-serve.ts APPROVE_VIA)
+  ck.approveVia = match wasiServe {
+    Some(_) => "__tin_srv_approve"
+    None => if j.hooks.serve { "__tin_deny" } else if j.hooks.local { "__tin_guard" } else { "" }
+  }
+  ck.devServe = j.hooks.serve
+  ck.testDispatch = j.hooks.test
+  // embed(): the file a source offset is in (TS compile: checker.embedFile from the segments)
+  ck.mainFile = file
+  ck.cwd = env("PWD")
+  // a package being analyzed (compiler/pkganalyze.tin): its embed() reads nothing here
+  ck.noRead = file == "<package>"
+  for g in j.segs {
+    ck.segFiles.push(g.file)
+    ck.segStarts.push(g.start)
+    ck.segEnds.push(g.end)
+  }
+  // TS CompileOptions.catchPanics (wasi-agents catchesPanics): the agent loop calls a tool fn under __catch
+  ck.catchPanics = (noJs && extra.contains("__catch(")) || hubCatch
+  for x in wsExports { exportNames.push(x) }
+  for x in j.modes.exports { exportNames.push(x) }
+  ck.exportFns = exportNames
+  ck.serveMode = serve || j.modes.serve
+  ck.deployed = j.modes.deployed
+  ck.runtimeNames = runtimeNames
+  ck.collecting = true
+  ck.modules = q.modules
+  ck.declNs = q.declNs
+  ck.libDecls = setOf(q.libDecls.concat(entryDecls))
+  match runAll(&ck) {
+    Ok(_) => Ok(decls)
+    Err(d) => Err(failed(j, file, decls, if d.unsupported { [d] } else { allErrors(ck, d) }))
+  }
+}
+
+fn failed(j: Joined, file: string, decls: Decl[], ds: Diag[]): Stop {
+  if ds[0].unsupported { return Stop { msg: "tinc: {file}: this program uses something tinc cannot compile yet ({ds[0].msg}); use tin build", code: 3 } }
+  var tcshown: string[] = []
+  var js: OJ[] = []
+  for d in ds {
+    tcshown.push(render(j, file, decls, d))
+    js.push(diagJson(j, file, decls, d))
+  }
+  var pretty: string[] = []
+  ojPretty(OJObj([("ok", OJBool(false)), ("diagnostics", OJArr(js))]), 0, &pretty)
+  let tail = "\u{0}" + join(pretty, "")
+  if ds.len == 1 { return Stop { msg: tcshown[0] + tail, code: 1 } }
+  Stop { msg: join(tcshown, "\n\n") + "\n\n{ds.len} errors" + tail, code: 1 }
+}
+
+/// The segments of an already joined program (--segments).
+fn readSegments(path: string): Result<Seg[], Stop> {
+  let bad = Stop { msg: "tinc: cannot read the segments in {path}", code: 2 }
+  let text = match readFile(path) {
+    Ok(t) => t
+    Err(_) => return Err(bad)
+  }
+  var segs: Seg[] = []
+  for line in text.split("\n") {
+    if line == "" { continue }
+    let c = line.split("\t")
+    if c.len != 5 { return Err(bad) }
+    match (parseInt(c[0]), parseInt(c[1])) {
+      (Some(s), Some(e)) => segs.push(Seg { file: c[4], start: s, end: e, ns: c[3], std: c[2] == "1" })
+      _ => return Err(bad)
+    }
+  }
+  Ok(segs)
+}
+
+fn load(file: string): Result<Joined, Stop> => loadAs(file, noModes())
+
+fn loadAs(file: string, modes: Modes): Result<Joined, Stop> {
+  let src = match readFile(file) {
+    Ok(s) => s
+    Err(_) => return Err(Stop { msg: "{me()}: cannot read {file}", code: 2 })
+  }
+  if modes.segments != "" { return Ok(Joined { src, segs: readSegments(modes.segments)?, wide: false, hooks: noHooks(), testing: false, modes: noModes() }) }
+  match bundleAs(file, src, modes.oneFile) {
+    Ok(j) => Ok(j)
+    Err(s) => Err(Stop { msg: me() + ": " + s.msg, code: s.code })
+  }
+}
+
+/// Each `voice agent` with its model when that is a string literal ("" when it is not), as src/wasi-voice.ts voiceModels
+/// reads the tokens
+fn voiceModelsOf(src: string): (string, string)[] {
+  let toks = match tokenize(src, 0, src.len) {
+    Ok(t) => t
+    Err(_) => return []
+  }
+  var out: (string, string)[] = []
+  var i = 0
+  while i + 3 < toks.len {
+    if toks[i].text == "voice" && toks[i + 1].text == "agent" && toks[i + 2].kind == KIdent && toks[i + 3].text == "\{" {
+      var depth = 0
+      var model = ""
+      var k = i + 3
+      while k < toks.len {
+        let t = toks[k]
+        if t.kind == KOp && t.text == "\{" { depth += 1 } else if t.kind == KOp && t.text == "}" {
+          depth -= 1
+          if depth == 0 { break }
+        } else if depth == 1 && t.kind == KIdent && t.text == "model" && k + 2 < toks.len && toks[k + 1].text == ":" {
+          let v = toks[k + 2]
+          if v.kind == KStr && v.parts.len == 1 {
+            match v.parts[0] {
+              Lit(x) => model = x
+              Hole(_) => {}
+            }
+          }
+        }
+        k += 1
+      }
+      out.push((toks[i + 2].text, model))
+    }
+    i += 1
+  }
+  out
+}
+
+/// /\bmodel:\s*"mock"/g matches in the program's text
+/// How many `model: "mock"` the program says, counted on tokens as src/wasi-agents.ts mockModelCount does: a comment
+/// or a string that mentions it (the templates say "change `model: "mock"`") does not count.
+fn countMockModels(src: string): int {
+  let toks = match tokenize(src, 0, src.len) {
+    Ok(t) => t
+    Err(_) => return 0
+  }
+  var n = 0
+  var i = 0
+  while i + 2 < toks.len {
+    let v = toks[i + 2]
+    if toks[i].kind == KIdent && toks[i].text == "model" && toks[i + 1].text == ":" && v.kind == KStr && v.parts.len == 1 {
+      match v.parts[0] {
+        Lit(t) => if t == "mock" { n += 1 }
+        Hole(_) => {}
+      }
+    }
+    i += 1
+  }
+  n
+}
+
+/// The checker's meta for the agent runtime generator (types/tools/agents as parsed JSON, reply types, type names).
+fn noJsMeta(ck: Ck): NoJsMeta {
+  var types: Json[] = []
+  for t in ck.metaTypes { types.push(parseJson(t).or(Null)) }
+  var tools: Json[] = []
+  for t in ck.metaTools { tools.push(parseJson(t).or(Null)) }
+  var agents: Json[] = []
+  for a in ck.metaAgents { agents.push(parseJson(a).or(Null)) }
+  var names = filled(ck.metaTypes.len, "")
+  for kv in ck.typeIds.entries() {
+    if kv.1 < names.len { names[kv.1] = kv.0 }
+  }
+  var externs: Json[] = []
+  for x in ck.metaExterns { externs.push(parseJson(x).or(Null)) }
+  NoJsMeta { types, tools, agents, askTypes: ck.metaAsk, tryTypes: ck.metaTry, decodeTypes: ck.metaDecode, typeNames: names, imports: ck.metaImports, externs }
+}
+
+/// `tin tools [file.tin]` (src/cli.ts tools): the JSON schema of every tool fn, as the model sees it — JSON.stringify(
+/// instance.toolSpecs(), null, 2), from the checker's meta through the same njToolSpec the WASI/native agent runtime uses.
+fn cmdTools(args: string[]): int {
+  var file = ""
+  for a in args {
+    if !a.startsWith("-") && file == "" { file = a }
+  }
+  if file == "" {
+    if !exists("main.tin") {
+      eprint("{me()} tools: which file? there is no main.tin here\n  {me()} tools <file.tin>    ({me()} --help lists every command)")
+      return 2
+    }
+    file = "main.tin"
+  }
+  let r = match load(file) {
+    Ok(j) => checkSource(j, file)
+    Err(s) => Err(s)
+  }
+  let c = match r {
+    Ok(x) => x
+    Err(s) => {
+      eprint(stopText(s))
+      return s.code
+    }
+  }
+  let meta = noJsMeta(c.ck)
+  let g = NoJsGen { meta, dec: newMap(), enc: newMap(), fns: [], err: "", helpers: [] }
+  var specs: OJ[] = []
+  for i in 0..meta.tools.len { specs.push(njToolSpec(g, i)) }
+  var out: string[] = []
+  ojPretty(OJArr(specs), 0, &out)
+  print(join(out, ""))
+  0
+}
+
+/// Link the module with its shim and write it, or (native) turn it into an executable (compiler/native.tin).
+/// `tinc caps <file> [--json] [--reach name]` (src/cli.ts caps): what each agent, tool and main can do.
+fn cmdCaps(args: string[]): int {
+  match parseStd(noHooks()) {
+    Ok(std) => capsWith(std, args)
+    Err(s) => {
+      eprint(stopText(s))
+      s.code
+    }
+  }
+}
+
+fn capsWith(std: Decl[], args: string[]): int {
+  var file = ""
+  var json = false
+  var reach = ""
+  var hasReach = false
+  var sandbox = false
+  var modes = noModes()
+  var i = 0
+  while i < args.len {
+    let a = args[i]
+    if a == "--json" { json = true } else if a == "--caps" {} else if a == "--sandbox" { sandbox = true } else if a == "--serve" { modes.serve = true } else if a == "--tests" { modes.tests = true } else if a == "--action" { modes.action = true } else if a == "--one-file" { modes.oneFile = true } else if a == "--segments" && i + 1 < args.len {
+      modes.segments = args[i + 1]
+      i += 1
+    } else if a == "--reach" {
+      hasReach = true
+      if i + 1 < args.len {
+        reach = args[i + 1]
+        i += 1
+      }
+    } else if !a.startsWith("-") && file == "" { file = a }
+    i += 1
+  }
+  if file == "" {
+    eprint("tinc caps: which file?")
+    return 2
+  }
+  var ck = emptyChecker("", false, false)
+  let r = match loadAs(file, modes) {
+    Ok(j0) => {
+      var j = j0
+      j.modes = modes
+      ck = emptyChecker(j.src, modes.tests, modes.action)
+      checkInto(&ck, std, j, file, "", false, [], false, None, false)
+    }
+    Err(s) => Err(s)
+  }
+  match r {
+    Ok(_) => {}
+    Err(s) => {
+      if json && stopJson(s) != "" { print(stopJson(s)) } else { eprint(stopText(s)) }
+      return s.code
+    }
+  }
+  if sandbox {
+    print(sandboxJson(ck))
+    return 0
+  }
+  if hasReach {
+    match whoReaches(ck, reach) {
+      None => {
+        eprint("tin caps: no function named '{reach}' in {file}")
+        return 2
+      }
+      Some(w) => {
+        print("agents that can reach {reach}:    " + orWord(w.0, "none"))
+        print("functions that can reach {reach}: " + orWord(w.1, "none"))
+        return 0
+      }
+    }
+  }
+  let rep = capsReport(ck)
+  if json {
+    var out: string[] = []
+    ojPretty(rep, 0, &out)
+    print(join(out, ""))
+  } else {
+    print(formatCaps(rep))
+  }
+  0
+}
+
+/// `tinc fmt <files> [--check]` (src/cli.ts fmt): rewrite each file formatted, or with --check list the ones that are not.
+/// `tin new <name> [--template agent|plain|hello-agent|harness|coder | --plain]`: a new project, as src/cli.ts and src/scaffold.ts make it.
+fn cmdNew(args: string[]): int {
+  var target = ""
+  var template = "agent"
+  var i = 0
+  while i < args.len {
+    let a = args[i]
+    if a == "--template" && i + 1 < args.len {
+      template = args[i + 1]
+      i += 1
+    } else if a == "--plain" {
+      template = "plain"
+    } else if !a.startsWith("-") && target == "" {
+      target = a
+    }
+    i += 1
+  }
+  if target == "" {
+    eprint("{me()} new: what should the project be called?  e.g.  {me()} new hello")
+    return 2
+  }
+  if !scaffoldTemplates().contains(template) {
+    eprint("{me()} new: unknown template '{template}' (templates: {join(scaffoldTemplates(), ", ")})")
+    return 2
+  }
+  var path = target
+  while path.len > 1 && path.endsWith("/") { path = path.slice(0, path.len - 1) }
+  let slash = path.lastIndexOf("/")
+  let name = if slash >= 0 { path.slice(slash + 1, path.len) } else { path }
+  var good = name.len > 0
+  for at, c in name.chars() {
+    let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+    if !(letter || (at > 0 && (c.isDigit() || c == '_' || c == '-'))) { good = false }
+  }
+  if !good {
+    eprint("{me()} new: '{name}' is not a good project name: use letters, digits, - and _, starting with a letter")
+    return 1
+  }
+  match listDir(path) {
+    Ok(names) => if names.len > 0 {
+      eprint("{me()} new: {target} already exists and is not empty")
+      return 1
+    }
+    Err(_) => {}
+  }
+  match mkdirAll(path) {
+    Ok(_) => {}
+    Err(e) => {
+      eprint("{me()} new: {e}")
+      return 1
+    }
+  }
+  var made: string[] = []
+  for f in scaffoldFiles(template) {
+    match writeFile(path + "/" + f.0, f.1.replace(r"{{name}}", name)) {
+      Ok(_) => made.push(f.0)
+      Err(e) => {
+        eprint("{me()} new: {e}")
+        return 1
+      }
+    }
+  }
+  let next = if template == "hello-agent" { "tin serve main.tin\n  tin deploy main.tin --target cloudflare" } else { "tin run main.tin" }
+  print("created {target}/ ({join(made, ", ")})\n\nnext:\n  cd {target}\n  {next}")
+  0
+}
+
+fn cmdFmt(args: string[]): int {
+  var files: string[] = []
+  var check = false
+  for a in args {
+    if a == "--check" { check = true } else if !a.startsWith("-") { files.push(a) }
+  }
+  if files.len == 0 {
+    eprint("tinc fmt: which files?  e.g.  tinc fmt main.tin")
+    return 2
+  }
+  var bad = 0
+  for f in files {
+    let src = match readFile(f) {
+      Ok(t) => t
+      Err(_) => {
+        eprint("{me()}: cannot read {f}")
+        return 2
+      }
+    }
+    let out = match formatSource(src) {
+      Ok(t) => t
+      Err(e) => {
+        match e.lex {
+          Some(le) => {
+            let label = match le.fix {
+              Some(fx) => fx.label
+              None => ""
+            }
+            eprint(formatDiag(le.msg, le.notes, label, src, f, le.s, le.e))
+          }
+          None => eprint("{f}: {e.msg}")
+        }
+        return 1
+      }
+    }
+    if out == src { continue }
+    bad += 1
+    if check { print(f) } else {
+      match writeFile(f, out) {
+        Ok(_) => {}
+        Err(e) => {
+          eprint("{me()}: cannot write {f}: {e}")
+          return 2
+        }
+      }
+    }
+  }
+  if !check && bad > 0 { eprint("formatted {bad} file" + (if bad == 1 { "" } else { "s" })) }
+  if check && bad > 0 { 1 } else { 0 }
+}
+
+/// The `out` of a `tinc run` build: the executable goes to the run cache (emitBuild answers its path).
+fn RUN_OUT(): string => "\u{0}run"
+
+/// $TIN_CACHE, else ~/.tin/cache
+fn cacheDir(): string {
+  let c = env("TIN_CACHE")
+  if c != "" { return c }
+  env("HOME") + "/.tin/cache"
+}
+
+fn runCacheDir(): string => cacheDir() + "/run"
+
+/// What tin run's own flags ask for (mic, speaker: what the voice runtime reads as TIN_MIC and TIN_SPEAKER).
+type RunOpts = { envFile: bool, hooks: Hooks, record: string, replay: string, mic: string, speaker: string }
+
+/// `tinc run app.tin [-- args]`: built natively (once: the cache keeps it by its hash), then run on this terminal.
+fn cmdRun(file: string, args: string[], o: RunOpts): Result<int, Stop> {
+  // ./.env.local and ./.env for the keys the environment doesn't have, as tin run (compiler/dotenv.tin); the
+  // executable gets them in its environment, so the build (cached by its inputs) never contains them
+  var cmd = command("", [])
+  var envLine = ""
+  if o.speaker != "" && o.speaker != "-" {
+    match refuseOutput(o.speaker, if exists(o.speaker) { buildInputs(file) } else { [] }, "audio") {
+      Some(why) => return Err(Stop { msg: "{me()} run: --speaker: {why}", code: 2 })
+      None => {}
+    }
+  }
+  if o.record != "" {
+    match refuseOutput(o.record, if exists(o.record) { buildInputs(file) } else { [] }, "tape") {
+      Some(why) => return Err(Stop { msg: "{me()} run: --record: {why}", code: 2 })
+      None => {}
+    }
+  }
+  if o.envFile {
+    match loadDotenv(clLocalNames()) {
+      Ok(r) => {
+        if r.files.len > 0 { envLine = dotenvLine(r).trimEnd() }
+        for kv in r.pairs { cmd = cmd.env(kv.0, kv.1) }
+      }
+      Err(why) => return Err(Stop { msg: "tinc run: {why}  (or skip it: --no-env-file)", code: 2 })
+    }
+  }
+  let exe = match cmdBuild(file, RUN_OUT(), "native", "abi", "", o.hooks, noModes()) {
+    Ok(p) => p
+    Err(s) => {
+      // (handed to the Node tin, which reads .env and says so itself)
+      if envLine != "" && !(needsNode(s) && nodeTin() != "") { eprint(envLine) }
+      return Err(s)
+    }
+  }
+  if envLine != "" { eprint(envLine) }
+  if o.replay != "" {
+    checkTape(o.replay)?
+    cmd = cmd.env("TIN_TAPE_REPLAY", o.replay)
+  }
+  var log = ""
+  if o.record != "" {
+    log = runCacheDir() + "/tape-" + randomBytes(8).hex() + ".log"
+    match writeFile(log, "") {
+      Ok(_) => {}
+      Err(e) => return Err(Stop { msg: "tin: cannot record: {e}", code: 2 })
+    }
+    cmd = cmd.env("TIN_TAPE_RECORD", log)
+  }
+  cmd.cmd = exe
+  cmd.args = args
+  cmd = cmd.env("TIN_SELF", selfPath())
+  // --mic and --speaker: what mic() hears and where speaker() plays (src/wasi-voice.ts reads them)
+  if o.mic != "" { cmd = cmd.env("TIN_MIC", o.mic) }
+  if o.speaker != "" { cmd = cmd.env("TIN_SPEAKER", o.speaker) }
+  let ran = cmd.runInherit()
+  // the tape is written however the program ended (a panic, exit(n)), as src/cli.ts writes it in its finally
+  if o.record != "" {
+    let tape = tapeAssemble(readFile(log).or(""))
+    remove(log).or("")
+    match writeFile(o.record, tape.0) {
+      Ok(_) => eprint("recorded {tape.1} model call(s) to {o.record}" + (if tape.1 > 0 { "" } else { " (nothing called a real model; agents on \"mock\" answer the same every run without a tape)" }))
+      Err(e) => return Err(Stop { msg: "tin: cannot write tape {e}", code: 1 })
+    }
+  }
+  match ran {
+    Ok(status) => Ok(status)
+    Err(e) => Err(Stop { msg: "tinc run: {e}", code: 1 })
+  }
+}
+
+/// A tape the run can replay: JSON (src/cli.ts says the same of one it cannot read).
+fn checkTape(path: string): Result<int, Stop> {
+  let ok = match readFile(path) {
+    Ok(text) => parseJson(text).isOk()
+    Err(_) => false
+  }
+  if ok { Ok(0) } else { Err(Stop { msg: "tin: cannot read tape {path}", code: 2 }) }
+}
+
+/// the server tin serve runs (compiler/serverun.tin): built with its development parts
+fn serveBuildOf(ck: Ck): bool => ck.devServe
+
+fn emitBuild(file: string, out: string, wasm: int[], flavor: string, native: bool, cross: string, ck: Ck): Result<string, Stop> {
+  let linked = match buildWasi(wasm, flavor) {
+    Ok(x) => x
+    Err(msg) => return Err(Stop { msg: "{file}: {msg}", code: 1 })
+  }
+  // only a build that goes on says so, as src/cli.ts does after linking
+  sayNoEndpoints(ck)
+  if !native { return writeWasi(out, linked) }
+  // robots in a MuJoCo world (src/cli.ts): one whose robots are in the built-in world or on the mesh links no MuJoCo
+  let robots = ck.hosts.contains("robot_open") && namesWorldIn(ck.src, ["mujoco"])
+  let sqlite = ck.hosts.contains("sqlite_open")
+  let what = if out == RUN_OUT() { "tinc run: " } else { "tinc build --native: " }
+  let http = ck.hosts.contains("fetch") || ck.hosts.contains("http_start") || ck.hosts.contains("wsc_open")
+  var mesh = false
+  for h in meshHosts() {
+    if ck.hosts.contains(h) { mesh = true }
+  }
+  // tinc run: the executable is kept by the hash of what it is built from (the linked module, the build's inputs)
+  var target = out
+  var warm = false
+  if out == RUN_OUT() {
+    var inputs = "{http} {cross} {robots} {sqlite} {mesh} {serveBuildOf(ck)} {VERSION} run-1"
+    for f in nativeSrcNames() { inputs += nativeSrc(f) }
+    let key = sha256(bytesOf(linked).concat(inputs.bytes())).hex()
+    let cache = runCacheDir()
+    target = cache + "/" + key
+    warm = exists(target)
+    if !warm {
+      match exec("mkdir", ["-p", cache]) {
+        Ok(_) => {}
+        Err(e) => return Err(Stop { msg: "tinc run: {e}", code: 1 })
+      }
+    }
+  }
+  if robots {
+    // robots in a MuJoCo world: their verified files go to ~/.tin/robots/<id>/, where the executable loads them
+    var ids: string[] = []
+    for r in ck.robots {
+      if !r.decl.prelude { ids.push(r.desc.id) }
+    }
+    match materializeRobots(ids, warm) {
+      Ok(_) => {}
+      Err(msg) => return Err(Stop { msg: what + msg, code: 1 })
+    }
+  }
+  if warm { return Ok(target) }
+  var port = 8080
+  match ck.server {
+    Some(sd) => for g in sd.grants {
+      if g.name == "net.listen" && g.arg != "" { port = parseInt(g.arg).or(8080) }
+    }
+    None => {}
+  }
+  // ws handler routes: the server forks its WebSocket hub (src/native/hub.c)
+  var hub = false
+  match ck.server {
+    Some(sd) => { hub = sd.wsHandlers.len > 0 }
+    None => {}
+  }
+  // tinc run builds for the edit-run loop (compiler/native.tin buildRunIn): objects of the runtime are kept
+  let quick = if out == RUN_OUT() && cross == "" { cacheDir() + "/obj" } else { "" }
+  // a server's guarded tools, for what it says about TIN_APPROVE when it starts (src/native/tinhost.c say_approvals)
+  var guarded: string[] = []
+  for t in ck.metaTools {
+    let tj = parseJson(t).or(Null)
+    if tj.field("guarded").asBool().or(false) { guarded.push(tj.field("name").asStr().or("")) }
+  }
+  match buildNative(linked, target, NativeOpts { http, port, cross, robots, sqlite, hub, mesh, opt: "-O3", dev: serveBuildOf(ck), quick, guarded: join(guarded, ","), ceiling: ck.ceilingLines }) {
+    Ok(_) => {}
+    Err(msg) => return Err(Stop { msg: what + msg, code: 1 })
+  }
+  if out == RUN_OUT() { return Ok(target) }
+  let n = match readBytes(out) {
+    Ok(b) => b.len
+    Err(_) => 0
+  }
+  Ok("{out}  native executable, {n} bytes")
+}
+
+fn writeWasi(out: string, w: int[]): Result<string, Stop> {
+  match writeBytes(out, bytesOf(w)) {
+    Ok(n) => Ok("{out}  {n} bytes")
+    Err(e) => Err(Stop { msg: "{me()}: cannot write {out}: {e}", code: 2 })
+  }
+}
+
+/// target: "js" (the default: a module for tin run's host) or "wasi" (flavor "p2", a WASI 0.2 component, or "wasi", preview 1)
+/// hooks: for tin run / tin test (compiler/taperun.tin); the checks run without them first
+fn cmdBuild(file: string, out: string, target: string, flavor0: string, cross: string, hooks: Hooks, modes: Modes): Result<string, Stop> {
+  var j = loadAs(file, modes)?
+  j.modes = modes
+  // a build runs somewhere else: only the agents a server lists get endpoints (tinc serve, run and test are local;
+  // src/cli.ts)
+  let forHost = modes.library && target != "wasi" && target != "native"
+  if out != RUN_OUT() && !hooks.serve && !hooks.test && !forHost { j.modes.deployed = true }
+  let native = target == "native"
+  j.wide = target == "wasi" || native
+  j.testing = hooks.test
+  if target != "wasi" && target != "native" {
+    let std = parseStd(j.hooks)?
+    return buildJs(std, j, file, out)
+  }
+  let label = if native { "--native" } else { "--target wasi" }
+  var flavor = flavor0
+  var implicit = false
+  // tin serve: checked as a server (agents need no main)
+  if hooks.serve { implicit = true }
+  let c = if hooks.serve { checkSourceAs(j, file, "", false, [], true, None, false)? } else { match checkSource(j, file) {
+    Ok(x) => x
+    Err(st) => {
+      // agents and no main, for WASI: a server of their endpoints, as tin serve and tin deploy make it (src/cli.ts)
+      // tin run does not serve one: it has no main (src/cli.ts)
+      if (target == "wasi" || native) && out != RUN_OUT() && st.code == 1 && stopText(st).contains("no `fn main()` found") && !stopText(st).contains("\n\n") {
+        let c1 = checkSourceAs(j, file, "", false, [], true, None, false)?
+        if c1.ck.metaAgents.len == 0 { return Err(st) }
+        implicit = true
+        c1
+      } else {
+        return Err(st)
+      }
+    }
+  } }
+  // learned policies on a host without JS: the graph runs in Tin (std/nn), a second check (src/wasi-agents.ts compileNoJs)
+  let policyTin = (target == "wasi" || native) && c.ck.hosts.contains("policy_open")
+  var ck = if policyTin { checkSourceAs(j, file, "", false, [], implicit, None, true)?.ck } else { c.ck }
+  // the pass that makes the executable: with what --record / --replay / --trace / --yes add
+  var jh = j
+  jh.hooks = hooks
+  if hooksTape(hooks) {
+    for h in meshHosts() {
+      if ck.hosts.contains(h) { return Err(Stop { msg: "{file}: --record and --replay do not tape std/mesh in the native tin yet; it needs the Node tin for that", code: 3 }) }
+    }
+  }
+  // a program that listens or holds a connection may be answering other people: no mock stands in for the model it names
+  for h in heldOpenHosts() {
+    if ck.hosts.contains(h) { jh.hooks.held = true }
+  }
+  var opts = defaultGenOpts()
+  // std/sqlite on WASI: the shim with SQLite compiled in (src/cli.ts sqliteFlavor)
+  if target == "wasi" && ck.hosts.contains("sqlite_open") {
+    if flavor == "wasi" { flavor = "wasisql" } else if flavor == "p2" { flavor = "p2sql" }
+  }
+  opts.dataStart = shimDataEnd(flavor)
+  opts.backtrace = true
+  opts.poison = j.modes.poison
+  let meta = noJsMeta(ck)
+  var voiceless = 0
+  for a in meta.agents {
+    if !a.field("voice").asBool().or(false) { voiceless += 1 }
+  }
+  // a server (and no main) for WASI 0.2: a wasi:http/incoming-handler component, routed in Tin (compiler/serve.tin)
+  if (flavor == "p2" || flavor == "p2sql" || native) && (ck.server.isSome() || voiceless > 0) && (!ck.fns.has("main") || hooks.serve) && !hooks.test {
+    // tin run does not serve (src/cli.ts)
+    if out == RUN_OUT() && !hooks.serve { return Err(Stop { msg: "{file}: this program is a server (no fn main): start it with  {me()} serve {file}", code: 1 }) }
+    return buildWasiServer(if hooks.serve { jh } else { j }, file, out, ck, voiceless, native, cross)
+  }
+  // tasks without JSPI: the resumable lowering (compiler/resumable.tin), scheduled by the shim
+  opts.resumable = ck.hosts.contains("spawn")
+  // agents and spans: their runtime as Tin code (compiler/nojs.tin), compiled in with a second pass (src/wasi-agents.ts compileNoJs)
+  var hostsAgents = false
+  for h in ck.hosts {
+    if h.startsWith("agent_") { hostsAgents = true }
+  }
+  // voice agents and audio, natively: their runtime in Tin (src/wasi-voice.ts), with the agent runtime's tool calls; a
+  // WASI build refuses voice agents (src/wasi-agents.ts compileNoJs)
+  let noJsPass = (ck.server.isNone() || hooks.test || ck.fns.has("main")) && !implicit
+  let voiceOn = native && noJsPass && usesVoice(ck.hosts)
+  let voiced = if voiceOn { voiceModelsOf(j.src) } else { [] }
+  var voiceAgents: string[] = []
+  for a in meta.agents {
+    if a.field("voice").asBool().or(false) { voiceAgents.push(njStr(a, "name")) }
+  }
+  if voiceOn {
+    let why = voiceRefusal(voiced)
+    if why != "" { return Err(Stop { msg: "{file}: {label}: {why}; use `tin run`", code: 1 }) }
+  }
+  // (a WASI build with voice agents, used or beside text agents: its linker would refuse their imports anyway)
+  if noJsPass && !native && voiceAgents.len > 0 && (usesVoice(ck.hosts) || hostsAgents) { return Err(Stop { msg: "{file}: {label}: voice agent {voiceAgents[0]} needs audio devices and a realtime model session over a WebSocket, which a WASI module does not have (a native build does: tin build --native); use `tin run`", code: 1 }) }
+  var voiceMocks = 0
+  var realtime = voiced.len < voiceAgents.len
+  for v in voiced {
+    if v.1 == "mock" { voiceMocks += 1 } else { realtime = true }
+  }
+  let agents = ck.metaAgents.len > 0 && (hostsAgents || voiceOn)
+  let spans = agents || ck.hosts.contains("span_start")
+  // fromJson: Tin decoders in place of the json_decode import (with agents, agentsSource carries them)
+  let decodes = ck.hosts.contains("json_decode")
+  // import mcp / py / js: clients in Tin answer the externs (src/wasi-mcp.ts, src/wasi-interop.ts); Python and
+  // JavaScript are checked before main even when nothing calls them
+  let interop = njHasInterop(meta) && njAllAnswered(meta, true)
+  let mcpDir = if native && ((ck.hosts.contains("js_call") && njAllMcp(meta)) || interop) { Some(dirOf(absPath(file))) } else { None }
+  // (a program with a main is built as one also when it declares a server, src/cli.ts)
+  if noJsPass && (agents || spans || decodes || mcpDir.isSome() || voiceOn) {
+    // the text agents' providers unless each of them is on mock (a voice agent's "mock" is not one of theirs)
+    let mockOnly = countMockModels(j.src) - voiceMocks >= voiceless
+    var net = agents && !mockOnly
+    for h in ck.hosts {
+      if h == "fetch" || h.startsWith("http_") { net = true }
+    }
+    var extra = ""
+    if agents {
+      extra = match agentsSource(meta, !mockOnly, mcpDir) {
+        Ok(t) => t
+        Err(why) => return Err(Stop { msg: "{file}: {label}: {why}; use `tin run`", code: 1 })
+      }
+    } else if decodes || mcpDir.isSome() {
+      extra = decodeSource(meta, mcpDir)
+    }
+    let catching = agents && extra.contains("__catch(")
+    if spans { extra += otelSourceText(net) }
+    if mcpDir.isSome() && interop { extra += njInteropFlags(opts.resumable, catching) }
+    if voiceOn { extra += voiceSource(realtime, catching, false, meta) }
+    var exports: string[] = if agents { ["__tin_agent_init", "__tin_agent_opts", "__raw_conv_drop", "__raw_conv_abandon"] } else { [] }
+    if spans { exports.push("__tin_otel") }
+    for x in voiceExports(ck.hosts) { exports.push(x) }
+    if env("TINC_DUMP_NOJS") != "" { eprint(extra) }
+    let c2 = checkSourceWith(jh, file, extra, agents, exports, policyTin)?
+    let ck2 = c2.ck
+    let wasm2 = generate(ck2.ir, ck2.hosts, ck2.metaTypes, ck2.metaTools, ck2.toolFns, join(ck2.metaAgents, ","), metaExtra(ck2), opts)
+    return emitBuild(file, out, wasm2, flavor, native, cross, ck2)
+  }
+  if hooksAny(hooks) { ck = checkSourceWith(jh, file, "", false, [], policyTin)?.ck }
+  let w = generate(ck.ir, ck.hosts, ck.metaTypes, ck.metaTools, ck.toolFns, join(ck.metaAgents, ","), metaExtra(ck), opts)
+  return emitBuild(file, out, w, flavor, native, cross, ck)
+}
+
+/// src/wasi-serve.ts compileWasiServer: a first pass in serve mode gives each route's types, the second adds the
+/// dispatcher (and the agent runtime for agents behind routes or endpoints); the p2serve shim answers wasi:http.
+fn buildWasiServer(j: Joined, file: string, out: string, ck0: Ck, voiceless: int, native: bool, cross: string): Result<string, Stop> {
+  let sflavor = if native { "abiserve" } else { "p2serve" }
+  let label = if native { "--native" } else { "--target wasi" }
+  var opts = defaultGenOpts()
+  opts.dataStart = shimDataEnd(sflavor)
+  opts.tableStart = shimTableEnd(sflavor)
+  opts.backtrace = true
+  opts.poison = j.modes.poison
+  let first = checkSourceAs(j, file, "", false, [], true, None, false)?
+  let ck = first.ck
+  // a server that spawns: the resumable lowering, so its request can wait for its tasks (src/wasi-serve.ts); and a
+  // native server with ws handler routes (its hub spawns a task per connection)
+  var hubRoutes = false
+  match ck.server {
+    Some(sd) => { hubRoutes = native && sd.wsHandlers.len > 0 }
+    None => {}
+  }
+  opts.resumable = ck.hosts.contains("spawn") || hubRoutes
+  let full = parseJson(metaText(ck)).or(Null)
+  var names = filled(ck.metaTypes.len, "")
+  for kv in ck.typeIds.entries() {
+    if kv.1 < names.len { names[kv.1] = kv.0 }
+  }
+  // each agent on /mcp carries hints from what it can reach (src/wasi-serve.ts compileWasiServer)
+  var hints: (string, OJ)[] = []
+  for a in ojItems(ojField(capsReport(ck), "agents")) {
+    let caps = ojStrList(ojField(a, "capabilities"))
+    hints.push((ojS(ojField(a, "name")), mcpAnnotations(caps, ojItems(ojField(a, "needsApproval")).len > 0)))
+  }
+  // and each tool fn of server { tools: [...] } (compiler/mcp.tin mcpServed); the agents' dispatch runs it, so the agent
+  // runtime comes along even when no agent does
+  let m0 = noJsMeta(ck)
+  let served = svServed(full)
+  let extra = match serverSource(full, names, native, hints, mcpServed(ck, m0, served)) {
+    Ok(t) => t
+    Err(why) => return Err(Stop { msg: "{file}: {label}: {why}", code: 1 })
+  }
+  if env("TINC_DUMP_NOJS") != "" { eprint(extra) }
+  var hostsAgents = false
+  for h in ck.hosts {
+    if h.startsWith("agent_") { hostsAgents = true }
+  }
+  let usesAgents = ck.metaAgents.len > 0 && hostsAgents
+  let exposed = if full.has("server") { full.field("server").field("agents").items().len } else { full.field("agents").items().len }
+  var c2 = first
+  let sockets = native && full.has("server") && full.field("server").field("ws").items().len > 0
+  // import py / js natively (src/wasi-serve.ts compileWasiServer): each worker keeps its bridges; import mcp needs tin serve
+  let dir = if native && njHasInterop(m0) && njAllAnswered(m0, false) { Some(dirOf(absPath(file))) } else { None }
+  let flags = if dir.isSome() { njInteropFlags(opts.resumable, true) } else { "" }
+  if !usesAgents && exposed == 0 && !sockets && served.len == 0 {
+    // every request is a SERVER span (src/wasi-serve.ts compileWasiServer): telemetry is always compiled in
+    // fromJson in a handler: the Tin decoders (src/wasi-serve.ts compileWasiServer)
+    let decodes = if ck.hosts.contains("json_decode") || dir.isSome() { decodeSource(m0, dir) + flags } else { "" }
+    c2 = checkSourceAs(j, file, decodes + otelServerText(), false, ["__tin_otel"], true, Some(extra), false)?
+  } else {
+    let m1 = noJsMeta(ck)
+    var vl = 0
+    var voiceAgents = 0
+    for a in m1.agents {
+      if !a.field("voice").asBool().or(false) { vl += 1 } else { voiceAgents += 1 }
+    }
+    // voice agents natively: their runtime in Tin, the socket's devices (src/wasi-voice.ts); gemini-live: and
+    // bedrock-sonic: are tin serve's alone
+    let voiceOn = native && voiceAgents > 0
+    let voiced = if voiceOn { voiceModelsOf(j.src) } else { [] }
+    if voiceOn {
+      let why = voiceRefusal(voiced)
+      if why != "" { return Err(Stop { msg: "{file}: {label}: {why}; use tin serve or tin deploy", code: 1 }) }
+    }
+    var voiceMocks = 0
+    var realtime = voiced.len < voiceAgents
+    for v in voiced {
+      if v.1 == "mock" { voiceMocks += 1 } else { realtime = true }
+    }
+    let mockOnly = countMockModels(j.src) - voiceMocks >= vl
+    // its guarded calls go to the server's decision, and a no carries the reason (src/wasi-serve.ts serverGuards)
+    let agents = match agentsSourceWith(m1, !mockOnly, dir, served) {
+      Ok(t) => t.replace("__host_approve_call(", "__tin_srv_approve(").replace("\{ return (\"Tool call not approved. Do not retry it; continue without it.\", true) }", "\{ return (__tin_appr_not(), true) }")
+      Err(why) => return Err(Stop { msg: "{file}: {label}: {why}; use `tin run`", code: 1 })
+    }
+    var exports = ["__tin_agent_init", "__raw_conv_drop", "__raw_conv_abandon", "__tin_otel"]
+    var hosts = ck.hosts
+    if voiceOn {
+      if !hosts.contains("voice_new") { hosts.push("voice_new") }
+      for x in voiceExports(hosts) { exports.push(x) }
+    }
+    let source = agents + flags + otelServerText() + (if voiceOn { voiceSource(realtime, true, true, m1) } else { "" })
+    if env("TINC_DUMP_NOJS") != "" { eprint(source) }
+    c2 = checkSourceAs(j, file, source, true, exports, true, Some(extra), false)?
+  }
+  let ck2 = c2.ck
+  let wasm = generate(ck2.ir, ck2.hosts, ck2.metaTypes, ck2.metaTools, ck2.toolFns, join(ck2.metaAgents, ","), metaExtra(ck2), opts)
+  emitBuild(file, out, wasm, sflavor, native, cross, ck2)
+}
+
+// ── what only the Node tin can run ──
+// A refusal of the native build (a voice agent, code: true, ...) comes from the compiler, before
+// anything of the program runs. run, test, serve, check and mcp then hand the same command to the Node tin installed
+// beside this one (the installer's launcher names it in TIN_NODE_TIN); without it they say that Node 24 is needed.
+// An ordinary compile error is never handed on, and neither is anything a running program did.
+
+/// Is this stop the native tin saying it cannot do this program (not a mistake in it)? Exit status 3, or a refusal of the
+/// native build in the words of its generators (compiler/wasi.tin, nojs.tin, serve.tin). A diagnostic never counts, even
+/// one that quotes those words from the program.
+fn needsNode(s: Stop): bool {
+  if s.code == 3 { return true }
+  if stopJson(s) != "" { return false }
+  s.msg.contains("use `tin run`") || s.msg.contains("use tin serve") || s.msg.contains("run it with tin serve") || s.msg.contains(" on WASI yet")
+}
+
+fn nodeTin(): string => env("TIN_NODE_TIN")
+
+/// The same command under the Node tin: the same arguments, terminal and environment, so the same approvals. sh execs
+/// node; the loop beside it stops node if this process is stopped, as a program tin serve started stops with it.
+fn handOver(): int {
+  let script = r#"(while kill -0 $$ 2>/dev/null; do kill -0 $PPID 2>/dev/null || { kill $$ 2>/dev/null; break; }; sleep 0.3; done) </dev/null >/dev/null 2>&1 &
+exec node "$0" "$@""#
+  var cmd = command("sh", [])
+  var words: string[] = ["-c", script, nodeTin()]
+  for a in args() { words.push(a) }
+  cmd.args = words
+  match cmd.runInherit() {
+    Ok(status) => status
+    Err(e) => {
+      eprint("{me()}: cannot start the Node tin: {e}")
+      1
+    }
+  }
+}
+
+/// A refusal as one line that names what it needs, said by a command that runs the program.
+fn ranStop(s: Stop, cmd: string): Stop {
+  if !needsNode(s) { return s }
+  var first = stopText(s).split("\n")[0]
+  let colon = first.indexOf(": ")
+  let skip = "--target wasi and --native do not support "
+  var what = ""
+  if first.contains(skip) {
+    what = first.slice(first.indexOf(skip) + skip.len, first.len).replace(" yet; use `tin run`", "")
+  } else if first.contains(" has code: true") && first.contains("--native: ") {
+    what = first.slice(first.indexOf("--native: ") + 10, first.indexOf(" has code: true")) + " with code: true"
+  }
+  if what != "" && colon >= 0 {
+    return Stop { msg: "{first.slice(0, colon)}: {what}: the native {me()} {cmd} cannot do this, it needs Node 24 (https://nodejs.org): install it, then run the install line again", code: s.code }
+  }
+  first = first.replace("; use `tin run`", "").replace("use `tin run`", "").replace("; use tin serve or tin deploy", "").replace(", or run it with tin serve", "").replace("use tin build", "use the Node tin").replace(": --native: ", ": ")
+  if !first.contains("Node") || !first.contains("24") { first += " (needs Node 24, https://nodejs.org)" }
+  Stop { msg: first, code: s.code }
+}
+
+fn noModes(): Modes => Modes { serve: false, action: false, tests: false, poison: false, oneFile: false, segments: "", exports: [], library: false, deployed: false }
+
+fn cmdCheck(file: string, modes: Modes): Result<string, Stop> {
+  var j = loadAs(file, modes)?
+  j.modes = modes
+  let std = parseStd(j.hooks)?
+  checkWith(std, j, file)
+}
+
+fn checkWith(std: Decl[], j: Joined, file: string): Result<string, Stop> {
+  var ck = emptyChecker(j.src, j.modes.tests, j.modes.action)
+  checkInto(&ck, std, j, file, "", false, [], false, None, false)?
+  Ok("{file}: ok")
+}
+
+/// `build` for a JavaScript host: one pass, over a standard library already parsed.
+fn buildJs(std: Decl[], j: Joined, file: string, out: string): Result<string, Stop> {
+  var ck = emptyChecker(j.src, j.testing || j.modes.tests, j.modes.action)
+  checkInto(&ck, std, j, file, "", false, [], false, None, false)?
+  sayNoEndpoints(ck)
+  var opts = defaultGenOpts()
+  opts.poison = j.modes.poison
+  // agent-written code may use at most this much heap (src/compiler.ts ACTION_HEAP)
+  if j.modes.action { opts.heapLimit = 64 * 1024 * 1024 }
+  let wasm = generate(ck.ir, ck.hosts, ck.metaTypes, ck.metaTools, ck.toolFns, join(ck.metaAgents, ","), metaExtra(ck), opts)
+  match writeBytes(out, bytesOf(wasm)) {
+    Ok(n) => Ok("{out}  {n} bytes")
+    Err(e) => Err(Stop { msg: "{me()}: cannot write {out}: {e}", code: 2 })
+  }
+}
+
+/// src/server-check.ts noEndpointsNote: the line a build prints when its server has agents and gives none an endpoint
+/// (a ws route gives its agent one).
+fn noEndpointsNote(ck: Ck): string {
+  let meta = parseJson(metaText(ck)).or(Null)
+  let server = meta.field("server")
+  match server {
+    Obj(_) => {}
+    _ => return ""
+  }
+  if server.field("agents").items().len > 0 || server.field("ws").items().len > 0 { return "" }
+  var names: string[] = []
+  for a in meta.field("agents").items() {
+    let n = a.field("name").asStr().or("")
+    if n != "" { names.push(n) }
+  }
+  if names.len == 0 { return "" }
+  let list = "agents: [{join(names, ", ")}]"
+  let fix = if server.field("implicit").asBool().or(false) { "e.g. `server App grants [net.listen, model] \{ {list} }`" } else { "add `{list}` to server {server.field("name").asStr().or("")}" }
+  "note: no agent has an endpoint in this build: a build exposes only the agents a server lists, {fix} (tin serve exposes all)"
+}
+
+fn sayNoEndpoints(ck: Ck) {
+  if !ck.deployed { return }
+  let note = noEndpointsNote(ck)
+  if note != "" { eprint(note) }
+}
+
+// ── flags: as src/cli.ts, nothing the user writes before -- is silently ignored ──
+
+/// Every flag the tin command line knows (src/cli.ts `known`).
+fn knownFlags(): string[] => ["--yes", "--trace", "--console", "--record", "--replay", "--mic", "--speaker", "--json", "--frozen", "--plain", "--check", "--caps", "--native", "--cross", "--preview1", "--target", "--reach", "--name", "--rev", "--allow-access-keys", "--repo", "--template", "--help", "--port", "--host", "--no-env-file", "--filter", "--update", "--watch", "--offline", "--allow", "--dry-run", "--undo", "--reason", "--serve", "--tests", "--action", "--poison", "--one-file", "--segments", "--sandbox", "--export", "--library"]
+
+/// Flags whose next word is their value (src/cli.ts `valueFlags`).
+fn valueFlags(): string[] => ["--filter", "-o", "--cross", "--reach", "--record", "--replay", "--target", "--mic", "--speaker", "--repo", "--template", "--port", "--host", "--segments", "--export"]
+
+/// The native tin's answer to a command's flags: 0 when it acts on every one of them. `ok`: the flags this command takes;
+/// `later`: flags the Node tin takes for it that this binary does not yet.
+fn badFlag(cmd: string, argv: string[], ok: string[], later: string[]): int {
+  var file = ""
+  for i in 1..argv.len {
+    let a = argv[i]
+    if a == "--" { break }
+    if !a.startsWith("-") && !valueFlags().contains(argv[i - 1]) {
+      file = a
+      break
+    }
+  }
+  var i = 1
+  while i < argv.len {
+    let a = argv[i]
+    if a == "--" { break }
+    if a.startsWith("--") && !knownFlags().contains(a) {
+      var near = ""
+      for k in knownFlags() { if near == "" && editDistance(k, a) <= 2 { near = k } }
+      eprint("{me()}: unknown flag {a}" + (if near != "" { " (did you mean {near}?)" } else { "" }))
+      if cmd == "run" || cmd == "test" || cmd == "mcp" { eprint("  to give it to the program, put it after --:  {me()} {cmd} {if file != "" { file } else { "<file.tin>" }} -- {a}") }
+      eprint("  {me()} help lists every flag")
+      return 2
+    }
+    i += 1
+  }
+  i = 1
+  while i < argv.len {
+    let a = argv[i]
+    if a == "--" { break }
+    if a.startsWith("-") && a.len > 1 {
+      if later.contains(a) {
+        eprint("{me()} {cmd}: {a} is not in the native {me()} yet; it needs the Node tin (Node.js 24)")
+        return 3
+      }
+      if !ok.contains(a) {
+        eprint("{me()} {cmd}: {a} does not apply to {me()} {cmd}" + (if cmd == "run" { "; to give it to the program, put it after --:  {me()} run {if file != "" { file } else { "<file.tin>" }} -- {a}" } else { "" }))
+        return 2
+      }
+      if valueFlags().contains(a) {
+        if i + 1 >= argv.len || argv[i + 1] == "--" || argv[i + 1].startsWith("-") {
+          eprint("{me()} {cmd}: {a} needs a value after it")
+          return 2
+        }
+        i += 1
+      }
+    }
+    i += 1
+  }
+  0
+}
+
+/// tin run [file.tin] [flags] [program args] [-- program args], parsed as src/cli.ts does.
+fn runCommand(argv: string[]) {
+  let bad = badFlag("run", argv, ["--yes", "--trace", "--record", "--replay", "--no-env-file", "--mic", "--speaker"], ["--console"])
+  if bad != 0 { exit(bad) }
+  var o = RunOpts { envFile: true, hooks: noHooks(), record: "", replay: "", mic: "", speaker: "" }
+  o.hooks.local = true
+  var file = ""
+  var rest: string[] = []
+  var i = 1
+  while i < argv.len {
+    let a = argv[i]
+    if a == "--" {
+      for x in argv.slice(i + 1, argv.len) { rest.push(x) }
+      break
+    }
+    if a == "--yes" { o.hooks.yes = true } else if a == "--trace" { o.hooks.trace = true } else if a == "--no-env-file" { o.envFile = false } else if a == "--record" {
+      o.record = argv[i + 1]
+      o.hooks.record = true
+      i += 1
+    } else if a == "--replay" {
+      o.replay = argv[i + 1]
+      o.hooks.replay = true
+      i += 1
+    } else if a == "--mic" {
+      o.mic = argv[i + 1]
+      i += 1
+    } else if a == "--speaker" {
+      o.speaker = argv[i + 1]
+      i += 1
+    } else if file == "" { file = a } else { rest.push(a) }
+    i += 1
+  }
+  if file == "" {
+    // no file (or `tin run -- args`): the project's main.tin, as tin does
+    if !exists("main.tin") {
+      eprint("{me()} run: which file? there is no main.tin here")
+      exit(2)
+    }
+    file = "main.tin"
+  }
+  match cmdRun(file, rest, o) {
+    Ok(status) => exit(status)
+    Err(s) => {
+      if needsNode(s) && nodeTin() != "" { exit(handOver()) }
+      eprint(stopText(ranStop(s, "run")))
+      exit(s.code)
+    }
+  }
+}
+
+/// The front end's name: `tin` when install.sh's launcher runs this binary as the native tin (TINC_AS=tin, no Node), else `tinc`.
+fn me(): string => if env("TINC_AS") == "tin" { "tin" } else { "tinc" }
+
+/// Commands the Node `tin` has that this binary does not (yet): the native tin names them and how to get them, never a crash.
+fn nodeOnly(cmd: string): bool => ["deploy", "register", "requests", "traces", "metrics", "robots", "voice"].contains(cmd)
+
+fn usage(): string => join([
+  if me() == "tin" { "tin {VERSION} — the native Tin toolchain, no Node (written in Tin)" } else { "tinc {VERSION} — the Tin compiler, written in Tin" },
+  "",
+  "  {me()} new <name> [--template agent|plain|hello-agent|harness|coder]   a new project (as tin new)",
+  "  {me()} build <file.tin> [-o out.wasm]   compile to a .wasm file (the same bytes as tin build)",
+  "  {me()} build <file.tin> --target wasi [--preview1]   a .wasm for any WASI runtime (the same bytes as tin build --target wasi)",
+  "  {me()} build <file.tin> --native [--cross linux-arm64|linux-x64]   a native executable (wasm2c and your C compiler)",
+  "  {me()} caps <file.tin> [--json] [--reach fn]   what each agent, tool and main can do (as tin caps)",
+  "  {me()} fmt <files> [--check]           format (the same output as tin fmt)",
+  "  {me()} run <file.tin> [-- args]         build it natively (kept in ~/.tin/cache/run by its hash) and run it",
+  "      --yes  --trace  --record <tape>  --replay <tape>  --no-env-file   (as tin run; a replay never calls a model or the network)",
+  "      --mic <file.wav|->  --speaker <file.wav>   what mic() hears and where speaker() plays (default: sox's rec and play)",
+  "  {me()} test [file | dir]                run the test blocks (as tin test): --filter text  --json  --update  --yes  --replay <tape>",
+  "  {me()} serve <file.tin>                 the program's server on 127.0.0.1, rebuilt on change (as tin serve): --port n  --host h",
+  "  {me()} run | test | check --watch       again whenever a file it is built from changes",
+  "      code: true, robot camera and gemini-live: / bedrock-sonic: voice programs run under the Node tin beside this one (TIN_NODE_TIN)",
+  "  {me()} model ls | pull | serve | stop [tin:2b]   the Tin model on this machine (as tin model; Apple silicon)",
+  "  {me()} check <file.tin>                 type-check only",
+  "  {me()} fix <file.tin>                   apply the compiler's suggested fixes until the file compiles",
+  "  {me()} mcp <file.tin> [--yes] [-- args]     serve the file's tool fns as an MCP server on stdin/stdout (as tin mcp)",
+  "  {me()} mesh ca | cert NAME | whoami    mesh identities for std/mesh (as tin mesh; needs openssl)",
+  "  {me()} repl                            type Tin and see the result (entries that stay inside the program)",
+  "  {me()} lsp                             a language server on stdin/stdout, for any editor (as tin lsp)",
+  "  {me()} analyze <request.json>          what an editor asks about a program, as JSON (compiler/analysis.tin)",
+  "  {me()} doc [file.tin...] [-o dir] [--json]   API docs from /// comments (as tin doc)",
+  "  {me()} tools <file.tin>                 the JSON schema of each tool fn, as the model sees it (as tin tools)",
+  "  {me()} deploy <file.tin> [--name n] [--new] [--yes]   to <name>.tin.ad (as tin deploy)",
+  "  {me()} ls | logs [name] [-f] | secrets ls|set|unset [--app name | --local]",
+  "  {me()} undeploy <name> [--yes]          delete a deployment for good (as tin undeploy)",
+  "  {me()} login [--no-browser] | logout | whoami",
+  "  {me()} add <@scope/name[@range] | git url | folder> [--name n] [--rev r]   add a package (as tin add)",
+  "  {me()} install [--frozen] [--offline] | remove <name> | why <name> | outdated | update [names] [--yes]",
+  "  {me()} search <words> | info <name> | publish [--dry-run] | yank <name@version> [--undo] [--reason text]",
+  "  {me()} version",
+  "",
+  "exit status: 0 ok, 1 errors in the program, 2 usage or a file it cannot read, 3 not supported by {me()} yet",
+], "\n")
+
+fn main() {
+  let argv = args()
+  if argv.len == 0 || argv[0] == "help" || argv[0] == "--help" || argv[0] == "-h" {
+    if argv.len == 0 {
+      eprint(usage())
+      exit(2)
+    }
+    print(usage())
+    return
+  }
+  let cmd = argv[0]
+  if cmd == "version" || cmd == "--version" {
+    // as the native tin, the same line as the Node tin's `tin --version`
+    print(if me() == "tin" { VERSION } else { "tinc {VERSION}" })
+    return
+  }
+  if watching(argv) { exit(watchCommand(argv)) }
+  if cmd == "__watched" { exit(cmdWatched(argv)) }
+  if cmd == "run" { runCommand(argv) }
+  if cmd == "test" { exit(cmdTest(argv)) }
+  if cmd == "model" { exit(cmdModel(argv)) }
+  if cmd == "serve" { exit(cmdServe(argv)) }
+  if cmd == "__serve-reload" { exit(cmdServeReload(argv)) }
+  if cmd == "__model-ready" { exit(cmdModelReady(argv)) }
+  // the other commands: an unknown flag, or one they do not act on, is an error before anything happens
+  if cmd == "fmt" { let bad = badFlag(cmd, argv, ["--check"], []); if bad != 0 { exit(bad) } }
+  if cmd == "new" { let bad = badFlag(cmd, argv, ["--template", "--plain"], []); if bad != 0 { exit(bad) } }
+  if cmd == "tools" { let bad = badFlag(cmd, argv, ["--no-env-file"], []); if bad != 0 { exit(bad) } }
+  if cmd == "caps" { let bad = badFlag(cmd, argv, ["--json", "--reach", "--caps", "--sandbox", "--serve", "--tests", "--action", "--one-file", "--segments"], []); if bad != 0 { exit(bad) } }
+  if cmd == "check" { let bad = badFlag(cmd, argv, if argv.contains("--caps") { ["--caps", "--json", "--reach"] } else { ["--json", "--serve", "--tests", "--action", "--one-file", "--segments"] }, []); if bad != 0 { exit(bad) } }
+  if cmd == "build" { let bad = badFlag(cmd, argv, ["-o", "--target", "--preview1", "--native", "--cross", "--json", "--serve", "--tests", "--action", "--poison", "--one-file", "--segments", "--export", "--library"], []); if bad != 0 { exit(bad) } }
+  if cmd == "fix" {
+    let bad = badFlag(cmd, argv, [], [])
+    if bad != 0 { exit(bad) }
+    exit(cmdFix(argv.slice(1, argv.len)))
+  }
+  if cmd == "mesh" { exit(cmdMesh(argv.slice(1, argv.len))) }
+  if cmd == "lsp" { exit(cmdLsp()) }
+  if cmd == "analyze" { exit(cmdAnalyze(argv.slice(1, argv.len))) }
+  if cmd == "repl" {
+    let bad = badFlag(cmd, argv, [], ["--yes"])
+    if bad != 0 { exit(bad) }
+    exit(cmdRepl())
+  }
+  if cmd == "mcp" {
+    let bad = badFlag(cmd, argv, ["--yes"], [])
+    if bad != 0 { exit(bad) }
+    exit(cmdMcp(argv))
+  }
+  if cmd == "doc" {
+    let bad = badFlag(cmd, argv, ["--json", "-o"], [])
+    if bad != 0 { exit(bad) }
+    exit(cmdDoc(argv.slice(1, argv.len)))
+  }
+  if cmd == "fmt" { exit(cmdFmt(argv.slice(1, argv.len))) }
+  if cmd == "new" { exit(cmdNew(argv.slice(1, argv.len))) }
+  if isPkgCommand(cmd) { exit(cmdPkg(argv)) }
+  if cmd == "tools" { exit(cmdTools(argv.slice(1, argv.len))) }
+  if cmd == "caps" || (cmd == "check" && argv.contains("--caps")) { exit(cmdCaps(argv.slice(1, argv.len))) }
+  // tin.ad (compiler/cloud.tin): its own flags; `deploy --target X` (your own cloud account) is not ported
+  if clCommand(cmd) && !(cmd == "deploy" && argv.contains("--target")) { exit(clCli(argv)) }
+  if nodeOnly(cmd) {
+    // (deploy is native; only its --target, your own cloud account, gets here)
+    let what = if cmd == "deploy" && argv.contains("--target") { "deploy --target" } else { cmd }
+    eprint("{me()} {what}: not in the native tin yet; it needs Node.js 24 (install it from https://nodejs.org, macOS: brew install node, then run the install line again). {me()} help lists what runs without it")
+    exit(3)
+  }
+  if cmd != "build" && cmd != "check" {
+    eprint("{me()}: unknown command '{cmd}' (new, build, check, run, test, serve, model, fix, fmt, caps, tools, doc, mcp, repl, lsp, mesh, version, and more in {me()} help)")
+    exit(2)
+  }
+  var file = ""
+  var out = ""
+  var target = "js"
+  var preview1 = false
+  var native = false
+  var cross = ""
+  var json = false
+  var modes = noModes()
+  var i = 1
+  while i < argv.len {
+    let a = argv[i]
+    if a == "-o" && cmd == "build" && i + 1 < argv.len {
+      out = argv[i + 1]
+      i += 2
+      continue
+    }
+    if a == "--target" && cmd == "build" && i + 1 < argv.len {
+      target = argv[i + 1]
+      if target != "js" && target != "wasi" {
+        let cloud = ["server", "cloudflare", "vercel", "cloudrun", "azure", "lambda", "pages"].contains(target)
+        eprint("{me()} build: --target {target}" + (if cloud { " is not in the native {me()} yet; it needs the Node tin (Node.js 24). Built here: js (the default), wasi, and --native" } else { ": not a target ({me()} builds js and wasi)" }))
+        exit(if cloud { 3 } else { 2 })
+      }
+      i += 2
+      continue
+    }
+    if a == "--preview1" && cmd == "build" {
+      preview1 = true
+      i += 1
+      continue
+    }
+    if a == "--json" {
+      json = true
+      i += 1
+      continue
+    }
+    if a == "--serve" {
+      modes.serve = true
+      i += 1
+      continue
+    }
+    if a == "--tests" {
+      modes.tests = true
+      i += 1
+      continue
+    }
+    if a == "--action" {
+      modes.action = true
+      i += 1
+      continue
+    }
+    if a == "--one-file" {
+      modes.oneFile = true
+      i += 1
+      continue
+    }
+    if a == "--library" && cmd == "build" {
+      modes.library = true
+      i += 1
+      continue
+    }
+    if a == "--export" && cmd == "build" && i + 1 < argv.len {
+      modes.exports.push(argv[i + 1])
+      i += 2
+      continue
+    }
+    if a == "--segments" && i + 1 < argv.len {
+      modes.segments = argv[i + 1]
+      i += 2
+      continue
+    }
+    if a == "--poison" && cmd == "build" {
+      modes.poison = true
+      i += 1
+      continue
+    }
+    if a == "--native" && cmd == "build" {
+      native = true
+      i += 1
+      continue
+    }
+    if a == "--cross" && cmd == "build" && i + 1 < argv.len {
+      cross = argv[i + 1]
+      i += 2
+      continue
+    }
+    if a.startsWith("-") || file != "" {
+      eprint("tinc {cmd}: unexpected argument '{a}'")
+      exit(2)
+    }
+    file = a
+    i += 1
+  }
+  // a project's main.tin (what tin new makes), as tin does
+  if file == "" && exists("main.tin") { file = "main.tin" }
+  if file == "" {
+    eprint("tinc {cmd}: which file? there is no main.tin here")
+    exit(2)
+  }
+  if out == "" {
+    let b = baseOf(file)
+    out = (if b.endsWith(".tin") { b.slice(0, b.len - 4) } else { b }) + (if native { "" } else { ".wasm" })
+  }
+  if cmd == "build" {
+    // -o into a directory that is not there yet: make it, as go build -o and zig -femit-bin do (tin build does the same)
+    let d = nvDirname(out)
+    if d != "." && !exists(d) {
+      let mk = match exec("mkdir", ["-p", d]) {
+        Ok(r) => r.status == 0
+        Err(_) => false
+      }
+      if !mk {
+        var f = d
+        while f != "." && f != "/" && !exists(f) { f = nvDirname(f) }
+        // a stat, not exec("test"): a `test` earlier on PATH (a pipx shim, say) must not decide this
+        let file = exists(f) && !isDir(f)
+        eprint(if file { "tinc build: -o {out}: {f} is a file" } else { "tinc build: -o {out}: cannot make the directory {d}" })
+        exit(2)
+      }
+    }
+  }
+  // never over a source or a file the build did not make (compiler/outguard.tin)
+  if cmd == "build" {
+    match refuseOutput(out, if exists(out) { buildInputs(file) } else { [file] }, "build") {
+      Some(why) => {
+        eprint("{me()} build: {why}")
+        exit(2)
+      }
+      None => {}
+    }
+  }
+  if preview1 && target != "wasi" {
+    eprint("{me()}: --preview1 goes with --target wasi (a preview-1 core module instead of a WASI 0.2 component)")
+    exit(2)
+  }
+  let r = if cmd == "build" { cmdBuild(file, out, if native { "native" } else { target }, if native { "abi" } else if preview1 { "wasi" } else { "p2" }, cross, noHooks(), modes) } else { cmdCheck(file, modes) }
+  match r {
+    Ok(line) => print(if json && cmd == "check" { "\{\"ok\":true,\"diagnostics\":[]}" } else { line })
+    Err(s) => {
+      if cmd == "check" && needsNode(s) && nodeTin() != "" { exit(handOver()) }
+      if json && stopJson(s) != "" { print(stopJson(s)) } else { eprint(stopText(s)) }
+      exit(s.code)
+    }
+  }
+}

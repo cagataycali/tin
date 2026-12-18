@@ -1,0 +1,15 @@
+// Who is on the mesh: tiny-tech daemons, devduck and Tin agents on this LAN (tin run examples/mesh/peers.tin).
+
+import "std/mesh"
+
+fn main() {
+  let t0 = now()
+  match mesh.peers() {
+    Ok(ps) => {
+      print("peers: {ps.len}")
+      for p in ps { print("  {p.id} [{p.fabric}] {p.model} tools={p.tools.len}") }
+    }
+    Err(e) => print("peers err: {e}")
+  }
+  print("discovery took {now() - t0}")
+}

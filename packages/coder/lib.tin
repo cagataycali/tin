@@ -1,0 +1,170 @@
+// A coding agent for the folder you run it in, on the local Tin model (TIN_MODEL picks another).
+// Looking is free. Every command, file change and memory change waits for your y/N.
+// Ctrl-C stops a turn; Ctrl-D ends the session.
+
+// -- paths --
+
+fn ascii(s: string): bool => s.chars().all((c) => c <= '~')
+
+/// `path` as a path inside this folder. Refused: absolute paths, "..", and anything behind a symbolic link.
+fn inside(path: string): Result<string, string> {
+  if path == "" || path.startsWith("/") || path.contains("\0") { return Err("'{path}' is not a path inside the project") }
+  var at = "."
+  for part in path.split("/") {
+    if part == "" || part == "." { continue }
+    if part == ".." { return Err("'{path}' is not a path inside the project: '..' is not allowed") }
+    let next = "{at}/{part}"
+    match stat(next) {
+      Ok(s) => if s.isLink { return Err("'{path}' goes through a symbolic link") },
+      // there, but stat cannot follow it (a broken link): writing would create what it points to
+      // (the disk may match other letters than ours: any link outside ASCII counts as a match)
+      Err(_) => for name in listDir(at).or([]) {
+        let same = name.lower() == part.lower() || !ascii(name) || !ascii(part)
+        if same && stat("{at}/{name}").isErr() { return Err("'{path}' goes through a broken link") }
+      },
+    }
+    at = next
+  }
+  Ok(at)
+}
+
+/// At most 6000 bytes, so one result does not fill the model's context.
+fn clip(text: string): string => if text.len <= 6000 { text } else { text.bytes().slice(0, 6000).textLossy() + "\n(cut: {text.len} bytes in all)" }
+
+// -- files --
+
+/// List the files and folders in a folder of the project ("." is the project itself).
+tool fn listFiles(dir: string): Result<string, string> {
+  let names = listDir(inside(dir)?)?
+  Ok(clip(join(names, "\n")))
+}
+
+/// Read a text file of the project.
+tool fn readText(path: string): Result<string, string> => Ok(clip(readFile(inside(path)?)?))
+
+/// Create a new file in the project.
+guarded tool fn createFile(path: string, text: string): Result<string, string> {
+  let file = inside(path)?
+  if exists(file) { return Err("{path} already exists: change it with editFile") }
+  writeFile(file, text)?
+  Ok("created {path}")
+}
+
+/// Replace one piece of text in a file. `old` must appear in it exactly once.
+guarded tool fn editFile(path: string, old: string, new: string): Result<string, string> {
+  let file = inside(path)?
+  let parts = readFile(file)?.split(old)
+  if old == "" || parts.len != 2 { return Err("old must appear exactly once in {path}") }
+  writeFile(file, parts[0] + new + parts[1])?
+  Ok("edited {path}")
+}
+
+// -- shell --
+
+fn sh(line: string): Result<ExecResult, string> => command("/bin/sh", ["-c", line]).timeout(60s).run()
+
+/// Run a shell command in the project folder and return what it printed.
+guarded tool fn shell(command: string): Result<string, string> {
+  let r = sh(command)?
+  Ok(clip("exit {r.status}\n{r.stdout}{r.stderr}"))
+}
+
+// -- memory --
+
+/// The one folder memories live in: TIN_CODER_MEMORY (also a path inside the project), else .tin-coder/memory.
+fn memoryDir(): string => if env("TIN_CODER_MEMORY") != "" { env("TIN_CODER_MEMORY") } else { ".tin-coder/memory" }
+
+/// A memory name is 1 to 64 of a-z, 0-9, - and _: no dots and no slashes, so it cannot name another folder.
+fn goodName(name: string): bool => name.len >= 1 && name.len <= 64 && name.chars().all((c) => (c >= 'a' && c <= 'z') || c.isDigit() || c == '-' || c == '_')
+
+/// The file of one memory.
+fn memoryFile(name: string): Result<string, string> {
+  if !goodName(name) { return Err("'{name}' is not a memory name: use 1 to 64 of a-z, 0-9, - and _") }
+  inside("{memoryDir()}/{name}.md")
+}
+
+/// The names of the saved memories.
+tool fn memoryList(): string[] {
+  var names: string[] = []
+  for file in listDir(inside(memoryDir()).or("")).or([]) {
+    let name = file.replace(".md", "")
+    if file == "{name}.md" && goodName(name) { names.push(name) }
+  }
+  names
+}
+
+/// Read one memory.
+tool fn memoryRead(name: string): Result<string, string> => Ok(clip(readFile(memoryFile(name)?)?))
+
+/// Save a new memory: a fact to know in later sessions.
+guarded tool fn memoryCreate(name: string, text: string): Result<string, string> {
+  let file = memoryFile(name)?
+  if exists(file) { return Err("memory '{name}' already exists: use memoryUpdate") }
+  mkdirAll(memoryDir())?
+  writeFile(file, text)?
+  Ok("saved memory {name}")
+}
+
+/// Replace the text of a saved memory.
+guarded tool fn memoryUpdate(name: string, text: string): Result<string, string> {
+  let file = memoryFile(name)?
+  if !exists(file) { return Err("there is no memory '{name}': use memoryCreate") }
+  writeFile(file, text)?
+  Ok("updated memory {name}")
+}
+
+/// Delete a saved memory.
+guarded tool fn memoryDelete(name: string): Result<string, string> {
+  remove(memoryFile(name)?)?
+  Ok("deleted memory {name}")
+}
+
+/// Every memory as one block of text, for the system prompt.
+fn memories(): string {
+  var out = ""
+  for name in memoryList() {
+    match memoryRead(name) {
+      Ok(text) => out = out + "\n- {name}: {text}",
+      Err(_) => {},
+    }
+  }
+  clip(out)
+}
+
+// -- the agent --
+
+fn instructions(): string {
+  let rules = "You are a coding agent in the user's project folder. Paths are relative to it. Look with tools before you answer. If a call is not approved, say so and do not repeat it. Answer in a few lines."
+  let saved = memories()
+  if saved == "" { rules } else { "{rules}\n\nYour memories:{saved}" }
+}
+
+fn defaultModel(): string => if env("TIN_MODEL") != "" { env("TIN_MODEL") } else { "tin:2b" }
+
+/// A new conversation with the coding agent. The memories saved so far are in its instructions.
+fn start(model: string): Agent => agent {
+  model: model
+  system: instructions()
+  tools: [listFiles, readText, createFile, editFile, shell, memoryList, memoryRead, memoryCreate, memoryUpdate, memoryDelete]
+  on toolCall(name, input) => print("  {name} {input}")
+  // printed by the program, not the model: a small model may say it saved what was refused
+  on toolResult(name, _, ok) => if !ok { print("  {name}: refused or failed, nothing to rely on") }
+}
+
+/// Talk to the agent until Ctrl-D.
+fn run() {
+  let coder = start(defaultModel())
+  print("coder: {defaultModel()}, {memoryList().len} memories. Ctrl-C stops a turn, Ctrl-D ends.")
+  while true {
+    match prompt("\n> ") {
+      Some(q) => if q != "" {
+        match coder.try(q) {
+          Ok(reply) => print(reply),
+          Err(Failed(why)) => if why != "stopped" { print("error: {why}") },
+          Err(e) => print("error: {e}"),
+        }
+      },
+      None => break,
+    }
+  }
+}

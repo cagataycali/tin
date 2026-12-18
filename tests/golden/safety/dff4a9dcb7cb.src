@@ -1,0 +1,8 @@
+/// The screen.
+tool fn screen(input: string): string => "data:image/png;base64," + bytesOf([137, 80, 78, 71]).base64()
+agent A {
+  model: "claude-haiku-4-5"
+  tools: [screen]
+  clientTools: { computer: { tool: screen, width: 1280, height: 800 } }
+}
+fn main() { print(A("look")) }

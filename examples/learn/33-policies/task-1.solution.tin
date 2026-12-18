@@ -1,0 +1,12 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  let nod = sequence([
+    step(Pose { wrist_flex: 30deg }, 500ms),
+    step(Pose { wrist_flex: -30deg }, 500ms),
+    step(Pose { wrist_flex: 0deg }, 500ms),
+  ])
+  let r = arm.runUntil(nod, 3s, 50Hz, o => o.t > 1200ms)
+  print("{r.steps} steps, stopped by {r.stoppedBy}")
+}

@@ -1,0 +1,27 @@
+// Ask the agent in ws-approve.tin for a refund, and answer its question.
+//   tin run examples/net/ws-approve-client.tin
+fn main() {
+  let ws = wsConnect("ws://localhost:8080/desk", []).unwrap()
+  ws.send("refund 'A-17'").unwrap()
+  for msg in ws {
+    match msg {
+      WsText(t) => {
+        let e = parseJson(t).or(Null)
+        let kind = e.field("type").asStr().or("")
+        if kind == "done" {
+          print("done: " + e.field("text").asStr().or(""))
+          ws.close()
+        } else {
+          print("< " + t)
+        }
+        if kind == "approve" {
+          // a person decides here: show e.field("tool") and e.field("input"), then send yes or no
+          let answer = Obj([("type", Str("approve")), ("id", e.field("id")), ("ok", Bool(true))]).stringify()
+          print("> " + answer)
+          ws.send(answer).unwrap()
+        }
+      }
+      WsBinary(_) => {}
+    }
+  }
+}

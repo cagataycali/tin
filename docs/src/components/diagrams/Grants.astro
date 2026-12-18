@@ -1,0 +1,54 @@
+---
+// Grants (src/grants.ts): a tool under grants [fs.read("notes/")] reads inside notes/; a path that climbs out stops at
+// the wall as it runs (an Err, nothing read); a capability the grants do not list, fetch here, does not build. The
+// caption links the rules on ref/agents (#grants).
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion } from './motion'
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const m = motion('grants', 12)
+const pass = { on: m.show([0.6, 3.2]), dim: m.dim([0.6, 3.2]), box: m.show([2.0, 3.4]) }
+const stop = { on: m.show([4.2, 7.0]), dim: m.dim([4.2, 7.0]), wall: m.show([5.4, 7.0]) }
+const build = { on: m.show([8.0, 11.2]), box: m.show([8.8, 11.4]) }
+const wide = { pass: m.travel([[200, 66], [312, 66]], 0.8, 2.0, 2.6), stop: m.travel([[196, 172], [250, 172]], 4.4, 5.4, 6.4) }
+const narrow = { pass: m.travel([[90, 98], [90, 214]], 0.8, 2.0, 2.6), stop: m.travel([[250, 100], [250, 148]], 4.4, 5.4, 6.4) }
+---
+<Figure id="grants" motion={m} title="A tool held to what its grants list"
+  desc="A tool granted fs.read of notes/ reads notes/todo.txt: the read passes the wall. A path that climbs out, ../secret, stops at the wall as the program runs and is an error; nothing is read. A call the grants do not list at all, a fetch, does not build."
+  wide={[600, 290]} narrow={[340, 430]}>
+  <Fragment slot="wide">
+    <Box x={1} y={96} w={120} h={64} title="note()" sub="your tool" code />
+    <text class="c mid" x="306" y="12">grants [fs.read("notes/")]</text>
+    <Arrow d="M121 112C210 112 210 66 300 66H378" head={[378, 66, 'r']} tone="ok" on={pass.on} dim={pass.dim} />
+    <Arrow d="M121 144C210 144 210 172 294 172" tone="warm" on={stop.on} dim={stop.dim} />
+    <rect class="b" x="300" y="24" width="12" height="196" rx="6" />
+    <rect class:list={['on', 'warm', stop.wall]} x="300" y="24" width="12" height="196" rx="6" />
+    <path class="x" d="M280 158l10 10m0 -10l-10 10" />
+    <Box x={380} y={44} w={219} h={44} title="notes/todo.txt" code tone="ok" on={pass.box} lit="ok" />
+    <Box x={380} y={150} w={219} h={44} title="secret/key.txt" code tone="off" />
+    <text class="warm" x="380" y="216">an Err: nothing read</text>
+    <Arrow d="M60 160V228" tone="warm" on={build.on} />
+    <Box x={1} y={228} w={240} h={54} title="fetch(…)" sub="not listed: does not build" code tone="no" on={build.box} lit="warm" />
+    <Token text="notes/todo.txt" tone="ok" move={wide.pass} />
+    <Token text="../secret" tone="warm" move={wide.stop} />
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={110} y={1} w={120} h={58} title="note()" sub="your tool" code />
+    <Arrow d="M140 59C140 110 90 110 90 168V246" head={[90, 246, 'd']} tone="ok" on={pass.on} dim={pass.dim} />
+    <Arrow d="M200 59C200 110 250 110 250 164" tone="warm" on={stop.on} dim={stop.dim} />
+    <rect class="b" x="12" y="170" width="327" height="12" rx="6" />
+    <rect class:list={['on', 'warm', stop.wall]} x="12" y="170" width="327" height="12" rx="6" />
+    <text class="c last" x="330" y="204">grants</text>
+    <path class="x" d="M268 150l10 10m0 -10l-10 10" />
+    <Box x={8} y={248} w={164} h={40} title="notes/todo.txt" code tone="ok" on={pass.box} lit="ok" />
+    <Box x={180} y={248} w={159} h={40} title="secret/key.txt" code tone="off" />
+    <text class="warm last" x="338" y="310">an Err: nothing read</text>
+    <Arrow d="M110 30H4V376H12" head={[12, 376, 'r']} tone="warm" on={build.on} />
+    <Box x={14} y={348} w={325} h={56} title="fetch(…)" sub="not listed: does not build" code tone="no" on={build.box} lit="warm" />
+    <Token text="notes/todo.txt" tone="ok" move={narrow.pass} />
+    <Token text="../secret" tone="warm" move={narrow.stop} />
+  </Fragment>
+  Paths, hosts, commands and variables a grant names are checked as it runs; a capability it does not list does not build. Grants nest: code inside two is held to both. <a href={`${base}/ref/agents/#grants`}>Grants</a>.
+</Figure>

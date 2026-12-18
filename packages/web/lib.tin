@@ -1,0 +1,16 @@
+// Web tools for agents. The model picks the URL, so each fetch is a guarded tool: a person approves it. Reaches net.fetch only.
+
+/// The body of a URL, as text.
+guarded tool fn get(url: string): Result<string, string> => fetch(url)
+
+/// The body of a URL, at most `n` characters (agents rarely need a whole page).
+guarded tool fn getShort(url: string, n: int): Result<string, string> {
+  let body = fetch(url)?
+  Ok(if body.len <= n { body } else { body.slice(0, n) })
+}
+
+/// A URL's JSON.
+fn getJson(url: string): Result<Json, string> {
+  let body = fetch(url)?
+  parseJson(body)
+}

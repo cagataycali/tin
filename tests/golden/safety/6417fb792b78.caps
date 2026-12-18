@@ -1,0 +1,8 @@
+error: a program has one server; 'A' is already declared
+ --> 6417fb792b78.tin:2:1
+  |
+2 | server B grants [net.listen] {}
+  | ^^^^^^^^
+  = note: the other one is at 6417fb792b78.tin:1
+  = note: put every route in one `server { ... }` block
+[exit 1]

@@ -1,0 +1,23 @@
+fn main() {
+  let kLine = readLine().or("")
+  let listLine = readLine().or("")
+  let k = parseInt(kLine.trim()).or(0)
+  var xs: int[] = []
+  for w in listLine.words() {
+    match parseInt(w) {
+      Some(n) => xs.push(n)
+      None => {}
+    }
+  }
+  let n = xs.len
+  if n == 0 {
+    print("")
+    return
+  }
+  let r = k % n
+  var parts: string[] = []
+  for i in 0..n {
+    parts.push(str(xs[(i + r) % n]))
+  }
+  print(join(parts, " "))
+}

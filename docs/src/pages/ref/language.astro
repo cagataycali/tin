@@ -1,0 +1,429 @@
+---
+import Copies from '../../components/diagrams/Copies.astro'
+import EntryTable from '../../components/EntryTable.astro'
+import { DECLARATIONS } from '../../data/reference'
+import Ref from '../../layouts/Ref.astro'
+import Tin from '../../components/Tin.astro'
+
+const sections: [string, string][] = [
+  ['declarations', 'Declarations'], ['programs', 'Programs'], ['variables', 'Names'], ['types', 'Types'], ['numbers', 'Numbers'], ['strings', 'Text'], ['durations', 'Time'], ['functions', 'Functions'], ['control', 'if, for, while'], ['structs', 'Structs'], ['sums', 'Choices and match'], ['errors', 'Option and Result'], ['arrays', 'Arrays'], ['generics', 'Generics'], ['traits', 'Traits'], ['concurrency', 'Tasks'], ['agents', 'Agents'], ['files', 'Other files, JavaScript'], ['packages', 'Packages'], ['mcp', 'MCP'], ['python', 'Python'], ['tests', 'Tests'],
+]
+---
+<Ref slug="language" sections={sections}>
+
+<h2 id="declarations">Declarations</h2>
+<p>Everything a file may hold at the top.</p>
+<EntryTable head={['Declaration', 'More']} rows={DECLARATIONS.map((d) => ({ code: d.code, note: d.name, href: d.page }))} />
+
+<h2 id="programs">Programs</h2>
+<Tin program code={`
+// A comment.
+/* A longer comment. */
+
+let GREETING = "Hello"            // a constant
+
+fn greet(name: string): string => "{GREETING}, {name}!"
+
+fn main() {
+  print(greet("Tin"))
+}
+`} />
+
+<h2 id="variables">Names</h2>
+<Tin code={`
+let name = "Ada"
+var count = 0
+let ratio: float = 1        // you may write the type
+count += 1
+print("{name} {count} {ratio}")
+`} />
+<Tin fails code={`
+let total = 0
+total = total + 1
+`} />
+
+<h3 id="value-semantics">Copies</h3>
+<Copies />
+<Tin program code={`
+fn addZero(xs: inout int[]) {
+  xs.push(0)
+}
+
+fn main() {
+  var a = [1, 2]
+  let b = a                 // a copy
+  addZero(&a)
+  print("{a} {b}")
+}
+`} />
+
+<h2 id="types">Types</h2>
+<table>
+  <thead><tr><th>Type</th><th>Example</th></tr></thead>
+  <tbody>
+    <tr><td><code>int</code></td><td><code>42</code>, <code>0xff</code>, <code>1_000</code></td></tr>
+    <tr><td><code>i64</code></td><td><code>i64(5)</code></td></tr>
+    <tr><td><code>float</code></td><td><code>3.14</code></td></tr>
+    <tr><td><code>bool</code></td><td><code>true</code></td></tr>
+    <tr><td><code>string</code></td><td><code>"hi"</code></td></tr>
+    <tr><td><code>char</code></td><td><code>'a'</code></td></tr>
+    <tr><td><code>Duration</code></td><td><code>250ms</code>, <code>2min</code></td></tr>
+    <tr><td><code>T[]</code></td><td><code>[1, 2, 3]</code></td></tr>
+    <tr><td><code>(A, B)</code></td><td><code>(1, "one")</code></td></tr>
+    <tr><td><code>(A) =&gt; B</code></td><td><code>(x: int) =&gt; x + 1</code></td></tr>
+    <tr><td><code>Option&lt;T&gt;</code></td><td><code>Some(3)</code>, <code>None</code></td></tr>
+    <tr><td><code>Result&lt;T, E&gt;</code></td><td><code>Ok(3)</code>, <code>Err("no")</code></td></tr>
+    <tr><td><code>Map&lt;K, V&gt;</code></td><td><code>mapOf([("a", 1)])</code></td></tr>
+    <tr><td><code>Set&lt;T&gt;</code></td><td><code>setOf([1, 2])</code></td></tr>
+    <tr><td><code>Task&lt;T&gt;</code></td><td><code>spawn work()</code></td></tr>
+  </tbody>
+</table>
+
+<h2 id="numbers">Numbers</h2>
+<Tin code={`
+let n = 7
+print(float(n) / 2)
+print(7 / 2)
+print(7 % 2)
+`} />
+<Tin fails code={`
+let n = 7
+print(n * 1.5)
+`} />
+<Tin panics code={`
+var big = 2147483647
+print(big + 1)
+`} />
+
+<h2 id="strings">Text</h2>
+<Tin with={`type Point = { x: int, y: int }`} code={`
+let p = Point { x: 1, y: 2 }
+print("p is {p}, twice x is {p.x * 2}")
+print("a brace: \\{ and a tab:\\tdone")
+print("len counts bytes: {"héllo".len}")
+print(r#"{"cmd": "go"}"#)
+`} />
+
+<h3 id="format">Formatting</h3>
+<Tin code={`
+let pi = 3.14159
+print("{pi:.2} [{42:>6}] [{42:06}] [{\"ab\":^6}] {255:x} {5:b} {\"tin\":?}")
+`} />
+
+<h3 id="chars">Characters</h3>
+<Tin code={`
+let cs = "héllo".chars()
+print(cs[1])
+print(fromChars(cs.map((c) => c.upper())))
+print(int('A') + 1)
+`} />
+
+<h2 id="durations">Time</h2>
+<Tin code={`
+let tick = 250ms
+print(tick + 1s)
+print(tick * 4)
+print(1s / tick)
+`} />
+<Tin fails code={`
+print(250ms + 3)
+`} />
+
+<h3 id="angles">Angles</h3>
+<Tin code={`
+let pan = 30deg + 0.25rad
+print(pan.deg() > 44.0)
+`} />
+
+<h2 id="functions">Functions</h2>
+<Tin program code={`
+fn square(x: int): int => x * x
+
+fn describe(n: int): string {
+  if n < 0 { return "negative" }
+  "{n} is fine"
+}
+
+fn main() {
+  print(describe(square(3)))
+}
+`} />
+
+<h3 id="methods">Methods</h3>
+<Tin program code={`
+type Circle = { r: float }
+
+fn Circle.area(c: Circle): float => PI * c.r * c.r
+fn string.shout(s: string): string => s.upper() + "!"
+
+fn main() {
+  print(Circle { r: 2.0 }.area().fixed(2))
+  print("tin".shout())
+}
+`} />
+
+<h3 id="pipelines">Pipelines</h3>
+<Tin code={`
+let total = [1, 2, 3, 4, 5, 6]
+  |> filter(n => n % 2 == 0)
+  |> map(n => n * n)
+  |> sum
+print(total)
+`} />
+
+<h3 id="lambdas">Lambdas</h3>
+<Tin program code={`
+fn adder(n: int): (int) => int => x => x + n
+
+fn main() {
+  let add5 = adder(5)
+  print([add5, x => x * x].map(f => f(7)))
+}
+`} />
+<Tin fails code={`
+var counter = 0
+let bump = () => counter + 1
+`} />
+
+<h2 id="control">if, for, while</h2>
+<Tin code={`
+for n in [3, 300] {
+  let size = if n < 10 { "small" } else { "large" }
+  print("{n}: {size}")
+}
+
+for i, (name, qty) in [("nut", 3), ("bolt", 10)] { print("{i} {name}: {qty}") }
+
+var i = 0
+while i < 3 { i += 1 }
+
+for n in 0..10 {
+  if n % 2 == 1 { continue }
+  if n > 6 { break }
+  i += n
+}
+
+loop { break }
+print(i)
+`} />
+
+<h2 id="structs">Structs</h2>
+<Tin program code={`
+type Point = { x: float, y: float }
+type Line = { from: Point, to: Point, label: string }
+
+fn main() {
+  let x = 3.0
+  let y = 4.0
+  var line = Line { from: Point { x: 0.0, y: 0.0 }, to: Point { x, y }, label: "a" }
+  line.to.x += 1
+  print(line)
+}
+`} />
+
+<h2 id="sums">Choices and match</h2>
+<Tin program code={`
+type Shape =
+  | Circle { r: float }
+  | Rect { w: float, h: float }
+  | Dot
+
+fn area(s: Shape): float => match s {
+  Circle { r } => PI * r * r
+  Rect { w, h: height } => w * height
+  Dot => 0.0
+}
+
+fn main() {
+  print([Circle { r: 1.0 }, Rect { w: 2.0, h: 3.0 }, Dot].map(area))
+}
+`} />
+<Tin fails with={`type Light = | Red | Amber | Green`} code={`
+let l = Red
+print(match l { Red => "stop", Green => "go" })
+`} />
+
+<h2 id="errors">Option and Result</h2>
+<Tin program code={`
+fn parsePort(text: string): Result<int, string> {
+  match parseInt(text) {
+    Some(n) => Ok(n)
+    None => Err("'{text}' is not a number")
+  }
+}
+
+fn address(host: string, port: string): Result<string, string> {
+  let p = parsePort(port)?
+  Ok("{host}:{p}")
+}
+
+fn main() {
+  print(address("localhost", "8080"))
+  print(address("localhost", "http"))
+  print(parseInt("x").or(0))
+}
+`} />
+
+<h2 id="arrays">Arrays</h2>
+<Tin code={`
+var xs = [10, 20, 30]
+xs.push(40)
+xs[0] = 11
+let last = xs.pop()
+var names: string[] = []
+names.push("ada")
+print("{xs} {xs.len} {last} {names}")
+`} />
+<Tin panics code={`
+let xs = [1, 2, 3]
+var i = 7
+print(xs[i])
+`} />
+
+<h2 id="generics">Generics</h2>
+<Tin program code={`
+type Pair<A, B> = { first: A, second: B }
+
+fn swap<A, B>(p: Pair<A, B>): Pair<B, A> => Pair { first: p.second, second: p.first }
+
+fn main() {
+  print(swap(Pair { first: 1, second: "one" }))
+}
+`} />
+
+<h2 id="traits">Traits</h2>
+<Tin program code={`
+trait Shape {
+  fn area(s: Self): float
+}
+
+type Square = { side: float }
+
+fn Square.area(s: Square): float => s.side * s.side
+
+fn describe<T: Shape>(x: T): string => x.area().fixed(2)
+
+fn main() {
+  print(describe(Square { side: 2.0 }))
+}
+`} />
+
+<h3 id="std-traits">Sort and print</h3>
+<Tin program code={`
+type Version = { major: int }
+
+fn Version.compare(a: Version, b: Version): int => a.major - b.major
+fn Version.show(v: Version): string => "v{v.major}"
+
+fn main() {
+  let vs = [Version { major: 2 }, Version { major: 1 }]
+  print(sort(vs))
+}
+`} />
+
+<h2 id="concurrency">Tasks</h2>
+<Tin program code={`
+fn score(player: string, wait: Duration): int {
+  sleep(wait)
+  player.len * 10
+}
+
+fn main() {
+  let a = spawn score("ada", 200ms)
+  let b = spawn score("grace", 200ms)
+  print(await a + await b)
+}
+`} />
+
+<h3 id="stopping">Time limits</h3>
+<p><code>within</code> stops a task at its next pause (a sleep, a request, a model call) and answers <code>None</code> for any result later than the limit, counting what the task ran before its first pause.</p>
+<Tin program code={`
+fn crunch(name: string, time: Duration): string {
+  sleep(time)
+  "{name} finished"
+}
+
+fn main() {
+  print(spawn crunch("quick", 5ms) |> within(1s))
+  print(spawn crunch("endless", 1h) |> within(20ms))
+}
+`} />
+
+<h2 id="agents">Agents</h2>
+<Tin program code={`
+/// Add two integers.
+tool fn add(a: int, b: int): int => a + b
+
+agent Calculator {
+  model: "mock"
+  system: "Use the tools for math."
+  tools: [add]
+}
+
+fn main() {
+  print(Calculator("please add 19 and 23"))
+}
+`} />
+
+<h2 id="files">Other files, JavaScript</h2>
+<p><code>import "./other.tin"</code> adds a file. It never replaces a library function in your file.</p>
+<p>If a name could mean either, the compiler says so. Import the file <code>as m</code> and call <code>m.name(...)</code>.</p>
+<p>A method (<code>fn Name.m</code>) goes in the file that declares <code>Name</code>: a type, an agent, a robot.</p>
+<Tin program check code={`
+import js "node:path" {
+  extern fn basename(path: string): string
+}
+
+fn main() {
+  print(basename("/robots/arm/pose.tin"))
+}
+`} />
+<p>A native build (<code>tin build --native</code>, <code>tinc run</code>) runs its JavaScript in a <code>node</code> process, with the same checks and messages, so <code>node</code> must be on the PATH. An engine inside the executable (QuickJS), for devices without Node, may come later.</p>
+
+<h2 id="packages">Packages</h2>
+<p><a href="../cli/#add"><code>tin add</code></a></p>
+
+<h2 id="mcp">MCP</h2>
+<Tin program check code={`
+import mcp "npx -y @modelcontextprotocol/server-everything" {
+  extern fn echo(message: string): string
+  extern fn get_sum(a: int, b: int): string           // the tool get-sum
+}
+
+fn main() {
+  print(echo("hi"))
+  print(get_sum(2, 40))
+}
+`} />
+<p>A command, or a URL (<code>"https://host/mcp#bearer=KEY_NAME"</code> sends the key in <code>$KEY_NAME</code>), in either protocol era. When the server asks a question, it is asked at the terminal; <code>--yes</code> does not answer it. Native builds include the client.</p>
+
+<h2 id="python">Python</h2>
+<Tin program check code={`
+import py "statistics" {
+  extern fn median(data: float[]): float
+}
+
+fn main() {
+  print(median([3.0, 1.0, 2.0]))
+}
+`} />
+<p>One Python process per program: <code>$PYTHON</code>, a <code>.venv</code> next to the file, or <code>python3</code> on the PATH. Each extern is checked before <code>main</code>. Natively too; a native server keeps one per worker.</p>
+
+<h2 id="tests">Tests</h2>
+<Tin program check code={`
+fn half(n: int): int => n / 2
+
+test "half of ten" {
+  assertEq(half(10), 5)
+}
+
+test "half is smaller" {
+  assert(half(8) < 8, "not smaller")
+}
+
+fn main() {
+  print(half(10))
+}
+`} />
+
+</Ref>

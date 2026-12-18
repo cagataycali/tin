@@ -1,0 +1,7 @@
+// Refused at compile time: a peer's answer may not choose where this program publishes (it would write a key it picked).
+import "std/mesh"
+
+fn main() {
+  let where = mesh.ask("planner", "where should I report?").unwrap()
+  print(mesh.publish("lab/{where}", Num(1.0)).isOk())
+}

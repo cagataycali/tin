@@ -1,0 +1,20 @@
+name: Docs / tutorial
+description: Something in tin.ad, /docs, the tutorial or README is wrong, unclear or missing.
+labels: ["docs"]
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Page URL or file
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What's wrong or missing
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested wording (optional)

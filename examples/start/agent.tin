@@ -1,0 +1,12 @@
+/// List the open tasks.
+tool fn tasks(): string[] => ["write the README", "add a test"]
+
+agent Helper {
+  model: "mock"
+  system: "You help a developer keep track of a small project."
+  tools: [tasks]
+}
+
+fn main() {
+  print(Helper("What tasks are open?"))
+}

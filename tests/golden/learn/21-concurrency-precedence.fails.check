@@ -1,0 +1,8 @@
+error: no method 'stop' for int
+ --> precedence.fails.tin:4:9
+  |
+4 |   spawn work().stop()
+  |         ^^^^^^^^^^^
+  = note: `spawn` takes everything after it, so this method is being called on the result of the call, not on the task
+  = note: keep the task first: `let t = spawn f()`, then `t.stop()`
+[exit 1]

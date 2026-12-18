@@ -1,0 +1,52 @@
+// Discord alerts: failed CI runs become one message in a Discord channel through a webhook. An agent writes the
+// summary, the program posts it as an embed, and a 429 from Discord is waited out (retry_after) and sent again.
+// DISCORD_WEBHOOK_URL is the channel's webhook; in npm test the web is a stand-in (08-discord-alerts.http).
+
+type Run = { repo: string, branch: string, job: string, minutes: int }
+
+fn failed(): Run[] => [
+  Run { repo: "shop", branch: "main", job: "e2e", minutes: 14 },
+  Run { repo: "shop", branch: "main", job: "lint", minutes: 1 },
+  Run { repo: "billing", branch: "release-4.2", job: "unit", minutes: 6 },
+]
+
+/// The failed CI runs since the last alert, one per line.
+tool fn failures(): string => failed().map(r => "{r.repo}@{r.branch} {r.job} ({r.minutes} min)").join("\n")
+
+/// Writes a short alert for the engineering channel.
+agent Alerter {
+  model: "mock"
+  system: "Summarise the failed CI runs in one sentence, the main branch first."
+  tools: [failures]
+}
+
+fn embed(title: string, text: string): string {
+  let e = Obj([("title", Str(title)), ("description", Str(text)), ("color", Num(15548997.0))])
+  Obj([("username", Str("ci-bot")), ("embeds", Arr([e]))]).stringify()
+}
+
+// Post, waiting out rate limits (at most 3 tries).
+fn post(url: string, body: string): Result<int, string> {
+  for attempt in 1..4 {
+    let r = http("POST", url, [("Content-Type", "application/json")], body.bytes())?
+    if r.status != 429 {
+      r.close()
+      return Ok(r.status)
+    }
+    let wait = parseJson(r.text()?)?.field("retry_after").asNum().or(1.0)
+    print("rate limited, retrying in {wait}s (attempt {attempt})")
+    sleep(1ms * (wait * 1000.0))
+  }
+  Err("still rate limited after 3 tries")
+}
+
+fn main() {
+  let set = env("DISCORD_WEBHOOK_URL")
+  let url = if set.isEmpty() { "https://discord.com/api/webhooks/123/test-token" } else { set }
+  let text = Alerter("list the failures")
+  match post(url, embed("{failed().len} CI runs failed", text)) {
+    Ok(204) => print("posted"),
+    Ok(s) => print("Discord answered {s}"),
+    Err(e) => print("not posted: {e}"),
+  }
+}

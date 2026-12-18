@@ -1,0 +1,8 @@
+server Api grants [net.listen] {
+ get "/n/:x" (req): Result<int, string> {
+  match parseInt(req.params.getOr("x", "")) {
+   Some(n) => Ok(n * 2),
+   None => Err("not a number"),
+  }
+ }
+}

@@ -1,0 +1,111 @@
+---
+// The approval proof (src/caps.ts): from everything that runs without asking, no plain call may reach a guarded tool.
+// Through an agent is fine (the loop asks first); a direct call does not build. The error text is the compiler's own,
+// read from the Learn example whose expected output npm test holds (examples/learn/37-todo/direct.fails). The motion
+// follows the paths in turn, the wrong one last: it is a check at compile time, nothing runs (the caption says so).
+import Figure from './Figure.astro'
+import Box from './Box.astro'
+import Arrow from './Arrow.astro'
+import Token from './Token.astro'
+import { motion, between } from './motion'
+import { expected } from '../../lib/learn-files'
+const err = expected('37-todo/direct.fails')!
+const message = /^error: (.*)$/m.exec(err)![1]
+const path = /= note: (path: .*)$/m.exec(err)![1]
+const wrap = (s: string, n: number) => s.split(' ').reduce<string[]>((lines, w) => {
+  const last = lines[lines.length - 1]
+  if (last !== undefined && (last + ' ' + w).length <= n) lines[lines.length - 1] = last + ' ' + w
+  else lines.push(w)
+  return lines
+}, [])
+const lines = wrap('error: ' + message, 34)
+if (lines.length > 4 || message.length > 66) throw new Error('docs: the approval error no longer fits the Proof diagram; lay it out again')
+
+const m = motion('proof', 14)
+const t = {
+  main: m.show([0.3, 1], [7.9, 9]),
+  a: m.show([0.8, 2.4]), aDim: m.dim([0.8, 2.4]),
+  helper: m.show([1.9, 2.6], [4, 4.6]),
+  b: m.show([2.4, 4]), bDim: m.dim([2.4, 4]),
+  jobs: m.show([3.4, 4]),
+  c: m.show([4.4, 7.6]), cDim: m.dim([4.4, 7.6]),
+  asks: m.show([5.1, 6.2]),
+  allowed: m.show([6.6, 7.6]),
+  bad: m.draw(8.4, 9.6, 13.4),
+  stop: m.show([9.6, 13.4]),
+  error: m.show([10.2, 13.4]),
+}
+/** the call waits halfway to the guarded tool (it is lit: it asks), then goes on, green */
+const gate = (a: [number, number], b: [number, number]) => {
+  const [from, to] = between(a, b), half: [number, number] = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]
+  return [m.travel([from, half], 4.5, 5.2, 5.9), m.travel([half, to], 6.2, 6.8, 7.1)]
+}
+const wideGate = gate([330, 170], [420, 262]), narrowGate = gate([190, 168], [224, 268])
+const wide = {
+  helper: m.travel(between([300, 48], [300, 114]), 0.9, 1.9, 2),
+  jobs: m.travel(between([260, 170], [140, 262]), 2.5, 3.4, 3.5),
+  toAsk: wideGate[0], toRemove: wideGate[1],
+  bad: m.travel([[434, 24], [494, 24]], 8.4, 9.6, 13),
+}
+const narrow = {
+  helper: m.travel(between([140, 48], [140, 112]), 0.9, 1.9, 2),
+  jobs: m.travel(between([90, 168], [66, 268]), 2.5, 3.4, 3.5),
+  toAsk: narrowGate[0], toRemove: narrowGate[1],
+  bad: m.travel([[268, 26], [268, 84]], 8.4, 9.6, 13),
+}
+---
+<Figure id="proof" motion={m} title="The compiler proves that no path skips the yes"
+  desc={`A graph of what the program can reach. main uses the agent Helper, which may call the tool jobs freely and may call the guarded tool remove, but asks a person first. Then main calls remove directly. That path skips the yes, so the program does not build. The compiler says: ${message}. ${path.replace('→', 'to')}.`}
+  wide={[600, 420]} narrow={[340, 442]}>
+  <Fragment slot="wide">
+    <Box x={240} y={1} w={120} h={47} title="main" code on={t.main} />
+    <Arrow d="M300 48V114" head={[300, 114, 'd']} on={t.a} dim={t.aDim} />
+    <Box x={220} y={114} w={160} h={56} title="Helper" sub="agent" tone="agent" on={t.helper} />
+    <Arrow d="M260 170L140 262" head={[140, 262, 'd']} tone="ok" on={t.b} dim={t.bDim} />
+    <Box x={50} y={262} w={180} h={60} title="jobs" code sub="tool: runs freely" tone="ok" on={t.jobs} lit="ok" />
+    <Arrow d="M330 170L420 262" head={[420, 262, 'd']} tone="ok" on={t.c} dim={t.cDim} />
+    <Box x={340} y={262} w={180} h={60} title="remove" code sub="guarded: asks first" tone="warm" on={t.asks} lit="warm" on2={t.allowed} lit2="ok" />
+    <path class:list={['ln', 'warm', 'draw', t.bad]} d="M360 24H570V292H520" pathLength="100" />
+    <g class={t.stop}>
+      <path class="head warm" d="M520 292l9 -5v10z" />
+      <path class="x" d="M562 140l16 16m0 -16l-16 16" />
+    </g>
+    <text class:list={['m', 'warm', 'last', t.stop]} x="556" y="72">main calls it directly</text>
+    <Token text="Helper(…)" move={wide.helper} />
+    <Token text="jobs()" tone="ok" move={wide.jobs} />
+    <Token text="remove()" move={wide.toAsk} />
+    <Token text="remove()" tone="ok" move={wide.toRemove} />
+    <Token text={'remove("test")'} tone="warm" move={wide.bad} />
+    <g class:list={['no', t.error]}>
+      <rect class="b" x="1" y="346" width="598" height="72" rx="12" />
+      <text class="c mid warm" x="300" y="376">error: {message}</text>
+      <text class="c mid" x="300" y="398">{path}</text>
+    </g>
+  </Fragment>
+  <Fragment slot="narrow">
+    <Box x={80} y={1} w={120} h={47} title="main" code on={t.main} />
+    <Arrow d="M140 48V112" head={[140, 112, 'd']} on={t.a} dim={t.aDim} />
+    <Box x={60} y={112} w={160} h={56} title="Helper" sub="agent" tone="agent" on={t.helper} />
+    <Arrow d="M90 168L66 268" head={[66, 268, 'd']} tone="ok" on={t.b} dim={t.bDim} />
+    <Box x={1} y={268} w={131} h={60} title="jobs" code sub="runs freely" tone="ok" on={t.jobs} lit="ok" />
+    <Arrow d="M190 168L224 268" head={[224, 268, 'd']} tone="ok" on={t.c} dim={t.cDim} />
+    <Box x={146} y={268} w={156} h={60} title="remove" code sub="guarded: asks first" tone="warm" on={t.asks} lit="warm" on2={t.allowed} lit2="ok" />
+    <path class:list={['ln', 'warm', 'draw', t.bad]} d="M200 24H322V298H302" pathLength="100" />
+    <g class={t.stop}>
+      <path class="head warm" d="M302 298l9 -5v10z" />
+      <path class="x" d="M314 176l16 16m0 -16l-16 16" />
+    </g>
+    <text class:list={['m', 'warm', 'last', t.stop]} x="308" y="130">direct call</text>
+    <Token text="Helper(…)" move={narrow.helper} />
+    <Token text="jobs()" tone="ok" move={narrow.jobs} />
+    <Token text="remove()" move={narrow.toAsk} />
+    <Token text="remove()" tone="ok" move={narrow.toRemove} />
+    <Token text={'remove("test")'} tone="warm" move={narrow.bad} />
+    <g class:list={['no', t.error]}>
+      <rect class="b" x="1" y="348" width="338" height="92" rx="12" />
+      {lines.map((l, i) => <text class="c warm" x="20" y={374 + i * 20}>{l}</text>)}
+      <text class="c" x="20" y={382 + lines.length * 20}>{path}</text>
+    </g>
+  </Fragment>
+  Checked when the program is built; nothing runs.
+</Figure>

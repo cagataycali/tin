@@ -1,0 +1,9 @@
+fn main() {
+  var n = 0
+  while true { n = (n + 1) % 1000 }
+}
+
+type Item = { name: string, cents: int }
+extern fn catalogue(): Item[]
+extern fn stock(name: string): Result<int, string>
+extern fn reorder(name: string, quantity: int): string

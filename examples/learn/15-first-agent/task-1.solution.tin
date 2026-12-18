@@ -1,0 +1,11 @@
+agent Helper {
+  model: "mock"
+  system: "You are a friendly helper. Keep answers short."
+}
+
+fn main() {
+  for q in ["hi", "what can you do?"] {
+    print(Helper(q))
+  }
+  print("turns: {Helper.turns()}")
+}

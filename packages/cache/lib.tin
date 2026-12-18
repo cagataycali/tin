@@ -1,0 +1,90 @@
+// An LRU cache with an optional time-to-live. Times are `now()` (a monotonic clock); the *At variants take the
+// time explicitly, for tests and replay. Reaches clock.
+
+type Entry = { value: string, expires: Duration, used: int }
+
+/// At most `capacity` entries; the least recently used goes first. `ttl` 0s means entries never expire.
+type Cache = { capacity: int, ttl: Duration, entries: Map<string, Entry>, tick: int, hits: int, misses: int }
+
+/// A cache of at most `capacity` entries, each living `ttl` (0s: forever).
+fn new(capacity: int, ttl: Duration): Cache => Cache { capacity: capacity, ttl: ttl, entries: newMap(), tick: 0, hits: 0, misses: 0 }
+
+/// The value for `key` at time `t`, if present and not expired (and mark it used).
+fn Cache.getAt(c: inout Cache, key: string, t: Duration): Option<string> {
+  match c.entries.get(key) {
+    Some(e) => {
+      if c.ttl > 0s && t >= e.expires {
+        c.entries.remove(key)
+        c.misses = c.misses + 1
+        return None
+      }
+      c.tick = c.tick + 1
+      c.entries[key] = Entry { value: e.value, expires: e.expires, used: c.tick }
+      c.hits = c.hits + 1
+      Some(e.value)
+    }
+    None => {
+      c.misses = c.misses + 1
+      None
+    }
+  }
+}
+
+/// Store `value` under `key` at time `t`, evicting the least recently used entry when full.
+fn Cache.setAt(c: inout Cache, key: string, value: string, t: Duration) {
+  if !c.entries.has(key) && c.entries.len >= c.capacity {
+    var oldest = ""
+    var least = 0
+    var first = true
+    for k, e in c.entries {
+      if first || e.used < least {
+        oldest = k
+        least = e.used
+        first = false
+      }
+    }
+    c.entries.remove(oldest)
+  }
+  c.tick = c.tick + 1
+  c.entries[key] = Entry { value: value, expires: t + c.ttl, used: c.tick }
+}
+
+/// getAt now.
+fn Cache.get(c: inout Cache, key: string): Option<string> => c.getAt(key, now())
+
+/// setAt now.
+fn Cache.set(c: inout Cache, key: string, value: string) => c.setAt(key, value, now())
+
+/// Drop one key.
+fn Cache.delete(c: inout Cache, key: string) => c.entries.remove(key)
+
+/// How many entries are stored (expired ones count until they are read).
+fn Cache.size(c: Cache): int => c.entries.len
+
+test "lru eviction" {
+  var c = new(2, 0s)
+  c.setAt("a", "1", 0s)
+  c.setAt("b", "2", 0s)
+  assertEq(c.getAt("a", 0s), Some("1"))
+  c.setAt("c", "3", 0s)
+  assertEq(c.getAt("b", 0s), None)
+  assertEq(c.getAt("a", 0s), Some("1"))
+  assertEq(c.getAt("c", 0s), Some("3"))
+  assertEq(c.size(), 2)
+  assertEq(c.hits, 3)
+  assertEq(c.misses, 1)
+}
+
+test "ttl" {
+  var c = new(10, 5s)
+  c.setAt("k", "v", 1s)
+  assertEq(c.getAt("k", 5s), Some("v"))
+  assertEq(c.getAt("k", 6s), None)
+  assertEq(c.size(), 0)
+}
+
+test "the clock variants" {
+  var c = new(1, 0s)
+  c.set("x", "y")
+  assertEq(c.get("x"), Some("y"))
+}

@@ -1,0 +1,16 @@
+robot Arm = so101
+
+fn main() {
+  var arm = Arm()
+  arm.act(Pose { shoulder_pan: 1rad })
+  arm.estop()
+  let here = arm.observe().at("shoulder_pan")
+  arm.wait(1s)
+  print(arm.observe().at("shoulder_pan") == here)
+  print(arm.stopped())
+  let r = arm.run(policy(o => Some(Pose { shoulder_pan: 1rad })), 1s, 50Hz)
+  print("{r.steps} {r.stoppedBy}")
+  arm.resume()
+  let s = arm.run(policy(o => Some(Pose { shoulder_pan: 1rad })), 1s, 50Hz)
+  print("{s.steps} {s.stoppedBy}")
+}

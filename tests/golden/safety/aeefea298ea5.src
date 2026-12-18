@@ -1,0 +1,5 @@
+tool fn go(to: string): Response => Response { status: 302, headers: mapOf([("Location", to)]), body: "" }
+agent A { model: "mock", tools: [go] }
+server Api grants [net.listen, model] {
+  get "/r" (req) => A("x")
+}

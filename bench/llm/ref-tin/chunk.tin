@@ -1,0 +1,17 @@
+fn main() {
+  let k = match readLine() {
+    Some(l) => parseInt(l.trim()).or(1)
+    None => 1
+  }
+  let line = match readLine() {
+    Some(l) => l
+    None => ""
+  }
+  let ws = line.words()
+  var i = 0
+  while i < ws.len {
+    let end = min(i + k, ws.len)
+    print(join(ws.slice(i, end), " "))
+    i += k
+  }
+}

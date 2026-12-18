@@ -1,0 +1,13 @@
+agent A
+  tools:           launch (guarded)
+  can call freely: nothing
+  needs approval:  launch  (pre-approve: TIN_APPROVE=launch)
+  capabilities:    model
+
+tools
+  peek    free     pure
+  launch  guarded  pure
+
+main
+  capabilities:    model, output
+[exit 0]

@@ -1,0 +1,35 @@
+// run: --yes --replay tests/tapes/learn-coder-recall.json
+fn goodName(name: string): bool => name.len >= 1 && name.len <= 64 && name.chars().all((c) => (c >= 'a' && c <= 'z') || c.isDigit() || c == '-' || c == '_')
+
+fn memoryFile(name: string): Result<string, string> {
+  if !goodName(name) { return Err("'{name}' is not a memory name: use a-z, 0-9, - and _") }
+  Ok(".tin-coder/memory/{name}.md")
+}
+
+/// Save a new memory.
+guarded tool fn memoryCreate(name: string, text: string): Result<string, string> {
+  let file = memoryFile(name)?
+  if exists(file) { return Err("memory '{name}' already exists") }
+  mkdirAll(".tin-coder/memory")?
+  writeFile(file, text)?
+  Ok("saved {name}")
+}
+
+/// Every saved memory, one a line.
+fn memories(): string {
+  var all = ""
+  for file in listDir(".tin-coder/memory").or([]) {
+    all = all + "\n- " + readFile(".tin-coder/memory/{file}").or("")
+  }
+  all
+}
+
+agent Coder {
+  model: "tin:2b"
+  system: "You are a coding agent. Answer in one short line. What you remember:{memories()}"
+}
+
+fn main() {
+  let _ = approve memoryCreate("style", "indent with two spaces")
+  print(Coder("How should I indent this file?"))
+}

@@ -1,0 +1,8 @@
+error: clientTools: unknown Anthropic-defined tool 'memry'
+ --> d12523442cd9.tin:8:18
+  |
+8 |   clientTools: { memry: m }
+  |                  ^^^^^
+  = note: client tools: memory, textEditor, bash, computer, computerToolset, browserToolset
+  = note: tools the API runs itself go in serverTools: { ... }
+[exit 1]

@@ -1,0 +1,21 @@
+/// List the open jobs.
+tool fn jobs(): string[] => ["write", "test"]
+
+/// Answers questions about the to-do list.
+agent Helper {
+  model: "mock"
+  tools: [jobs]
+}
+
+/// A deployment answers for the agents listed here, and no other.
+server Todo grants [net.listen, model] {
+  agents: [Helper]
+}
+
+test "the helper reads the list" {
+  assert(Helper("What jobs are open?").contains("write"))
+}
+
+fn main() {
+  print(Helper("What jobs are open?"))
+}

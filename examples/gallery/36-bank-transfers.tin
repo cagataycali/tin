@@ -1,0 +1,49 @@
+// Bank transfers with typed errors: every way a transfer can fail is a variant of one error type, so a caller
+// matches on it exhaustively (the compiler says when a case is missing); money is integer cents, never floats;
+// and a failed transfer leaves both balances as they were.
+
+type Account = { id: string, owner: string, cents: int, frozen: bool }
+type TransferError = | NoSuchAccount(string) | Frozen(string) | Insufficient { have: int, need: int } | NotPositive | SameAccount
+
+fn find(accounts: Account[], id: string): Result<int, TransferError> {
+  for i in 0..accounts.len { if accounts[i].id == id { return Ok(i) } }
+  Err(NoSuchAccount(id))
+}
+
+fn transfer(accounts: inout Account[], from: string, to: string, cents: int): Result<int, TransferError> {
+  if cents <= 0 { return Err(NotPositive) }
+  if from == to { return Err(SameAccount) }
+  let a = find(accounts, from)?
+  let b = find(accounts, to)?
+  if accounts[a].frozen { return Err(Frozen(from)) }
+  if accounts[b].frozen { return Err(Frozen(to)) }
+  if accounts[a].cents < cents { return Err(Insufficient { have: accounts[a].cents, need: cents }) }
+  accounts[a].cents -= cents
+  accounts[b].cents += cents
+  Ok(accounts[a].cents)
+}
+
+fn explain(e: TransferError): string => match e {
+  NoSuchAccount(id) => "there is no account {id}",
+  Frozen(id) => "account {id} is frozen",
+  Insufficient { have, need } => "needs {need} cents, has {have}",
+  NotPositive => "the amount must be more than zero",
+  SameAccount => "an account cannot pay itself",
+}
+
+fn main() {
+  var accounts = [
+    Account { id: "ACC-1", owner: "ada", cents: 50000, frozen: false },
+    Account { id: "ACC-2", owner: "bob", cents: 1200, frozen: false },
+    Account { id: "ACC-3", owner: "eve", cents: 999999, frozen: true },
+  ]
+  let attempts = [("ACC-1", "ACC-2", 12500), ("ACC-2", "ACC-1", 90000), ("ACC-3", "ACC-1", 100), ("ACC-1", "ACC-9", 1), ("ACC-1", "ACC-1", 5), ("ACC-2", "ACC-1", 0)]
+  for (from, to, cents) in attempts {
+    match transfer(&accounts, from, to, cents) {
+      Ok(left) => print("{from} -> {to} {cents}: ok, {from} has {left} left"),
+      Err(e) => print("{from} -> {to} {cents}: refused, {explain(e)}"),
+    }
+  }
+  for a in accounts { print("{a.id} {a.owner:<4} {a.cents}") }
+  print("money in the bank: {sum(accounts.map(a => a.cents))} (it was 1051199)")
+}
