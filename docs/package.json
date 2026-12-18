@@ -16,10 +16,15 @@
   },
   "dependencies": {
     "@mlc-ai/web-llm": "^0.2.89",
-    "astro": "^5.15.0"
+    "astro": "^7.5.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
     "playwright": "^1.65.0"
+  },
+  "overrides": {
+    "svgo": {
+      "css-what": "^8.1.0"
+    }
   }
 }

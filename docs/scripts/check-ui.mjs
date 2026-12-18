@@ -389,6 +389,9 @@ await check('markdown for agents: a Markdown twin linked from every page, llms-f
   const get = async (u) => { const r = await p.request.get(root + u); expect(r.ok(), u + ' is ' + r.status()); return r.text() }
   const full = await get('llms-full.txt')
   expect(full.indexOf('# Hello, Tin') < full.indexOf('# Functions') && full.includes('# The language'), 'llms-full.txt is not Learn then Reference in order')
+  expect(full.includes('[1 Hello, Tin ') && !/^·\s*·$/m.test(full), 'Learn chapter labels ran together or included empty progress controls')
+  expect(/^\[agent\]\([^)]+\) \S/m.test(await get('ref/glossary/index.md')), 'the glossary joined a term to its definition')
+  expect((await get('play/index.md')).includes('ask me approve all deny all'), 'the playground joined the approval choices')
   expect((await get('sitemap.xml')).includes('<loc>https://tin.ad/docs/learn/thinks/</loc>'), 'sitemap lacks /learn/thinks/')
   expect((await get('llms.txt')).includes('llms-full.txt'), 'llms.txt does not point at llms-full.txt')
 })

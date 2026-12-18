@@ -11,6 +11,8 @@ export default defineConfig({
   trailingSlash: 'ignore',
   vite: {
     server: { fs: { allow: [fileURLToPath(new URL('..', import.meta.url))] } },
+    // Discover the worker's lazy imports up front so Vite won't reload the editor on the first Run.
+    optimizeDeps: { include: ['@mujoco/mujoco', 'onnxruntime-web/wasm'] },
     // /live/ (the demo tin.ad frames) allows only its own script files in its CSP, so its script is never inlined
     build: { assetsInlineLimit: (file) => (file.includes('live.astro') ? false : undefined) },
     // ES module workers, so the playground worker can load MuJoCo (src/robot-browser.ts) as a separate chunk on first use

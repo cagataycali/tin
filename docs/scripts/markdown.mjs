@@ -22,7 +22,7 @@ export const prune = (html) => html
     .replace(/<label class="dg-stop">[\s\S]*?<\/label>/g, '')
     .replace(/<script\b[\s\S]*?<\/script>/g, '').replace(/<style\b[\s\S]*?<\/style>/g, '').replace(/<svg\b[\s\S]*?<\/svg>/g, '')
     .replace(/<button\b[\s\S]*?<\/button>/g, '').replace(/<aside class="page-tools"[\s\S]*?<\/aside>/g, '').replace(/<nav class="(pager|jump)"[\s\S]*?<\/nav>/g, '')
-    .replace(/<div class="progress"[\s\S]*?<\/div>\s*<\/div>/, '').replace(/<[^>]+\shidden(\s|>|=)[\s\S]*?(?=<)/g, (m) => m)
+    .replace(/<p class="progress"[^>]*>[\s\S]*?<\/p>/g, '')
 export function toMarkdown(html, pageUrl) {
   let h = prune(html)
   const blocks = []
@@ -56,14 +56,16 @@ export function toMarkdown(html, pageUrl) {
     return s
       // inline code: strip tags, THEN decode, and park it so no later tag-strip can eat a decoded `<T>`
       .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/g, (_, c) => keep(tick(strip(c))))
+      // Astro minifies the gaps between separate terms, controls and labels. Restore them outside code.
+      .replace(/<\/(?:dt|label|option)>/g, ' ').replace(/<\/span>\s*(?=<span\b)/g, ' ')
       .replace(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g, (_, href, t) => { const text = strip(t).trim(); if (!text) return ''; const u = href.startsWith('#') ? href : new URL(href, pageUrl).href; return keep(`[${text}](${u})`) })
       .replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/g, '**$2**').replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/g, '*$2*')
       .replace(/<br\s*\/?>/g, '\n')
   }
   h = inline(h)
   h = h.replace(/<h([1-4])\b[^>]*>([\s\S]*?)<\/h\1>/g, (_, n, t) => `\n\n${'#'.repeat(Number(n))} ${keep(strip(t).replace(/\s+/g, ' ').trim())}\n\n`)
-  h = h.replace(/<li\b[^>]*>/g, '\n- ').replace(/<\/(p|div|section|article|ul|ol|li|details|figure|aside|header)>/g, '\n\n').replace(/<summary\b[^>]*>/g, '\n\n**').replace(/<\/summary>/g, '**\n\n')
-  h = strip(h)
+  h = h.replace(/<li\b[^>]*>/g, '\n- ').replace(/<\/(p|div|section|article|ul|ol|li|details|figure|aside|header|fieldset)>/g, '\n\n').replace(/<summary\b[^>]*>/g, '\n\n**').replace(/<\/summary>/g, '**\n\n')
+  h = strip(h).replace(/(?<=\S)[ \t]{2,}/g, ' ')
   // tidy prose whitespace first, then put the code and tables back untouched
   h = h.split('\n').map((l) => l.replace(/[ \t]+$/, '').replace(/^[ \t]+(?=[^-\s])/, '')).join('\n').replace(/\n{3,}/g, '\n\n')
   // blocks may hold other blocks (a code span in a table cell or a link), so restore until none are left
