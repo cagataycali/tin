@@ -29,6 +29,11 @@ const words = range(0, 1000).map((i) => `w${i}`).join(' ')
 if (want('split.join')) run('split.join', 2000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += words.split(' ').join(',').length; return t })
 const prose = 'the cat sat on the mat. '.repeat(400)
 if (want('string.replace')) run('string.replace', 2000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += prose.replaceAll('cat', 'lion').length; return t })
+if (want('string.replace.equal')) run('string.replace.equal', 2000, (n) => {
+  let t = 0
+  for (let i = 0; i < n; i++) t += prose.replaceAll('cat', 'dog').charCodeAt(i)
+  return t
+})
 const hay = 'abcdefgh'.repeat(8192) + 'needle'
 const needles = ['needle', 'needlx']
 if (want('string.indexOf')) run('string.indexOf', 2000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += hay.indexOf(needles[i % 2]); return t })

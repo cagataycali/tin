@@ -75,6 +75,11 @@ fn main() {
     for i in 0..n { t += prose.replace("cat", "lion").len }
     t
   }) }
+  if want("string.replace.equal") { run("string.replace.equal", 2000, (n) => {
+    var t = 0
+    for i in 0..n { t += prose.replace("cat", "dog").byteAt(i) }
+    t
+  }) }
   let hay = "abcdefgh".repeat(8192) + "needle"
   // two needles taken in turn (one found, one not), so no engine can lift the search out of the loop
   let needles = ["needle", "needlx"]
