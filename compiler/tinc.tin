@@ -1562,6 +1562,9 @@ fn cmdBuild(file: string, out: string, target: string, flavor0: string, cross: s
   for a in meta.agents {
     if !a.field("voice").asBool().or(false) { voiceless += 1 }
   }
+  if (flavor == "wasi" || flavor == "wasisql") && (ck.server.isSome() || implicit) && !ck.fns.has("main") && !hooks.test {
+    return Err(Stop { msg: "{file}: remove --preview1 to build the WASI 0.2 HTTP component this server needs", code: 1 })
+  }
   // a server (and no main) for WASI 0.2: a wasi:http/incoming-handler component, routed in Tin (compiler/serve.tin)
   if (flavor == "p2" || flavor == "p2sql" || native) && (ck.server.isSome() || voiceless > 0) && (!ck.fns.has("main") || hooks.serve) && !hooks.test {
     // tin run does not serve (src/cli.ts)

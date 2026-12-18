@@ -113,6 +113,23 @@ test('tinc build --target wasi [--preview1]: the same component / core module as
   assert.equal((await runTinc(tinc1, ['build', 'hello.tin', '--preview1'], d)).status, 2)
 })
 
+test('both compilers explain why WASI refuses robot tools and a preview 1 HTTP server', async () => {
+  const cases: [string, string[], RegExp][] = [
+    ['examples/learn/00-readme/robot.tin', [], /robot worlds/],
+    ['examples/learn/00-readme/robot.tin', ['--preview1'], /robot worlds/],
+    ['examples/x402/facilitator.tin', ['--preview1'], /remove --preview1.*WASI 0.2 HTTP component/],
+  ]
+  for (const [file, flags, reason] of cases) {
+    const args = ['build', file, '--target', 'wasi', ...flags, '-o', join(dir, 'refused.wasm')]
+    const want = tinCli(args, root)
+    const got = await runTinc(tinc1, args, root)
+    assert.equal(want.status, 1)
+    assert.match(want.err, reason)
+    assert.equal(got.status, want.status)
+    assert.equal(got.err, want.err)
+  }
+})
+
 test('tinc build / check: multi-file programs, every error, other files, UTF-8 columns, exit codes — as tin says them', async () => {
   mkdirSync(join(dir, 'lib'), { recursive: true })
   writeFileSync(join(dir, 'lib/util.tin'), 'import "./more.tin"\nfn twice(x: int): int => x * 2\n')

@@ -408,7 +408,7 @@ export function agentsSource(meta: Meta, typeName: (id: number) => string, provi
   const subs = new Set<string>()
   for (const a of meta.agents) for (const t of a.tools) ('agent' in t ? subs.add(t.agent) : used.add(t.tool))
   // a robot's verbs, lent to an agent for one question (Robot.ask: A.with { lend: [...] }) though none lists them
-  const lendable = meta.tools.flatMap((t, i) => (/^robot_(observe|reach|hold|run|estop)$/.test(t.name) ? [i] : []))
+  const lendable = meta.tools.flatMap((t, i) => (robotTool(t.name) ? [i] : []))
   for (const i of lendable) used.add(i)
   for (const i of served) used.add(i)
   const catchers: string[] = []
@@ -1759,7 +1759,9 @@ fn __tin_blocks(m: Json): int {
 }
 
 /** The agent loop calls tool fns and sub-agents: their panics are caught (\`__catch\`), as tin run's are. */
-export const catchesPanics = (meta: Meta): boolean => meta.agents.some((a) => a.tools.length > 0)
+export const catchesPanics = (meta: Meta): boolean => meta.agents.some((a) => a.tools.length > 0) || meta.tools.some((t) => robotTool(t.name))
+// Robot.ask can lend a tool for one question even if no agent lists it.
+const robotTool = (name: string) => /^robot_(observe|reach|hold|run|estop)$/.test(name)
 
 /** What the last compileNoJs (or a native compileWasiServer: its router too) compiled in, for tests that hold tinc's text to
  *  it (TINC_DUMP_NOJS). */

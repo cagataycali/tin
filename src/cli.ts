@@ -909,6 +909,10 @@ async function main(argv: string[]): Promise<number> {
     // and agents: their loop and the mock model as Tin code (src/wasi-agents.ts). A program with a main is built as one
     // also when it declares a server (a build gives agents endpoints only through such a list: tin deploy reads it)
     const hasMain = () => WebAssembly.Module.exports(new WebAssembly.Module(compiled.wasm as BufferSource)).some((x) => x.name === 'main')
+    if (cmd === 'build' && target === 'wasi' && flags.has('--preview1') && (compiled.meta.server || implicit) && !hasMain()) {
+      console.error(`${file}: remove --preview1 to build the WASI 0.2 HTTP component this server needs`)
+      return 1
+    }
     if (wasi && !implicit && (!compiled.meta.server || hasMain())) {
       try {
         compiled = compileNoJs(joined.src, file, { tests: cmd === 'test' || undefined, testDispatch, deployed, segments: joined.segments, dataStart: shimDataEnd(flavor), backtrace: true, ...(native ? { sourceDir: dirname(resolvePath(file)) } : {}) })

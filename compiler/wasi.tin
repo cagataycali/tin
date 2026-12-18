@@ -534,6 +534,7 @@ fn answeredBy(flavor: string, h: string): bool {
 }
 
 fn notOnWasi(h: string): string {
+  if h == "json_decode" { return "fromJson (without its decoders: build with tin build)" }
   if h == "agent_ask" { return "agents (without the agent runtime: build with tin build)" }
   if h == "agent_try" { return "A.try (agents)" }
   if h == "agent_save" { return "A.save (without the agent runtime: build with tin build)" }
