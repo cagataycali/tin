@@ -258,3 +258,35 @@ test('consecutive integer keys avoid the hash table that sparse keys need', asyn
   const sparse = await bytes(3)
   assert.ok(dense < sparse, `dense ${dense}, sparse ${sparse}`)
 })
+
+test('sparse int keys keep their high bit and colliding i64 keys still compare in full', async () => {
+  // An i64 whose halves are equal hashes to zero. It needs a key comparison even
+  // when its entire stored hash matches. A 32-bit int cannot have this collision.
+  const src = `fn key(i: int): i64 => i64(i) * i64(4294967297)
+fn main() {
+  var wide: Map<i64, int> = newMap()
+  var narrow: Map<int, int> = newMap()
+  for i in 0..256 {
+    wide[key(i)] = i
+    narrow[i] = i
+    narrow[-2147483648 + i] = -i
+  }
+  for i in 0..256 {
+    if i % 3 == 0 {
+      wide.remove(key(i))
+      narrow.remove(-2147483648 + i)
+    } else {
+      wide[key(i)] = wide[key(i)] + 1
+      narrow[-2147483648 + i] = narrow[-2147483648 + i] - 1
+    }
+  }
+  var bad = 0
+  for i in 0..256 {
+    if narrow[i] != i { bad += 1 }
+    let v = if i % 3 == 0 { 0 } else { i + 1 }
+    if wide.get(key(i)).or(0) != v || narrow.get(-2147483648 + i).or(0) != -v { bad += 1 }
+  }
+  print("{bad} {wide.len} {narrow.len}")
+}`
+  assert.deepEqual(await lines(src), ['0 170 426'])
+})
