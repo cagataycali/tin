@@ -208,7 +208,7 @@ export const TARGETS: Record<Target, TargetInfo> = {
 }
 
 export interface TargetError {
-  code: 'target-http' | 'target-ws' | 'target-tcp' | 'target-voice' | 'target-codegen' | 'target-py' | 'target-node' | 'target-model' | 'target-agents'
+  code: 'target-http' | 'target-ws' | 'target-ws-handlers' | 'target-tcp' | 'target-voice' | 'target-codegen' | 'target-py' | 'target-node' | 'target-model' | 'target-agents'
   message: string
   /** What to do instead: a target that works, or a change to the program. */
   fix: string

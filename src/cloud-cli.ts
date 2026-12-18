@@ -67,7 +67,8 @@ function save(io: CloudIO, s: State) {
   writeFileSync(statePath(io), JSON.stringify(s, null, 2) + '\n', { mode: 0o600 })
   chmodSync(statePath(io), 0o600)
 }
-const api = (io: CloudIO) => (io.env('TIN_API') ?? DEFAULT_API).replace(/\/+$/, '')
+type SessionIO = Pick<CloudIO, 'home' | 'env'>
+const api = (io: SessionIO) => (io.env('TIN_API') ?? DEFAULT_API).replace(/\/+$/, '')
 
 /** Why a URL must not be used: plain http to anywhere but this machine ('' = fine). Session tokens, deploy keys and
  *  secret values go in these requests (compiler/cloud.tin refuses the same). */
@@ -80,9 +81,9 @@ export function insecureApi(url: string): string {
 }
 
 interface SavedSession { session: string; login: string; owner: string; api: string; expiresAt: string }
-const sessionPath = (io: CloudIO) => join(io.home, 'session.json')
+const sessionPath = (io: SessionIO) => join(io.home, 'session.json')
 /** The tin.ad session token, if signed in (for this API). */
-export function sessionToken(io: CloudIO): string | undefined {
+export function sessionToken(io: SessionIO): string | undefined {
   const env = io.env('TIN_SESSION')
   if (env) return env
   try {
@@ -419,7 +420,7 @@ function robotNote(a: Record<string, unknown>): string {
 }
 
 /** The OTEL_* variables that send a program's traces to the tin.ad console (tin run --console; `tin robots --env` prints them). */
-export function consoleTelemetryEnv(io: CloudIO): Record<string, string> | { error: string } {
+export function consoleTelemetryEnv(io: SessionIO): Record<string, string> | { error: string } {
   const t = sessionToken(io)
   if (!t) return { error: 'the console needs a tin.ad session: run `tin login` first' }
   return { OTEL_TRACES_EXPORTER: 'otlp', OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `${api(io)}/v1/traces`, OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'http/json', OTEL_EXPORTER_OTLP_TRACES_HEADERS: `authorization=Bearer%20${t}` }

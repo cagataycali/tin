@@ -1245,7 +1245,7 @@ async function main(argv: string[]): Promise<number> {
   const { telemetryFromEnv } = await import('./otel.ts')
   if (flags.has('--console')) {
     const { consoleTelemetryEnv } = await import('./cloud-cli.ts')
-    const e = consoleTelemetryEnv({ env: (n) => process.env[n], home: process.env.TIN_HOME ?? join(homedir(), '.tin') } as any)
+    const e = consoleTelemetryEnv({ env: (n) => process.env[n], home: process.env.TIN_HOME ?? join(homedir(), '.tin') })
     if ('error' in e) { console.error(`tin run --console: ${e.error}`); return 1 }
     Object.assign(process.env, e)
   }
