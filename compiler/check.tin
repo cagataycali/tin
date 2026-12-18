@@ -5615,7 +5615,7 @@ fn element(ck: inout Ck, obj: Expr, idx: Expr, span: Span, o: int): Result<Eleme
 
 /// The names TS `builtin()` handles in its first switch (a call by that name never reaches a function).
 fn isBuiltinName(name: string): bool => match name {
-  "__grant" | "__less" | "__elem_size" | "__copy_val" | "__eq_val" | "__drop_closure" | "__drop_val" | "__hash_val" | "str" | "int" | "char" | "float" | "i64" | "exit" => true
+  "__grant" | "__less" | "__int_keys" | "__elem_size" | "__copy_val" | "__eq_val" | "__drop_closure" | "__drop_val" | "__hash_val" | "str" | "int" | "char" | "float" | "i64" | "exit" => true
   _ => false
 }
 
@@ -11788,15 +11788,19 @@ fn builtin(ck: inout Ck, name: string, args: Expr[], span: Span, hint: int): Res
     let z = iInt(&ck.ir, 0)
     return Ok(iBin(&ck.ir, "i32.lt_s", c, z, tBool()))
   }
-  if name == "__elem_size" {
+  if name == "__int_keys" || name == "__elem_size" {
     // the bytes one item of this array takes (for moving items in place)
     wantArgs(ck, name, args, 1, span)?
     let xs = checkExpr(&ck, args[0], -1)?
     let elem = match ck.ir.types[irT(ck.ir, xs)] {
       TyArray(e) => e
-      _ => return Err(cerr(ck, "internal: __elem_size takes an array", span, [], noFix()))
+      _ => return Err(cerr(ck, "internal: {name} takes an array", span, [], noFix()))
     }
     let d = discard(&ck.ir, xs)
+    if name == "__int_keys" {
+      let yes = boolLit(&ck, elem == tInt())
+      return Ok(iSeq(&ck.ir, [d, yes], tBool()))
+    }
     let n = iInt(&ck.ir, elemSize(ck, elem))
     return Ok(iSeq(&ck.ir, [d, n], tInt()))
   }

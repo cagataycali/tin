@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { lines } from './helpers.ts'
+import { lines, onInstance } from './helpers.ts'
 
 const tin = join(import.meta.dirname, '..', 'bin', 'tin')
 
@@ -208,4 +208,53 @@ fn main() {
 `)
   const out = execFileSync(tin, ['run', join(dir, 'main.tin')], { encoding: 'utf8' })
   assert.deepEqual(out.trimEnd().split('\n'), ['17 false 40', '0 99 41 Some(0) false 39', 'v29 one false 31'])
+})
+
+test('consecutive integer keys survive copies, edits at both ends, gaps and signed wraparound', async () => {
+  const src = `fn main() {
+  var m: Map<int, string[]> = newMap()
+  for i in 0..13 { m[i - 6] = ["{i}"] }
+  var copy = m
+  copy[0] = ["new"]
+  print(copy.remove(-6))
+  print(copy.remove(6))
+  print("{copy[0]} {m[0]} {copy[-5]} {copy[5]} {copy.has(-6)} {copy.has(6)}")
+  print(copy.remove(1))
+  copy[1] = ["again"]
+  print("{copy.keys()} {copy[1]} {copy[2]}")
+  m[-8] = ["gap"]
+  print("{m[-8]} {m[-6]} {m[6]} {m.get(-7)}")
+  var edge: Map<int, int> = newMap()
+  let keys = [2147483644, 2147483645, 2147483646, 2147483647, -2147483648, -2147483647, -2147483646, -2147483645, -2147483644]
+  for i, k in keys { edge[k] = i }
+  print("{edge[2147483647]} {edge[-2147483648]} {edge.has(0)} {edge.has(-2147483643)}")
+  edge.remove(2147483644)
+  edge.remove(-2147483644)
+  edge[-2147483644] = 88
+  print("{edge[2147483645]} {edge[-2147483644]} {edge.len}")
+}`
+  assert.deepEqual(await lines(src), [
+    'Some(["0"])', 'Some(["12"])', '["new"] ["6"] ["1"] ["11"] false false', 'Some(["7"])',
+    '[-5, -4, -3, -2, -1, 0, 2, 3, 4, 5, 1] ["again"] ["8"]',
+    '["gap"] ["0"] ["12"] None', '3 4 false false', '1 88 8',
+  ])
+})
+
+test('consecutive integer keys avoid the hash table that sparse keys need', async () => {
+  const bytes = async (step: number) => {
+    let memory!: WebAssembly.Memory
+    const undo = onInstance((ex) => (memory = ex.memory))
+    try {
+      const out = await lines(`fn main() {
+  var m: Map<int, int> = newMap()
+  for i in 0..50000 { m[i * ${step} - 1000] = i }
+  print("{m.len} {m[49999 * ${step} - 1000]}")
+}`)
+      assert.deepEqual(out, ['50000 49999'])
+      return memory.buffer.byteLength
+    } finally { undo() }
+  }
+  const dense = await bytes(1)
+  const sparse = await bytes(3)
+  assert.ok(dense < sparse, `dense ${dense}, sparse ${sparse}`)
 })

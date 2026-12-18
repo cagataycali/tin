@@ -5595,11 +5595,14 @@ export class Checker {
         if (!cmp) return seq([discard(x), discard(y), this.panic('internal: no order for this type')], BOOL)
         return bin('i32.lt_s', call(cmp, [x, y]), int(0), BOOL)
       }
+      case '__int_keys':
       case '__elem_size': {
         // the bytes one item of this array takes (for moving items in place)
         want(1)
         const xs = this.checkExpr(args[0])
-        if (xs.t.k !== 'array') this.err('internal: __elem_size takes an array', e.span)
+        if (xs.t.k !== 'array') this.err(`internal: ${name} takes an array`, e.span)
+        // The prelude may index consecutive integer keys by subtraction only for Map<int, V>.
+        if (name === '__int_keys') return seq([discard(xs), { k: 'int', v: xs.t.elem.k === 'int' ? 1 : 0, t: BOOL }], BOOL)
         return seq([discard(xs), int(elemSize(xs.t.elem))], INT)
       }
       case '__copy_val':

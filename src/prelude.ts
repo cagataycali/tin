@@ -1895,7 +1895,9 @@ fn Result.unwrap<T, E>(r: Result<T, E>): T => match r {
 // power of two of them, at most half full, two ints each: the key's hash (__key_hash, which agrees with ==), then the
 // entry's position + 1 (0 = a free slot). A lookup compares the stored hash before it compares keys, and growing or
 // removing moves slots by their stored hashes without hashing a key again. An empty __index (a small map, or one that
-// came from JSON) means: scan keys. Programs can't see or touch __index.
+// came from JSON) means: scan keys. One word means consecutive integer keys in insertion order:
+// the word is the first key, so subtraction gives the position without a hash table. A gap turns it
+// into an ordinary index. Programs can't see or touch __index.
 
 type Map<K, V> = { __keys: K[], __vals: V[], __index: int[] }
 
@@ -1956,6 +1958,11 @@ fn __key_hash<K>(key: K): int => __mix(__hash_val(key))
 /// The entry position of key, or -1. A key found becomes the index's hint.
 fn __map_find<K, V>(m: Map<K, V>, key: K): int {
   let n = m.__index.len
+  if __int_keys(m.__keys) && n == 1 {
+    // Unsigned distance modulo 2^32 also handles a range crossing the signed boundary.
+    let at = __sub_wrap(__hash_val(key), m.__index[0])
+    return if at >= 0 && at < m.__keys.len { at } else { -1 }
+  }
   if n == 0 {
     for i in 0..m.__keys.len {
       if m.__keys[i] == key { return i }
@@ -1982,7 +1989,7 @@ fn __map_find<K, V>(m: Map<K, V>, key: K): int {
 /// The index's hint, when it is key's entry: its position + 1, else 0. m[k] checks it (if m.has(k) { m[k] }), and so
 /// does set, which uses it up (m.set(k, m.get(k).or(0) + 1)).
 fn __map_hint<K, V>(m: Map<K, V>, key: K): int {
-  if m.__index.len == 0 { return 0 }
+  if m.__index.len <= 1 { return 0 }
   let last = __load32(__load32(__ptr(m.__index) + 8))
   if last > 0 && last <= m.__keys.len && m.__keys[last - 1] == key { last } else { 0 }
 }
@@ -2013,13 +2020,22 @@ fn __index_put(d: int, mask: int, h: int, e: int) {
 /// index's stored hashes when there is one (the newest entry, not in it yet, has hash h), else by hashing every key.
 fn __map_reindex<K, V>(m: inout Map<K, V>, h: int) {
   let n = m.__keys.len
+  let old = m.__index.len
+  if __int_keys(m.__keys) && old == 0 && n == 8 {
+    let first = __hash_val(m.__keys[0])
+    var i = 1
+    while i < n && __sub_wrap(__hash_val(m.__keys[i]), first) == i { i += 1 }
+    if i == n {
+      m.__index = [first]
+      return
+    }
+  }
   var slots = 16
   while slots < n * 4 { slots = slots * 2 }
   let idx: int[] = filled(slots * 2 + 2, 0)
   let d = __load32(__ptr(idx) + 8)
   let mask = slots - 1
-  let old = m.__index.len
-  if old == 0 {
+  if old <= 1 {
     for i in 0..n { __index_put(d, mask, __key_hash(m.__keys[i]), i + 1) }
   } else {
     let od = __load32(__ptr(m.__index) + 8)
@@ -2036,6 +2052,18 @@ fn __map_reindex<K, V>(m: inout Map<K, V>, h: int) {
 
 fn Map.set<K, V>(m: inout Map<K, V>, key: K, value: V) {
   let size = m.__index.len
+  if __int_keys(m.__keys) && size == 1 {
+    let at = __sub_wrap(__hash_val(key), m.__index[0])
+    let n = m.__keys.len
+    if at >= 0 && at < n {
+      m.__vals[at] = value
+      return
+    }
+    m.__keys.push(key)
+    m.__vals.push(value)
+    if at != n { __map_reindex(&m, 0) }
+    return
+  }
   if size == 0 {
     // a small map without an index is scanned; from 8 entries on it gets one
     let at = __map_find(m, key)
@@ -2120,7 +2148,7 @@ fn Map.getOr<K, V>(m: Map<K, V>, key: K, fallback: V): V {
 fn Map.remove<K, V>(m: inout Map<K, V>, key: K): Option<V> {
   var j = -1
   var at = -1
-  if m.__index.len == 0 {
+  if m.__index.len <= 1 {
     at = __map_find(m, key)
   } else {
     j = __map_slot(m, key, __key_hash(key))
@@ -2135,7 +2163,14 @@ fn Map.remove<K, V>(m: inout Map<K, V>, key: K): Option<V> {
   __drop_val(m.__vals[at])
   __slot_remove(__ptr(m.__keys), at, __elem_size(m.__keys))
   __slot_remove(__ptr(m.__vals), at, __elem_size(m.__vals))
-  if j >= 0 { __index_remove(&m, j, at) }
+  if j >= 0 {
+    __index_remove(&m, j, at)
+  } else if __int_keys(m.__keys) && m.__index.len == 1 {
+    // Removing either end keeps the range intact. Only a hole needs a new index.
+    if m.__keys.len < 8 { m.__index = [] }
+    else if at == 0 { m.__index[0] = __hash_val(m.__keys[0]) }
+    else if at < m.__keys.len { __map_reindex(&m, 0) }
+  }
   out
 }
 
