@@ -234,6 +234,9 @@ export function tokenize(src: string, from = 0, to = src.length): Token[] {
                 const hash = src[k + 1] === '#'
                 const close = src.indexOf(hash ? '"#' : '"', k + (hash ? 3 : 2))
                 k = close < 0 ? to : close + (hash ? 1 : 0)
+              } else if (b === '\\' && src[k + 1] === '"') {
+                // Escaped JSON quotes cannot start a string in code. Let tokenize offer the literal-brace fix.
+                k++
               } else if (b === '"') {
                 quoted = true
               } else if (b === "'") {
