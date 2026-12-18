@@ -8,23 +8,31 @@
 //   node scripts/selfhost-collect.mjs     (several minutes: it runs the suite; rerun after adding tests)
 
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { collectTest } from './selfhost/collect-hook.mjs'
 
 const root = join(import.meta.dirname, '..')
-const raw = join(tmpdir(), `tin-collect-${process.pid}.jsonl`)
-const tests = readdirSync(join(root, 'tests')).filter((f) => f.endsWith('.test.ts') && !f.startsWith('selfhost-') && f !== 'fuzz.test.ts' && f !== 'certify.test.ts').map((f) => join('tests', f))
+const dir = mkdtempSync(join(tmpdir(), 'tin-collect-'))
+const raw = join(dir, 'programs.jsonl')
+const tests = readdirSync(join(root, 'tests')).filter(collectTest)
 try {
-  execFileSync(process.execPath, ['--import', './scripts/selfhost/collect-hook.mjs', '--test', ...tests], { cwd: root, env: { ...process.env, TIN_COLLECT: raw }, stdio: 'ignore' })
+  // Run the full suite once, with the same native compiler and offline setup as npm test.
+  // The hook only collects the requested files, so checking the old corpus never feeds it back in.
+  execFileSync('npm', ['test', '--', '--import=./scripts/selfhost/collect-hook.mjs'], {
+    cwd: root, env: { ...process.env, TIN_COLLECT: raw }, stdio: 'inherit',
+  })
 } catch {
-  console.error('selfhost-collect: some tests failed; collecting what ran')
+  console.error('selfhost-collect: tests failed, leaving the committed corpus alone')
+  rmSync(dir, { recursive: true, force: true })
+  process.exit(1)
 }
 const { namedCorpus } = await import('../tests/selfhost-helpers.ts')
 const have = new Set(namedCorpus({ embedded: false }).map(([, s]) => s))
 const seen = new Set()
 const out = []
-for (const line of existsSync(raw) ? readFileSync(raw, 'utf8').split('\n') : []) {
+for (const line of readFileSync(raw, 'utf8').split('\n')) {
   if (!line) continue
   // the corpus is committed: no path of the machine that collected it
   const s = JSON.parse(line).replaceAll(root + '/', '').replaceAll(realpathSync(tmpdir()) + '/', '/tmp/').replaceAll(tmpdir() + '/', '/tmp/')
@@ -32,7 +40,8 @@ for (const line of existsSync(raw) ? readFileSync(raw, 'utf8').split('\n') : [])
   seen.add(s)
   out.push(s)
 }
-rmSync(raw, { force: true })
+rmSync(dir, { recursive: true, force: true })
+if (!out.length) throw new Error('selfhost-collect: no programs collected')
 out.sort()
 writeFileSync(join(root, 'tests/fixtures/selfhost-embedded.jsonl'), out.map((s) => JSON.stringify(s)).join('\n') + '\n')
 console.log(`selfhost-collect: ${out.length} embedded programs from ${tests.length} test files`)

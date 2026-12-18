@@ -1,4 +1,4 @@
-// The native tinc for tests: built once per test process from compiler/tinc.tin, then run with a PATH that has no
+// The native tinc for tests: built once per suite (or standalone test process) from compiler/tinc.tin, then run with a PATH that has no
 // node (the system's own directories, for cc and uname) and an empty HOME, so nothing of this machine's ~/.tin is read.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -27,10 +27,13 @@ export function mbedtlsDir(): string {
 
 export function nativeTinc(): { exe: string; env: Record<string, string> } {
   if (built) return built
-  const dir = mkdtempSync(join(tmpdir(), 'tinc-bin-'))
-  const exe = join(dir, 'tinc')
-  const r = spawnSync(join(root, 'bin/tin'), ['build', 'compiler/tinc.tin', '--native', '-o', exe], { cwd: root, encoding: 'utf8' })
-  assert.equal(r.status, 0, r.stderr)
+  let exe = process.env.TIN_SUITE_COMPILER
+  if (!exe) {
+    const dir = mkdtempSync(join(tmpdir(), 'tinc-bin-'))
+    exe = join(dir, 'tinc')
+    const r = spawnSync(join(root, 'bin/tin'), ['build', 'compiler/tinc.tin', '--native', '-o', exe], { cwd: root, encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+  }
   const env: Record<string, string> = { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', HOME: mkdtempSync(join(tmpdir(), 'tinc-home-')), TMPDIR: tmpdir(), TIN_WASM2C: findWasm2c()! }
   const tls = mbedtlsDir()
   if (tls) env.TIN_MBEDTLS = tls
