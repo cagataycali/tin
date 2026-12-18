@@ -36,6 +36,7 @@ Every field is optional. Leaving one out gives the safe default.
 | `env` | `(name) => string \| undefined` | nothing set | `env("…")` in Tin, and `TIN_MODEL`. |
 | `approve` | `(tool, input, { signal, via }) => Promise<boolean \| { ok, why?, via? }>` | **deny** | Asked before every `guarded tool fn` runs, and for `approve tool(args)`. For a guarded tool an agent calls, `input` is the decoded arguments the tool will run with, one key per parameter (an absent `Option` is `null`; fields the model added are not there); for `approve tool(args)` it is `{ call: "tool(args)" }`, the exact call as text. Only `true` (or `{ ok: true }`) allows; `{ ok: false, why }` denies and puts `why` in the tool result the model sees (`via` names who decided, on the `tin.approve` span event). One question is open at a time: parallel calls, tasks and instances that share the function wait until the promise before settles. A question whose task is stopped (`within`, `stop()`, a request given up) is never asked if it was still waiting; if it was open, `signal` is aborted, so close the dialog: the answer is not looked at and the next question may come. A server (`createHandler`) queues per request; without an `approve` of the host's it takes `TIN_APPROVE` from its environment, asks the client of an agent's WebSocket, and denies the rest with the reason (`src/serve-approve.ts`, /ref/server#approve). A page renders this as a dialog. The context's `via` is set when the call came from outside through `instance.callTool(name, input, { signal, via, progress })` or `askAgent(name, prompt, { … })`: under `tin mcp` and on `POST /mcp` it is the MCP call (`McpCall`, `src/mcp-server.ts`), and `askByElicitation(via, tool, input)` asks the person behind that client. |
 | `models` | `ModelResolver` | only `"mock"` | Maps an agent's `model:` name to a provider. See below. |
+| `mesh` | `MeshHost` | no mesh | Provides `std/mesh`. The optional `mesh.bluetooth` implements Bluetooth Messaging in an embedding. |
 | `modelTimeoutMs` | `number` | `TIN_MODEL_TIMEOUT` seconds, else 10 minutes | How long one model request may take before it is aborted and the question fails. `0`: no limit. |
 | `record` | `Tape` | off | Write every model response, `fetch`, `input` and `random` to this tape (`emptyTape()` from `src/tape.ts`). |
 | `replay` | `Tape` | off | Take those from the tape instead. No model and no network are needed. |
@@ -44,6 +45,16 @@ Every field is optional. Leaving one out gives the safe default.
 | `fuel`, `externs` | | | Used by the runtime itself for agent-written code. Hosts leave them out. |
 
 `model: "mock"` always works and never touches the network, whatever `models` is.
+
+## Mesh transports
+
+See [MeshHost and BluetoothHost](../src/mesh-host.ts) for the contracts. A host with Bluetooth
+adds the radio's peers to `peers()` after joining, with `fabric: "bluetooth"` and the full `btm:`
+address. The runtime directs those addresses and `btm://` topics only to `mesh.bluetooth`.
+The adapter receives the bare topic and gives out handles in the host's shared space for
+`next`, `take` and `answer`. It must check the allow list before serving an agent request.
+The Node CLI has no radio driver. For the [native macOS transport](design/mesh-bluetooth.md),
+build with `TIN_MESH_BLUETOOTH=1`. Recorded mesh results can include private messages.
 
 ## Models
 

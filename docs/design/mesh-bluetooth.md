@@ -1,0 +1,87 @@
+# Bluetooth Messaging in std/mesh
+
+## Design
+
+A native program can join Bluetooth Messaging and Zenoh at the same time. Calling
+`mesh.bluetooth(name)` starts one Bluetooth node. Its handle exposes its own address, nearby
+and relayed peers, private text, JSON topics and an agent inbox. It can be used without
+opening a LAN session. After joining, `mesh.peers()` lists both fabrics and
+`mesh.askWithin("btm:…", text, limit)` goes only to that Bluetooth ID.
+The prefix is the one on a Bluetooth Messaging QR code. Display names never select a recipient.
+
+Zenoh stays the default for existing programs, including strands device operations and e-stop.
+A Bluetooth publication uses `btm://topic` in Tin and just `topic` on the wire. The two transports
+never forward into each other. A missing radio, invalid address or failed delivery is an error.
+There is no retry on the LAN. A device receipt confirms a private text. Only an agent answer
+from the requested ID with the active turn ID completes an ask.
+
+Use [Bluetooth Messaging 0.2.0](https://github.com/cagataycali/bluetooth-messaging/tree/ada650054fe304f6c38c41190cc441c518764b25)
+for the C99 wire protocol, discovery, routing, signing, encrypted sessions and retransmission.
+The first radio driver uses its Swift CoreBluetooth transport on macOS. Keep the core and radio
+separate so offline tests can exchange actual frames without scanning or advertising.
+
+## Integration plan
+
+1. Add the typed API to std/mesh. Keep `mesh` and `mesh.serve` grants, the existing mesh taint
+   sources and publish-key rules, the task scheduler, and the server's single mesh process.
+   Update both compilers, the host signatures, the ABI shim and generated copies together.
+2. Add an optional, pinned static library to the native installer and both native build drivers.
+   A program needs an explicit call to start the radio. Scouting off must prevent hardware access.
+3. Adapt the protocol core to the native host's lock, wake pipe, deadlines and bounded queues.
+   Keep private text separate from agent requests. Accept only the agent protocol's ask, answer
+   and error envelopes. Require an operator allow list of device IDs for incoming asks.
+   A Bluetooth identity grants no Zenoh certificate rights. Keep signed serving and the
+   serveOpen restriction on outgoing traffic intact.
+4. Verify discovery, addressing, topic boundaries, private delivery and agent requests with
+   simulated links and loopback-only Zenoh. Check refusal paths, both compilers and the docs.
+   Report hardware results separately.
+
+## Using the transport
+
+On macOS 13 or newer with Xcode and Git, run these commands from the Tin checkout on each Mac.
+The first two install the native toolchain, Mbed TLS and Zenoh. The third builds Bluetooth Messaging.
+
+```sh
+sh scripts/install-native.sh
+sh scripts/install-native.sh zenoh
+sh scripts/install-native.sh bluetooth
+sh bootstrap.sh
+TIN_MESH_BLUETOOTH=1 ./build/tin build examples/mesh/bluetooth.tin --native -o nearby
+```
+
+The last installer fetches the pinned revision. To use an existing clone, set
+`TIN_BTM_SOURCE` to its directory for that step. The compiler looks for the resulting
+libraries in `~/.tin/btm-0.2.0/macos-<arch>`. Set `TIN_BTM` to an installed library
+directory to select it explicitly. Ordinary Zenoh builds omit CoreBluetooth and its usage
+description. With Node 24 or later and the project's dependencies installed, you can skip
+`sh bootstrap.sh` and use `./bin/tin build` with the same settings.
+For `build/tin serve` and native server builds, also set
+`TIN_WASM2C="$HOME/.tin/wabt-1.0.42/bin/wasm2c"`. The bundled bootstrap converter
+omits the `tin_heap` global that server workers need.
+
+Run `./nearby` on one Mac. Copy its full address, including `btm:`. While it waits,
+run the following command on a second Mac in range, replacing the example address.
+
+```sh
+./nearby btm:0123456789abcdef0123456789abcdef "hello"
+```
+
+Allow Bluetooth access when prompted. The first Mac prints the sender and text, and
+the second reports the receipt. Use `radio.peers()` for a Bluetooth snapshot without
+starting Zenoh. A direct neighbour has zero relay hops. A new peer's `agent` flag may
+take a few seconds to appear.
+
+* Each process starts with a fresh identity. Set `TIN_MESH_BLUETOOTH_KEYCHAIN` to a
+  stable, program-specific name to reuse an identity on this Mac.
+* `TIN_MESH_BLUETOOTH_RELAY=1` lets the core forward Bluetooth packets for other
+  devices. Public topics carry up to 320 bytes of JSON. Private text and agent
+  messages take up to 16 KiB each, including any agent envelope.
+* To accept agent requests, verify each caller's full ID first, then set
+  `TIN_MESH_BLUETOOTH_ALLOW` to those IDs separated by commas. Call `radio.serve()`
+  and use the resulting `Served` handle as usual. An ask has the Bluetooth ID in
+  `from` and an empty certificate name in `by`. One request runs at a time, with
+  at most ten accepted per sender per minute. Tin's mesh limits also apply.
+  `refuse` sends the protocol error `failed` and keeps the local reason private.
+* `TIN_MESH_SCOUTING=off` disables the real radio, including Keychain access.
+  `tests/mesh-bluetooth.test.ts` replaces only the radio with a private stream
+  for tests of the real protocol. The production driver has no simulated mode.

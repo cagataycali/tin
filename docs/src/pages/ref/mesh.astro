@@ -32,16 +32,16 @@ const first = (d: string) => {
   return d.replace(/`/g, '')
 }
 const sections: [string, string][] = [
-  ['install', 'Install'], ['example', 'Serve and ask'], ['server', 'In a server'], ['api', 'All calls'], ['refused', 'Refused'], ['trust', 'Who is asking'],
+  ['install', 'Install'], ['example', 'Serve and ask'], ['bluetooth', 'Bluetooth'], ['server', 'In a server'], ['api', 'All calls'], ['refused', 'Refused'], ['trust', 'Who is asking'],
 ]
 const read = (f: string) => readFileSync(resolve(process.cwd(), '..', 'examples/learn', f + '.tin'), 'utf8')
 ---
 <Ref slug="mesh" sections={sections}>
 
 <h2 id="install">Install</h2>
-<p>For <code>tin run</code> on macOS, Linux x64 or Windows:</p>
+<p>Zenoh is the default transport. For the Node CLI on macOS, Linux x64 or Windows, install the Zenoh binding.</p>
 <pre tabindex="0"><code>npm i --prefix ~/.tin/mesh @diskette/dialtone@0.9.0</code></pre>
-<p>For <code>--native</code>, a program or a <code>server</code> (tested on macOS arm64), with a C compiler:</p>
+<p>For the native CLI or a <code>--native</code> build, install the native libraries with a C compiler.</p>
 <pre tabindex="0"><code>{`curl -fsSL https://tin.ad/cli/install-native.sh | sh
 curl -fsSL https://tin.ad/cli/install-native.sh | sh -s zenoh`}</code></pre>
 
@@ -50,6 +50,68 @@ curl -fsSL https://tin.ad/cli/install-native.sh | sh -s zenoh`}</code></pre>
 <LearnMesh part="helper" />
 <p>Run this in a second terminal.</p>
 <LearnMesh part="asker" />
+
+<h2 id="bluetooth">Bluetooth</h2>
+<p>A native program can use Bluetooth Messaging and Zenoh together. To try it on two Macs,
+use macOS 13 or later with Xcode and Git. Run these commands in a Tin checkout on each Mac.
+Skip the first two installs if you already installed the native libraries above.</p>
+<pre tabindex="0"><code>{`sh scripts/install-native.sh
+sh scripts/install-native.sh zenoh
+sh scripts/install-native.sh bluetooth
+sh bootstrap.sh
+TIN_MESH_BLUETOOTH=1 ./build/tin build examples/mesh/bluetooth.tin --native -o nearby`}</code></pre>
+<p>Run <code>./nearby</code> on the first Mac and allow Bluetooth access when prompted.
+Copy the full address it prints. On the second Mac, replace the example address with that
+address and send a message while the first Mac is listening.</p>
+<pre tabindex="0"><code>./nearby btm:0123456789abcdef0123456789abcdef "hello"</code></pre>
+<p>The receiver prints the sender and message. The sender waits up to 30 seconds for
+the device to confirm delivery. If it times out, the message may still have arrived.</p>
+
+<h3>Choose a transport</h3>
+<p>The build setting links the driver. Calling <code>mesh.bluetooth</code> starts scanning
+and advertising. Use <code>radio.peers()</code> for Bluetooth alone. After joining,
+<code>mesh.peers()</code> lists both transports. A Bluetooth peer has
+<code>fabric == "bluetooth"</code> and a <code>btm:</code> address.</p>
+<Tin program check code={`
+import "std/mesh"
+
+fn main() {
+  let radio = mesh.bluetooth("Workshop").unwrap()
+  print(radio.id)
+  for p in mesh.peers().unwrap() { print("{p.fabric}  {p.id}") }
+  let readings = radio.subscribe("lab/*/temp")
+  print(readings.next(30s))
+}
+`} />
+<p>On another device, <code>radio.publish("lab/a/temp", Num(21.5))</code> sends a public
+reading to that subscription. The equivalent call is <code>mesh.publish("btm://lab/a/temp", Num(21.5))</code>.
+Publications take up to 320 bytes of JSON. Private messages take up to 16 KiB, including any agent
+envelope. Bluetooth addresses and topics never fall back to Zenoh. Robot commands stay on Zenoh.</p>
+
+<h3>Answer an agent request</h3>
+<p>Use <code>radio.send</code> and <code>radio.receive</code> for private text.
+To wait for an agent reply, use <code>mesh.askWithin</code> with the recipient's full Bluetooth ID.
+Only agent requests reach the inbox returned by <code>radio.serve()</code>.</p>
+<Tin program check code={`
+import "std/mesh"
+
+fn main() {
+  let radio = mesh.bluetooth("Workshop").unwrap()
+  print(radio.id)
+  let inbox = radio.serve().unwrap()
+  match inbox.next(60s) {
+    Ok(Some(q)) => print(inbox.reply(q, "Workshop is online"))
+    Ok(None) => print("No request in 60 seconds")
+    Err(e) => print(e)
+  }
+}
+`} />
+<p>Before starting the receiver, set <code>TIN_MESH_BLUETOOTH_ALLOW</code> to a comma-separated
+list of verified caller IDs. Each run gets a fresh ID unless you set
+<code>TIN_MESH_BLUETOOTH_KEYCHAIN</code> to a stable name for that program.
+The caller's Bluetooth ID is in <code>q.from</code>. The Zenoh certificate field <code>q.by</code> is empty.</p>
+<p>Set <code>TIN_MESH_BLUETOOTH_RELAY=1</code> to forward Bluetooth packets for other devices.
+Set <code>TIN_MESH_SCOUTING=off</code> to disable the radio. The Node CLI and playground have no radio driver.</p>
 
 <h2 id="server">In a server</h2>
 <p>A server is one peer: every request shares its session, its id and the name it serves, under <code>tin serve</code> and natively. A request that serves holds that name until the server stops.</p>

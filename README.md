@@ -106,6 +106,16 @@ It runs by name: wave
 The same robot runs in a physics world, on a real SO-101, or on another machine over the mesh (strands-robots'
 device protocol, both ways: `world: mesh` drives a device there, `mesh: "lab/arm1"` serves this one).
 
+## Bluetooth and Zenoh
+
+On macOS, a native Tin program can use [Bluetooth Messaging](docs/design/mesh-bluetooth.md)
+alongside Zenoh. After `mesh.bluetooth("Workshop")`, `mesh.peers()` lists peers on both
+transports. Send a private message to a `btm:` address, ask an agent, or publish JSON to a
+Bluetooth topic. Robot commands stay on Zenoh.
+
+Try the [two-device example](examples/mesh/bluetooth.tin) with the
+[setup instructions](docs/design/mesh-bluetooth.md#using-the-transport).
+
 ## Risky things need a yes
 
 Code that skips the person does not compile:

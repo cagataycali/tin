@@ -11,7 +11,7 @@ const identity = readFileSync(resolve(REPO, 'examples/learn/36-mesh/identity.out
 ---
 <LearnPage slug="talks">
 
-<p>Programs find each other on your network.</p>
+<p>In this chapter, programs find each other on your network over Zenoh.</p>
 <Mesh />
 
 <h2 id="certificate">A certificate</h2>
@@ -50,6 +50,8 @@ const identity = readFileSync(resolve(REPO, 'examples/learn/36-mesh/identity.out
 <p>The native <code>tin</code> runs it after these two, with a C compiler.</p>
 <pre tabindex="0"><code>{`curl -fsSL https://tin.ad/cli/install-native.sh | sh
 curl -fsSL https://tin.ad/cli/install-native.sh | sh -s zenoh`}</code></pre>
-<p>More: <a href="../../ref/mesh/">mesh</a>.</p>
+<p>On macOS, the same program can also reach nearby devices over Bluetooth.
+Follow the <a href="../../ref/mesh/#bluetooth">two-device example</a> to send a private message
+and wait for a receipt. The <a href="../../ref/mesh/#api">mesh reference</a> lists all the calls.</p>
 
 </LearnPage>

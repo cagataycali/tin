@@ -10,6 +10,6 @@ export const refPages = [
   { slug: 'payments', title: 'Payments', lead: 'Use x402 to request and make payments in USDC.' },
   { slug: 'cloud', title: 'tin.ad', lead: 'Deploy a server, manage secrets and inspect logs.' },
   { slug: 'robot', title: 'Robots', lead: 'Declare a robot, run a control loop and limit movement.' },
-  { slug: 'mesh', title: 'Mesh', lead: 'Discover peers and exchange messages between machines.' },
+  { slug: 'mesh', title: 'Mesh', lead: 'Discover peers and exchange messages over Zenoh or Bluetooth.' },
   { slug: 'glossary', title: 'Words', lead: 'A short glossary of the terms used in Tin.' },
 ] as const

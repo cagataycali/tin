@@ -87,12 +87,15 @@ real-time priority, unbatched, and blocks rather than drops under congestion.
 
 ## 7. Hosts
 
+[Bluetooth Messaging](mesh-bluetooth.md) can run alongside Zenoh in a native macOS program.
+A Bluetooth address and a Bluetooth topic select only that transport. Robot operations stay on Zenoh.
+
 | host | transport |
 |---|---|
-| `tin run`, `tin test`, repl | `@diskette/dialtone` 0.9.0 (Zenoh 1.10.1) |
-| `tin serve` | the same, one host for every request of the server (`src/serve.ts`) |
-| tests, tapes, embedding | `memMesh`, in process |
-| `--native` | zenoh-c 1.10.1 and Mbed TLS (`src/native/mesh.c`): all of std/mesh |
+| Node CLI, including `tin run`, `tin test` and the REPL | `@diskette/dialtone` 0.9.0 (Zenoh 1.10.1) |
+| Node CLI, `tin serve` | the same, one host for every request of the server (`src/serve.ts`) |
+| tests, tapes, embedding | `memMesh` in process, replay or a [custom host](../HOST-API.md#mesh-transports) |
+| `--native` and the native CLI | zenoh-c 1.10.1 and Mbed TLS, plus Bluetooth Messaging on macOS when built with `TIN_MESH_BLUETOOTH=1` |
 | `--native`, a `server`; `tinc serve` | the same, in one mesh process per server (§8) |
 | `--target wasi` | not built; a build error says why |
 | browser | not built |
