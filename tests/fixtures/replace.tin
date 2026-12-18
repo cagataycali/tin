@@ -1,0 +1,14 @@
+// Three UTF-8 strings in hex per case, one per line so the text can include line breaks.
+fn main() {
+  while true {
+    match readLine() {
+      Some(line) => {
+        let text = hexBytes(line).unwrap().text().unwrap()
+        let from = hexBytes(readLine().unwrap()).unwrap().text().unwrap()
+        let to = hexBytes(readLine().unwrap()).unwrap().text().unwrap()
+        print(text.replace(from, to).bytes().hex())
+      }
+      None => break
+    }
+  }
+}

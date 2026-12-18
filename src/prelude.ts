@@ -1371,36 +1371,99 @@ fn string.repeat(s: string, times: int): string {
   __str(p)
 }
 
+// Count non-overlapping matches, including the one already found at first. Only
+// replacements that change the byte length need this pass before allocating.
+fn __replace_count(s: string, from: string, first: int): int {
+  let m = from.len
+  var count = 1
+  var j = first + m
+  let needle = __ptr(from) + 4
+  let lead = __load8(needle)
+  // Count eight possible starts together only when matches cannot overlap.
+  // For up to four bytes, an overlap requires equal ends (one shared byte, or
+  // a run of the same byte) or two repeated pairs, as in abab. For that last
+  // case, checking the first and third bytes is enough to rule out overlap.
+  let overlap = (m > 1 && lead == __load8(needle + m - 1)) || (m == 4 && lead == __load8(needle + 2))
+  let limit = s.len - m - 7
+  if m <= 4 && !overlap && j <= limit {
+    let src = __ptr(s) + 4
+    let ones: i64 = 72340172838076673 // 0x0101010101010101
+    let low: i64 = 9187201950435737471 // 0x7f7f7f7f7f7f7f7f
+    let a = __mul_wrap64(i64(lead), ones)
+    let b = if m >= 2 { __mul_wrap64(i64(__load8(needle + 1)), ones) } else { i64(0) }
+    let c = if m >= 3 { __mul_wrap64(i64(__load8(needle + 2)), ones) } else { i64(0) }
+    let d = if m == 4 { __mul_wrap64(i64(__load8(needle + 3)), ones) } else { i64(0) }
+    var recent = j
+    while j <= limit {
+      let q = src + j
+      var x = __load64(q) ^ a
+      // No leading byte here. On a long run without one, __find skips 32 bytes at a time.
+      if __add_wrap64(x, -ones) & (x ^ -1) & (low ^ -1) == 0 {
+        j += 8
+        if j - recent > 32 { break }
+        continue
+      }
+      recent = j
+      // A byte of x is zero exactly where all m bytes match. The last load ends
+      // no later than j + 7 + m, within the string even on the last word.
+      if m >= 2 { x = x | (__load64(q + 1) ^ b) }
+      if m >= 3 { x = x | (__load64(q + 2) ^ c) }
+      if m == 4 { x = x | (__load64(q + 3) ^ d) }
+      // Set each zero byte's high bit independently. Adding 127 to the low seven
+      // bits cannot carry into a neighbour. Multiplying the flags sums them in byte 7.
+      let hits = (__add_wrap64(x & low, low) | x | low) ^ -1
+      count += __lo32(__mul_wrap64(hits.ushr(7), ones).ushr(56))
+      j += 8
+    }
+  }
+  var next = __find(s, from, j)
+  while next >= 0 {
+    count += 1
+    next = __find(s, from, next + m)
+  }
+  count
+}
+
 fn string.replace(s: string, from: string, to: string): string {
   let m = from.len
   if m == 0 { return join(s.split(from), to) }
-  // Reuse the first match. Only a change in byte length needs a counting pass.
   let first = __find(s, from, 0)
   if first < 0 { return s }
-  var n = s.len
-  if to.len != m {
-    var count = 1
-    var next = __find(s, from, first + m)
-    while next >= 0 {
-      count += 1
-      next = __find(s, from, next + m)
-    }
-    n += count * (to.len - m)
-  }
+  let w = to.len
+  // Zero means counting was unnecessary. A real count includes the first match.
+  let count = if w == m { 0 } else { __replace_count(s, from, first) }
+  let n = s.len + count * (w - m)
   let p = __alloc(4 + n)
   __store32(p, n)
+  let src = __ptr(s) + 4
+  let value = __ptr(to) + 4
+  var i = first
+  if w == m && m <= 16 {
+    // The offsets stay the same. Copy once, then patch matches with the small
+    // stores in __copy_bytes. For larger matches avoid copying those bytes twice.
+    __copy(p + 4, src, n)
+    while i >= 0 {
+      __copy_bytes(p + 4 + i, value, w)
+      i = __find(s, from, i + m)
+    }
+    return __str(p)
+  }
   var at = p + 4
   var start = 0
-  var i = first
   while i >= 0 {
-    __copy(at, __ptr(s) + 4 + start, i - start)
-    at += i - start
-    __copy(at, __ptr(to) + 4, to.len)
-    at += to.len
+    if i > start {
+      __copy_bytes(at, src + start, i - start)
+      at += i - start
+    }
+    if w > 0 {
+      __copy_bytes(at, value, w)
+      at += w
+    }
     start = i + m
+    if count == 1 { break } // the counting pass already searched the rest
     i = __find(s, from, start)
   }
-  __copy(at, __ptr(s) + 4 + start, s.len - start)
+  __copy_bytes(at, src + start, s.len - start)
   __str(p)
 }
 
