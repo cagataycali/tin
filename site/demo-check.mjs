@@ -39,6 +39,7 @@ async function open(browser, { width = 1280, scheme = 'light', context } = {}) {
   page.on('pageerror', (e) => problems.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()) })
   await page.goto(base + '/')
+  await page.locator('iframe.live').scrollIntoViewIfNeeded() // the browser waits to load this frame until it is near the viewport
   const frame = await (await page.$('iframe.live')).contentFrame()
   await frame.waitForFunction(() => !document.querySelector('#run').disabled)
   return { ctx, page, frame, requests, problems }
@@ -128,6 +129,7 @@ for (const [pick, says] of [['Yes', /result\s+pay: paid 4 euros to bakery/], ['N
   const page = await ctx.newPage(), requests = []
   ctx.on('request', (r) => requests.push(r.url()))
   await page.goto(base + '/')
+  await page.locator('iframe.live').scrollIntoViewIfNeeded() // the browser waits to load this frame until it is near the viewport
   const f = await (await page.$('iframe.live')).contentFrame()
   await f.waitForSelector('.ask', { timeout: 30000 })
   assert.match(await text(f), /recording\s+tin:0\.8b on \d{4}-\d\d-\d\d, on another machine\. Nothing is running here\./)

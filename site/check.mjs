@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { build, pages, CSP, MOVED } from './build.mjs'
 import { themed } from './theme.mjs'
+import { header } from './chrome.mjs'
 
 const DEPS = process.env.DEPS
 if (!DEPS) { console.error('set DEPS to a node_modules with playwright, axe-core, lighthouse, chrome-launcher'); process.exit(2) }
@@ -80,7 +81,7 @@ for (const w of WIDTHS) for (const scheme of ['light', 'dark']) {
         for (const x of wide) fails.push(`${p} ${w} ${scheme}: a code block is wider than its box: ${x}`)
       }
     }
-    for (const first of ['g0', 'r0', 'b0']) if (await page.$(`#${first}`)) await page.click(`label[for=${first}]`)
+    for (const first of ['g1', 'r0', 'b0']) if (await page.$(`#${first}`)) await page.click(`label[for=${first}]`)
     // a chosen answer's sticker pops in (opacity and scale, 320 ms): axe measures it once it has landed, not mid-way
     await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))))
     await page.evaluate(() => scrollTo(0, 0))
@@ -103,6 +104,68 @@ for (const w of WIDTHS) for (const scheme of ['light', 'dark']) {
     if (fetched.join() !== want) fails.push(`/ ${w} ${scheme}: the console picture fetched ${fetched.join(', ') || 'nothing'}, not ${want}`)
     await fresh.close()
   }
+}
+// Native radios must work with the keyboard even without the home scripts. Check the clipboard payload in a stub
+// so the test never writes to a real clipboard. In particular the active file must exclude the gutter and output.
+for (const javaScriptEnabled of [false, true]) {
+  const ctx = await browser.newContext({ javaScriptEnabled, viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' })
+  const page = await ctx.newPage()
+  if (javaScriptEnabled) await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { async writeText(text) { window.copied = text } } })
+  })
+  await page.goto(base + '/')
+  const check = async (show, hide) => {
+    if (!(await page.isVisible(show)) || await page.isVisible(hide)) fails.push(`Keyboard, JS=${javaScriptEnabled}: expected ${show}, not ${hide}`)
+  }
+  const copy = async (selector) => {
+    if (!javaScriptEnabled) {
+      if (await page.isVisible(selector + ' .copy')) fails.push(`Without JS: ${selector} shows a copy button`)
+      return
+    }
+    const file = page.locator(selector)
+    await file.locator('.copy').click()
+    if (await page.evaluate(() => window.copied) !== await file.locator('pre code').first().textContent()) fails.push(`Copy: ${selector}`)
+  }
+  await check('.checked .denied', '.checked .accepted')
+  await copy('.command')
+  await page.click('.setup summary')
+  await copy('.setup')
+  await page.click('.setup summary')
+  await copy('.checked .p1')
+  await page.press('#deny', 'ArrowRight')
+  await check('.checked .accepted', '.checked .denied')
+  await page.press('#allow', 'ArrowLeft')
+  await check('.checked .denied', '.checked .accepted')
+  await page.press('#g1', 'ArrowRight')
+  await check('.checked .no', '.checked .yes')
+  await copy('.checked .p0')
+  await page.press('.checked summary', 'Enter')
+  await check('.checked .err', '.checked .yes')
+  await page.press('#g0', 'ArrowLeft')
+  await check('.checked .yes', '.checked .no')
+  await ctx.close()
+}
+// The same top bar has less room beside Search or a section name. A clipped link can fit inside the viewport
+// and still be unreadable, so measure the links against the navigation region itself.
+{
+  const page = await browser.newPage()
+  await page.goto(base + '/')
+  await page.evaluate(() => document.fonts.ready)
+  for (const options of [{ search: true }, { section: 'Packages' }]) {
+    await page.evaluate((html) => { document.body.innerHTML = html }, header(options).replace(' hidden aria-keyshortcuts', ' aria-keyshortcuts'))
+    for (const width of [320, 360, 390, 400, 481, 768, 861]) {
+      await page.setViewportSize({ width, height: 812 })
+      const clipped = await page.locator('nav[aria-label=Main]').evaluate((nav) => {
+        const { left, right } = nav.getBoundingClientRect()
+        return [...nav.children].some((a) => {
+          const r = a.getBoundingClientRect()
+          return r.width && (r.left < left - 1 || r.right > right + 1)
+        })
+      })
+      if (clipped) fails.push(`Header with ${options.section ?? 'Search'} at ${width}px: clipped link`)
+    }
+  }
+  await page.close()
 }
 await browser.close()
 const chrome = await chromeLauncher.launch({ chromePath: chromium.executablePath(), chromeFlags: ['--headless=new'] })

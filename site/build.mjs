@@ -1,12 +1,13 @@
 // Builds tin.ad (the landing page, 404 and the redirects of old addresses) into site/dist: plain HTML + one CSS file,
 // and three small scripts: the theme (site/theme.mjs, on every page, in <head>), and on the home the replays of the
-// hear, watch, talk and draw runs (site/media.js) and the mesh scene's steps (site/mesh.js).
+// hear, watch, talk and draw runs (site/media.js) and the mesh scene's steps (site/mesh.js, bundled with site/copy.js).
 //   node site/build.mjs            → site/dist (deployed to the Cloudflare Pages project tin-site by `npm run site:deploy`)
 // The page's one live thing is a frame of /docs/live/ (docs/src/pages/live.astro, same origin): deploy the docs first.
 // Each page in site/pages/<name>.html starts with <!--meta {"title","description","path"}--> and holds only its <main> content.
 // Nothing a page shows is typed by hand: code, compiler errors and outputs come from site/snippets/*.tin, compiled and
 // run here with the compiler in this repo, and the version comes from package.json.
 //   {{code:name}} the highlighted source · {{err:name}} the compiler's refusal (it must not compile)
+//   {{play:name}} a Playground link carrying this exact program · {{copy:label}} its copy control
 //   {{line:name:n}} line n of a program that compiles, highlighted, its indentation dropped
 //   {{score:2b}} the Tin model's first-try score on writing Tin, from its row in docs/src/data/truth.json
 //   {{version}} the version in package.json
@@ -94,6 +95,8 @@ export function score(size, what = 'writes a program that compiles and prints th
 }
 
 const KINDS = {
+  gutter: (name) => source(name).trimEnd().split('\n').map((_, i) => i + 1).join('&#10;'),
+  copy: (label) => `<button type="button" class="copy" hidden aria-label="Copy ${esc(label)}" title="Copy ${esc(label)}"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="6" y="6" width="10" height="10" rx="2"/><path d="M4 12a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2"/></svg><span role="status"></span></button>`,
   code: (name) => {
     // every program shown compiles but the ones shown being refused
     if (!REFUSED.has(name)) program(name)
@@ -127,7 +130,7 @@ const KINDS = {
     return highlight(parts.join('\n// …\n'))
   },
   // the playground with the snippet in its editor (docs/src/pages/play.astro reads #code=)
-  play: (name) => { program(name); return `/docs/play/#code=${Buffer.from(source(name)).toString('base64url')}` },
+  play: (name) => { if (!REFUSED.has(name)) program(name); return `/docs/play/#code=${Buffer.from(source(name)).toString('base64url')}` },
   // a picture of Canny beside words that say the same ("canny:no:72"): one source, site/canny.mjs
   canny: (pose, size) => canny(pose, { size: Number(size) || 96 }),
   // the hear, watch, talk and draw scene: four programs on real models and the replay of their live runs (site/media-run.mjs)
@@ -319,7 +322,7 @@ export async function build({ open = OPEN_SOURCE } = {}) {
   mkdirSync(out, { recursive: true })
   const all = pages({ open })
   const css = tokens() + '\n' + fontCss() + chromeCss() + readFileSync(join(here, 'site.css'), 'utf8') + meshCss() + mediaCss(SCENE())
-  const js = readFileSync(join(here, 'mesh.js'), 'utf8')
+  const js = ['copy.js', 'mesh.js'].map((f) => readFileSync(join(here, f), 'utf8')).join('\n')
   const jsName = `mesh.${createHash('sha256').update(js).digest('hex').slice(0, 10)}.js`
   const mediaJs = readFileSync(join(here, 'media.js'), 'utf8')
   const mediaName = `media.${createHash('sha256').update(mediaJs).digest('hex').slice(0, 10)}.js`

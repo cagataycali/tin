@@ -14,8 +14,8 @@ This is a living document: change it in the same commit as the pixels, and add a
    for a person, refusals, the mark's can. Never links, charts, hover states or decoration.
 2. **The program is the picture.** Every program, error and output on a page is made by this repository's compiler and
    checked by the build. No fake terminals, no screenshots where markup will do.
-3. **Printed, not rendered.** Flat colour, 2 px outlines, hard offset shadows. No gradients, no blur, no glow. The
-   outline is its own colour (`--ink-line`): the ink by day, a softer line than the text at night.
+3. **Printed on tin.** Give a drawing the heavy outline and a pressed key its hard edge. A quiet hairline is enough
+   between two pieces of text. Keep colour flat and edges crisp.
 4. **Toys decorate, words mean.** A toy fill is never the only signal: a sticker has a word, a status has its text.
 5. **Nothing moves the page.** No layout shift; fonts are optional and preloaded; motion is transform and opacity only,
    once, and only for readers who have not asked for less.
@@ -64,7 +64,7 @@ Calm, warm, still printed: a warm charcoal box or worn cream tin, with muted mus
 | `--on-acc` | `#16141b` | `#fffbf3` | text on `--acc` |
 | `--ok` | `#7ae6bd` | `#0a6e4c` | allowed, builds |
 | `--flux` | `#a6b8ff` | `#2f55b5` | cobalt: link hover, the focus ring, what moves in a diagram |
-| `--sun` | `#d8b052` | `#e5b955` | mustard toy fill (robots; the primary button, where you are) |
+| `--sun` | `#d8b052` | `#e5b955` | mustard toy fill (robots and the primary button) |
 | `--mint` | `#80b896` | `#9fcbab` | sage toy fill (the mesh) |
 | `--sky` | `#82a6c7` | `#9dbad4` | dusty blue toy fill (agents) |
 | `--bubble` | `#cc929e` | `#e0adb5` | dusty rose toy fill (packages, the registry) |
@@ -93,7 +93,8 @@ Rules:
    ground they are under 3:1 by themselves) and text on one is `--on-fill`, never `--fg` (cream on mustard is 1.6:1);
    text on tomato is `--on-heat`.
 2. Section colours: agents `--sky`, robots `--sun`, mesh `--mint`, packages and the registry `--bubble`, approvals and
-   safety `--heat`. Used for a section's sticker, its illustration fill and its index dot (`--dot`), nothing else.
+   safety `--heat`. Use these fills in pictures, stickers and index dots. For the home headline, tint the ink with
+   sky and sun so the two words still have enough contrast on either ground.
 3. Texture, one form only: a faint halftone dot pattern (printed tin), at most 8% contrast, behind a hero or an
    illustration, never behind text.
 4. Lines are not text: every outline, hard shadow, track, connector and drawn rail (the robots flow's lid) is
@@ -157,7 +158,8 @@ Together 94.9 KB, under the 110 KB budget. The weights stop at 800: Recursive's 
 any range past 800 carries a second set of deltas (a sans to 900 alone is 104 KB). A heading or the wordmark asking
 for 900 gets 800.
 
-- Headings and the wordmark: `font-variation-settings: "CASL" 1` (casual), weight 800, tracking -0.02em.
+- The wordmark stays at CASL 1, weight 800 and tracking -0.02em. The home page uses a quieter CASL .38 for
+  display type with tighter tracking (-0.046em for the headline, -0.04em for section heads).
 - Text: CASL 0 (the default), weight 400, bold 700.
 - Code: `Recursive Mono`, semi-casual and strictly monospaced, weight 400, bold 700; `font-variant-ligatures: none`, and
   the cut carries none anyway: `=>` is two characters. (m.css also sets `"MONO" 1, "CASL" .5` on code, so a page that
@@ -165,9 +167,9 @@ for 900 gets 800.
 
 | step | size | use |
 |---|---|---|
-| display | `clamp(2.25rem, 3vw + 1.25rem, 3.5rem)` / 1.04 | home headline |
+| display | 40 to 78 px / 1.055 | home headline |
 | `--s6` | 34 to 44 px / 1.06 | page title |
-| h2 | 24 px docs, 26 to 34 px home | section |
+| h2 | 24 px docs, 30 to 44 px home | section |
 | `--s3` | 20 px | lede, card title |
 | `--s2` | 17 px / 1.6 | text |
 | `--s1` | 14 px / 1.65 | code, tables, notes |
@@ -176,23 +178,20 @@ for 900 gets 800.
 
 8 pt grid: every margin, padding and gap is a multiple of 4 px, or 2 px for hairline nudges
 (`docs/scripts/check-spacing.mjs`). Page `--wide` 72rem, gutters 32 px (16 px on phones). Reading column `--col` 44rem,
-prose no wider than 36em, code as wide as its column: one left edge. Snippets sit two abreast only from 80rem, hold at
-most 38 characters a line, and no code block is wider than its box (`site/check.mjs`).
+prose no wider than 36em. On the home page, keep unwrapped lines to 44 characters so the programs fit on a phone.
+At the narrowest widths let them wrap. Check for overflow with `site/check.mjs`.
 
 ## Shape: pressed tin
 
-- Corners: `--r` 12 px for plates, panels, code and tables; `--r-s` 6 px for small labels; buttons and nav markers are
-  pills (999 px).
-- Outline: 2 px `--ink-line` (`--edge`) on code, tables, plates, buttons, stickers and toy shapes. Hairlines stay
-  `--rule`.
-- Hard shadow, never a blur: `--lift` on plates, cards, menus and primary buttons; `--lift-s` on small things. No
-  other shadows. Ordinary code blocks and tables have none: on a page full of code it would be noise, and it would cost
-  phones 4 px of width.
+- Keep `--r` at 12 px for panels, code and tables and `--r-s` at 6 px for keys and small labels. The primary button
+  has 8 px corners.
+- Draw a 2 px outline around toy shapes and stickers. Use `--rule` for dividers and the edges of the home examples.
+- Keep shadows short, solid and sparse. A menu can have `--lift` and a keyboard key can have `--lift-s`.
+  Leave code blocks and tables flat so the text stands out.
 - Rivets: a plate may carry small `--tin` dots ringed in `--ink-line` in two corners (CSS only, decorative,
   `aria-hidden`).
 - Stickers turn a little (-2deg; +1.5deg for the second of a pair). Never turn running text, code or controls.
-- Tracks replace the heavy line: a section head rides a 3 px `--ink-line` wave. Code, tables and plates keep a straight
-  top edge inside their outline.
+- Reserve the wave for a track inside a page. A 1 px rule separates sections on the home page.
 
 ## Components
 
@@ -211,7 +210,7 @@ surface, the base elements reach the docs, /pkg and the console.
 - **Quotes** (`blockquote`): a `--wash` plate, muted text.
 - **Links**: ink, a thin muted underline; on hover cobalt with a wavy underline.
 - **Focus**: a 3 px `--flux` ring, 2 px outside (inside, -3 px, on the header's links, so the nav never clips it).
-- **Track** (`.col h2`, `hr`, the footer's top): a 3 px wave, `background: var(--ink-line); mask: var(--track)`, crisp
+- **Track** (`.col h2`, `hr`): a 3 px wave, `background: var(--ink-line); mask: var(--track)`, crisp
   at any zoom: a drawn line, so at night it is the softer line, not the text's cream. A section head adds a 16 px dot at
   the track's left end, `--ink-line` by default; set `--dot` to the section's
   toy colour (`--sky`, `--sun`, `--mint`, `--bubble`). Pages that show it allow `data:` images in their CSP.
@@ -221,18 +220,16 @@ surface, the base elements reach the docs, /pkg and the console.
 - **Status** (`.truth[data-s]`, from `docs/src/data/truth.json` and the console): a small sticker without a fill: the
   word in `--ok` (works), `--acc` (partial, estimate, sampled) or `--mute` (planned), with an outline in the same colour.
   The word says it; the colour agrees.
-- **Primary button** (`a.go`, `button.go`): a `--sun` pill, ink outline, `--on-fill` text, CASL 1 weight 800, 44 px
-  tall, `--lift`. Hover lifts it 1 px (shadow 5 px), a press pushes it in (3 px, shadow 1 px). One per screen. Buttons
-  are verbs.
+- **Primary button** (`a.go`, `button.go`). Set a verb in CASL .4, weight 800. Use a 48 px target on `--sun`
+  with `--on-fill` for its ink, outline and 2 px hard lower edge. A hover lifts it by 2 px and a press pushes it
+  down flush.
 - **Label** (`.label`): a small bold muted caption above a program or a panel. Not a sticker: it may be a sentence.
 - **Lede** (`.lede`): the first paragraph, 19 to 22 px, muted.
-- **Header** (`site/chrome.mjs`, the chrome block): sticky, `--bg` ground, a 2 px ink edge under it, 64 px. The lock-up,
-  then the doors as pills; the current one is a `--sun` sticker (ink outline) behind the word, inside its 44 px target.
-  Hover is cobalt with a wavy underline. Search and the menu are quiet pills (2 px `--rule`, ink on hover); the menu
-  opens as a plate with `--lift`. A section name after the lock-up (/pkg: "Packages") is a `--bubble` sticker. Below
-  860 px the wide doors move into the menu; at 320 px everything fits.
-- **Footer**: a track along its top, then one muted line of links, 2 lines tall each so every link is an easy target,
-  and last the theme switch (see Theme).
+- **Header** (`site/chrome.mjs`). The 64 px sticky bar has a quiet bottom rule. Keep the mark left and the
+  navigation right. Underline the current door inside its 44 px target. Search and Menu have quiet outlines.
+  A section name after the lock-up (/pkg) keeps its rose sticker. On smaller screens the Menu lists all doors.
+  Let the width left beside the mark, Search or the section name decide how many short links stay in the bar.
+- **Footer**. A hairline, muted links with room to wrap, then the theme switch.
 
 ### Page components
 
@@ -245,36 +242,29 @@ in through the build's `{{canny:pose:size}}` (one source, `site/canny.mjs`), hid
 the words beside it say the same. The page names no colour and defines no custom property of its own
 (`tests/site.test.ts`), so a section's colour is written as a rule, not as `--dot`. Text on tomato is `--on-heat`.
 
-- **Section heads**: every section after the first screen rides a track along its top with a 16 px dot at its left end:
-  robots `--sun`, the running agent and the agents that hear, watch, talk and draw `--sky`, the mesh `--mint`, the rest
-  `--ink-line`. A heading's link ends in a muted
-  arrow
-  that is not read aloud.
-- **Hero**: the display headline and the muted lede; Get started is the sun pill (`a.go`), Playground a bold underlined
-  link, the install line a small pressed plate (`pre.install`: panel, ink outline, `--lift-s`, a muted `$`).
-- **The gate plate** (`.gate`, the hero's and the arm's): `--panel` in the ink outline, 12 px corners, `--lift`, two
-  rivets in its top corners; the heading, the choice, the program and the verdict, with ink rules between them.
-- **Toggles** (`.sw label`, CSS radios, no script): outlined pills on `--bg` that stand up from the plate
-  (`--lift-s`) with a round knob. The chosen one is pushed in (2 px, no shadow), on `--wash`, bold, its knob lit (an
-  `--fg` dot in a `--sun` ring: the state, so the text's ink, not the softer line). Hover lifts it 1 px; focus is the cobalt ring around the label.
-- **The marked line** (`.flag`): a 16% tomato wash with a 4 px tomato tab: the line is refused, or it waits for a yes.
-- **Setup prompt** (`details.setup`, under the install line): a toggle's pill with its knob (lit when open, pushed in);
-  open, the prompt for a coding agent wraps on the wash, ready to select and paste. No script, no copy button.
-- **In the box** (`.box`, a gate plate with `.tabs`): five toggles (HTTP, WebSocket, MCP, SQLite, Payments), one pane
-  each in one grid cell, so nothing moves. Each pane is a program from `site/snippets/box-*.tin` and, joined by the
-  dashed cut, what it answers: run at build through tin serve's handler (`ASKED` in `site/build.mjs`) or as `tin run`.
-  On a wide screen the answer stands beside the program; on a phone it hangs under it.
-- **Tiles** (`.tiles`): pressed plates, two to a row from 30 rem; the runtime's numbers from its recorded runs, then the
-  benchmarks' from `bench/` (`{{bench:…}}`), each group with its fine print of machine and date.
-- **Verdict**: hangs under the program on `--wash`, a refusal under a 4 px tomato edge, a build under the dashed cut. Its
-  first line is a sticker: tomato "This one doesn't build." (`--on-heat`) or mint "It builds…" (`--on-fill`), outlined,
-  CASL 1 at 800, turned -2deg, `--lift-s`. The compiler's words follow it unchanged.
-- **Canny reacts** (`.vhead .pic`): beside the sticker, at the same spot in both panes, which share one grid cell, so
-  nothing shifts: `no` (bonked) beside a refusal, `wait` (y/N?) beside the hero's build, `robot` beside the arm's; 96 px,
-  64 on a phone. Behind it a halftone spot: ink dots at 8%, a masked SVG dot (no gradient), never behind text.
-- **Gate motion** (no-preference only, once per choice): the sticker pops (scale .9 to 1 on the spring, 320 ms); `no`
-  bonks in two frames (`steps(1)`, 240 ms); `wait` and `robot` hop in, then their key turns through edge-on (320 ms).
-  The toggles slide when pressed. With reduced motion nothing moves and every state is drawn.
+- **Section heads**. A hairline and generous vertical padding separate the examples. A link to the manual ends
+  in a small muted arrow with an empty accessible name.
+- **Hero**. Set the headline in three lines. Tint “agents” with sky and “robots” with sun. A short first-person
+  introduction leads to Get started and the Playground. The illustrated arm winds Canny on the edge of the first
+  program (`{{canny:wind}}`).
+- **The two gates** (`.gate`). Use native radio buttons, styled labels with a visible focus ring and a grid
+  cell that holds both versions of the program. Mark the changed line with a 14% tomato wash and a 3 px edge.
+  Put a short explanation on `--wash` under the code and preserve the full compiler diagnostic in a disclosure.
+  `--ok` means the program builds and `--acc` marks a refusal.
+- **Payment example**. Start on the guarded tool. Deny and Allow once show the two outcomes of the same mock
+  program, with Deny selected initially. Remove guarded exposes the compiler error. Everything works with the
+  keyboard and without scripts. The Playground link carries the exact source of the active example.
+- **Copy buttons**. On browsers with clipboard support, `site/copy.js` adds copying to the install line, setup
+  prompt and programs. Keep line numbers and output out of the clipboard. The setup prompt lives in a native
+  disclosure and remains selectable without scripts.
+- **Built-ins** (`.box`). A five-item index selects a program from `site/snippets/box-*.tin`. Each response
+  follows its program on the wash. Let the index wrap above the code on a phone.
+- **Measurements** (`.tiles`). Place tabular figures over muted captions in two columns from 30 rem.
+  Each group names the measurement machine and date. The first group comes from `site/data/media-scene.json`
+  and the second from `bench/`.
+- **Canny reacts** (`.vhead .pic`). Beside the verdict, use the `no` pose for a refusal and `wait` or `robot`
+  for a build. Keep the picture 96 px high, 64 px on a phone, with a spot of 8% halftone behind it. Leave the
+  text clear. With motion enabled Canny bonks into the gate or hops and winds the key once.
 - **The flow** (robots): sources are small plates holding a line of `site/snippets/moves.tin` and what it is; the gate
   is the mark's lid, a 16 px rounded `--ink-line` bar (a drawn shape where the connectors meet, so at night it is the
   softer line, not a 16 px cream rail; the tomato sticker carries the emphasis) with a tomato "the gate" sticker
@@ -282,7 +272,7 @@ the words beside it say the same. The page names no colour and defines no custom
   connectors join each to the lid. On a phone the three stack and
   the lid lies across, tipped -2deg like the mark's.
 - **Hear, watch, talk and draw** (`.media`, `site/media.mjs`): four toy toggles (the gate's, as tiles with the sense
-  under the name, `--sky` knob) pick a pane; each pane is a riveted plate, the program on its left and the replay of its
+  under the name, `--sky` knob) pick a pane; each pane is a panel, the program on its left and the replay of its
   live run on its right: the model on a `--sky` sticker turned a little, the clock (mono, tabular figures), the track (a
   `--bg` rail in the outline; waits on the model `--sky`, a call's speech `--mint` and its reply `--sky`; the replay's
   progress a 3 px cobalt line, the one moving thing; a long wait shortened shows two ink slashes and says so), the rows
@@ -291,20 +281,18 @@ the words beside it say the same. The page names no colour and defines no custom
   Motion (no-preference only): rows and lines pop in at the times the run had, the bars light, the picture pops; with
   reduced motion or no script every pane is still and complete. Sound only on "With sound", never by itself; the clip
   plays muted. Pause, Replay and With sound are the mesh scene's toy buttons; the pressed "With sound" is `--sky`.
-- **The runtime** (`.tiles`): four small pressed plates (`--lift-s`), a number in CASL at `--s5` with tabular figures over
-  its words in muted text; every number is one the live runs recorded (`site/data/media-scene.json`).
-- **Plates elsewhere**: the running agent's frame and the console picture are framed in the outline with `--lift`
-  (the frame inherits the page's `color-scheme`, and the demo inside follows the same stored choice);
-  "Example data" is a `--tin` sticker on the picture's top corner. Built with Tin gives each claim a rivet for a bullet.
-- **The mesh scene** (`.mesh`, `site/mesh.mjs`): the stage is a riveted plate and Canny `phone` stands on its top edge.
+- **Elsewhere**. Place the running agent's frame and the console picture inside quiet outlines. Both follow
+  the stored theme. An "Example data" sticker identifies the console image. Use a small rivet per claim in
+  Built with Tin.
+- **The mesh scene** (`.mesh`, `site/mesh.mjs`): the stage is a panel and Canny `phone` stands on its top edge.
   Devices are small pressed plates (`--bg`, outlined, a hard shadow, a `--mint` band along the top, the device drawn in
   `--fg`); the stranger is dashed tomato with a tomato band and no shadow. Messages are capsules with their own hard
   shadow: a question on `--panel`, an answer `--mint`, a refused ask `--heat` (`--on-heat` words); the lines are
-  `--ink-line` strings, a refusal a dashed tomato line and a tomato cross. The controls are toy buttons (outlined pills,
-  `--lift-s`, pressed in when current, the current step `--mint`), the step numbers mint discs, "How it looks in Tin" a
-  quiet pill. The page has two scripts of its own: `site/mesh.js` (the scene's steps, deferred) and the theme script
-  (`site/theme.mjs`, in `<head>`, tiny).
-- **404**: Canny `empty` on a halftone spot beside "This can is empty.", the lede, and Home (the sun pill), Docs,
+  `--ink-line` strings, a refusal a dashed tomato line and a tomato cross. The controls are small keys. The current
+  step uses `--mint` and the matching number is a mint disc. “How it looks in Tin” is a quiet pill.
+- **Scripts**. Put the theme script in the head. Defer the media replay and mesh controls, bundling copy
+  buttons with the latter.
+- **404**: Canny `empty` on a halftone spot beside "This can is empty.", the lede, and Home (the sun button), Docs,
   Playground.
 
 ## Diagrams
@@ -445,11 +433,8 @@ and the playground; reading pages stay code-first, and their code and tables nev
 - Diagrams loop, and what travels eases: a capsule starts gently, speeds up and settles (cubic in and out, `motion.ts`
   travel()), then rests at the end before it fades. One story per diagram, told in order, then a rest with the end in
   view; nothing travels over a word.
-- Buttons and stickers press: hover lifts 1 px (shadow grows to 5 px), active presses in (3 px, shadow 1 px).
-- The gate: the verdict sticker pops in (scale .9 to 1 with the spring); on "builds" Canny hops in and its key flips
-  round; on "doesn't build" a 2-frame bonk.
-- Canny does not blink: a blink that runs only while visible would need a script, and the home page keeps its two
-  small ones (the mesh scene's steps, the theme).
+- A primary button rises and settles by 2 px.
+- At the gate Canny hops and its key flips on a build. A refusal gets a two-frame bonk.
 - All of it inside `prefers-reduced-motion: no-preference`; the still state says everything. Transform and opacity
   only: nothing moves the page.
 
@@ -469,8 +454,8 @@ and the playground; reading pages stay code-first, and their code and tables nev
   is right in both themes (the fallbacks are the light values, for a picture lifted out of a page). Poses: `wait` (a "y/N?" sign: approvals), `yes` (key turning: builds, allowed), `no`
   (bonked, two stars: refused), `robot` (wound up as a tin robot with an arm), `phone` (two cans and a string: the
   mesh), `talk` (speech bubble: agents), `shelf` (cans on a shelf: packages), `empty` (an open, empty can: 404 and
-  empty states), `sleep` (zzz: nothing running in the console). A text alternative, or `aria-hidden` when the words
-  beside it say the same. Canny is in pictures, never a narrator: pages do not speak as Canny.
+  empty states), `wind` (a small arm winds the key), `sleep` (nothing running in the console). Give the picture a text
+  alternative, or use `aria-hidden` if the words beside it say the same. Canny is in pictures, never a narrator: pages do not speak as Canny.
 - Never recolour the mark, outline the wordmark or tilt the lock-up as a whole.
 - Share images (`site/og.mjs`): the lock-up, the claim, and the question a guarded call asks, in Recursive, drawn in
   the dark theme the pages open in.

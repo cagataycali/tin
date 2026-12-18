@@ -87,6 +87,23 @@ const DRAW = {
     `<rect fill="${BUBBLE}" x="110" y="52" width="28" height="24" rx="6"/><path fill="${PANEL}" d="M110 60h28v8h-28z"/>`],
   // nothing here: an open, empty can, its lid on the ground beside it
   empty: [96, (w) => bar(19, 84, -6, 30) + at(54, 38, can(w, { eyes: 'side', mouth: 'flat', lid: false, open: true }))],
+  // A little arm winds Canny up on the edge of the home page's code sample.
+  wind: [206, (w) => {
+    const arm = 'M172 76 149 20 97 48'
+    return `<g transform="scale(.96)" stroke-width="${w(1.1)}">
+    <path d="M200 96C211 81 181 76 178 53S171 4 151 5Q132 4 108 31" stroke="${INK}"/>
+    <path stroke-width="13" d="${arm}"/><path stroke="${SUN}" stroke-width="9" d="${arm}"/>
+    <path d="M116 35l3 5m2-8 3 5m2-8 3 5m35 16 6-2m-4 7 6-2" stroke="${INK}" stroke-width="1.5"/>
+    <circle cx="149" cy="20" r="10" fill="${TIN}"/><circle cx="149" cy="20" r="4" fill="${PANEL}"/>
+    <path fill="${TIN}" d="M144 98v-4q0-5 6-5h4l6-18h24l6 18h4q6 0 6 5v4z"/>
+    <path d="M152 89h40m-33 5h1m5 0h1m5 0h1"/><circle cx="172" cy="73" r="12" fill="${SKY}"/>
+    <circle cx="172" cy="73" r="6" fill="${PANEL}"/><path d="M169 76l6-6"/>
+    <path stroke-width="6" d="M97 48 88 62"/><path d="M97 48 88 62" stroke="${TIN}"/>
+    <path d="M89 60 83 49 74 49M88 62 94 72 87 79" stroke-width="3"/><circle cx="89" cy="61" r="5" fill="${TIN}"/>
+    <g transform="translate(34 40) scale(1.25)">${can(w, { eyes: 'open', lid: [2, -9, -9] })}</g>
+    <path d="M60 15l6-9m3 15 10-7m-6 17 8-1" stroke="${SUN}" stroke-width="3"/>
+    </g>`
+  }],
   // nothing running: Canny asleep
   sleep: [96, (w) => at(42, 42, can(w, { eyes: 'shut', mouth: 'o', lid: [-1, -5, 6] })) +
     `<path stroke-width="${w(1.4)}" d="M64 30h6l-6 7h6M74 18h8l-8 9h8M84 4h9l-9 11h9"/>`],

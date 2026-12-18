@@ -1,11 +1,14 @@
-<!--meta {"path": "/", "title": "Tin: a programming language for agents and the robots they move", "description": "A programming language for agents and the robots they move. It comes with agents, robots, their policies and a mesh, and won’t build code that could skip your yes.", "og": "A programming language for agents and the robots they move.", "ogLine": "PHP came with a web server. Tin comes with agents, robots and the policies that move them."}-->
+<!--meta {"path": "/", "title": "Tin: a programming language for agents and the robots they move", "description": "Tin is a small, typed programming language for agents and robots. Write tools, servers and motion policies together. The compiler checks guarded calls before you run.", "og": "One language for agents and robots.", "ogLine": "Write the agent, its tools and the rules they follow together. Tin checks that guarded calls wait for your approval."}-->
 <div class="top">
 <section class="hero">
-<h1>A programming language for agents and the robots they&nbsp;move.</h1>
-<p class="lede">PHP came with a web server. Tin comes with agents, robots and the policies that move them, and won’t build code that could skip your yes.</p>
+<h1>One language <br>for <em>agents</em> <br>and <em>robots</em>.</h1>
+<p class="lede">I built Tin so an agent, its tools and the robot it moves could fit in one file. The compiler checks that guarded calls wait for your approval.</p>
 <p class="ctas"><a class="go" href="/docs/start/">Get started</a> <a href="/docs/play/">Playground</a></p>
-<pre class="install" aria-label="install command"><code>curl -fsSL https://tin.ad/install.sh | bash</code></pre>
+<div class="sample command">
+<pre class="install" aria-label="install command"><code>curl -fsSL https://tin.ad/install.sh | bash</code></pre>{{copy:command}}
+</div>
 <details class="setup"><summary>Setup prompt for your coding agent</summary>
+<div class="sample">{{copy:prompt}}
 <pre class="out wrapped" aria-label="a prompt to paste into a coding agent"><code>Set up Tin (https://tin.ad), a programming language for agents and the robots they move, and build with it.
 
 1. Install it: curl -fsSL https://tin.ad/install.sh | bash
@@ -13,29 +16,40 @@
 3. Write app.tin. Check it with `tin check app.tin --json`, let `tin fix app.tin` apply the compiler's fixes, and fix the rest until it compiles.
 4. Run it with `tin run app.tin`, test it with `tin test`, ship it with `tin build app.tin --native` or `tin deploy app.tin`.
 
-A tool that spends money or changes the world is a `guarded tool fn`: it waits for a person's yes. Leave that yes, and --yes, to the person.</code></pre>
+A tool that spends money or changes the world is a `guarded tool fn`: it waits for a person's yes. Leave that yes, and --yes, to the person.</code></pre></div>
 </details>
-<p class="fine">macOS and Linux, with a C compiler<!--if open--> · Open source, <a href="https://github.com/cagataycali/tin">on GitHub</a><!--end--></p>
+<p class="fine">macOS or Linux with a C compiler<!--if open--> · Open source, <a href="https://github.com/cagataycali/tin">on GitHub</a><!--end--></p>
 </section>
 <section class="checked" aria-labelledby="checked">
-<div class="gate" role="group" aria-labelledby="checked">
-<h2 id="checked"><a href="/docs/learn/tools/#guarded">Checked before it runs</a></h2>
-<input type="radio" name="gate" id="g0" checked><input type="radio" name="gate" id="g1">
-<div class="sw"><p>Add one word:</p><label for="g0"><code>tool fn pay</code></label><label for="g1"><code><b class="warm">guarded</b> tool fn pay</code></label></div>
-<div class="panes">
-<div class="p0">
-<pre class="code" aria-label="a program that does not build"><code>{{flag:pay:5}}</code></pre>
-<div class="verdict no"><div class="vhead"><p>This one doesn’t build.</p><span class="pic">{{canny:no:96}}</span></div>
-{{err:pay}}</div>
+<div class="bench-head">
+<h2 id="checked"><a href="/docs/learn/tools/#guarded">Can the agent pay?</a></h2>
+{{canny:wind}}
 </div>
-<div class="p1">
-<pre class="code" aria-label="the same program with one word added"><code>{{flag:pay-ok:4}}</code></pre>
-<div class="verdict yes"><div class="vhead"><p>It builds, and asks first.</p><span class="pic">{{canny:wait:96}}</span></div>
-<pre class="out wrapped" aria-label="the question it asks, a yes, and the output"><code>allow pay({"shop":"power co"})? [y/N] <b>y</b>
-{{text:pay-ok}}
-
-allow pay({"shop":"power co"})? [y/N] <b>n</b>
-mock: not approved, nothing was done</code></pre></div>
+<div class="gate" role="group" aria-labelledby="checked">
+<input type="radio" name="gate" id="g1" checked><input type="radio" name="gate" id="g0">
+<div class="sw"><label for="g1"><code><b class="warm">guarded</b> tool fn pay</code></label><label for="g0">Remove <code>guarded</code></label></div>
+<div class="panes">
+<div class="p1 sample">
+<div class="file"><code>pay.tin</code><a class="edit" href="{{play:pay-ok}}">Edit in Playground</a>{{copy:program}}</div>
+<pre class="code" data-lines="{{gutter:pay-ok}}" aria-label="the program with a guarded pay tool"><code>{{flag:pay-ok:4}}</code></pre>
+<div class="verdict yes"><div class="vhead"><div><p>This agent asks you first.</p>
+<div class="answer" role="group" aria-label="Your answer to the mock agent">
+<input type="radio" name="answer" id="deny" checked><input type="radio" name="answer" id="allow">
+<label for="deny">Deny</label><label for="allow">Allow once</label>
+</div></div><span class="pic">{{canny:wait:96}}</span></div>
+<pre class="out wrapped accepted" aria-label="the question it asks, a yes, and the output"><code>allow pay({"shop":"power co"})? [y/N] <b>y</b>
+{{text:pay-ok}}</code></pre>
+<pre class="out wrapped denied" aria-label="the question it asks, a no, and the output"><code>allow pay({"shop":"power co"})? [y/N] <b>n</b>
+mock: not approved, nothing was done</code></pre>
+</div>
+</div>
+<div class="p0 sample">
+<div class="file"><code>pay.tin</code><a class="edit" href="{{play:pay}}">Edit in Playground</a>{{copy:program}}</div>
+<pre class="code" data-lines="{{gutter:pay}}" aria-label="a program that does not build"><code>{{flag:pay:5}}</code></pre>
+<div class="verdict no"><div class="vhead"><div><p>This one doesn’t build.</p>
+<p><code>pay</code> could call <code>send</code> without asking. Put <code class="warm">guarded</code> back to require approval.</p></div><span class="pic">{{canny:no:96}}</span></div>
+<details><summary>Compiler error</summary>{{err:pay}}</details>
+</div>
 </div>
 </div>
 </div>
@@ -43,57 +57,58 @@ mock: not approved, nothing was done</code></pre></div>
 </div>
 
 <section class="box" aria-labelledby="box">
-<h2 id="box"><a href="/docs/ref/stdlib/">In the box</a></h2>
-<p class="say">A server, sockets, MCP tools, a database and payments come with the language. Nothing to install.</p>
+<h2 id="box"><a href="/docs/ref/stdlib/">What comes with Tin?</a></h2>
+<p class="say">Five programs. No extra packages.</p>
 <div class="gate tabs" role="group" aria-label="Five blocks that come with Tin">
 <input type="radio" name="box" id="b0" checked><input type="radio" name="box" id="b1"><input type="radio" name="box" id="b2"><input type="radio" name="box" id="b3"><input type="radio" name="box" id="b4">
 <div class="sw"><label for="b0">HTTP</label><label for="b1">WebSocket</label><label for="b2">MCP</label><label for="b3">SQLite</label><label for="b4">Payments</label></div>
 <div class="panes">
-<div class="p0"><pre class="code" aria-label="an HTTP server"><code>{{code:box-http}}</code></pre>{{serve:box-http}}</div>
-<div class="p1"><pre class="code" aria-label="a WebSocket server"><code>{{code:box-ws}}</code></pre><pre class="out" aria-label="how to run it"><code><span class="p">$ </span>tin serve echo.tin
+<div class="p0 sample"><div class="file"><code>server.tin</code>{{copy:program}}</div><pre class="code" aria-label="an HTTP server"><code>{{code:box-http}}</code></pre>{{serve:box-http}}</div>
+<div class="p1 sample"><div class="file"><code>echo.tin</code>{{copy:program}}</div><pre class="code" aria-label="a WebSocket server"><code>{{code:box-ws}}</code></pre><pre class="out" aria-label="how to run it"><code><span class="p">$ </span>tin serve echo.tin
 ws://localhost:8080/echo</code></pre></div>
-<div class="p2"><pre class="code" aria-label="two tools served over MCP"><code>{{code:box-mcp}}</code></pre>{{serve:box-mcp}}</div>
-<div class="p3"><pre class="code" aria-label="a program that keeps rows in SQLite"><code>{{code:box-sql}}</code></pre>{{out:box-sql}}</div>
-<div class="p4"><pre class="code" aria-label="a server that sells a joke for USDC with x402"><code>{{code:box-pay}}</code></pre>{{serve:box-pay}}</div>
+<div class="p2 sample"><div class="file"><code>tools.tin</code>{{copy:program}}</div><pre class="code" aria-label="two tools served over MCP"><code>{{code:box-mcp}}</code></pre>{{serve:box-mcp}}</div>
+<div class="p3 sample"><div class="file"><code>database.tin</code>{{copy:program}}</div><pre class="code" aria-label="a program that keeps rows in SQLite"><code>{{code:box-sql}}</code></pre>{{out:box-sql}}</div>
+<div class="p4 sample"><div class="file"><code>shop.tin</code>{{copy:program}}</div><pre class="code" aria-label="a server that sells a joke for USDC with x402"><code>{{code:box-pay}}</code></pre>{{serve:box-pay}}</div>
 </div>
 </div>
 </section>
 
 <section class="senses" aria-labelledby="senses">
 <h2 id="senses"><a href="/docs/ref/agents/#parts">Agents that hear, watch, talk and draw</a></h2>
-<p class="say">OpenAI’s newest models, native builds, live runs, replayed at the speed they ran.</p>
+<p class="say">Replay native runs with OpenAI at their original speed.</p>
 {{media:scene}}
 </section>
 
 <section class="split speed" aria-labelledby="speed">
-<h2 id="speed"><a href="/docs/learn/ships/">The runtime stays out of the way</a></h2>
+<h2 id="speed"><a href="/docs/learn/ships/">Where the time goes</a></h2>
 <ul class="tiles">
 <li><b>{{perf:hear.own}}</b> <span>Tin’s part of <i>Hear</i>’s {{perf:hear.wall}}, the rest was the model</span></li>
-<li><b>{{perf:hear.instant}}</b> <span>the same run with the answers ready</span></li>
-<li><b>{{perf:talk.exe}}</b> <span>the voice agent, one native file</span></li>
-<li><b>{{perf:talk.cpu}}</b> <span>of processor for its {{perf:talk.wall}} call</span></li>
+<li><b>{{perf:hear.instant}}</b> <span>with answers ready</span></li>
+<li><b>{{perf:talk.exe}}</b> <span>native voice agent</span></li>
+<li><b>{{perf:talk.cpu}}</b> <span>CPU time during the {{perf:talk.wall}} call</span></li>
 </ul>
 <p class="fine">Native builds on {{perf:machine}}, {{perf:recorded}}.</p>
 <ul class="tiles">
 <li><b>{{bench:vsc}}</b> <span>C’s time on the language suite (Go: {{bench:vsgo}})</span></li>
 <li><b>{{bench:hello}}</b> <span>hello requests a second, in {{bench:hellomb}}</span></li>
-<li><b>{{bench:app}}</b> <span>a server with agents, MCP and sockets, one file</span></li>
+<li><b>{{bench:app}}</b> <span>server with agents, MCP and sockets</span></li>
 <li><b>0</b> <span>packages to add (Node with TypeScript: {{bench:pkgs}})</span></li>
 </ul>
-<p class="fine">Benchmarks on {{bench:machine}}, {{bench:date}}: <a href="/docs/bench/">every result</a>.</p>
+<p class="fine">Benchmarks on {{bench:machine}}, {{bench:date}}: <a href="/docs/bench/">speed, size and memory</a>.</p>
 </section>
 
 <section class="split robots" aria-labelledby="robots">
 <h2 id="robots"><a href="/docs/ref/robot/#gate">One gate for every move</a></h2>
-<p class="say">A model moves a robot through its verbs, never as data.</p>
+<p class="say">Tin checks each step the model requests.</p>
 <div class="gate arm" role="group" aria-label="Let a model move the arm">
 <input type="radio" name="arm" id="r0" checked><input type="radio" name="arm" id="r1">
-<div class="sw"><p>Let a model move the arm:</p><label for="r0"><code>let b: Bend = Pilot(…)</code></label><label for="r1"><code>arm.ask(Pilot, …)</code></label></div>
+<div class="sw"><p>Move the arm</p><label for="r0"><code>let b: Bend = Pilot(…)</code></label><label for="r1"><code>arm.ask(Pilot, …)</code></label></div>
 <div class="panes">
 <div class="p0">
 <pre class="code" aria-label="a program that moves the arm with a model’s reply"><code>{{flag:arm-reply:7}}</code></pre>
 <div class="verdict no"><div class="vhead"><p>This one doesn’t build.</p><span class="pic">{{canny:no:96}}</span></div>
-{{err:arm-reply}}</div>
+<p class="note">Route the model’s moves through <code>arm.ask</code>.</p>
+<details><summary>Compiler error</summary>{{err:arm-reply}}</details></div>
 </div>
 <div class="p1">
 <pre class="code" aria-label="the same arm, lent to the model"><code>{{flag:arm-ask:6}}</code></pre>
@@ -126,12 +141,12 @@ ws://localhost:8080/echo</code></pre></div>
 </section>
 
 <section class="try" aria-labelledby="try">
-<h2 id="try">Run an agent here</h2>
+<h2 id="try">Try an agent here</h2>
 <iframe class="live" src="/docs/live/" title="Edit a Tin agent, message it and run it in your browser" loading="lazy"></iframe>
 </section>
 
 <section class="split" aria-labelledby="anywhere">
-<h2 id="anywhere"><a href="/docs/learn/ships/">Browser, cloud, local</a></h2>
+<h2 id="anywhere"><a href="/docs/learn/ships/">Run, build, deploy</a></h2>
 <div class="two">
 <div>
 <pre class="code" aria-label="commands that run, build and deploy a program"><code><span class="p">$ </span>tin run app.tin
@@ -156,7 +171,7 @@ ws://localhost:8080/echo</code></pre></div>
 <ul>
 <li>The Tin compiler is written in Tin and compiles itself, byte for byte.<!--if open--> <a href="https://github.com/cagataycali/tin/tree/main/compiler">Source</a><!--end--></li>
 <li><a href="/docs/learn/coder/">A coding agent</a> that asks before it edits a file or runs a command.</li>
-<li><a href="{{href:model}}">Our own model</a> writes Tin. On unseen tasks the 2B writes a correct program {{score:2b}}% of the time and fixes a broken one {{fixes:2b}}% (<a href="https://huggingface.co/cagataydev/tin-2b-v3-4bit">scores</a>).</li>
+<li><a href="{{href:model}}">Our model</a> writes Tin. On unseen tasks the 2B writes a correct program {{score:2b}}% of the time and fixes a broken one {{fixes:2b}}% (<a href="https://huggingface.co/cagataydev/tin-2b-v3-4bit">scores</a>).</li>
 </ul>
 </section>
 

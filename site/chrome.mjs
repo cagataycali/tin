@@ -25,7 +25,7 @@ export const MORE = [
   ['pkg', 'Packages', 'Packages', '/pkg'],
 ]
 // what a phone keeps in the top line; everything is in the menu
-const PHONE = new Set(['learn', 'play', 'console'])   // m.css drops Play below 400 px
+const PHONE = new Set(['learn', 'play', 'console'])   // m.css keeps what fits beside the mark, section and Search
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 

@@ -241,11 +241,15 @@ test('what the page shows comes from the compiler: the refusal, and the one adde
 test('the gate: two radio buttons and no script pick the line, and what the page says the added word does, it does', async () => {
   const { out } = await build()
   const gate = /<section class="checked"[\s\S]*?<\/section>/.exec(home(out))![0]
-  assert.deepEqual([...gate.matchAll(/<input type="radio" name="gate" id="(g\d)"( checked)?>/g)].map((m) => [m[1], !!m[2]]), [['g0', true], ['g1', false]], 'the refusal shows first')
+  assert.deepEqual([...gate.matchAll(/<input type="radio" name="gate" id="(g\d)"( checked)?>/g)].map((m) => [m[1], !!m[2]]), [['g1', true], ['g0', false]], 'start with the complete, guarded program')
   for (const id of ['g0', 'g1']) assert.match(gate, new RegExp(`<label for="${id}">`))
   // the marked line is the one each button names
   const marked = [...gate.matchAll(/<span class="flag">([\s\S]*?)\n<\/span>/g)].map((m) => text(m[1]))
-  assert.deepEqual(marked, [snippet('pay').split('\n')[4], snippet('pay-ok').split('\n')[3]])
+  assert.deepEqual(marked, [snippet('pay-ok').split('\n')[3], snippet('pay').split('\n')[4]])
+  // Editing a refusal must open that exact refusal. Neither example can pre-approve the payment.
+  const links = [...gate.matchAll(/href="\/docs\/play\/#code=([^"]+)"/g)].map((m) => m[1])
+  assert.deepEqual(links, ['pay-ok', 'pay'].map((id) => Buffer.from(snippet(id)).toString('base64url')))
+  assert.match(gate, /name="answer" id="deny" checked/)
   // the question, the yes and the output are the program's own
   let printed = '', asked = ''
   await (await instantiate(compile(snippet('pay-ok'), 'pay-ok.tin').wasm, { write: (t) => (printed += t), approve: async (tool, input) => { asked = `allow ${tool}(${JSON.stringify(input)})? [y/N]`; return true } })).run()
@@ -330,8 +334,8 @@ const SECTIONS: [id: string, doc?: string, snippet?: string][] = [
 test('the page goes: the claim, the check, what comes in the box, agents that hear, watch, talk and draw, the runtime, the arm’s gate, the running agent, where it runs, the mesh, the proof', async () => {
   const { out } = await build()
   const page = home(out)
-  assert.match(page, /<h1>A programming language for agents and the robots they(&nbsp;| )move\.<\/h1>/)
-  assert.ok(page.includes('PHP came with a web server. Tin comes with agents, robots and the policies that move them, and won’t build code that could skip your yes.'))
+  assert.equal(text(/<h1>(.*?)<\/h1>/.exec(page)![1]), 'One language for agents and robots.')
+  assert.ok(page.includes('I built Tin so an agent, its tools and the robot it moves could fit in one file. The compiler checks that guarded calls wait for your approval.'))
   assert.match(page, /<p>This one doesn’t build\.<\/p>/)
   assert.deepEqual([...page.matchAll(/<h2 id="(\w+)"/g)].map((m) => m[1]), SECTIONS.map(([id]) => id))
   for (const [id, doc, name] of SECTIONS) {
@@ -592,7 +596,7 @@ test('hear, watch, talk and draw: every number on the page is the recording’s,
   const { out } = await build()
   const page = home(out)
   assert.match(CSP, /media-src 'self';/)
-  // the tiles under "The runtime stays out of the way"
+  // the measurements under "Where the time goes"
   const tiles = text(/<ul class="tiles">[\s\S]*?<\/ul>/.exec(page)![0])
   for (const [what, v] of [['hear.own', msec(scene.hear.own)], ['hear.wall', sec(scene.hear.wall)], ['hear.instant', msec(scene.hear.instant.wall)], ['talk.exe', mb(scene.talk.exe)], ['talk.cpu', msec(scene.talk.cpu)], ['talk.wall', sec(scene.talk.wall)]]) {
     assert.equal(perf(what), v, what)

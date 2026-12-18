@@ -32,7 +32,7 @@ function wellFormed(s: string) {
 }
 
 test('canny: every pose is well-formed SVG, sized by its height, 96 units tall', () => {
-  assert.deepEqual([...POSES], ['wait', 'yes', 'no', 'robot', 'phone', 'talk', 'shelf', 'empty', 'sleep'])
+  assert.deepEqual([...POSES], ['wait', 'yes', 'no', 'robot', 'phone', 'talk', 'shelf', 'empty', 'wind', 'sleep'])
   for (const pose of POSES) for (const size of [48, 96, 240]) {
     const svg = canny(pose, { size })
     wellFormed(svg)
