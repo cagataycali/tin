@@ -94,14 +94,15 @@ export class Usage {
 export function messagesJson(messages: Message[]): string {
   return JSON.stringify(
     messages.map((m) => ({
-      role: m.role === 'user' && m.content.every((b) => b.type === 'tool_result') ? 'tool' : m.role,
-      parts: m.content.map((b) =>
-        b.type === 'text'
-          ? { type: 'text', content: b.text }
-          : b.type === 'tool_use'
-            ? { type: 'tool_call', id: b.id, name: b.name, arguments: b.input }
-            : { type: 'tool_call_response', id: b.id, response: b.text },
-      ),
+      role: m.role === 'user' && m.content.length && m.content.every((b) => b.type === 'tool_result') ? 'tool' : m.role,
+      parts: m.content.map((b) => {
+        if (b.type === 'text') return { type: 'text', content: b.text }
+        if (b.type === 'tool_use') return { type: 'tool_call', id: b.id, name: b.name, arguments: b.input }
+        if (b.type === 'tool_result') return { type: 'tool_call_response', id: b.id, response: b.text }
+        // Cached text is wrapped in a part too. For attachments keep only the kind, never bytes, URLs or file ids.
+        if (b.block.type === 'text' && typeof b.block.text === 'string') return { type: 'text', content: b.block.text }
+        return { type: typeof b.block.type === 'string' ? b.block.type : 'part' }
+      }),
     })),
   )
 }

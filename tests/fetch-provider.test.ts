@@ -4,7 +4,8 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchChat, fetchModels, ModelError } from '../src/fetch-provider.ts'
+import { fetchChat, fetchModels, ModelError, toParams } from '../src/fetch-provider.ts'
+import type { Message } from '../src/models.ts'
 import { lines, runTin } from './helpers.ts'
 
 type Call = { url: string; headers: Record<string, string>; body: any }
@@ -71,6 +72,23 @@ fn main() {
   print(Calc.tokens())
 }
 `
+
+test('Messages conversion keeps attachments and actual tool results in a follow-up turn', async () => {
+  const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'UE5H' } }
+  const doc = { type: 'document', source: { type: 'text', media_type: 'text/plain', data: 'Receipt' } }
+  const messages: Message[] = [
+    { role: 'user', content: [{ type: 'text', text: 'How much?' }, { type: 'part', block: image }, { type: 'part', block: doc }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'p', name: 'price', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', id: 'p', text: '5', isError: false }] },
+  ]
+  const calls: Call[] = []
+  const chat = fetchChat({ apiKey: 'test', cache: false, fetch: scriptedFetch([message([{ type: 'text', text: '5' }], 'end_turn')], calls) })
+  await chat({ model: 'claude-haiku-4-5', system: '', maxTokens: 10, tools: [], messages })
+  const params = toParams(messages)
+  assert.deepEqual(params, calls[0].body.messages)
+  assert.deepEqual(params[0].content, [{ type: 'text', text: 'How much?' }, image, doc])
+  assert.deepEqual(params[2].content, [{ type: 'tool_result', tool_use_id: 'p', content: '5', is_error: false }])
+})
 
 test('fetch provider: the agent loop runs end to end over a streamed Messages API', async () => {
   const calls: Call[] = []

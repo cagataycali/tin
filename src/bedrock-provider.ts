@@ -65,6 +65,11 @@ export function toConverseMessages(messages: Message[], model: string): any[] {
       content = m.raw.converse.filter((b) => (b.reasoningContent ? keepReasoning : true)).filter((b) => !(typeof b.text === 'string' && !b.text))
     } else {
       for (const b of m.content) {
+        if (b.type === 'part') {
+          // Same refusal as textOnly in std/models/common.tin, called by the Converse provider.
+          const kind = typeof b.block.type === 'string' ? b.block.type.replaceAll('_', ' ') : 'part'
+          throw new ModelError('bedrock (Converse) takes text questions here: a ' + kind + ' part needs an anthropic: or bedrock-anthropic: model')
+        }
         if (b.type === 'text') {
           if (b.text) content.push({ text: b.text })
         } else if (b.type === 'tool_use') content.push({ toolUse: { toolUseId: b.id, name: b.name, input: b.input ?? {} } })

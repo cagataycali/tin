@@ -178,6 +178,16 @@ test('bedrock: Nova takes cache points only directly after text (not after tools
   assert.deepEqual(after.messages[2].content, [{ toolResult: { toolUseId: 'x', content: [{ text: 'r' }], status: 'error' } }])
 })
 
+test('bedrock: Converse refuses attachments before sending, including in the request converter', async () => {
+  const req = { ...ask(HAIKU), messages: [{ role: 'user' as const, content: [{ type: 'part' as const, block: { type: 'search_result' } }] }] }
+  const calls: Call[] = []
+  const chat = bedrockChat({ apiKey: 'test', fetch: scriptedFetch([reply({ text: ['unexpected'] })], calls) })
+  const why = /bedrock \(Converse\) takes text questions here: a search result part needs an anthropic: or bedrock-anthropic: model/
+  await assert.rejects(async () => chat(req), why)
+  assert.equal(calls.length, 0)
+  assert.throws(() => converseBody(req), why)
+})
+
 test('bedrock: toolResult status only for models documented to take it; empty text dropped; same-side turns joined', () => {
   const msgs = toConverseMessages(
     [

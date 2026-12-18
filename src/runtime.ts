@@ -51,7 +51,7 @@ import { PolicyTable } from './robot-policy.ts'
 import { openLeases } from './robot-agidiy.ts'
 import type { WsHost } from './ws-hub.ts'
 import { ROBOTS } from './robots.ts'
-import { providerOf, responseAttrs, Usage, requestContentAttrs, outputContentAttrs, chatMetrics, agentMetrics, toolMetrics, robotMetrics } from './otel-genai.ts'
+import { providerOf, responseAttrs, Usage, messagesJson, requestContentAttrs, outputContentAttrs, chatMetrics, agentMetrics, toolMetrics, robotMetrics } from './otel-genai.ts'
 
 /** std spanAttr and the robot run loop's batches (src/robot-prelude.ts), with the same rules as the WASI/native tracer
  * (src/wasi-otel.ts): "#key" an integer, "!key" a boolean, error.type marks the span failed; "@event" one event
@@ -2011,6 +2011,7 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
     const conv = ((a as any).conversationId ??= `${label}-${++conversations}`)
     const at = a.telemetry
     const content = at?.content ?? t.captureContent
+    const blocks = content ? promptBlocks(prompt) : undefined
     const span = t.tracer.start(`invoke_agent ${label}`, {
       parent: caller.span,
       // telemetry.sample: the share of this agent's NEW traces kept (a parent's decision always wins)
@@ -2026,12 +2027,12 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
         'gen_ai.output.type': structured ? 'json' : 'text',
         ...(a.meta.description ? { 'gen_ai.agent.description': a.meta.description } : {}),
         ...(a.maxTokens > 0 ? { 'tin.agent.max_tokens': a.maxTokens } : {}),
-        ...(content ? { 'gen_ai.input.messages': JSON.stringify([{ role: 'user', parts: [{ type: 'text', content: prompt }] }]) } : {}),
+        ...(blocks ? { 'gen_ai.input.messages': messagesJson([{ role: 'user', content: blocks }]) } : {}),
       },
     })
     const usage = new Usage()
     try {
-      const r: Reply = yield* askLoop(a, prompt, typeId, spanScope(caller, span), options, usage)
+      const r: Reply = yield* askLoop(a, blocks ?? prompt, typeId, spanScope(caller, span), options, usage)
       if (content && r.text !== undefined) span.set('gen_ai.output.messages', JSON.stringify([{ role: 'assistant', parts: [{ type: 'text', content: r.text }], finish_reason: 'stop' }])).set('tin.tainted', ['gen_ai.output.messages:model'])
       return r
     } catch (e) {
@@ -2044,7 +2045,7 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
       if (t.meter) agentMetrics(t.meter, span, usage)
     }
   }
-  const askLoop = function* (a: AgentInstance, prompt: string, typeId: number, caller: TaskRecord, options: CallOptions, usage?: Usage): Steps<Reply> {
+  const askLoop = function* (a: AgentInstance, prompt: string | Block[], typeId: number, caller: TaskRecord, options: CallOptions, usage?: Usage): Steps<Reply> {
     const label = a.meta.name || 'agent'
     const txn = a.txn!
     // before the conversation is touched: not once the question has ended (a task that stopped itself runs on until it waits)
@@ -2178,7 +2179,7 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
     }
     const withAnswer = (system: string) => (structured && !native ? `${system}\n\nWhen you have your final answer, give it by calling the \`answer\` tool. Do not answer in plain text.`.trim() : system)
     alive()
-    pushMessage(a, 'user', promptBlocks(prompt))
+    pushMessage(a, 'user', typeof prompt === 'string' ? promptBlocks(prompt) : prompt)
     const limit = a.maxTurns > 0 ? a.maxTurns : DEFAULT_MAX_TURNS
     let nudges = 0
     // text of earlier requests of this turn that the API paused (stop_reason pause_turn)

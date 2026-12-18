@@ -131,6 +131,25 @@ function scripted(turns: Block[][], extra: Partial<ChatResponse> = {}) {
   return () => ({ chat, model: 'claude-test' })
 }
 
+test('multipart prompts on agent and chat spans describe attachments without copying their contents', async () => {
+  const { tel, mem } = memTel(true)
+  const models = scripted([[{ type: 'tool_use', id: 'p', name: 'price', input: {} }], [{ type: 'text', text: '5' }]])
+  const r = await runTin(
+    'tool fn price(): int => 5\nagent Helper { model: "claude-test", tools: [price] }\nfn main() { print(Helper([text("How much?").cached(1h), image("PNG".bytes(), "image/png"), document("Receipt")])) }',
+    { telemetry: tel, models },
+  )
+  assert.equal(r.out, '5\n', r.error)
+  await tel.flush()
+  const input = (s: ReadableSpan) => JSON.parse(String(s.attrs['gen_ai.input.messages']))
+  const agent = byName(mem.spans, 'invoke_agent Helper')[0]
+  const [first, second] = byName(mem.spans, 'chat claude-test')
+  const question = { role: 'user', parts: [{ type: 'text', content: 'How much?' }, { type: 'image' }, { type: 'document' }] }
+  assert.deepEqual(input(agent), [question])
+  assert.deepEqual(input(first), [question])
+  assert.deepEqual(input(second)[0], question)
+  assert.deepEqual(input(second)[2], { role: 'tool', parts: [{ type: 'tool_call_response', id: 'p', response: '5' }] })
+})
+
 test('chat spans carry provider, response id/model, cache and reasoning tokens; a tool error marks only its span', async () => {
   const { tel, mem } = memTel()
   const models = scripted([[{ type: 'tool_use', id: 't1', name: 'divide', input: { a: 1, b: 0 } }], [{ type: 'text', text: 'cannot' }]], {

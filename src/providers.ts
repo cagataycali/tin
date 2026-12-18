@@ -88,8 +88,7 @@ function claudeChat(Anthropic: any, client: any, extra: Record<string, unknown>,
     // an agent with request options (thinking:, headers:, serverTools:, …) goes through the provider written in
     // Tin, which maps every option onto the Messages API; this SDK wrapper only knows the plain request
     if (withOptions && req.options && Object.keys(req.options).length) return withOptions(req, ctx)
-    // so does a question with parts (images, documents, Files API files, container uploads): toParams knows
-    // only text and tool blocks (found live: a documentFile question went out as a broken tool_result)
+    // The Tin provider also validates multipart questions and handles the Files API and container uploads.
     if (withOptions && req.messages.some((m) => m.content.some((b) => b.type === 'part'))) return withOptions(req, ctx)
     const limit = await outputLimit(client, req)
     const params: Record<string, unknown> = {

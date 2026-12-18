@@ -28,6 +28,7 @@ export function toParams(messages: Message[]): any[] {
       role: m.role,
       content: m.content.map((b) => {
         if (b.type === 'text') return { type: 'text', text: b.text }
+        if (b.type === 'part') return b.block
         if (b.type === 'tool_use') return { type: 'tool_use', id: b.id, name: b.name, input: b.input }
         return { type: 'tool_result', tool_use_id: b.id, content: b.text, is_error: b.isError }
       }),
