@@ -12676,9 +12676,12 @@ fn estop(tenant: string, selector: string): Result<bool, string> {
   Ok(true)
 }
 
-/// One ask a peer sent this program's agent: who sent it, how many mesh legs it has travelled, who signed it (the
-/// certificate name, "" when serving open), and its text. Its text is the sender's (the checker treats it like a request).
+/// A peer's agent message. by is the signer's certificate name, empty for Bluetooth or open service.
+/// A one-way Bluetooth tell has no reply turn. Its text is untrusted like any other request.
 type Ask = { turn: string, from: string, hop: int, by: string, text: string }
+
+/// True for a one-way Bluetooth notification, including one sent by the MCP tell_agent tool.
+fn Ask.isTell(a: Ask): bool => a.turn == "" && a.from.startsWith("btm:")
 
 /// This program, announced on the mesh as an agent that answers asks.
 type Served = { handle: int }
@@ -12704,7 +12707,7 @@ fn serveOpen(name: string): Result<Served, string> {
   }
 }
 
-/// The next ask within `limit`: Ok(None) when none came.
+/// The next ask or one-way tell within `limit`. Returns Ok(None) on timeout.
 fn Served.next(s: Served, limit: Duration): Result<Option<Ask>, string> {
   let text = __mesh_take(s.handle, limit)?
   if text.len == 0 { return Ok(None) }
@@ -12712,14 +12715,16 @@ fn Served.next(s: Served, limit: Duration): Result<Option<Ask>, string> {
   Ok(Some(a))
 }
 
-/// Send `text` as the answer to `a`.
+/// Send the answer. A tell returns Ok(false) without sending anything.
 fn Served.reply(s: Served, a: Ask, text: string): Result<bool, string> {
+  if a.isTell() { return Ok(false) }
   __mesh_answer(s.handle, a.turn, text, true)?
   Ok(true)
 }
 
-/// Refuse `a`, telling the sender why.
+/// Refuse an ask. A tell returns Ok(false) without sending anything.
 fn Served.refuse(s: Served, a: Ask, why: string): Result<bool, string> {
+  if a.isTell() { return Ok(false) }
   __mesh_answer(s.handle, a.turn, why, false)?
   Ok(true)
 }
@@ -12770,7 +12775,7 @@ fn Bluetooth.publish(b: Bluetooth, topic: string, value: Json): Result<bool, str
 /// Read JSON from a Bluetooth topic expression. Each topic or pattern fits 63 bytes.
 fn Bluetooth.subscribe(b: Bluetooth, topic: string): Sub => Sub { handle: __mesh_sub("btm://{topic}") }
 
-/// Take Bluetooth agent asks only from IDs in TIN_MESH_BLUETOOTH_ALLOW. Use Served.next and Served.reply.
+/// Take asks and one-way tells from IDs in TIN_MESH_BLUETOOTH_ALLOW. Check isTell() before replying.
 fn Bluetooth.serve(b: Bluetooth): Result<Served, string> {
   let h = __mesh_bt_serve()?
   match parseInt(h) {

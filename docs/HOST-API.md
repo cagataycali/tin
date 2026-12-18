@@ -53,6 +53,9 @@ adds the radio's peers to `peers()` after joining, with `fabric: "bluetooth"` an
 address. The runtime directs those addresses and `btm://` topics only to `mesh.bluetooth`.
 The adapter receives the bare topic and gives out handles in the host's shared space for
 `next`, `take` and `answer`. It must check the allow list before serving an agent request.
+For a Bluetooth `tell`, validate the wire ID and check for duplicates before returning an
+empty `turn` from `take`. This tells Tin that no answer is expected. Keep the caller's full
+`btm:` address in `from`. A Bluetooth `ask` keeps its 16-digit turn ID.
 The Node CLI has no radio driver. For the [native macOS transport](design/mesh-bluetooth.md),
 build with `TIN_MESH_BLUETOOTH=1`. Recorded mesh results can include private messages.
 

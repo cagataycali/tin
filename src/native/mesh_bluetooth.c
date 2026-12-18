@@ -18,7 +18,15 @@ static char bt_id[33], bt_name[BTM_NAME_MAX + 1];
 static int bt_status;
 static uint32_t bt_closing;
 static MeshGate* bt_gate;
-static Asked bt_ask; // one agent turn at a time, separate from signed LAN asks
+// One FIFO for both kinds of agent work. Only an ask holds a reply slot after next().
+#define BT_WAITING 8
+static MjBuf bt_jobs[BT_WAITING];
+static int bt_waiting;
+static struct {
+  int used, position;  // 1-based position in bt_jobs, or zero once taken
+  char from[33], turn[17];
+  int64_t due;
+} bt_ask;
 static Sub bt_inbox;
 static int64_t bt_announce, bt_last;
 static char bt_agents[BTM_MAX_PEERS][33];
@@ -218,10 +226,20 @@ static void bt_receipt(const btm_event* e) {
   }
 }
 
+static void bt_remove_job(int index) {
+  mj_drop(&bt_jobs[index]);
+  bt_waiting--;
+  memmove(bt_jobs + index, bt_jobs + index + 1, (bt_waiting - index) * sizeof *bt_jobs);
+  bt_jobs[bt_waiting] = (MjBuf){0};
+  if (bt_ask.position > index) bt_ask.position--;
+}
+
 static void bt_end_ask(void) {
-  mj_drop(&bt_ask.text);
-  bt_ask.used = bt_ask.queued = 0;
+  // A deadline can expire while the ask is still behind one or more tells.
+  if (bt_ask.position) bt_remove_job(bt_ask.position - 1);
+  bt_ask.used = bt_ask.position = 0;
   mg_done(bt_gate);
+  if (bt_waiting) wake();
 }
 
 // The agent protocol caps each sender at ten admitted messages in a rolling minute, even
@@ -274,22 +292,49 @@ static void bt_agent_message(const char* hex, MjDoc* d) {
     }
     return;
   }
-  if (!is_text(d, type, "ask") || !bt_gate || !bt_allowed(hex)) return;
+  int tell = is_text(d, type, "tell");
+  if ((!tell && !is_text(d, type, "ask")) || !bt_gate || !bt_allowed(hex)) return;
   bt_mark(hex);
   double now = now_ms();
   if (mg_repeat(bt_gate, hex, turn, now)) return;
   const char* reason = loop || hops > 4 ? "loop" : NULL;
-  if (!reason && bt_ask.used) reason = "busy";
-  for (int i = 0; !reason && i < OPS_MAX; i++)
-    if (ops[i] && ops[i]->kind == OP_BT_ASK && !ops[i]->done && ops[i]->deadline > now_ns()) reason = "busy";
+  if (!reason && bt_waiting == BT_WAITING) reason = "busy";
+  // Only a question can introduce a cycle of agents waiting on each other.
+  if (!reason && !tell) {
+    if (bt_ask.used) reason = "busy";
+    for (int i = 0; !reason && i < OPS_MAX; i++)
+      if (ops[i] && ops[i]->kind == OP_BT_ASK && !ops[i]->done && ops[i]->deadline > now_ns()) reason = "busy";
+  }
   if (!reason && !bt_admit(hex, turn, hops, now)) reason = "busy";
   if (reason) { bt_send(NULL, hex, "error", turn, reason, strlen(reason)); return; }
-  bt_ask.used = bt_ask.queued = 1;
-  bt_ask.hop = hops;
-  bt_ask.due = after(now_ns(), mg_answer_ms());
-  strcpy(bt_ask.turn, turn);
-  snprintf(bt_ask.from, sizeof bt_ask.from, "btm:%s", hex);
-  mj_put(&bt_ask.text, body->str, body->str_len);
+
+  // The wire ID still counts for duplicate suppression. An empty local turn has no reply.
+  MjBuf* msg = &bt_jobs[bt_waiting];
+  mj_text(msg, "{\"from\":\"btm:");
+  mj_text(msg, hex);
+  mj_text(msg, "\",\"turn\":\"");
+  if (!tell) mj_text(msg, turn);
+  mj_text(msg, "\",\"by\":\"\",\"hop\":");
+  mj_number(msg, hops);
+  mj_text(msg, ",\"text\":");
+  mj_quote(msg, body->str, body->str_len);
+  mj_text(msg, "}");
+  if (msg->bad) {
+    mj_drop(msg);
+    mg_done(bt_gate);
+    bt_send(NULL, hex, "error", turn, "failed", 6);
+    return;
+  }
+  bt_waiting++;
+  if (tell) {
+    mg_done(bt_gate);
+  } else {
+    bt_ask.used = 1;
+    bt_ask.position = bt_waiting;
+    bt_ask.due = after(now_ns(), mg_answer_ms());
+    strcpy(bt_ask.turn, turn);
+    strcpy(bt_ask.from, hex);
+  }
   wake();
 }
 
@@ -415,7 +460,7 @@ uint32_t tin_bt_tick(void) {
     bt_announce = now + 300000000000ll;
   }
   if (bt_ask.used && now >= bt_ask.due) {
-    bt_send(NULL, bt_ask.from + 4, "error", bt_ask.turn, "failed", 6);
+    bt_send(NULL, bt_ask.from, "error", bt_ask.turn, "failed", 6);
     bt_end_ask();
   }
   uint32_t close = bt_closing;
@@ -442,7 +487,7 @@ static void bt_shutdown(void) {
   for (int i = 0; i < BTM_MAX_TX; i++) bt_tx_end(&bt_tx[i]);
   for (int i = 0; i < BTM_MAX_RX; i++) free(bt_rx[i].data);
   for (int i = 0; i < bt_inbox.count; i++) free(bt_inbox.q[(bt_inbox.head + i) % QUEUE_MAX].p);
-  mj_drop(&bt_ask.text);
+  for (int i = 0; i < bt_waiting; i++) mj_drop(&bt_jobs[i]);
   mg_free(bt_gate);
 }
 
@@ -553,16 +598,16 @@ static void bt_start(Op* o, const char* a, size_t an, const char* b, size_t bn) 
 }
 
 static void bt_answer(Op* o, const char* turn, size_t tn, const char* text, size_t n, int ok) {
-  if (!bt_ask.used || bt_ask.queued || now_ns() >= bt_ask.due || tn != 16 || memcmp(turn, bt_ask.turn, tn)) {
+  if (!bt_ask.used || bt_ask.position || now_ns() >= bt_ask.due || tn != 16 || memcmp(turn, bt_ask.turn, tn)) {
     fail_with(o, "mesh: no such open Bluetooth ask");
     return;
   }
   o->kind = OP_BT_ANSWER;
   o->deadline = bt_ask.due;
   // Bluetooth Messaging errors use only the protocol's public error texts.
-  const char* error = bt_send(o, bt_ask.from + 4, ok ? "answer" : "error", bt_ask.turn, ok ? text : "failed", ok ? n : 6);
+  const char* error = bt_send(o, bt_ask.from, ok ? "answer" : "error", bt_ask.turn, ok ? text : "failed", ok ? n : 6);
   if (error) {
-    bt_send(NULL, bt_ask.from + 4, "error", bt_ask.turn, "too long", 8);
+    bt_send(NULL, bt_ask.from, "error", bt_ask.turn, "too long", 8);
     fail_with(o, error);
   }
   bt_end_ask();
@@ -575,21 +620,9 @@ static void bt_step(Op* o, int64_t now) {
     char id[37];
     snprintf(id, sizeof id, "btm:%s", bt_id);
     finish(o, 0, id, 36);
-  } else if (o->kind == OP_TAKE && bt_ask.queued && now < bt_ask.due) {
-    bt_ask.queued = 0;
-    MjBuf msg = {0};
-    mj_text(&msg, "{\"from\":\"");
-    mj_text(&msg, bt_ask.from);
-    mj_text(&msg, "\",\"turn\":\"");
-    mj_text(&msg, bt_ask.turn);
-    mj_text(&msg, "\",\"by\":\"\",\"hop\":");
-    mj_number(&msg, bt_ask.hop);
-    mj_text(&msg, ",\"text\":");
-    mj_quote(&msg, bt_ask.text.p ? bt_ask.text.p : "", bt_ask.text.n);
-    mj_text(&msg, "}");
-    if (msg.bad || bt_ask.text.bad) fail_with(o, "mesh: out of memory");
-    else finish(o, 0, msg.p, msg.n);
-    mj_drop(&msg);
+  } else if (o->kind == OP_TAKE && bt_waiting && (!bt_ask.used || (bt_ask.position && now < bt_ask.due))) {
+    finish(o, 0, bt_jobs[0].p, bt_jobs[0].n);
+    bt_remove_job(0);
   } else if (o->kind == OP_BT_RECEIVE && bt_inbox.count) {
     Sample x = bt_inbox.q[bt_inbox.head];
     bt_inbox.head = (bt_inbox.head + 1) % QUEUE_MAX;

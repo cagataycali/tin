@@ -28,8 +28,8 @@ separate so offline tests can exchange actual frames without scanning or adverti
 2. Add an optional, pinned static library to the native installer and both native build drivers.
    A program needs an explicit call to start the radio. Scouting off must prevent hardware access.
 3. Adapt the protocol core to the native host's lock, wake pipe, deadlines and bounded queues.
-   Keep private text separate from agent requests. Accept only the agent protocol's ask, answer
-   and error envelopes. Require an operator allow list of device IDs for incoming asks.
+   Keep private text separate from agent requests. Accept the agent protocol's ask, tell, answer
+   and error envelopes. Require an operator allow list of device IDs for incoming asks and tells.
    A Bluetooth identity grants no Zenoh certificate rights. Keep signed serving and the
    serveOpen restriction on outgoing traffic intact.
 4. Verify discovery, addressing, topic boundaries, private delivery and agent requests with
@@ -76,12 +76,17 @@ take a few seconds to appear.
 * `TIN_MESH_BLUETOOTH_RELAY=1` lets the core forward Bluetooth packets for other
   devices. Public topics carry up to 320 bytes of JSON. Private text and agent
   messages take up to 16 KiB each, including any agent envelope.
-* To accept agent requests, verify each caller's full ID first, then set
+* To accept agent messages, verify each caller's full ID first, then set
   `TIN_MESH_BLUETOOTH_ALLOW` to those IDs separated by commas. Call `radio.serve()`
-  and use the resulting `Served` handle as usual. An ask has the Bluetooth ID in
-  `from` and an empty certificate name in `by`. One request runs at a time, with
-  at most ten accepted per sender per minute. Tin's mesh limits also apply.
-  `refuse` sends the protocol error `failed` and keeps the local reason private.
+  and read the inbox with `next`. Both asks and tells have the Bluetooth ID in
+  `from` and an empty certificate name in `by`.
+* A one-way message from the MCP tool `tell_agent` has `isTell() == true`. Taking
+  it completes the turn. Both `reply` and `refuse` return `Ok(false)` without sending
+  anything. For an ask, `refuse` sends `failed` and keeps the local reason private.
+* Up to eight messages wait in arrival order. A tell can wait while an ask is
+  open. Only one incoming ask can be open at a time. Asks and tells share the
+  duplicate check and the limit of ten per sender per minute. Tin's mesh limits
+  also apply. A device receipt alone does not mean the program took the message.
 * `TIN_MESH_SCOUTING=off` disables the real radio, including Keychain access.
   `tests/mesh-bluetooth.test.ts` replaces only the radio with a private stream
   for tests of the real protocol. The production driver has no simulated mode.

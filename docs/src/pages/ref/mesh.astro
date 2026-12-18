@@ -88,10 +88,11 @@ reading to that subscription. The equivalent call is <code>mesh.publish("btm://l
 Publications take up to 320 bytes of JSON. Private messages take up to 16 KiB, including any agent
 envelope. Bluetooth addresses and topics never fall back to Zenoh. Robot commands stay on Zenoh.</p>
 
-<h3>Answer an agent request</h3>
+<h3>Receive agent messages</h3>
 <p>Use <code>radio.send</code> and <code>radio.receive</code> for private text.
 To wait for an agent reply, use <code>mesh.askWithin</code> with the recipient's full Bluetooth ID.
-Only agent requests reach the inbox returned by <code>radio.serve()</code>.</p>
+The inbox returned by <code>radio.serve()</code> also accepts one-way messages from
+<code>tell_agent</code>. Check <code>q.isTell()</code> to handle those without replying.</p>
 <Tin program check code={`
 import "std/mesh"
 
@@ -100,7 +101,11 @@ fn main() {
   print(radio.id)
   let inbox = radio.serve().unwrap()
   match inbox.next(60s) {
-    Ok(Some(q)) => print(inbox.reply(q, "Workshop is online"))
+    Ok(Some(q)) => if q.isTell() {
+      print("Notification from {q.from}")
+    } else {
+      print(inbox.reply(q, "Workshop is online"))
+    }
     Ok(None) => print("No request in 60 seconds")
     Err(e) => print(e)
   }
@@ -109,7 +114,8 @@ fn main() {
 <p>Before starting the receiver, set <code>TIN_MESH_BLUETOOTH_ALLOW</code> to a comma-separated
 list of verified caller IDs. Each run gets a fresh ID unless you set
 <code>TIN_MESH_BLUETOOTH_KEYCHAIN</code> to a stable name for that program.
-The caller's Bluetooth ID is in <code>q.from</code>. The Zenoh certificate field <code>q.by</code> is empty.</p>
+The caller's Bluetooth ID is in <code>q.from</code>. The Zenoh certificate field <code>q.by</code> is empty.
+For a tell, <code>reply</code> and <code>refuse</code> return <code>Ok(false)</code> without sending anything.</p>
 <p>Set <code>TIN_MESH_BLUETOOTH_RELAY=1</code> to forward Bluetooth packets for other devices.
 Set <code>TIN_MESH_SCOUTING=off</code> to disable the radio. The Node CLI and playground have no radio driver.</p>
 

@@ -94,6 +94,26 @@ test('a Bluetooth address never falls back to the LAN and replay needs no radio'
   assert.equal(outputs.length, 5)
 })
 
+test('a one-way Bluetooth turn never calls the host to reply or refuse', async () => {
+  const mesh = memMesh()
+  const answers: string[][] = []
+  const turns = ['', '0123456789abcdef']
+  mesh.take = async () => JSON.stringify({ from: id, turn: turns.shift(), hop: 1, by: '', text: 'hello' })
+  mesh.answer = async (_, turn, text) => { answers.push([turn, text]) }
+  const inbox = await run(`fn main() {
+    let s = mesh.Served { handle: 83 }
+    let note = s.next(1s).unwrap().unwrap()
+    assert(note.isTell())
+    print(s.reply(note, "ignore").unwrap())
+    print(s.refuse(note, "ignore").unwrap())
+    let q = s.next(1s).unwrap().unwrap()
+    assert(!q.isTell())
+    print(s.reply(q, "answer").unwrap())
+  }`, { mesh })
+  assert.equal(inbox, 'false\nfalse\ntrue\n')
+  assert.deepEqual(answers, [['0123456789abcdef', 'answer']])
+})
+
 test('a native Zenoh-only build refuses Bluetooth calls before opening a LAN session', { skip }, async () => {
   const exe = join(dir, 'without-radio')
   const file = source('without-radio', `fn main() {
@@ -170,7 +190,7 @@ const pair = `fn main() {
   }
 }`
 
-test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn alongside Zenoh', { skip: skipRadio }, async () => {
+test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn alongside Zenoh', { skip: skipRadio }, async (t) => {
   const sim = join(dir, 'btm')
   mkdirSync(join(sim, 'lib'), { recursive: true })
   mkdirSync(join(sim, 'include'))
@@ -192,8 +212,8 @@ test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn
   const alice = info.stdout.split('\n')[0]
   assert.match(alice, /^btm:[a-f0-9]{32}$/)
   assert.match(info.stdout, /TIN_MESH_BLUETOOTH_ALLOW.*\nNone\n.*agents\/… belongs.*\n.*320 bytes.*\n.*32 lowercase hex/)
-  const peer = (role: string, env: Record<string, string>) => {
-    const p = spawn(exe, [role], { env, stdio: ['ignore', 'pipe', 'pipe', 'pipe'], timeout: 30000 })
+  const peer = (role: string, env: Record<string, string>, program = exe) => {
+    const p = spawn(program, [role], { env, stdio: ['ignore', 'pipe', 'pipe', 'pipe'], timeout: 30000 })
     let out = '', err = ''
     p.stdout.on('data', (s) => { out += s })
     p.stderr.on('data', (s) => { err += s })
@@ -201,9 +221,10 @@ test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn
     link.on('error', (e: NodeJS.ErrnoException) => { if (e.code !== 'ECONNRESET' && e.code !== 'EPIPE') throw e })
     return { link, done: new Promise<{ code: number | null; out: string; err: string }>((resolve) => p.on('close', (code) => resolve({ code, out, err }))) }
   }
-  const server = peer('server', isolated(await freePort(), undefined, {
+  const receiver = {
     TEST_RADIO: 'b', TIN_MESH_BLUETOOTH_ALLOW: alice, TIN_MESH_UNSIGNED_PER_MIN: '240', TIN_MESH_PER_PEER_PER_MIN: '240',
-  }))
+  }
+  const server = peer('server', isolated(await freePort(), undefined, receiver))
   const lan = skipPeer ? undefined : await fakePeer()
   lan?.beat('lan-helper')
   lan?.beat(alice) // Zenoh presence may not claim the Bluetooth namespace
@@ -221,4 +242,40 @@ test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn
   const bob = s.out.split('\n')[0]
   assert.equal(c.out, alice + (lan ? '\n0\ntiny\npong' : '\n0') + '\nbluetooth\nErr("mesh: Bluetooth peer did not answer in time")\ntrue\ntrue\n'
     + `Err("mesh: ${bob}: failed")\nErr("mesh: ${bob}: busy")\n`)
+
+  await t.test('agent tells wait behind an active ask, arrive once in order and never take a reply slot', async () => {
+    const agent = join(dir, 'agent')
+    execFileSync('cc', ['-I' + join(sim, 'include'), '-I' + join(root, 'src/native'),
+      join(root, 'tests/fixtures/mesh-bluetooth-agent.c'), join(sim, 'lib/libbtm.a'), '-o', agent])
+    const inbox = build('inbox', `fn main() {
+      let b = mesh.bluetooth("Tin").unwrap()
+      let s = b.serve().unwrap()
+      b.send("${alice}", "start", 8s).unwrap()
+      let question = s.next(6s).unwrap().unwrap()
+      assert(!question.isTell() && question.text == "job 0")
+      b.send(question.from, "taken", 6s).unwrap()
+      assert(b.receive(6s).unwrap().unwrap().text == "done")
+      print(s.next(20ms).unwrap())
+      s.reply(question, "answer").unwrap()
+      for i in 1..9 {
+        let note = s.next(1s).unwrap().unwrap()
+        assert(note.isTell() && note.text == "job {i}")
+        assert(note.from == question.from && note.by == "" && note.hop == 1)
+        assert(!s.reply(note, "no reply").unwrap())
+        assert(!s.refuse(note, "no refusal").unwrap())
+      }
+      print(s.next(100ms).unwrap())
+      print(b.receive(100ms).unwrap())
+    }`, sim)
+    const serving = peer('server', isolated(await freePort(), undefined, receiver), inbox)
+    const sender = peer('agent', { ...env, TEST_RADIO: 'a' }, agent)
+    sender.link.pipe(serving.link).pipe(sender.link)
+    const [serverResult, agentResult] = await Promise.all([serving.done, sender.done])
+    assert.deepEqual([serverResult.code, agentResult.code], [0, 0], JSON.stringify({ serverResult, agentResult }))
+    assert.equal(serverResult.out, 'None\nNone\nNone\n')
+    const replies = agentResult.out.trim().split('\n').map((line) => JSON.parse(line))
+    assert.deepEqual(replies.map(({ type, id, text }) => [type, id, text]).sort(), [
+      ['answer', '0000000000000000', 'answer'], ['error', '0000000000000009', 'busy'],
+    ])
+  })
 })

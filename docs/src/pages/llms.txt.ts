@@ -130,7 +130,7 @@ export const GET: APIRoute = ({ site }) => {
     '',
     'Use `import "std/mesh"` for peer discovery, agent requests and JSON topics. Zenoh is the default. Native macOS builds can add Bluetooth Messaging with `sh scripts/install-native.sh bluetooth` in a checkout and `TIN_MESH_BLUETOOTH=1` at build time. Call `mesh.bluetooth("Workshop")` to start the radio. Use `radio.peers()` for Bluetooth alone or `mesh.peers()` for both transports.',
     '',
-    'Use a full `btm:` ID for `radio.send` or `mesh.askWithin`. A send waits for the device receipt. An ask waits for an agent reply. `radio.serve()` requires the caller’s ID in `TIN_MESH_BLUETOOTH_ALLOW`. Bluetooth topics use `radio.publish` and `radio.subscribe`, or the `btm://` prefix on mesh calls. Robot operations stay on Zenoh.',
+    'Use a full `btm:` ID for `radio.send` or `mesh.askWithin`. A send waits for the device receipt. An ask waits for an agent reply. `radio.serve()` requires the caller’s ID in `TIN_MESH_BLUETOOTH_ALLOW`. Read asks and one-way messages with `inbox.next` on the returned handle. When `q.isTell()` is true, handle the notification without replying. Bluetooth topics use `radio.publish` and `radio.subscribe`, or the `btm://` prefix on mesh calls. Robot operations stay on Zenoh.',
     '',
     line('ref/mesh/#bluetooth', 'Bluetooth setup and examples'),
     '',

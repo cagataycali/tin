@@ -47,7 +47,7 @@ export interface MeshHost {
   estop(tenant: string, selector: string): Promise<void>
   /** Announce this program as agent `name` and start taking asks; `open` = unsigned asks (design §4). */
   serve?(name: string, open: boolean): Promise<number>
-  /** The next admitted ask as JSON {turn, from, hop, text}, or null when none came within timeoutMs. */
+  /** The next admitted agent message as MeshAsk JSON, or null on timeout. Bluetooth tells have an empty turn. */
   take?(handle: number, timeoutMs: number): Promise<string | null>
   /** Answer (ok) or refuse (!ok) the ask with this turn. */
   answer?(handle: number, turn: string, text: string, ok: boolean): Promise<void>
@@ -67,8 +67,8 @@ export interface MeshHost {
   emit?(handle: number, name: string, json: string): Promise<void>
 }
 
-/** An ask a peer sent to a served agent, as std/mesh's Ask. */
-/** `by` is the signer's certificate name for a signed ask, '' for an open one. */
+/** A message to a served agent. Bluetooth tells use turn='' after checking the wire ID.
+ * `by` is the certificate name for signed LAN asks, empty for Bluetooth or open service. */
 export interface MeshAsk { turn: string; from: string; hop: number; by: string; text: string }
 
 import { MountedDevice, DeviceError, selects } from './mesh-device.ts'
