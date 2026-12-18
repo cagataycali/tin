@@ -1,5 +1,6 @@
 // "{x:spec}": [[fill]align][0][width][.precision][type], counted in characters.
 
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { lines, runTin } from './helpers.ts'
@@ -40,6 +41,17 @@ fn main() {
   print("{[1, 2].map((v: int) => v * 2)} {P { x: 1 }.x} {"a:b"} {"a:b":>5}")
 }`)
   assert.deepEqual(out, ['[2, 4] 1 a:b   a:b'])
+})
+
+test('format: quoted delimiters stay inside the expression and the first top-level colon starts the spec', async () => {
+  const src = readFileSync(new URL('./fixtures/format-delimiters.tin', import.meta.url), 'utf8')
+  assert.deepEqual(await lines(src), [
+    'close } and open {',
+    `quote " apostrophe ' colon :`,
+    "[  }] [:::12] ['''12]",
+    'say "}" or ":" end\\',
+    '3 [🌐İpek🌐]',
+  ])
 })
 
 test('format: formatting in a loop does not leak memory', async () => {

@@ -200,37 +200,38 @@ export function tokenize(src: string, from = 0, to = src.length): Token[] {
           continue
         }
         if (ch === '{') {
-          // find the matching brace, skipping nested strings
+          // Find the closing brace and the first top-level colon together. Quotes and braces
+          // in a char, string or comment are data, as is a fill character after the colon.
           let depth = 1
+          let brackets = 0
+          let colon = -1
           let k = j + 1
           while (k < to && depth > 0) {
-            if (src[k] === '"') {
-              k++
-              while (k < to && src[k] !== '"') k += src[k] === '\\' ? 2 : 1
-            } else if (src[k] === '{') depth++
-            else if (src[k] === '}') depth--
+            const b = src[k]
+            if (b === '}') depth--
+            else if (colon < 0) {
+              if (b === 'r' && (src[k + 1] === '"' || (src[k + 1] === '#' && src[k + 2] === '"'))) {
+                const hash = src[k + 1] === '#'
+                const close = src.indexOf(hash ? '"#' : '"', k + (hash ? 3 : 2))
+                k = close < 0 ? to : close + (hash ? 1 : 0)
+              } else if (b === '"' || b === "'") {
+                k++
+                while (k < to && src[k] !== b) k += src[k] === '\\' ? 2 : 1
+              } else if (b === '/' && src[k + 1] === '*') {
+                const close = src.indexOf('*/', k + 2)
+                k = close < 0 ? to : close + 1
+              } else if (b === '/' && src[k + 1] === '/') {
+                while (k < to && src[k] !== '\n') k++
+              } else if (b === '{') depth++
+              else if (b === '(' || b === '[') brackets++
+              else if (b === ')' || b === ']') brackets--
+              else if (b === ':' && depth === 1 && brackets === 0) colon = k
+            }
             if (depth > 0) k++
           }
           if (depth !== 0) throw new TinError('unterminated {interpolation} in string', { s: j, e: j + 1 })
           if (cur) parts.push(cur)
           cur = ''
-          // {x:.2}: a ':' outside any brackets or strings starts a format spec (Tin has no other use for it there)
-          let colon = -1
-          {
-            let d = 0
-            for (let q = j + 1; q < k; q++) {
-              const ch = src[q]
-              if (ch === '"') {
-                q++
-                while (q < k && src[q] !== '"') q += src[q] === '\\' ? 2 : 1
-              } else if (ch === "'") {
-                q++
-                while (q < k && src[q] !== "'") q += src[q] === '\\' ? 2 : 1
-              } else if (ch === '(' || ch === '[' || ch === '{') d++
-              else if (ch === ')' || ch === ']' || ch === '}') d--
-              else if (ch === ':' && d === 0) colon = q
-            }
-          }
           let inner: Token[]
           try {
             inner = tokenize(src, j + 1, colon >= 0 ? colon : k)

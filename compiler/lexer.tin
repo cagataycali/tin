@@ -415,34 +415,37 @@ fn tokenize(src: string, from: int, to: int): Result<Tok[], LexErr> {
           continue
         }
         if ch == int('{') {
-          // find the matching brace, skipping nested strings
+          // Find the closing brace and the first top-level colon together, as in src/lexer.ts.
           var depth = 1
+          var brackets = 0
+          var colon = -1
           var k = j + 1
           while k < to && depth > 0 {
             let b = src.byteAt(k)
-            if b == int('"') {
-              k += 1
-              while k < to && src.byteAt(k) != int('"') { k += if src.byteAt(k) == int('\\') { 2 } else { 1 } }
-            } else if b == int('{') { depth += 1 } else if b == int('}') { depth -= 1 }
+            if b == int('}') { depth -= 1 }
+            else if colon < 0 {
+              if b == int('r') && (bat(src, k + 1) == int('"') || (bat(src, k + 1) == int('#') && bat(src, k + 2) == int('"'))) {
+                let hash = bat(src, k + 1) == int('#')
+                let close = findFrom(src, if hash { "\"#" } else { "\"" }, k + (if hash { 3 } else { 2 }))
+                k = if close < 0 { to } else { close + (if hash { 1 } else { 0 }) }
+              } else if b == int('"') || b == int('\'') {
+                k += 1
+                while k < to && src.byteAt(k) != b { k += if src.byteAt(k) == int('\\') { 2 } else { 1 } }
+              } else if b == int('/') && bat(src, k + 1) == int('*') {
+                let close = findFrom(src, "*/", k + 2)
+                k = if close < 0 { to } else { close + 1 }
+              } else if b == int('/') && bat(src, k + 1) == int('/') {
+                while k < to && src.byteAt(k) != int('\n') { k += 1 }
+              } else if b == int('{') { depth += 1 }
+              else if b == int('(') || b == int('[') { brackets += 1 }
+              else if b == int(')') || b == int(']') { brackets -= 1 }
+              else if b == int(':') && depth == 1 && brackets == 0 { colon = k }
+            }
             if depth > 0 { k += 1 }
           }
           if depth != 0 { return Err(lexErr("unterminated \{interpolation} in string", j, j + 1, [])) }
           if cur != "" { parts.push(Lit(cur)) }
           cur = ""
-          // {x:.2}: a ':' outside any brackets or strings starts a format spec
-          var colon = -1
-          var d = 0
-          var q = j + 1
-          while q < k {
-            let b = src.byteAt(q)
-            if b == int('"') || b == int('\'') {
-              q += 1
-              while q < k && src.byteAt(q) != b { q += if src.byteAt(q) == int('\\') { 2 } else { 1 } }
-            } else if b == int('(') || b == int('[') || b == int('{') { d += 1 }
-            else if b == int(')') || b == int(']') || b == int('}') { d -= 1 }
-            else if b == int(':') && d == 0 { colon = q }
-            q += 1
-          }
           let inner = match tokenize(src, j + 1, if colon >= 0 { colon } else { k }) {
             Ok(ts) => ts
             Err(e) => {
