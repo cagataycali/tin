@@ -131,7 +131,8 @@ fn importOf(line: string): Option<(string, string)> {
   while close < line.len && line.byteAt(close) != 34 { close += 1 }
   if close >= line.len || close == open { return None }
   let spec = line.slice(open, close)
-  var rest = line.slice(close + 1, line.len)
+  let end = if line.endsWith("\r") { line.len - 1 } else { line.len }
+  let rest = line.slice(close + 1, end)
   var alias = ""
   var j = 0
   while j < rest.len && (rest.byteAt(j) == 32 || rest.byteAt(j) == 9) { j += 1 }
@@ -327,18 +328,48 @@ fn packageImport(mainFile: string, spec: string): Result<(string, string), Stop>
 
 fn bundle(file: string, src: string): Result<Joined, Stop> => bundleAs(file, src, false)
 
-/// The import this line is, for the files to join. alone (the program is one file): its imports of other files stay in
-/// it, and the parser refuses them as src/compiler.ts does.
-fn importIn(line: string, alone: bool): Option<(string, string)> {
-  let found = importOf(line)
-  match found {
-    Some(im) => if alone && !im.0.startsWith("std/") {
-      var stays: Option<(string, string)> = None
-      return stays
-    }
-    None => {}
+type FileImports = { text: string, imports: (string, string)[], first: int }
+
+/// As src/bundle.ts: blank only whole-line imports. Ask the lexer once if an import could be inside
+/// a raw string or block comment. In one-file mode leave non-std imports for the parser to diagnose.
+fn fileImports(src: string, alone: bool): FileImports {
+  if !src.startsWith("import") && !src.contains("\nimport") { return FileImports { text: src, imports: [], first: 0 } }
+  var opener = src.len
+  for mark in ["/*", "r#\"", "r\""] {
+    let at = src.indexOf(mark)
+    if at >= 0 && at < opener { opener = at }
   }
-  found
+  var starts: Set<int> = newSet()
+  var checked = false
+  var lines = src.split("\n")
+  var imports: (string, string)[] = []
+  var first = 0
+  var offset = 0
+  for i in 0..lines.len {
+    let line = lines[i]
+    let at = offset
+    offset += line.len + 1
+    match importOf(line) {
+      None => {}
+      Some(im) => {
+        if alone && !im.0.startsWith("std/") { continue }
+        if opener < at {
+          if !checked {
+            checked = true
+            match tokenize(src, 0, src.len) {
+              Ok(toks) => for t in toks { if t.text == "import" { starts.add(t.s) } }
+              Err(_) => {} // the compiler reports the lexical error on the original source
+            }
+          }
+          if !starts.has(at) { continue }
+        }
+        if imports.len == 0 { first = i }
+        imports.push(im)
+        lines[i] = " ".repeat(line.len)
+      }
+    }
+  }
+  FileImports { text: join(lines, "\n"), imports, first }
 }
 
 fn bundleAs(file: string, src: string, oneFile: bool): Result<Joined, Stop> {
@@ -353,84 +384,78 @@ fn bundleAs(file: string, src: string, oneFile: bool): Result<Joined, Stop> {
     let path = pending[0].0
     let text = pending[0].1
     pending = pending.slice(1, pending.len)
-    var lines: string[] = []
-    for line in text.split("\n") {
-      match importIn(line, oneFile && !path.startsWith("std:")) {
-        None => lines.push(line)
-        Some(im) => {
-          let spec = im.0
-          var alias = im.1
-          let at = tcshown(path)
-          var target = ""
-          if path.startsWith("std:") && spec.startsWith("./") {
-            // a std module importing a sibling, e.g. std/anthropic.tin → ./models/common.tin
-            let sib = dirOf(path.slice(4, path.len)) + "/" + spec.slice(2, spec.len)
-            if stdFile(sib).isNone() { return Err(Stop { msg: "{at}: cannot import \"{spec}\": no such std file", code: 1 }) }
-            target = "std:" + sib
-          } else if spec.startsWith(".") {
-            if !spec.endsWith(".tin") { return Err(Stop { msg: "{at}: import \"{spec}\": a file import ends in .tin, like import \"./util.tin\"; for JavaScript write import js \"{spec}\"", code: 1 }) }
-            target = normPath(dirOf(path) + "/" + spec)
-          } else if spec.endsWith(".tin") && !spec.contains("/") {
-            return Err(Stop { msg: "{at}: import \"{spec}\": a file import starts with ./ — write import \"./{spec}\"", code: 1 })
-          } else if spec.startsWith("std/") && !spec.contains("..") {
-            // the standard library written in Tin: import "std/anthropic" is std/anthropic.tin, named anthropic
-            let key = if spec.endsWith(".tin") { spec } else { spec + ".tin" }
-            if stdFile(key).isNone() || key.startsWith("std/models/") {
-              var mods: string[] = []
-              for k in stdFileNames() {
-                if !k.startsWith("std/models/") { mods.push("\"" + k.slice(0, k.len - 4) + "\"") }
-              }
-              let list = if mods.len > 0 { join(mods, ", ") } else { "none" }
-              return Err(Stop { msg: "{at}: import \"{spec}\": no such std module; std modules: {list}", code: 1 })
-            }
-            target = "std:" + key
-            if alias == "" { alias = baseOf(key.slice(0, key.len - 4)) }
-          } else if !isPackageSpec(spec) {
-            return Err(Stop { msg: "{at}: import \"{spec}\": a Tin import is a relative path to a .tin file (import \"./util.tin\") or a package from tin.toml (import \"geometry/vec\"); for JavaScript write import js \"{spec}\"", code: 1 })
-          } else {
-            match packageImport(file, spec) {
-              Ok(found) => {
-                target = found.0
-                if alias == "" { alias = found.1 }
-              }
-              Err(e) => return Err(Stop { msg: "{at}: " + e.msg, code: e.code })
-            }
+    let parsed = fileImports(text, oneFile && !path.startsWith("std:"))
+    for im in parsed.imports {
+      let spec = im.0
+      var alias = im.1
+      let at = tcshown(path)
+      var target = ""
+      if path.startsWith("std:") && spec.startsWith("./") {
+        // a std module importing a sibling, e.g. std/anthropic.tin → ./models/common.tin
+        let sib = dirOf(path.slice(4, path.len)) + "/" + spec.slice(2, spec.len)
+        if stdFile(sib).isNone() { return Err(Stop { msg: "{at}: cannot import \"{spec}\": no such std file", code: 1 }) }
+        target = "std:" + sib
+      } else if spec.startsWith(".") {
+        if !spec.endsWith(".tin") { return Err(Stop { msg: "{at}: import \"{spec}\": a file import ends in .tin, like import \"./util.tin\"; for JavaScript write import js \"{spec}\"", code: 1 }) }
+        target = normPath(dirOf(path) + "/" + spec)
+      } else if spec.endsWith(".tin") && !spec.contains("/") {
+        return Err(Stop { msg: "{at}: import \"{spec}\": a file import starts with ./ — write import \"./{spec}\"", code: 1 })
+      } else if spec.startsWith("std/") && !spec.contains("..") {
+        // the standard library written in Tin: import "std/anthropic" is std/anthropic.tin, named anthropic
+        let key = if spec.endsWith(".tin") { spec } else { spec + ".tin" }
+        if stdFile(key).isNone() || key.startsWith("std/models/") {
+          var mods: string[] = []
+          for k in stdFileNames() {
+            if !k.startsWith("std/models/") { mods.push("\"" + k.slice(0, k.len - 4) + "\"") }
           }
-          let key = if target.startsWith("std:") { target } else { absPath(target) }
-          let up = if alias.len > 0 { alias.byteAt(0) >= 65 && alias.byteAt(0) <= 90 } else { false }
-          if alias != "" && (reservedNames().contains(alias) || up) { return Err(Stop { msg: "{at}: import \"{spec}\" as {alias}: a module name is lowercase and not a built-in type name", code: 1 }) }
-          let hi = howKeys.indexOf(key)
-          if hi >= 0 && howVals[hi] != alias {
-            let was = if howVals[hi] != "" { "as " + howVals[hi] } else { "without a name" }
-            let now = if alias != "" { "as " + alias } else { "without a name" }
-            return Err(Stop { msg: "{at}: \"{spec}\" is imported {now} here but {was} elsewhere; import a file one way", code: 1 })
+          let list = if mods.len > 0 { join(mods, ", ") } else { "none" }
+          return Err(Stop { msg: "{at}: import \"{spec}\": no such std module; std modules: {list}", code: 1 })
+        }
+        target = "std:" + key
+        if alias == "" { alias = baseOf(key.slice(0, key.len - 4)) }
+      } else if !isPackageSpec(spec) {
+        return Err(Stop { msg: "{at}: import \"{spec}\": a Tin import is a relative path to a .tin file (import \"./util.tin\") or a package from tin.toml (import \"geometry/vec\"); for JavaScript write import js \"{spec}\"", code: 1 })
+      } else {
+        match packageImport(file, spec) {
+          Ok(found) => {
+            target = found.0
+            if alias == "" { alias = found.1 }
           }
-          var k = 0
-          while k < howKeys.len {
-            if alias != "" && howVals[k] == alias && howKeys[k] != key { return Err(Stop { msg: "{at}: two different files are imported as {alias}", code: 1 }) }
-            k += 1
+          Err(e) => return Err(Stop { msg: "{at}: " + e.msg, code: e.code })
+        }
+      }
+      let key = if target.startsWith("std:") { target } else { absPath(target) }
+      let up = if alias.len > 0 { alias.byteAt(0) >= 65 && alias.byteAt(0) <= 90 } else { false }
+      if alias != "" && (reservedNames().contains(alias) || up) { return Err(Stop { msg: "{at}: import \"{spec}\" as {alias}: a module name is lowercase and not a built-in type name", code: 1 }) }
+      let hi = howKeys.indexOf(key)
+      if hi >= 0 && howVals[hi] != alias {
+        let was = if howVals[hi] != "" { "as " + howVals[hi] } else { "without a name" }
+        let now = if alias != "" { "as " + alias } else { "without a name" }
+        return Err(Stop { msg: "{at}: \"{spec}\" is imported {now} here but {was} elsewhere; import a file one way", code: 1 })
+      }
+      var k = 0
+      while k < howKeys.len {
+        if alias != "" && howVals[k] == alias && howKeys[k] != key { return Err(Stop { msg: "{at}: two different files are imported as {alias}", code: 1 }) }
+        k += 1
+      }
+      if hi >= 0 { howVals[hi] = alias } else {
+        howKeys.push(key)
+        howVals.push(alias)
+      }
+      if !seen.contains(key) {
+        seen.push(key)
+        if target.startsWith("std:") {
+          pending.push((target, stdFile(target.slice(4, target.len)).or("")))
+        } else {
+          match readFile(target) {
+            Ok(body) => pending.push((target, body))
+            Err(_) => return Err(Stop { msg: "{at}: cannot import \"{spec}\": no such file", code: 1 })
           }
-          if hi >= 0 { howVals[hi] = alias } else {
-            howKeys.push(key)
-            howVals.push(alias)
-          }
-          if !seen.contains(key) {
-            seen.push(key)
-            if target.startsWith("std:") {
-              pending.push((target, stdFile(target.slice(4, target.len)).or("")))
-            } else {
-              match readFile(target) {
-                Ok(body) => pending.push((target, body))
-                Err(_) => return Err(Stop { msg: "{at}: cannot import \"{spec}\": no such file", code: 1 })
-              }
-            }
-          }
-          lines.push(" ".repeat(line.len))
         }
       }
     }
     let hk = howKeys.indexOf(if path.startsWith("std:") { path } else { absPath(path) })
-    parts.push(FilePart { file: if first { file } else { tcshown(path) }, text: join(lines, "\n"), ns: if hk >= 0 { howVals[hk] } else { "" }, std: path.startsWith("std:") })
+    parts.push(FilePart { file: if first { file } else { tcshown(path) }, text: parsed.text, ns: if hk >= 0 { howVals[hk] } else { "" }, std: path.startsWith("std:") })
     first = false
   }
   if parts.len == 1 { return Ok(Joined { src: parts[0].text, segs: [], wide: false, hooks: noHooks(), testing: false, modes: noModes() }) }

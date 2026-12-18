@@ -12,6 +12,7 @@ import { analyze, complete, completionSource, definition, hover, references, ren
 import type { Analysis, Def } from './analysis.ts'
 import type { Diagnostic, Span } from './errors.ts'
 import { format } from './fmt.ts'
+import { fileImports } from './bundle.ts'
 import { bundle } from './modules.ts'
 import type { Segment } from './modules.ts'
 
@@ -98,22 +99,24 @@ export class Server {
     }
     let joined = text
     let segments: Segment[] = []
-    let bundleError: string | undefined
+    let bundleError: { message: string; line: number } | undefined
     if (/^import\s+"/m.test(text)) {
       try {
         const b = bundle(path, text)
         joined = b.src
         segments = b.segments
       } catch (e) {
-        bundleError = (e as Error).message
         // still check the rest of the file, without its imports
-        joined = text.replace(/^import\s+"[^"]*".*$/gm, (l) => ' '.repeat(l.length))
+        const parsed = fileImports(text)
+        joined = parsed.text
+        const line = text.slice(0, parsed.imports[0]?.at ?? 0).split('\n').length
+        bundleError = { message: (e as Error).message, line }
       }
     }
     const analysis = analyze(joined, path, { segments })
     if (bundleError) {
-      const line = text.split('\n').findIndex((l) => /^import\s+"/.test(l))
-      analysis.diagnostics.unshift({ message: bundleError.replace(/^[^:]*: /, ''), file: path, line: line + 1, col: 1, endLine: line + 1, endCol: (text.split('\n')[line] ?? '').length + 1, notes: [] })
+      const { line, message } = bundleError
+      analysis.diagnostics.unshift({ message: message.replace(/^[^:]*: /, ''), file: path, line, col: 1, endLine: line, endCol: (text.split('\n')[line - 1] ?? '').length + 1, notes: [] })
     }
     const prev = this.docs.get(uri)
     const doc: Doc = { uri, path, text, version, joined, segments, analysis, good: analysis.parsed ? analysis : prev?.good, lines: new Lines(text) }

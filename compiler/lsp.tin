@@ -83,17 +83,12 @@ fn lspJoin(path: string, text: string): (Joined, Json[]) {
     Ok(b) => { j = b }
     Err(s) => {
       let lines = text.split("\n")
-      var at = 0
-      for i in 0..lines.len {
-        if lspIsImport(lines[i]) {
-          at = i
-          break
-        }
-      }
+      let source = fileImports(text, false)
+      let at = source.first
       let colon = s.msg.indexOf(": ")
       let why = if colon >= 0 { s.msg.slice(colon + 2, s.msg.len) } else { s.msg }
       before.push(Obj([("message", Str(why)), ("file", Str(path)), ("line", Num(float(at + 1))), ("col", Num(1.0)), ("endLine", Num(float(at + 1))), ("endCol", Num(float(units(lines[at], 0, lines[at].len) + 1))), ("notes", Arr([]))]))
-      j.src = join(map(lines, (l) => if lspIsImport(l) { " ".repeat(l.len) } else { l }), "\n")
+      j.src = source.text
     }
   }
   (j, before)

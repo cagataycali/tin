@@ -34,6 +34,15 @@ test('a package that does not compile reports file:line errors', () => {
   assert.match(analyzePackage({ 'lib.tin': 'import "json_kit/x"\n' }, 'x').errors[0], /json_kit is not in \[dependencies\]/)
 })
 
+test('file imports in package examples inside strings and comments are not dependencies', () => {
+  const a = analyzePackage({
+    'lib.tin': '/*\nimport "missing"\n*/\nimport "./util.tin"\nfn snippet(): string => example()\n',
+    'util.tin': 'fn example(): string => r#"Example:\nimport "./not-found.tin"\n"#\n',
+  }, 'demo')
+  assert.deepEqual(a.errors, [])
+  assert.equal(a.api['lib.tin#fn.snippet'], 'fn snippet(): string')
+})
+
 test('a dependency is checked from its real files', () => {
   const deps = { '@tin/strs': { 'lib.tin': 'fn twice(s: string): string => s + s\n' } }
   const a = analyzePackage({ 'lib.tin': 'import "@tin/strs"\nfn hey(): string => strs.twice("hey")\n' }, '@me/x', deps)

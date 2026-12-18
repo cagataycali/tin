@@ -152,6 +152,23 @@ test('tinc check --json: a fix that makes something up says so (fix.placeholder)
   }
 })
 
+test('tinc: file imports with CRLF around comments and raw strings', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'tinc-prompt-'))
+  const prompt = 'Example 😀\r\nimport "./sample.tin"\r\n'
+  writeFileSync(join(d, 'notes.tin'), 'fn notes(): string => r#"' + prompt + '"#\r\n')
+  writeFileSync(join(d, 'main.tin'), '/*\r\nimport "missing"\r\n*/\r\nimport "./notes.tin" as n\r\nfn main() { print(n.notes()) }\r\n')
+  const args = ['build', 'main.tin', '-o', 'app.wasm']
+  const got = await runTinc(tinc1, args, d)
+  assert.equal(got.status, 0, got.err)
+  const bytes = readFileSync(join(d, 'app.wasm'))
+  let out = ''
+  await (await instantiate(bytes, { write: (s) => (out += s) })).run()
+  assert.equal(out, prompt + '\n')
+  const want = tinCli(args, d)
+  assert.equal(want.status, 0, want.err)
+  assert.ok(bytes.equals(readFileSync(join(d, 'app.wasm'))))
+})
+
 test('tinc: import ... as ns and tin.toml packages, their mistakes included, as tin does them', async () => {
   const d = mkdtempSync(join(tmpdir(), 'tinc-ns-'))
   writeFileSync(join(d, 'k.tin'), 'let LIMIT = 2\ntype P = { x: int }\nfn P.twice(p: P): int => p.x * 2\nfn clamp(v: int): int => if v > LIMIT { LIMIT } else { v }\nfn use(p: P): int => clamp(p.twice())\nfn shadow(clamp: int): int => clamp + 1\nagent A { model: "mock" }\nfn ask(): string => A("hi")\nfn reach(): int => 1\n')

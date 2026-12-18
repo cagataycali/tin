@@ -5,6 +5,7 @@
 // A package is checked the way its users import it: each file nothing else in the package imports is an entry, imported
 // `as <file name>` (lib.tin as the package name), and every fn that is not generic is checked as if it were called.
 
+import { fileImports } from './bundle.ts'
 import { compile, CompileError } from './compiler.ts'
 import { ANSWERED_BY, NOT_ON_WASI, VOICE, importNames } from './wasi-imports.ts'
 import { docModule, type DocItem, type DocModule } from './doc.ts'
@@ -19,8 +20,6 @@ export interface PackageAnalysis {
   docs: DocModule[]
   errors: string[]
 }
-
-const IMPORT = /^import\s+"([^"]+)"(?:[ \t]+as[ \t]+([A-Za-z_][A-Za-z0-9_]*))?[ \t]*$/gm
 
 /** posix join + normalize, refusing to climb out of the package */
 function join(dir: string, rel: string): string | null {
@@ -51,9 +50,10 @@ export function analyzePackage(files: Record<string, string>, pkg: string, deps:
   const docs: DocModule[] = []
   const api: Api = {}
   const tin = Object.keys(files).filter((p) => p.endsWith('.tin') && !/(^|\/)(tests?|examples?)\//.test(p)).sort()
+  const sources = new Map(tin.map((p) => [p, fileImports(files[p])]))
   for (const p of tin) {
     try {
-      const m = docModule(files[p].replace(IMPORT, (l) => ' '.repeat(l.length)), p, aliasOf(p, pkg))
+      const m = docModule(sources.get(p)!.text, p, aliasOf(p, pkg))
       docs.push(m)
       const put = (item: DocItem, prefix: string) => {
         // an agent is called with a string and its reply is typed by the caller, so its shape is its tools and whether it is a voice agent
@@ -101,8 +101,8 @@ export function analyzePackage(files: Record<string, string>, pkg: string, deps:
     return `import "${spec}": ${name} has no ${sub}.tin`
   }
   for (const p of tin) {
-    for (const m of files[p].matchAll(IMPORT)) {
-      const r = resolve(p, m[1])
+    for (const { spec } of sources.get(p)!.imports) {
+      const r = resolve(p, spec)
       if (typeof r !== 'string' && !r.key.includes(':')) imported.add(r.key)
     }
   }
@@ -120,11 +120,12 @@ export function analyzePackage(files: Record<string, string>, pkg: string, deps:
     return `import "./${p}" as ${a}`
   }).join('\n') + '\n'
   const visit = (path: string, text: string) => {
-    const blanked = text.replace(IMPORT, (line, spec: string, alias: string | undefined) => {
+    const { text: blanked, imports } = path === root ? fileImports(text) : sources.get(path) ?? fileImports(text)
+    for (const { spec, alias } of imports) {
       const r = path === root ? { key: spec.slice(2), src: files[spec.slice(2)] } : resolve(path, spec)
       if (typeof r === 'string') {
         errors.push(`${path}: ${r}`)
-        return ' '.repeat(line.length)
+        continue
       }
       const as = alias ?? (r.key.startsWith('std:') ? r.key.slice(4, -4).split('/').pop()! : r.key.startsWith('dep:') ? aliasOf(r.key.split(':').pop()!, r.key.split(':')[1]) : '')
       if (how.has(r.key) && how.get(r.key) !== as) errors.push(`${path}: "${spec}" is imported ${as ? 'as ' + as : 'without a name'} here and another way elsewhere; import a file one way`)
@@ -132,8 +133,7 @@ export function analyzePackage(files: Record<string, string>, pkg: string, deps:
         how.set(r.key, as)
         pending.push([r.key, r.src])
       }
-      return ' '.repeat(line.length)
-    })
+    }
     parts.push({ file: path.startsWith('dep:') ? path.slice(4).replace(':', '/') : path, text: blanked, ns: how.get(path) || undefined })
   }
   visit(root, rootSrc)

@@ -254,12 +254,6 @@ fn pkImportOf(files: (string, string)[], deps: (string, (string, string)[])[], f
   Err("import \"{spec}\": {name} is not in [dependencies]")
 }
 
-/// `import "spec" [as name]` at the start of a line
-fn pkImportLine(line: string): Option<(string, string)> {
-  if !line.startsWith("import") { return None }
-  importOf(line)
-}
-
 fn pkStopErrors(s: Stop): string[] {
   let j = parseJson(stopJson(s)).or(Null)
   var out: string[] = []
@@ -300,11 +294,18 @@ fn pkAnalyze(files: (string, string)[], pkg: string, deps: (string, (string, str
     if !skip { names.push(f.0) }
   }
   let tin = sortBy(names, (a: string, b: string) => svCompareStr(a, b) < 0)
+  // Files imported by another file of this package are not entries.
+  var imported: string[] = []
   for p in tin {
     let src = pkSource(files, p).or("")
-    var blank: string[] = []
-    for line in src.split("\n") { blank.push(if pkImportLine(line).isSome() { " ".repeat(line.len) } else { line }) }
-    let text = join(blank, "\n")
+    let source = fileImports(src, false)
+    for im in source.imports {
+      match pkImportOf(files, deps, p, im.0) {
+        Ok(r) => if !r.0.contains(":") { imported.push(r.0) }
+        Err(_) => {}
+      }
+    }
+    let text = source.text
     match parse(text, false) {
       Ok(decls) => pkApi(p, text, decls, &api, &own)
       Err(e) => {
@@ -314,19 +315,6 @@ fn pkAnalyze(files: (string, string)[], pkg: string, deps: (string, (string, str
     }
   }
   if errors.len > 0 { return pkRefused(errors, api) }
-  // which files are imported by other files of the package (they are not entries)
-  var imported: string[] = []
-  for p in tin {
-    for line in pkSource(files, p).or("").split("\n") {
-      match pkImportLine(line) {
-        Some(im) => match pkImportOf(files, deps, p, im.0) {
-          Ok(r) => if !r.0.contains(":") { imported.push(r.0) }
-          Err(_) => {}
-        }
-        None => {}
-      }
-    }
-  }
   // bundle: like the file bundler, over the in-memory files
   let root = "__package__.tin"
   var used: string[] = []
@@ -346,39 +334,33 @@ fn pkAnalyze(files: (string, string)[], pkg: string, deps: (string, (string, str
     let path = pending[qi].0
     let text = pending[qi].1
     qi += 1
-    var lines: string[] = []
-    for line in text.split("\n") {
-      match pkImportLine(line) {
-        None => lines.push(line)
-        Some(im) => {
-          let spec = im.0
-          lines.push(" ".repeat(line.len))
-          let found: Result<(string, string), string> = if path == root { Ok((spec.slice(2, spec.len), pkSource(files, spec.slice(2, spec.len)).or(""))) } else { pkImportOf(files, deps, path, spec) }
-          match found {
-            Err(why) => errors.push("{path}: {why}")
-            Ok(r) => {
-              let key = r.0
-              var name = im.1
-              if name == "" && key.startsWith("std:") { name = baseOf(key.slice(4, key.len - 4)) }
-              if name == "" && key.startsWith("dep:") {
-                let rest = key.slice(4, key.len)
-                let colon = rest.indexOf(":")
-                name = pkAlias(rest.slice(colon + 1, rest.len), rest.slice(0, colon))
-              }
-              match how.get(key) {
-                Some(was) => if was != name { errors.push("{path}: \"{spec}\" is imported {if name != "" { "as " + name } else { "without a name" }} here and another way elsewhere; import a file one way") }
-                None => {
-                  how[key] = name
-                  pending.push((key, r.1))
-                }
-              }
+    let source = fileImports(text, false)
+    for im in source.imports {
+      let spec = im.0
+      let found: Result<(string, string), string> = if path == root { Ok((spec.slice(2, spec.len), pkSource(files, spec.slice(2, spec.len)).or(""))) } else { pkImportOf(files, deps, path, spec) }
+      match found {
+        Err(why) => errors.push("{path}: {why}")
+        Ok(r) => {
+          let key = r.0
+          var name = im.1
+          if name == "" && key.startsWith("std:") { name = baseOf(key.slice(4, key.len - 4)) }
+          if name == "" && key.startsWith("dep:") {
+            let rest = key.slice(4, key.len)
+            let colon = rest.indexOf(":")
+            name = pkAlias(rest.slice(colon + 1, rest.len), rest.slice(0, colon))
+          }
+          match how.get(key) {
+            Some(was) => if was != name { errors.push("{path}: \"{spec}\" is imported {if name != "" { "as " + name } else { "without a name" }} here and another way elsewhere; import a file one way") }
+            None => {
+              how[key] = name
+              pending.push((key, r.1))
             }
           }
         }
       }
     }
     let shownFile = if path.startsWith("dep:") { path.slice(4, path.len).replace(":", "/") } else { path }
-    parts.push(FilePart { file: shownFile, text: join(lines, "\n"), ns: how.get(path).or(""), std: path.startsWith("std:") })
+    parts.push(FilePart { file: shownFile, text: source.text, ns: how.get(path).or(""), std: path.startsWith("std:") })
   }
   if errors.len > 0 { return pkRefused(errors, api) }
   var segs: Seg[] = []

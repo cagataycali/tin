@@ -48,6 +48,7 @@ test('native tin lsp: diagnostics, quick fixes and formatting as tin lsp gives t
     'import "./u.tin"\nfn main(){print( twice(2) )}\n',
     'fn lib(x: int): int => x\n',
     'import "./bad.tin"\nfn main() { print(broken()) }\n',
+    '/*\nimport "./example.tin"\n*/\nimport "./nope.tin"\nfn main() {}\n',
     'type P = { x: int, y: float }\nfn main() {\n  let p = P { x: 1 }\n  let q: int = "😀"\n  print(p.x)\n}\n',
     'fn big(): string => "' + 'é'.repeat(200000) + '"\nfn main() { print(big()) }\n',
   ]

@@ -204,12 +204,13 @@ test('lsp: definitions in an imported file open that file', async () => {
   const h = (await c.request('textDocument/hover', { textDocument: { uri }, position: pos(main, 'twice(21') })).result
   assert.match(h.contents.value, /fn twice\(n: int\): int[\s\S]*Twice n\./)
   // a missing import is reported on its line
-  const broken = 'import "./nope.tin"\n\nfn main() {}\n'
+  const broken = '/*\nimport "./example.tin"\n*/\nimport "./nope.tin"\n\nfn main() {}\n'
   c.notify('textDocument/didChange', { textDocument: { uri, version: 2 }, contentChanges: [{ text: broken }] })
   const d = (await c.notification()).params.diagnostics
   assert.equal(d.length, 1)
   assert.match(d[0].message, /no such file/)
-  assert.equal(d[0].range.start.line, 0)
+  assert.match(d[0].message, /nope\.tin/)
+  assert.equal(d[0].range.start.line, 3)
   await c.close()
 })
 

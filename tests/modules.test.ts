@@ -31,6 +31,15 @@ test('imports nest, each file is read once, and errors point at the right file a
   assert.match(spawnSync(tin, ['run', join(dir, 'f.tin')], { encoding: 'utf8' }).stderr, /cannot import "\.\/nowhere\.tin": no such file/)
 })
 
+test('file imports in raw strings and comments stay in the source', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tin-prompt-'))
+  const prompt = 'Example 😀\nimport "./util.tin" as util\nimport "std/csv"\n'
+  writeFileSync(join(dir, 'util.tin'), 'fn answer(): int => 42\n')
+  writeFileSync(join(dir, 'prompt.tin'), 'fn prompt(): string => r#"' + prompt + '"#\n')
+  writeFileSync(join(dir, 'main.tin'), '/*\nimport "./not-found.tin"\n*/\nimport "./prompt.tin"\nimport "./util.tin" as util\nfn main() { print(prompt() + str(util.answer())) }\n')
+  assert.equal(execFileSync(tin, ['run', 'main.tin'], { cwd: dir, encoding: 'utf8' }), prompt + '42\n')
+})
+
 test('without the command line (playground, compile()), importing a Tin file is a clear error', async () => {
   const r = await runTin('import "./x.tin"\nfn main() {}')
   assert.match(r.error!, /importing Tin files needs the tin command line/)
