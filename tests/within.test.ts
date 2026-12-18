@@ -45,8 +45,10 @@ fn main() {
   print("busy before the first pause: {spawn busyThenRest(300ms, 1ms) |> within(100ms)}")
   print("busy before the first pause, in time: {spawn busyThenRest(30ms, 1ms) |> within(2s)}")
   print("busy after a pause: {spawn restThenBusy(1ms, 300ms) |> within(50ms)}")
-  let quiet = spawn rest(10ms)
+  // Arm the earlier timer first. If quiet starts first and the process is descheduled
+  // for 10ms between spawns, quiet is due before loud and nothing holds it up.
   let loud = spawn restThenBusy(1ms, 400ms)
+  let quiet = spawn rest(10ms)
   print("held up by another task: {quiet.within(100ms)}")
   print("the other: {await loud}")
   let done = spawn rest(2ms)
