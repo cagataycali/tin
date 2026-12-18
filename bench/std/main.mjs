@@ -86,6 +86,21 @@ if (want('sha1')) run('sha1', 50, (n) => { let t = 0; for (let i = 0; i < n; i++
 if (want('hmacSha512')) run('hmacSha512', 20000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += createHmac('sha512', 'secret key').update(`message ${i}`).digest()[0]; return t })
 if (want('base64')) run('base64', 100, (n) => { let t = 0; for (let i = 0; i < n; i++) { const e = blob.toString('base64'); t += e.length + Buffer.from(e, 'base64').length } return t })
 if (want('hex')) run('hex', 100, (n) => { let t = 0; for (let i = 0; i < n; i++) { const h = blob.toString('hex'); t += h.length + Buffer.from(h, 'hex').length } return t })
+for (const codec of ['base64', 'hex']) {
+  if (want(codec + '.encode')) run(codec + '.encode', 100, (n) => {
+    let t = 0
+    for (let i = 0; i < n; i++) t += blob.toString(codec).charCodeAt(i)
+    return t
+  })
+  if (want(codec + '.decode')) {
+    const encoded = blob.toString(codec)
+    run(codec + '.decode', 100, (n) => {
+      let t = 0
+      for (let i = 0; i < n; i++) t += Buffer.from(encoded, codec)[i]
+      return t
+    })
+  }
+}
 
 const logText = range(0, 2000).map((i) => `2026-11-19 user${i % 97}@host${i % 13}.example.com GET /items/${(i * 31) % 10007} ${[200, 404][i % 2]}`).join('\n')
 const email = /[a-z0-9]+@[a-z0-9]+\.example\.com/g

@@ -282,6 +282,34 @@ fn main() {
     t
   }) }
 
+  // Isolate the two directions as well. Read a different output byte on each iteration.
+  if want("base64.encode") { run("base64.encode", 100, (n) => {
+    var t = 0
+    for i in 0..n { t += blob.base64().byteAt(i) }
+    t
+  }) }
+  if want("base64.decode") {
+    let encoded = blob.base64()
+    run("base64.decode", 100, (n) => {
+      var t = 0
+      for i in 0..n { t += base64Bytes(encoded).unwrap().at(i) }
+      t
+    })
+  }
+  if want("hex.encode") { run("hex.encode", 100, (n) => {
+    var t = 0
+    for i in 0..n { t += blob.hex().byteAt(i) }
+    t
+  }) }
+  if want("hex.decode") {
+    let encoded = blob.hex()
+    run("hex.decode", 100, (n) => {
+      var t = 0
+      for i in 0..n { t += hexBytes(encoded).unwrap().at(i) }
+      t
+    })
+  }
+
   // ── std modules ──
   let logText = join(range(0, 2000).map(i => "2026-11-19 user{i % 97}@host{i % 13}.example.com GET /items/{i * 31 % 10007} {[200, 404][i % 2]}"), "\n")
   let email = regex.compile(r#"[a-z0-9]+@[a-z0-9]+\.example\.com"#).unwrap()
