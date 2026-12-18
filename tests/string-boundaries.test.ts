@@ -41,3 +41,21 @@ test('trim and slice preserve character boundaries around every short copy lengt
     assert.ok(result.error?.includes(`slice(${a}, ${b}): byte ${i} is inside a character`), result.error)
   }
 })
+
+test('ASCII case conversion covers each byte, each tail and Unicode at each alignment', async () => {
+  const all = Array.from({ length: 128 }, (_, i) => String.fromCharCode(i)).join('')
+  const input = [
+    ...Array.from({ length: 100 }, (_, i) => all.slice(30, 30 + i)),
+    ...Array.from({ length: 64 }, (_, i) => 'a'.repeat(i) + all + 'Z'.repeat(i)),
+    ...Array.from({ length: 64 }, (_, i) => 'Z'.repeat(i) + 'éÑΩя🐾' + 'a'.repeat(64 - i)),
+  ]
+  const hex = (s: string) => Buffer.from(s).toString('hex')
+  const encoded = input.map(hex)
+  const got = await lines(`fn main() {
+  for i in 0..${input.length} {
+    let s = hexBytes(readLine().unwrap()).unwrap().text().unwrap()
+    print(s.lower().bytes().hex() + " " + s.upper().bytes().hex())
+  }
+}`, { input: async () => encoded.shift() ?? null })
+  assert.deepEqual(got, input.map(s => hex(s.toLowerCase()) + ' ' + hex(s.toUpperCase())))
+})

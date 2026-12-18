@@ -1262,44 +1262,65 @@ fn string.trimEnd(s: string): string {
   s.slice(0, b)
 }
 
-fn __map_bytes(s: string, lo: int, hi: int, delta: int): string {
+fn __map_bytes(s: string, lo: int, hi: int): string {
   let n = s.len
   let p = __alloc(4 + n)
   __store32(p, n)
   let q = __ptr(s) + 4
   // ASCII bytes a word at a time (s is all ASCII here): per byte, its high bit after adding 128 - lo says c >= lo, after
-  // adding 127 - hi says c > hi; where the two differ, c is in lo..hi and 32 goes in or out (delta is 32 or -32)
+  // adding 127 - hi says c > hi; where the two differ, c is in lo..hi and bit 5 toggles the case
   // (eight at a time: no sum carries out of its byte, an ASCII byte plus at most 128 staying below 256)
   let from = __mul_wrap64(i64(128 - lo), 72340172838076673)
   let past = __mul_wrap64(i64(127 - hi), 72340172838076673)
+  let top: i64 = -9187201950435737472
   let n8 = n - n % 8
   var i = 0
+  // Four independent words per iteration, including in builds without SIMD.
+  while i <= n - 32 {
+    let src = q + i
+    let out = p + 4 + i
+    let a = __load64(src)
+    let b = __load64(src + 8)
+    let c = __load64(src + 16)
+    let d = __load64(src + 24)
+    __store64(out, a ^ (((__add_wrap64(a, from) ^ __add_wrap64(a, past)) & top).ushr(2)))
+    __store64(out + 8, b ^ (((__add_wrap64(b, from) ^ __add_wrap64(b, past)) & top).ushr(2)))
+    __store64(out + 16, c ^ (((__add_wrap64(c, from) ^ __add_wrap64(c, past)) & top).ushr(2)))
+    __store64(out + 24, d ^ (((__add_wrap64(d, from) ^ __add_wrap64(d, past)) & top).ushr(2)))
+    i += 32
+  }
   while i < n8 {
     let w = __load64(q + i)
-    let mask = (__add_wrap64(w, from) ^ __add_wrap64(w, past)) & -9187201950435737472
-    let flip = mask.ushr(2)
-    __store64(p + 4 + i, if delta > 0 { w | flip } else { w & (flip ^ -1) })
+    let mask = (__add_wrap64(w, from) ^ __add_wrap64(w, past)) & top
+    __store64(p + 4 + i, w ^ mask.ushr(2))
     i += 8
   }
   while i < n {
     let c = __load8(q + i)
-    __store8(p + 4 + i, if c >= lo && c <= hi { c + delta } else { c })
+    __store8(p + 4 + i, if c >= lo && c <= hi { c ^ 32 } else { c })
     i += 1
   }
   __str(p)
 }
 
 /// Upper case: ASCII, Latin-1, Latin Extended-A, Greek and Cyrillic letters, one character for one (ß stays ß).
-fn string.upper(s: string): string => if __ascii_only(s) { __map_bytes(s, 97, 122, 0 - 32) } else { __case_map(s, true) }
+fn string.upper(s: string): string => if __ascii_only(s) { __map_bytes(s, 97, 122) } else { __case_map(s, true) }
 /// Lower case: ASCII, Latin-1, Latin Extended-A, Greek and Cyrillic letters, one character for one.
-fn string.lower(s: string): string => if __ascii_only(s) { __map_bytes(s, 65, 90, 32) } else { __case_map(s, false) }
+fn string.lower(s: string): string => if __ascii_only(s) { __map_bytes(s, 65, 90) } else { __case_map(s, false) }
 
 fn __ascii_only(s: string): bool {
   let p = __ptr(s) + 4
   let n = s.len
   // eight bytes at a time: a byte of 128 or more has its high bit set
   var i = 0
-  while i + 8 <= n {
+  // One high-bit check covers four words. Leave the last partial group to the loops below.
+  while i <= n - 32 {
+    let q = p + i
+    let group = __load64(q) | __load64(q + 8) | __load64(q + 16) | __load64(q + 24)
+    if (group & -9187201950435737472) != 0 { return false }
+    i += 32
+  }
+  while i <= n - 8 {
     if (__load64(p + i) & -9187201950435737472) != 0 { return false }
     i += 8
   }
