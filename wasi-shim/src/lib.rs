@@ -682,6 +682,20 @@ pub extern "C" fn tin_random_bytes(n: i32) -> i32 {
     }
 }
 
+/// digest(kind, key, data, out): the digest of data (kinds: src/prelude.ts hashing) written at out → 1, or 0 and the
+/// prelude's Tin code does the work. The Host ABI answers it natively (src/native/digest.c: the CPU's SHA instructions);
+/// on WASI this module would only be wasm again, no faster than the Tin code, so it answers 0.
+#[no_mangle]
+pub extern "C" fn tin_digest(kind: i32, key: i32, data: i32, out: i32) -> i32 {
+    #[cfg(feature = "abi")]
+    return host::digest(kind, key, data, out);
+    #[cfg(not(feature = "abi"))]
+    {
+        let _ = (kind, key, data, out);
+        0
+    }
+}
+
 // ── time ─────────────────────────────────────────────────────────────────
 
 static mut STARTED: u64 = 0;
@@ -1694,3 +1708,18 @@ mod task_http {
         }
     }
 }
+
+// bytes_encode / bytes_decode (src/host.ts): a leading part of a base64 or hex encoding by the host. On the Host ABI the
+// native host's (src/native/tinhost.c: NEON, SSSE3); on WASI none (0), and the prelude does it all. Appended, so no line moves.
+#[cfg(feature = "abi")]
+#[no_mangle]
+pub extern "C" fn tin_bytes_encode(kind: i32, src: i32, n: i32, dst: i32) -> i32 { host::bytes_encode(kind, src, n, dst) }
+#[cfg(feature = "abi")]
+#[no_mangle]
+pub extern "C" fn tin_bytes_decode(kind: i32, src: i32, n: i32, dst: i32) -> i32 { host::bytes_decode(kind, src, n, dst) }
+#[cfg(not(feature = "abi"))]
+#[no_mangle]
+pub extern "C" fn tin_bytes_encode(_kind: i32, _src: i32, _n: i32, _dst: i32) -> i32 { 0 }
+#[cfg(not(feature = "abi"))]
+#[no_mangle]
+pub extern "C" fn tin_bytes_decode(_kind: i32, _src: i32, _n: i32, _dst: i32) -> i32 { 0 }

@@ -1,0 +1,27 @@
+// m.get(k).or(literal) as getOr (no Option between), the index's hint for set and m[k], growth by stored hashes and
+// removes, with keys and values that own memory: the same output with freed memory poisoned.
+fn main() {
+  var names: Map<string, string> = newMap()
+  var lists: Map<string, int[]> = newMap()
+  var seen: Set<string> = newSet()
+  for i in 0..300 {
+    let k = "key-{i % 97}"
+    let was = names.get(k).or("none")
+    names.set(k, was + "|{i}")
+    if !lists.has(k) { lists[k] = [] }
+    lists[k].push(i)
+    seen.add(k)
+    if i % 5 == 0 {
+      let gone = "key-{(i * 7) % 97}"
+      names.remove(gone)
+      lists.remove(gone)
+      seen.remove(gone)
+    }
+  }
+  let probe = "key-3"
+  print("{names.len} {lists.len} {seen.len} {names.get(probe).or("none")} {lists.get(probe).or([]).len} {seen.has(probe)}")
+  var total = 0
+  for k, v in lists { total += v.len + names.get(k).or("").len }
+  print(total)
+  print(names.keys()[0])
+}

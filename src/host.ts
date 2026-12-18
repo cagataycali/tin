@@ -33,6 +33,13 @@ export const HOST: Record<string, HostFn> = {
   float_fixed: { params: ['float', 'int'], ret: 'string' },
   parse_float: { params: ['string'], ret: 'float' },
   parse_ok: { params: [], ret: 'bool' },
+  // byte encodings for the prelude (Bytes.base64, base64Bytes, Bytes.hex, hexBytes): kind 0 base64, 1 hex, of the n
+  // bytes or characters at the address src into the address dst. The host does a leading part as fast as it can and
+  // returns how much of the input it did (natively NEON or SSSE3; V8's own under tin run; WASI none): the prelude does the
+  // rest and finds every error. Encode: base64 whole groups of 3 bytes. Decode: base64 groups of 4 characters of either
+  // alphabet, hex pairs of either case, stopping before the first group that has a character that is not one.
+  bytes_encode: { params: ['int', 'int', 'int', 'int'], ret: 'int' },
+  bytes_decode: { params: ['int', 'int', 'int', 'int'], ret: 'int' },
   // math
   sin: { params: ['float'], ret: 'float' },
   cos: { params: ['float'], ret: 'float' },
@@ -44,6 +51,10 @@ export const HOST: Record<string, HostFn> = {
   // n bytes from the operating system's secure random source (crypto.getRandomValues, WASI random_get /
   // wasi:random, getentropy natively), as raw bytes (Bytes on the Tin side); taped like random
   random_bytes: { params: ['int'], ret: 'string' },
+  // the digest of data (kinds: src/prelude.ts hashing; the key is read for the HMACs only) written at the address out →
+  // true, or false where the host has nothing faster than the module's own Tin code, which then does the work (a browser,
+  // WASI). Natively the CPU's SHA instructions (src/native/digest.c), under tin run node:crypto.
+  digest: { params: ['int', 'string', 'string', 'int'], ret: 'bool' },
   // SQLite (std/sqlite; src/sqlite-host.ts is the contract): open a file (or ":memory:") → a handle > 0, or 0 with the
   // reason in sqlite_answer; run one statement (values as raw bytes) or a script → "+" JSON or "-" why; close
   sqlite_open: { params: ['string'], ret: 'int' },

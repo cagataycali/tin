@@ -27,6 +27,16 @@ void th_env_changed(void);  // after the host changes the environment (setenv): 
 int64_t th_clock_mono_ns(void);
 double th_clock_wall_ms(void);
 int th_random_fill(unsigned char* p, size_t n);
+// digests (ABI v1 additive, HASH; src/native/digest.c): kind is one of TH_SHA1..TH_KECCAK256 (src/prelude.ts hashing),
+// the key is read for the HMAC kinds only; th_digest_size(kind) bytes go to out → 1, or 0 for a kind it does not know
+enum { TH_SHA1 = 1, TH_SHA256 = 2, TH_SHA512 = 3, TH_HMAC_SHA256 = 4, TH_HMAC_SHA512 = 5, TH_KECCAK256 = 6 };
+int th_digest_size(int kind);
+int th_digest(int kind, const unsigned char* key, size_t kn, const unsigned char* p, size_t n, unsigned char* out);
+// byte encodings (ABI v1 additive): kind 0 base64, 1 hex, of the n bytes (encode) or characters (decode) at s into o; a
+// leading part, maybe none, and the answer is how much of the input it was (base64 decode: either alphabet, no '=';
+// hex decode: either case; it stops before the first block holding anything else). The prelude does the rest.
+int th_bytes_encode(int kind, const unsigned char* s, size_t n, unsigned char* o);
+int th_bytes_decode(int kind, const unsigned char* s, size_t n, unsigned char* o);
 
 int th_http_request(const char* m, size_t ml, const char* u, size_t ul, const char* h, size_t hl, const char* b, size_t bl);
 int th_http_head(int h);

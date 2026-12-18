@@ -98,7 +98,12 @@ export function createCompiler(module, { warm: keep = true } = {}) {
       float_to_str: (v) => give(formatFloat(v)),
       parse_float: (p) => { const s = str(p).trim(); const v = s === '' ? NaN : Number(s); call.parsed = !Number.isNaN(v); return call.parsed ? v : 0 },
       parse_ok: () => (call.parsed ? 1 : 0),
+      // base64 and hex: none here, the prelude's own loops do it all (src/host.ts bytes_encode)
+      bytes_encode: () => 0,
+      bytes_decode: () => 0,
       random_bytes: (n) => give(globalThis.crypto.getRandomValues(new Uint8Array(n))),
+      // no synchronous hash in a browser: the compiler's own Tin code hashes (src/prelude.ts hashing)
+      digest: () => 0,
       fs_read: (p) => { const name = str(p); const f = call.files.get(norm(name)); return f ? reply(f) : give(`-${name}: no such file`) },
       fs_write: (p, d) => { call.files.set(norm(str(p)), raw(d)); return give('') },
       fs_stat: (p) => { const k = norm(str(p)); return call.files.has(k) ? 1 : isDir(k) ? 2 : 0 },

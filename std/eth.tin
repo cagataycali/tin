@@ -1,6 +1,7 @@
 // Ethereum's hashing, addresses and typed-data signing in Tin: Keccak-256 (the pre-NIST padding Ethereum uses),
 // EIP-55 checksummed addresses, 65-byte signatures (r, s, v + 27) over secp256k1, and EIP-712 typed data (the domain,
-// a struct's hash and the digest that is signed). The same bytes on every host, with no library.
+// a struct's hash and the digest that is signed). The same bytes on every host, with no library: Keccak-256 is the host's
+// own where it has one (the prelude's __keccak256_host), else the Tin code here.
 // import "std/eth"   then   let a = eth.account(secret)?   eth.recoverAddress(digest, sig)?
 //
 // An Account holds its secret key inside a function (sign), never in a field: printing one, or a value that holds one,
@@ -53,6 +54,9 @@ fn keccakF(s: inout i64[], rc: i64[], rot: int[], pi: int[]) {
 
 /// The Keccak-256 digest of the bytes (32 bytes): Ethereum's hash, which is not NIST SHA3-256 (the padding differs).
 fn keccak256(data: Bytes): Bytes {
+  // the host's own where it has one (natively src/native/digest.c, under tin run node:crypto); the Tin below elsewhere
+  let fast = __keccak256_host(data)
+  if fast.isSome() { return fast.unwrap() }
   let rc = keccakRc()
   let rot = keccakRot()
   let pi = keccakPi()

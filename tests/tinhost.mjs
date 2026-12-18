@@ -8,6 +8,7 @@
 import { Worker, isMainThread, parentPort, workerData, receiveMessageOnPort, MessageChannel } from 'node:worker_threads'
 import { fileURLToPath } from 'node:url'
 import { nodeFs } from '../src/fs-node.ts'
+import { createHash, createHmac, getHashes } from 'node:crypto'
 
 const END = -1, IO = -2, DNS = -3, REFUSED = -5, DENIED = -7, INVALID = -8
 
@@ -102,6 +103,17 @@ if (!isMainThread) {
     clock_mono_ns: () => process.hrtime.bigint() - t0,
     clock_wall_ms: () => Date.now(),
     random_fill: (p, n) => (crypto.getRandomValues(u8().subarray(p, p + n)), 0),
+    // ABI v1 additive (HASH): a digest as src/native/digest.c th_digest writes it (kinds TH_SHA1 ...), by node:crypto
+    digest: (kind, k, kn, d, dn, out) => {
+      const alg = ['', 'sha1', 'sha256', 'sha512', 'sha256', 'sha512', 'keccak-256'][kind]
+      if (!alg || !getHashes().includes(alg)) return 0
+      const data = u8().subarray(d, d + dn)
+      u8().set((kind === 4 || kind === 5 ? createHmac(alg, u8().subarray(k, k + kn)) : createHash(alg)).update(data).digest(), out)
+      return 1
+    },
+    // base64 / hex: none (the prelude does it all; src/native/tinhost.c does a leading part with SIMD)
+    bytes_encode: () => 0,
+    bytes_decode: () => 0,
     result_read: (dst) => { const n = result.length; u8().set(result, dst); result = new Uint8Array(0); return n },
     result_len: () => result.length,
     // ABI v1 additive (TIN-ON-TIN): run a program, as src/fs-node.ts exec and src/native/tinhost.c th_proc_run

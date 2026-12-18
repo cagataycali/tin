@@ -1609,6 +1609,7 @@ export class Checker {
       case 'str': {
         if (e.parts.length === 1 && typeof e.parts[0] === 'string') return this.str(e.parts[0])
         const parts = e.parts.map((p, i) => (typeof p === 'string' ? this.str(p) : this.shownPart(this.checkExpr(p), e.specs?.[i], p.span, p)))
+        if (parts.length > 1 && !this.ctx?.raw && !this.startsAppend(parts[0])) return this.interpolate(parts)
         const joined = parts.reduce((a, b) => this.concat(a, b))
         // "{s}" alone is s itself: give it its own copy, since the result is a new value its owner frees
         return parts.length === 1 && !this.freshStr(joined) && !this.ctx?.raw ? this.copyVal(joined) : joined
@@ -2042,6 +2043,47 @@ export class Checker {
     return m ? sureFix(name, m[1], this.namesInScope(asValue), span) : undefined
   }
 
+  /** Whether concat(a, …) appends to the variable being assigned (see appendTo): a is that variable or its appends. */
+  startsAppend(a: IR): boolean {
+    const ap = this.appendTo
+    return !!ap && ap.ctx === this.ctx && ((a.k === 'local' && a.id === ap.id) || this.appended.has(a))
+  }
+
+  /**
+   * \`"item {i}: {n * 2}"\`: the pieces are run first, in order, then the string is made once (src/prelude.ts
+   * __raw_str_room): the first piece copied into a block with room for the rest (text as it is, 11 bytes for an int, 16
+   * for any other piece), then each appended in place; an int's digits are written there, with no string of them. New
+   * strings among the pieces are freed after. (compiler/check.tin interpolate)
+   */
+  interpolate(parts: IR[]): IR {
+    const items: IR[] = []
+    const frees: IR[] = []
+    const pieces: [IR, boolean][] = []
+    let room = 0
+    for (const p of parts) {
+      if (p.k === 'data') {
+        pieces.push([p, false])
+        room += this.data[p.id].bytes.length - 4
+        continue
+      }
+      const isInt = p.k === 'call' && p.fn.name === '__int_to_str'
+      const [setX, x] = this.temp(isInt ? (p as Extract<IR, { k: 'call' }>).args[0] : p)
+      items.push(setX)
+      pieces.push([x, isInt])
+      room += isInt ? 11 : 16
+      if (!isInt && this.freshStr(p)) frees.push({ k: 'free', p: as(x, INT), t: VOID })
+    }
+    const [first, firstInt] = pieces[0]
+    const start = firstInt ? this.str('') : first
+    room -= firstInt ? 0 : first.k === 'data' ? this.data[first.id].bytes.length - 4 : 16
+    let out: IR = call(this.prelude('__raw_str_room'), [start, int(room)])
+    for (let i = firstInt ? 0 : 1; i < pieces.length; i++) out = call(this.prelude(pieces[i][1] ? '__raw_str_append_int' : '__raw_str_append'), [out, pieces[i][0]])
+    const [setR, r] = this.temp(out)
+    const joined = seq([...items, setR, ...frees, r], STR)
+    this.freshIR.add(joined)
+    return joined
+  }
+
   concat(a: IR, b: IR): IR {
     // \`x = x + b\`: b goes onto x's own buffer (amortised O(len b), not a copy of x every time)
     const ap = this.appendTo
@@ -2225,7 +2267,7 @@ export class Checker {
       this.err('{x:e} (exponent notation) is not supported yet', where, ['use {x:.3} for a fixed number of decimals'])
     } else if (spec.precision !== undefined) {
       if (t.k === 'float') {
-        text = this.host('float_fixed', [v, int(spec.precision)])
+        text = call(this.prelude('__float_fixed'), [v, int(spec.precision)])
       } else if (t.k === 'string' && spec.type !== '?') {
         // {s:.5}: at most 5 characters
         text = fmt('__fmt_trunc', v.k === 'str' ? v : this.copyVal(v), [int(spec.precision)])
@@ -2248,7 +2290,7 @@ export class Checker {
 
   freshStr(ir: IR): boolean {
     if (ir.t.k !== 'string') return false
-    if (ir.k === 'call' && (ir.fn.name === '__str_concat' || ir.fn.name === '__int_to_str' || ir.fn.name === '__copy_str' || ir.fn.name === '__share_str' || ir.fn.name === '__fmt_radix' || ir.fn.name === '__show_quoted')) return true
+    if (ir.k === 'call' && (ir.fn.name === '__str_concat' || ir.fn.name === '__int_to_str' || ir.fn.name === '__float_to_str' || ir.fn.name === '__float_fixed' || ir.fn.name === '__copy_str' || ir.fn.name === '__share_str' || ir.fn.name === '__fmt_radix' || ir.fn.name === '__show_quoted')) return true
     if (ir.k === 'host') return ir.name === 'float_to_str' || ir.name === 'duration_to_str' || ir.name === 'float_fixed'
     return this.freshIR.has(ir)
   }
@@ -3509,6 +3551,12 @@ export class Checker {
         const fieldRead = lit && this.fnNamed(`Json.${m}`)?.prelude ? this.jsonFieldCall(c.obj.callee.obj) : undefined
         if (fieldRead) return this.callFn(this.fnNamed(`${JSON_FIELD_READS.get(m)}_or`)!, [...fieldRead, d], hint, e.span)
       }
+      // m.get(k).or(d), m a variable holding a Map, k a variable or a literal of its key type and d a literal of its value
+      // type: m.getOr(k, d), the value or d with no Option made between them (compiler/check.tin mapGetOr the same)
+      if (c.name === 'or' && e.args.length === 1 && this.fnNamed('Option.or')?.prelude) {
+        const parts = this.mapGetOr(c.obj, e.args[0])
+        if (parts) return this.callFn(this.fnNamed('Map.getOr')!, parts, hint, e.span)
+      }
       // j.field("k").asInt() and the other readers: read in place (see Json reads below)
       const reader = e.args.length === 0 ? JSON_FIELD_READS.get(c.name) : undefined
       const read = reader && this.fnNamed(`Json.${c.name}`)?.prelude ? this.jsonFieldCall(c.obj) : undefined
@@ -3933,6 +3981,26 @@ export class Checker {
     const v = this.lookup(e.callee.obj.name, e.callee.obj.span)
     if (!v || v.type.k !== 'enum' || v.type.decl.name !== 'Json' || !v.type.decl.prelude || !this.fnNamed(`Json.${method}`)?.prelude) return undefined
     return [e.callee.obj, ...e.args]
+  }
+
+  /**
+   * \`m.get(k)\` given \`d\` for its \`.or(d)\`: [m, k, d] when m is a variable holding a Map (the standard library's get,
+   * getOr and or), k a variable of the key type or a literal of it (an int or float, negated or not, a bool, a string
+   * with no holes) and d a literal of the value type, so getOr gives what get then or would, and a call that checks the
+   * same way.
+   */
+  mapGetOr(e: Expr, d: Expr): Expr[] | undefined {
+    if (this.ctx.raw || !this.readsInPlace || e.k !== 'call' || e.args.length !== 1 || e.callee.k !== 'field' || e.callee.name !== 'get' || e.callee.obj.k !== 'ident') return undefined
+    if (!this.fnNamed('Map.get')?.prelude || !this.fnNamed('Map.getOr')?.prelude) return undefined
+    const m = this.lookup(e.callee.obj.name, e.callee.obj.span)
+    if (!m || !isMap(m.type)) return undefined
+    const [kt, vt] = (m.type as StructType).args!
+    const num = (x: Expr, k: 'int' | 'float'): boolean => x.k === k || (x.k === 'unary' && x.op === '-' && x.e.k === k)
+    const lit = (x: Expr, t: Type) => (t.k === 'int' ? num(x, 'int') : t.k === 'float' ? num(x, 'float') : t.k === 'bool' ? x.k === 'bool' : t.k === 'string' ? x.k === 'str' && x.parts.every((p) => typeof p === 'string') : false)
+    const k = e.args[0]
+    const key = k.k === 'ident' ? this.lookup(k.name, k.span) : undefined
+    if (!(key ? same(key.type, kt) : lit(k, kt)) || !lit(d, vt)) return undefined
+    return [e.callee.obj, k, d]
   }
 
   /** \`j.field("name")\`, the name written as a string: [j, "name"]. */
@@ -5813,6 +5881,13 @@ export class Checker {
       }
       case '__free':
         return { k: 'free', p: a(0, INT), t: VOID }
+      // __data_hex("0a1b…"): the address of these bytes, static data the program holds once (the float printer's
+      // tables); a literal of hex pairs (compiler/check.tin is the same)
+      case '__data_hex': {
+        const lit = args.length === 1 && args[0].k === 'str' && args[0].parts.length === 1 && typeof args[0].parts[0] === 'string' ? args[0].parts[0] : undefined
+        if (lit === undefined || !/^(?:[0-9a-f]{2})+$/.test(lit)) this.err('__data_hex takes one literal of lowercase hex pairs', e.span)
+        return { k: 'data', id: this.blob('x:' + lit, () => ({ bytes: lit.match(/../g)!.map((h) => parseInt(h, 16)), relocs: [] })), t: INT }
+      }
       case '__heap_base':
         return { k: 'heapbase', t: INT }
       case '__unheld': {
@@ -6053,7 +6128,8 @@ export class Checker {
       case 'i64':
         return built(call(this.prelude('__i64_to_str'), [v]))
       case 'float':
-        return this.host('float_to_str', [v])
+        // printed in Tin on every host (src/prelude.ts __float_to_str)
+        return call(this.prelude('__float_to_str'), [v])
       case 'duration':
         return this.host('duration_to_str', [v])
       case 'frequency':

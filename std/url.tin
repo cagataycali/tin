@@ -20,24 +20,7 @@ fn encode(s: string): string => __url_encode(s)
 fn hexv(c: int): int => if digit(c) { c - 48 } else if c >= 97 && c <= 102 { c - 87 } else if c >= 65 && c <= 70 { c - 55 } else { 0 - 1 }
 
 /// Decode %XX sequences (and + as a space when plus is true); Err for a broken escape or bytes that are not UTF-8.
-fn decodeWith(s: string, plus: bool): Result<string, string> {
-  var bytes: int[] = []
-  var i = 0
-  while i < s.len {
-    let c = s.byteAt(i)
-    if c == 37 {
-      let h = if i + 2 < s.len { hexv(s.byteAt(i + 1)) } else { 0 - 1 }
-      let l = if i + 2 < s.len { hexv(s.byteAt(i + 2)) } else { 0 - 1 }
-      if h < 0 || l < 0 { return Err("'{s}': a broken % escape at byte {i}") }
-      bytes.push(h * 16 + l)
-      i += 3
-    } else {
-      bytes.push(if plus && c == 43 { 32 } else { c })
-      i += 1
-    }
-  }
-  bytesOf(bytes).text().mapErr(e => "'{s}': the decoded bytes are not UTF-8")
-}
+fn decodeWith(s: string, plus: bool): Result<string, string> => __url_decode(s, plus)
 /// Decode a percent-encoded component (a + stays a +).
 fn decode(s: string): Result<string, string> => decodeWith(s, false)
 
@@ -49,72 +32,115 @@ fn badChar(s: string): int {
   0 - 1
 }
 
+// s.slice(a, b).lower(): the slice itself when it is ASCII with no capital letter ("" when empty)
+fn lowerSlice(s: string, a: int, b: int): string {
+  if a >= b { return "" }
+  for k in a..b {
+    let c = s.byteAt(k)
+    if (c >= 65 && c <= 90) || c >= 128 { return s.slice(a, b).lower() }
+  }
+  s.slice(a, b)
+}
+fn part(s: string, a: int, b: int): string => if a >= b { "" } else { s.slice(a, b) }
+
 /// Read an absolute URL: scheme:[//[user@]host[:port]]path[?query][#fragment]. The scheme and host are lower-cased,
 /// an http(s) URL with no path gets "/". Err names what is wrong (no scheme, a space, a port out of range).
 fn parse(text: string): Result<Url, string> {
   let s = __url_from(text)
-  let bad = badChar(s)
+  let n = s.len
+  // one pass: the first byte that must be percent-encoded, the first # and the first ? before it; every part is then
+  // cut out of s once, by position
+  var bad = -1
+  var hash = n
+  var qmark = -1
+  // bit c of scanLo (c < 64) or of scanHi (c - 64): a byte badChar refuses, or # or ?
+  let scanLo = i64(-3458764453690998785)
+  let scanHi = i64(-5188146765093666816)
+  for k in 0..n {
+    let c = s.byteAt(k)
+    // most bytes are none of those: one bit of a mask over the ASCII bytes says so (the bits: badChar's bytes, # and ?)
+    if c >= 128 || (if c < 64 { scanLo.ushr(c) } else { scanHi.ushr(c - 64) }) & 1 == 0 { continue }
+    if c == 35 {
+      if hash == n { hash = k }
+    } else if c == 63 {
+      if qmark < 0 && hash == n { qmark = k }
+    } else {
+      bad = k
+      break
+    }
+  }
   if bad >= 0 { return Err("'{s}': '{s.slice(bad, bad + 1)}' at byte {bad} must be percent-encoded") }
   var i = 0
-  while i < s.len && (alpha(s.byteAt(i)) || (i > 0 && (digit(s.byteAt(i)) || s.byteAt(i) == 43 || s.byteAt(i) == 45 || s.byteAt(i) == 46))) { i += 1 }
-  if i == 0 || i >= s.len || s.byteAt(i) != 58 { return Err("'{s}': no scheme (an absolute URL starts like https:)") }
-  let scheme = s.slice(0, i).lower()
-  var rest = s.slice(i + 1, s.len)
-  var fragment = ""
-  let h = rest.indexOf("#")
-  if h >= 0 {
-    fragment = rest.slice(h + 1, rest.len)
-    rest = rest.slice(0, h)
-  }
-  var query = ""
-  let q = rest.indexOf("?")
-  if q >= 0 {
-    query = rest.slice(q + 1, rest.len)
-    rest = rest.slice(0, q)
-  }
+  while i < n && (alpha(s.byteAt(i)) || (i > 0 && (digit(s.byteAt(i)) || s.byteAt(i) == 43 || s.byteAt(i) == 45 || s.byteAt(i) == 46))) { i += 1 }
+  if i == 0 || i >= n || s.byteAt(i) != 58 { return Err("'{s}': no scheme (an absolute URL starts like https:)") }
+  let scheme = lowerSlice(s, 0, i)
+  let fragment = part(s, hash + 1, n)
+  // the scheme holds no ? or #: both are after it
+  let query = if qmark >= 0 { part(s, qmark + 1, hash) } else { "" }
+  let end = if qmark >= 0 { qmark } else { hash }
   var user = ""
   var host = ""
   var port: Option<int> = None
-  var path = rest
-  if rest.startsWith("//") {
-    let after = rest.slice(2, rest.len)
-    let slash = after.indexOf("/")
-    var auth = if slash >= 0 { after.slice(0, slash) } else { after }
-    path = if slash >= 0 { after.slice(slash, after.len) } else { "" }
-    let at = auth.lastIndexOf("@")
-    if at >= 0 {
-      user = auth.slice(0, at)
-      auth = auth.slice(at + 1, auth.len)
+  var path = ""
+  let r = i + 1
+  if end - r >= 2 && s.byteAt(r) == 47 && s.byteAt(r + 1) == 47 {
+    let a0 = r + 2
+    var authEnd = end
+    for k in a0..end {
+      if s.byteAt(k) == 47 {
+        authEnd = k
+        break
+      }
+    }
+    path = part(s, authEnd, end)
+    var h0 = a0
+    var k = authEnd - 1
+    while k >= a0 {
+      if s.byteAt(k) == 64 {
+        user = part(s, a0, k)
+        h0 = k + 1
+        break
+      }
+      k -= 1
     }
     // [v6]:port or name:port
-    var hp = auth
-    var ps = ""
-    if auth.startsWith("[") {
-      let close = auth.indexOf("]")
+    var hpEnd = authEnd
+    var p0 = authEnd
+    if h0 < authEnd && s.byteAt(h0) == 91 {
+      var close = -1
+      for j in h0..authEnd {
+        if s.byteAt(j) == 93 {
+          close = j
+          break
+        }
+      }
       if close < 0 { return Err("'{s}': an IPv6 host without ']'") }
-      hp = auth.slice(0, close + 1)
-      let tail = auth.slice(close + 1, auth.len)
-      if tail.len > 0 {
-        if !tail.startsWith(":") { return Err("'{s}': text after the IPv6 host") }
-        ps = tail.slice(1, tail.len)
+      hpEnd = close + 1
+      if hpEnd < authEnd {
+        if s.byteAt(hpEnd) != 58 { return Err("'{s}': text after the IPv6 host") }
+        p0 = hpEnd + 1
       }
     } else {
-      let colon = auth.lastIndexOf(":")
-      if colon >= 0 {
-        hp = auth.slice(0, colon)
-        ps = auth.slice(colon + 1, auth.len)
+      var j = authEnd - 1
+      while j >= h0 {
+        if s.byteAt(j) == 58 {
+          hpEnd = j
+          p0 = j + 1
+          break
+        }
+        j -= 1
       }
     }
-    if ps.len > 0 {
-      var n = 0
-      for k in 0..ps.len {
-        if !digit(ps.byteAt(k)) || n > 65535 { return Err("'{s}': the port '{ps}' is not a number from 0 to 65535") }
-        n = n * 10 + (ps.byteAt(k) - 48)
+    if p0 < authEnd {
+      var v = 0
+      for j in p0..authEnd {
+        if !digit(s.byteAt(j)) || v > 65535 { return Err("'{s}': the port '{s.slice(p0, authEnd)}' is not a number from 0 to 65535") }
+        v = v * 10 + (s.byteAt(j) - 48)
       }
-      if n > 65535 { return Err("'{s}': the port {n} is out of range (0 to 65535)") }
-      port = Some(n)
+      if v > 65535 { return Err("'{s}': the port {v} is out of range (0 to 65535)") }
+      port = Some(v)
     }
-    host = hp.lower()
+    host = lowerSlice(s, h0, hpEnd)
     if host.len == 0 && scheme != "file" { return Err("'{s}': no host after //") }
     for k in 0..host.len {
       let c = host.byteAt(k)
@@ -122,6 +148,7 @@ fn parse(text: string): Result<Url, string> {
     }
     if path.len == 0 && special(scheme) { path = "/" }
   } else if special(scheme) { return Err("'{s}': a {scheme} URL needs // and a host") }
+  else { path = part(s, r, end) }
   Ok(Url { scheme, user, host, port, path, query, fragment })
 }
 

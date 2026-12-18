@@ -886,6 +886,196 @@ int th_random_fill(unsigned char* p, size_t n) {
   return 0;
 }
 
+// ── byte encodings: the bulk of the prelude's Bytes.base64, base64Bytes, Bytes.hex and hexBytes ────────────────────────
+// NEON on arm64, a block at a time (base64: 48 bytes to 64 characters; hex: 16 bytes to 32 digits). Each call does a
+// leading part and says how much of its input that was; the prelude does the rest and finds and names every error, so
+// a decode only stops early: at the first block with a character that is not one of its alphabet (base64: either
+// alphabet, '+' or '-' for 62, '/' or '_' for 63, no '='; hex: either case). SSSE3 on x86-64 (16 characters a step);
+// elsewhere none: the prelude's own loops do it all.
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+
+static const uint8_t B64_ABC[64] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+// a character's base64 value in either alphabet, by c - 43 for '+' (43) to 'j' (106) and by c - 107 for 'k' to 'z'
+// (a lookup past either table keeps what it has: 255, not base64)
+static const uint8_t B64_VAL_LO[64] = {
+  62, 255, 62, 255, 63, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 255,
+  255, 255, 255, 255, 255, 255, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+  10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+  255, 255, 255, 255, 63, 255, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+};
+static const uint8_t B64_VAL_HI[16] = {36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51};
+
+// a vector of hex digits as their values; 255 where a byte is not a digit
+static inline uint8x16_t hex_vals(uint8x16_t c) {
+  uint8x16_t d = vsubq_u8(c, vdupq_n_u8('0'));
+  uint8x16_t a = vsubq_u8(vorrq_u8(c, vdupq_n_u8(0x20)), vdupq_n_u8('a' - 10));
+  uint8x16_t letter = vandq_u8(vcgeq_u8(a, vdupq_n_u8(10)), vcltq_u8(a, vdupq_n_u8(16)));
+  return vbslq_u8(vcltq_u8(d, vdupq_n_u8(10)), d, vbslq_u8(letter, a, vdupq_n_u8(255)));
+}
+
+int th_bytes_encode(int kind, const unsigned char* s, size_t n, unsigned char* o) {
+  size_t i = 0;
+  if (kind == 0) {
+    const uint8x16x4_t abc = vld1q_u8_x4(B64_ABC);
+    const uint8x16_t six = vdupq_n_u8(63);
+    for (; i + 48 <= n; i += 48, o += 64) {
+      uint8x16x3_t x = vld3q_u8(s + i);
+      uint8x16x4_t r;
+      r.val[0] = vqtbl4q_u8(abc, vshrq_n_u8(x.val[0], 2));
+      r.val[1] = vqtbl4q_u8(abc, vandq_u8(vsliq_n_u8(vshrq_n_u8(x.val[1], 4), x.val[0], 4), six));
+      r.val[2] = vqtbl4q_u8(abc, vandq_u8(vsliq_n_u8(vshrq_n_u8(x.val[2], 6), x.val[1], 2), six));
+      r.val[3] = vqtbl4q_u8(abc, vandq_u8(x.val[2], six));
+      vst4q_u8(o, r);
+    }
+  } else if (kind == 1) {
+    const uint8x16_t digits = vld1q_u8((const uint8_t*)"0123456789abcdef");
+    for (; i + 16 <= n; i += 16, o += 32) {
+      uint8x16_t x = vld1q_u8(s + i);
+      uint8x16x2_t r = {{vqtbl1q_u8(digits, vshrq_n_u8(x, 4)), vqtbl1q_u8(digits, vandq_u8(x, vdupq_n_u8(15)))}};
+      vst2q_u8(o, r);
+    }
+  }
+  return (int)i;
+}
+
+int th_bytes_decode(int kind, const unsigned char* s, size_t n, unsigned char* o) {
+  size_t i = 0;
+  if (kind == 0) {
+    const uint8x16x4_t lo = vld1q_u8_x4(B64_VAL_LO);
+    const uint8x16_t hi = vld1q_u8(B64_VAL_HI), none = vdupq_n_u8(255), k43 = vdupq_n_u8(43), k107 = vdupq_n_u8(107);
+    for (; i + 64 <= n; i += 64, o += 48) {
+      uint8x16x4_t x = vld4q_u8(s + i);
+      uint8x16_t v[4];
+      // (a 16-byte table for 'k' to 'z' costs less than a second 64-byte one: 12% on a block)
+      for (int k = 0; k < 4; k++) v[k] = vqtbx1q_u8(vqtbx4q_u8(none, lo, vsubq_u8(x.val[k], k43)), hi, vsubq_u8(x.val[k], k107));
+      if (vmaxvq_u8(vorrq_u8(vorrq_u8(v[0], v[1]), vorrq_u8(v[2], v[3]))) > 63) break;
+      uint8x16x3_t r;
+      r.val[0] = vorrq_u8(vshlq_n_u8(v[0], 2), vshrq_n_u8(v[1], 4));
+      r.val[1] = vorrq_u8(vshlq_n_u8(v[1], 4), vshrq_n_u8(v[2], 2));
+      r.val[2] = vorrq_u8(vshlq_n_u8(v[2], 6), v[3]);
+      vst3q_u8(o, r);
+    }
+  } else if (kind == 1) {
+    for (; i + 32 <= n; i += 32, o += 16) {
+      uint8x16x2_t x = vld2q_u8(s + i);
+      uint8x16_t h = hex_vals(x.val[0]), l = hex_vals(x.val[1]);
+      if (vmaxvq_u8(vorrq_u8(h, l)) > 15) break;
+      vst1q_u8(o, vorrq_u8(vshlq_n_u8(h, 4), l));
+    }
+  }
+  return (int)i;
+}
+#elif defined(__x86_64__) && (defined(__clang__) || defined(__GNUC__))
+// SSSE3 (pshufb), when the CPU has it (asked once with cpuid; x86-64's baseline is SSE2): base64 12 bytes to 16
+// characters a step, hex 16 bytes to 32 digits. The base64 steps are Wojciech Muła's (as in Alfred Klomp's base64), with
+// the decoding's tables made for both alphabets.
+#include <cpuid.h>
+#include <tmmintrin.h>
+
+static int has_ssse3(void) {
+  static int known;  // 0: not asked yet, 1: yes, 2: no
+  if (!known) {
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    known = __get_cpuid(1, &a, &b, &c, &d) && (c & bit_SSSE3) ? 1 : 2;
+  }
+  return known == 1;
+}
+
+__attribute__((target("ssse3"))) static int b64hex_encode(int kind, const unsigned char* s, size_t n, unsigned char* o) {
+  size_t i = 0;
+  if (kind == 0) {
+    // 12 bytes to 16 characters a step (each step reads 16 bytes, so it stops 4 short of the end)
+    const __m128i shuf = _mm_setr_epi8(1, 0, 2, 1, 4, 3, 5, 4, 7, 6, 8, 7, 10, 9, 11, 10);
+    const __m128i lut = _mm_setr_epi8(65, 71, -4, -4, -4, -4, -4, -4, -4, -4, -4, -4, -19, -16, 0, 0);
+    for (; i + 16 <= n; i += 12, o += 16) {
+      __m128i in = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(s + i)), shuf);
+      // each 32-bit lane holds a group's bytes b1 b0 b2 b1 (low first): its four 6-bit values to bytes 0..3
+      __m128i t0 = _mm_mulhi_epu16(_mm_and_si128(in, _mm_set1_epi32(0x0fc0fc00)), _mm_set1_epi32(0x04000040));
+      __m128i t1 = _mm_mullo_epi16(_mm_and_si128(in, _mm_set1_epi32(0x003f03f0)), _mm_set1_epi32(0x01000010));
+      __m128i v = _mm_or_si128(t0, t1);
+      // 0..25 → +65, 26..51 → +71, 52..61 → -4, 62 → -19, 63 → -16
+      __m128i idx = _mm_subs_epu8(v, _mm_set1_epi8(51));
+      idx = _mm_sub_epi8(idx, _mm_cmpgt_epi8(v, _mm_set1_epi8(25)));
+      _mm_storeu_si128((__m128i*)o, _mm_add_epi8(v, _mm_shuffle_epi8(lut, idx)));
+    }
+  } else if (kind == 1) {
+    for (; i + 16 <= n; i += 16, o += 32) {
+      __m128i x = _mm_loadu_si128((const __m128i*)(s + i));
+      __m128i hi = _mm_and_si128(_mm_srli_epi16(x, 4), _mm_set1_epi8(15)), lo = _mm_and_si128(x, _mm_set1_epi8(15));
+      const __m128i digits = _mm_setr_epi8('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f');
+      hi = _mm_shuffle_epi8(digits, hi);
+      lo = _mm_shuffle_epi8(digits, lo);
+      _mm_storeu_si128((__m128i*)o, _mm_unpacklo_epi8(hi, lo));
+      _mm_storeu_si128((__m128i*)(o + 16), _mm_unpackhi_epi8(hi, lo));
+    }
+  }
+  return (int)i;
+}
+
+__attribute__((target("ssse3"))) static int b64hex_decode(int kind, const unsigned char* s, size_t n, unsigned char* o) {
+  size_t i = 0;
+  if (kind == 0) {
+    // a character's class by its high and low four bits: base64 where the two tables share a bit (the '+' '-' '/' row,
+    // the digits, A-O a-o, P-Z p-z, '_'); then its value: the character plus a roll by its high four bits, the '+' '-' '/'
+    // row's by its low four, '_' its own
+    const __m128i lut_hi = _mm_setr_epi8(0, 0, 1, 2, 4, 8 | 16, 4, 8, 0, 0, 0, 0, 0, 0, 0, 0);
+    const __m128i lut_lo = _mm_setr_epi8(2 | 8, 2 | 4 | 8, 2 | 4 | 8, 2 | 4 | 8, 2 | 4 | 8, 2 | 4 | 8, 2 | 4 | 8, 2 | 4 | 8, 2 | 4 | 8, 2 | 4 | 8, 4 | 8, 1 | 4, 4, 1 | 4, 4, 1 | 4 | 16);
+    const __m128i roll_hi = _mm_setr_epi8(0, 0, 0, 4, -65, -65, -71, -71, 0, 0, 0, 0, 0, 0, 0, 0);
+    const __m128i roll_lo = _mm_setr_epi8(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 19, 0, 17, 0, 16);
+    const __m128i nib = _mm_set1_epi8(15);
+    // a step: 16 characters to 12 bytes (written as 8 + 4)
+    for (; i + 16 <= n; i += 16, o += 12) {
+      __m128i c = _mm_loadu_si128((const __m128i*)(s + i));
+      __m128i hi = _mm_and_si128(_mm_srli_epi32(c, 4), nib), lo = _mm_and_si128(c, nib);
+      __m128i cls = _mm_and_si128(_mm_shuffle_epi8(lut_lo, lo), _mm_shuffle_epi8(lut_hi, hi));
+      if (_mm_movemask_epi8(_mm_cmpeq_epi8(cls, _mm_setzero_si128())) != 0) break;
+      __m128i roll = _mm_add_epi8(_mm_shuffle_epi8(roll_hi, hi), _mm_and_si128(_mm_shuffle_epi8(roll_lo, lo), _mm_cmpeq_epi8(hi, _mm_set1_epi8(2))));
+      roll = _mm_add_epi8(roll, _mm_and_si128(_mm_cmpeq_epi8(c, _mm_set1_epi8('_')), _mm_set1_epi8(33)));
+      __m128i v = _mm_add_epi8(c, roll);
+      // four 6-bit values a 32-bit lane (first in the low byte) to its three bytes, then the lanes' bytes in order
+      __m128i ab = _mm_maddubs_epi16(v, _mm_set1_epi32(0x01400140));
+      __m128i abcd = _mm_madd_epi16(ab, _mm_set1_epi32(0x00011000));
+      __m128i out = _mm_shuffle_epi8(abcd, _mm_setr_epi8(2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, -1, -1, -1, -1));
+      _mm_storel_epi64((__m128i*)o, out);
+      uint32_t tail = (uint32_t)_mm_cvtsi128_si32(_mm_srli_si128(out, 8));
+      memcpy(o + 8, &tail, 4);
+    }
+  } else if (kind == 1) {
+    for (; i + 32 <= n; i += 32, o += 16) {
+      __m128i a = _mm_loadu_si128((const __m128i*)(s + i)), b = _mm_loadu_si128((const __m128i*)(s + i + 16));
+      // even bytes (high digits) and odd bytes (low digits) of the 32
+      const __m128i even = _mm_setr_epi8(0, 2, 4, 6, 8, 10, 12, 14, -1, -1, -1, -1, -1, -1, -1, -1), odd = _mm_setr_epi8(1, 3, 5, 7, 9, 11, 13, 15, -1, -1, -1, -1, -1, -1, -1, -1);
+      __m128i h = _mm_unpacklo_epi64(_mm_shuffle_epi8(a, even), _mm_shuffle_epi8(b, even));
+      __m128i l = _mm_unpacklo_epi64(_mm_shuffle_epi8(a, odd), _mm_shuffle_epi8(b, odd));
+      __m128i vals[2];
+      __m128i cs[2] = {h, l};
+      int bad = 0;
+      for (int k = 0; k < 2; k++) {
+        __m128i c = cs[k];
+        __m128i d = _mm_sub_epi8(c, _mm_set1_epi8('0'));
+        __m128i x = _mm_sub_epi8(_mm_or_si128(c, _mm_set1_epi8(0x20)), _mm_set1_epi8('a' - 10));
+        // unsigned d < 10, 10 <= x < 16: as signed compares after flipping the top bit
+        const __m128i flip = _mm_set1_epi8(-128);
+        __m128i isd = _mm_cmplt_epi8(_mm_xor_si128(d, flip), _mm_set1_epi8(-128 + 10));
+        __m128i isx = _mm_and_si128(_mm_cmpgt_epi8(_mm_xor_si128(x, flip), _mm_set1_epi8(-128 + 9)), _mm_cmplt_epi8(_mm_xor_si128(x, flip), _mm_set1_epi8(-128 + 16)));
+        bad |= _mm_movemask_epi8(_mm_or_si128(isd, isx)) ^ 0xFFFF;
+        vals[k] = _mm_or_si128(_mm_and_si128(isd, d), _mm_and_si128(isx, x));
+      }
+      if (bad) break;
+      _mm_storeu_si128((__m128i*)o, _mm_or_si128(_mm_slli_epi16(vals[0], 4), vals[1]));
+    }
+  }
+  return (int)i;
+}
+
+int th_bytes_encode(int kind, const unsigned char* s, size_t n, unsigned char* o) { return has_ssse3() ? b64hex_encode(kind, s, n, o) : 0; }
+int th_bytes_decode(int kind, const unsigned char* s, size_t n, unsigned char* o) { return has_ssse3() ? b64hex_decode(kind, s, n, o) : 0; }
+#else
+int th_bytes_encode(int kind, const unsigned char* s, size_t n, unsigned char* o) { (void)kind, (void)s, (void)n, (void)o; return 0; }
+int th_bytes_decode(int kind, const unsigned char* s, size_t n, unsigned char* o) { (void)kind, (void)s, (void)n, (void)o; return 0; }
+#endif
+
 // ── TLS (once) ──────────────────────────────────────────────────────────────
 
 #ifdef TIN_TLS
@@ -3285,3 +3475,5 @@ int th_serve(int fallback_port, void (*handle)(int req)) {
 #include "tcp.c"
 // ── std wsConnect: the WebSocket client ───────────
 #include "wsc.c"
+// ── digests: SHA-1, SHA-2 and their HMACs on the CPU's hash instructions, Keccak-256 ───────────
+#include "digest.c"

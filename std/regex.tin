@@ -1,8 +1,10 @@
 // Regular expressions in Tin with RE2's promise: one search takes time linear in the text, whatever the pattern (a Pike
 // VM runs every possible path at once, one step per character), so a pattern a model or a request wrote cannot make
 // test/find/replace hang. Most patterns (no ^ $ \b, no empty match) are found by two DFAs built at compile(), as RE2 does:
-// one table step per character to where the leftmost match ends, then backwards to where it starts; the Pike VM then
-// runs only for the groups, over the match (Mdfa, search). findAll, replaceAll and split run one search per match, so their worst case is quadratic in
+// one table step per character to where the leftmost match ends, then backwards to where it starts (Mdfa, search). A
+// pattern with a literal every match holds (an @, "://") skips to it 8 bytes at a time and reads only around it; ^R, R$
+// and ^R$ are read from their end. The groups of a match found so are tried path by path over its bytes alone (backtrack,
+// RE2's BitState); the Pike VM runs for the rest. findAll, replaceAll and split run one search per match, so their worst case is quadratic in
 // the text (\w+x|\w over n letters), as with RE2's and Rust's find-all: cap the length of untrusted text. RE2 syntax without backreferences or lookaround: literals, ., [classes], \d \w \s (and \D \W \S), ^ $,
 // \b \B, groups ( ), (?: ) and (?<name> ), |, * + ? {n} {n,} {n,m} and their lazy forms (*? …), (?i) at the start.
 // Positions are byte offsets into the text; . and classes take one character (UTF-8 code point).
@@ -31,22 +33,36 @@ type Inst = { op: int, a: int, b: int, ranges: int[] }
 /// alive. Empty when the pattern can match "", uses ^ $ \b, or is past one of the limits at buildDfa.
 type Dfa = { ascii: int[], bounds: int[], next: int[] }
 
-/// The two DFAs that find a match with no thread machine, for a pattern with no ^ $ \b that cannot match "" (and within
-/// MAX_FSTATES). The forward one reads from where a search starts to the end of the leftmost match, the one the Pike VM
-/// picks (leftmost, then first among alternatives and repeats); the reverse one reads that match backwards to its start.
-/// A state of the forward DFA is the threads the Pike VM holds at a position (the instructions that take a character,
-/// or match, in priority order) and whether a match was seen (then no thread starts at a later position). A state is
-/// kept as its row (state × classes): fnext[row + class] is the next row times 4, plus 1 when a match ends there and 2
-/// when none can end from there on. A state of the reverse DFA is a set of the reversed pattern's character tests (order
-/// does not matter backwards: the longest match is the leftmost start): rnext[row + class] is the next row + 1 times 2
-/// (0 when none is alive), plus 1 when a match starts at the character just read. Classes as Dfa's. fnext is empty for
-/// every other pattern.
-type Mdfa = { ascii: int[], bounds: int[], fnext: int[], rnext: int[] }
+/// The DFAs that find a match with no thread machine, over one set of character classes (ascii, bounds: as Dfa's). Each
+/// table is empty where the pattern does not have its form, or is past MAX_FSTATES or MAX_TESTS:
+/// - fnext, rnext: for a pattern with no ^ $ \b that cannot match "". The forward one reads from where a search starts to
+///   the end of the leftmost match, the one the Pike VM picks (leftmost, then first among alternatives and repeats); the
+///   reverse one reads that match backwards to its start.
+/// - lit, pnext, snext (with fnext and rnext): the pattern is P L S, where L, a literal every match holds (lit; or one
+///   letter under (?i): lit and lit2, its two cases), starts with a byte P cannot take. A match that starts before an L
+///   then has its L at the first one after its start, so a search finds the next L (__find: 8 bytes at a time), reads P
+///   backwards from it to the leftmost start (pnext; pnull: P matches "", so L's own byte is a start) and S forwards from
+///   L's end (snext, anchored there; snull: S matches ""). Empty P or S: no table, nothing to read.
+/// - bol / eol: the pattern is ^R, R$ or ^R$ with no ^ $ \b in R. pnext is R's reverse DFA, read from the end of the text
+///   (R$ and ^R$: the leftmost start is the match); else snext its forward DFA from byte 0.
+/// A state of a forward DFA is the threads the Pike VM holds at a position (the instructions that take a character,
+/// or match, in priority order) and whether a match was seen (then no thread starts at a later position; anchored, no
+/// thread ever does). A state is kept as its row, state × (128 + classes): the column of an ASCII byte is the byte, of
+/// any other character 128 + its class (so an ASCII byte needs no class first). fnext[row + column] is the next row (another state);
+/// -1 the same state; -2 no match can end from there on; -3 a match ends at the character just read and nothing can
+/// follow it (its first thread matched); -4 a match ends there and the state stays, -5 - the next row when it changes.
+/// A state of a reverse DFA is a set of the reversed pattern's character tests (order does not matter backwards: the
+/// longest match is the leftmost start): rnext[row + column] is the next row; -1 the same state; -2 none is alive; -3
+/// none is and a match starts at the character just read; -4 one starts there and the state stays, -5 - the next row
+/// when it changes. (A state that stays is a code of its own, not its row: the next step's row then does not wait for
+/// the load of this one.)
+type Mdfa = { ascii: int[], bounds: int[], fnext: int[], rnext: int[], lit: string, lit2: string, pnext: int[], pnull: bool, snext: int[], snull: bool, bol: bool, eol: bool }
 
 /// A compiled pattern: compile(pattern) makes one. Without a DFA, lead: the ASCII bytes a match can start with (lead[b]),
 /// or empty when a match may start with anything else (a non-ASCII character, an empty match, ^ $ \b): searches skip the
-/// other positions. m: see Mdfa.
-type Regex = { pattern: string, prog: Inst[], groups: int, names: string[], icase: bool, lead: bool[], dfa: Dfa, m: Mdfa }
+/// other positions. m: see Mdfa. joins: for each instruction that more than one path leads to (a split's or a jump's
+/// target, or where the paths of a split meet), its number among them, else -1; njoins of them (see backtrack).
+type Regex = { pattern: string, prog: Inst[], groups: int, names: string[], icase: bool, lead: bool[], dfa: Dfa, m: Mdfa, joins: int[], njoins: int }
 
 /// One match: the text it covers and where (byte offsets), and each group (None when it took no part).
 type Match = { text: string, start: int, end: int, groups: Option<string>[], names: string[] }
@@ -515,15 +531,41 @@ fn compile(pattern: string): Result<Regex, string> {
   var lead: bool[] = []
   if dfa.next.len == 0 { lead = leadBytes(pg.insts) }
   // the match DFAs, for a pattern the first-start DFA takes (no ^ $ \b, no empty match): the reversed pattern, with
-  // no groups, gives the reverse one
+  // no groups, gives the reverse one; then a literal to look for first, when the pattern has one. Else ^R, R$, ^R$.
   var m = noMdfa()
   if dfa.next.len > 0 {
     var rev = Prog { insts: [], over: false }
     gen(&rev, reversed(tree), icase)
     emit(&rev, 6, 0, 0, [])
     if !rev.over { m = buildMdfa(pg.insts, rev.insts, dfa) }
+    if m.fnext.len > 0 { m = withLit(m, tree, icase) }
+  } else { m = anchoredMdfa(tree, icase) }
+  let joins = joinsOf(pg.insts)
+  var njoins = 0
+  for j in joins { if j >= njoins { njoins = j + 1 } }
+  Ok(Regex { pattern, prog: pg.insts, groups: ps.groups, names: ps.names, icase, lead, dfa, m, joins, njoins })
+}
+
+/// Regex.joins of a program: the instructions with more than one way in, numbered.
+fn joinsOf(prog: Inst[]): int[] {
+  var ins = filled(prog.len, 0)
+  ins[0] = 1
+  for pc in 0..prog.len {
+    let op = prog[pc].op
+    if op == 3 {
+      ins[prog[pc].a] += 1
+      ins[prog[pc].b] += 1
+    } else if op == 4 { ins[prog[pc].a] += 1 } else if op != 6 && pc + 1 < prog.len { ins[pc + 1] += 1 }
   }
-  Ok(Regex { pattern, prog: pg.insts, groups: ps.groups, names: ps.names, icase, lead, dfa, m })
+  var out = filled(prog.len, 0 - 1)
+  var n = 0
+  for pc in 0..prog.len {
+    if ins[pc] > 1 {
+      out[pc] = n
+      n += 1
+    }
+  }
+  out
 }
 
 /// The pattern read backwards: the same alternatives and repeats, each sequence reversed, no groups.
@@ -609,24 +651,19 @@ fn closure(prog: Inst[], tests: int[], pc0: int, seen: inout bool[]): (i64, bool
 
 fn noDfa(): Dfa => Dfa { ascii: [], bounds: [], next: [] }
 
-/// The DFA of a program (see Dfa). Built whole, at compile time, so a search only reads it.
-fn buildDfa(prog: Inst[]): Dfa {
-  var tests: int[] = []
-  // where the classes begin: every edge of every character test
+/// The character classes of a program's tests (ascii and bounds, as Dfa's; no next): a class begins at every edge of
+/// every character test. None (empty) past MAX_CLASSES.
+fn classesOf(prog: Inst[]): Dfa {
   var edges = [0, 1114112]
   for pc in 0..prog.len {
     let op = prog[pc].op
-    if op == 7 || op == 8 || op == 9 { return noDfa() }
-    if op > 2 { continue }
-    if tests.len >= MAX_TESTS() { return noDfa() }
-    tests.push(pc)
     if op == 0 {
       edges.push(prog[pc].a)
       edges.push(prog[pc].a + 1)
     } else if op == 1 {
       edges.push(10)
       edges.push(11)
-    } else {
+    } else if op == 2 {
       var i = 0
       while i + 1 < prog[pc].ranges.len {
         edges.push(prog[pc].ranges[i])
@@ -635,16 +672,38 @@ fn buildDfa(prog: Inst[]): Dfa {
       }
     }
   }
-  var seen = filled(prog.len, false)
-  let start = closure(prog, tests, 0, &seen)
-  // a pattern that can match "" matches everywhere: nothing to skip
-  if start.1 { return noDfa() }
   var bounds: int[] = []
   for e in sort(edges) {
     if e <= 1114112 && (bounds.len == 0 || e != bounds[bounds.len - 1]) { bounds.push(e) }
   }
+  if bounds.len - 1 > MAX_CLASSES() { return noDfa() }
+  var ascii: int[] = []
+  var c = 0
+  for b in 0..128 {
+    while bounds[c + 1] <= b { c += 1 }
+    ascii.push(c)
+  }
+  Dfa { ascii, bounds, next: [] }
+}
+
+/// The DFA of a program (see Dfa). Built whole, at compile time, so a search only reads it.
+fn buildDfa(prog: Inst[]): Dfa {
+  var tests: int[] = []
+  for pc in 0..prog.len {
+    let op = prog[pc].op
+    if op == 7 || op == 8 || op == 9 { return noDfa() }
+    if op > 2 { continue }
+    if tests.len >= MAX_TESTS() { return noDfa() }
+    tests.push(pc)
+  }
+  var seen = filled(prog.len, false)
+  let start = closure(prog, tests, 0, &seen)
+  // a pattern that can match "" matches everywhere: nothing to skip
+  if start.1 { return noDfa() }
+  let cls = classesOf(prog)
+  if cls.bounds.len == 0 { return noDfa() }
+  let bounds = cls.bounds
   let classes = bounds.len - 1
-  if classes > MAX_CLASSES() { return noDfa() }
   // after test j takes a character: the tests that wait next, and whether a match has ended (the bits of ends)
   var follow: i64[] = []
   var ends = i64(0)
@@ -701,13 +760,7 @@ fn buildDfa(prog: Inst[]): Dfa {
     }
     s += 1
   }
-  var ascii: int[] = []
-  var c = 0
-  for b in 0..128 {
-    while bounds[c + 1] <= b { c += 1 }
-    ascii.push(c)
-  }
-  Dfa { ascii, bounds, next }
+  Dfa { ascii: cls.ascii, bounds, next }
 }
 
 /// Where a search of s from byte from may begin: the last position, before the first place any match ends, at which no
@@ -747,7 +800,7 @@ fn firstStart(d: Dfa, s: string, from: int): int {
 /// The most states either match DFA may have: past that, compile() makes neither, and searches run the Pike VM.
 fn MAX_FSTATES(): int => 512
 
-fn noMdfa(): Mdfa => Mdfa { ascii: [], bounds: [], fnext: [], rnext: [] }
+fn noMdfa(): Mdfa => Mdfa { ascii: [], bounds: [], fnext: [], rnext: [], lit: "", lit2: "", pnext: [], pnull: false, snext: [], snull: false, bol: false, eol: false }
 
 /// Append to list, in priority order (the order addThread adds them), the instructions that take a character or match,
 /// reachable from pc0 without taking one; seen: the instructions passed already (marked here as they are).
@@ -772,14 +825,22 @@ fn takes(prog: Inst[], pc: int, ch: int): bool {
   if op == 0 { ch == prog[pc].a } else if op == 1 { ch != 10 } else { inRanges(prog[pc].ranges, ch) != (prog[pc].a == 1) }
 }
 
-/// Both match DFAs over the first-start DFA's character classes, or none (past MAX_FSTATES or MAX_TESTS).
-fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
-  let classes = d.bounds.len - 1
-  // forward: the Pike VM's step from each state, on a character of each class
-  var lists: int[][] = [[]]
-  var found = [false]
-  var fnext: int[] = []
-  var flags: int[] = [0]
+/// A forward DFA over the classes bounds gives (see Mdfa: fnext's rows; its first state is row 0): the Pike VM's step
+/// from each state on a character of each class. Unanchored, a thread starts at every position until a match is seen;
+/// anchored, only the threads of the position the reading starts at, and null says whether they hold a match already
+/// (of ""). Empty past MAX_FSTATES.
+fn fwdTable(prog: Inst[], cls: Dfa, anchored: bool): (int[], bool) {
+  let bounds = cls.bounds
+  let classes = bounds.len - 1
+  var first: int[] = []
+  if anchored {
+    var seen0 = filled(prog.len, false)
+    fclosure(prog, 0, &first, &seen0)
+  }
+  var lists: int[][] = [first]
+  var found = [anchored]
+  var next: int[] = []
+  var flags: int[] = [flagOf(prog, first, anchored)]
   var s = 0
   while s < lists.len {
     // the threads at this position: the state's, then (no match seen yet) those of a match starting here
@@ -788,7 +849,7 @@ fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
     for pc in here { seen[pc] = true }
     if !found[s] { fclosure(prog, 0, &here, &seen) }
     for c in 0..classes {
-      var next: int[] = []
+      var nl: int[] = []
       var seen2 = filled(prog.len, false)
       var hit = false
       for pc in here {
@@ -797,36 +858,71 @@ fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
           hit = true
           break
         }
-        if takes(prog, pc, d.bounds[c]) { fclosure(prog, pc + 1, &next, &seen2) }
+        if takes(prog, pc, bounds[c]) { fclosure(prog, pc + 1, &nl, &seen2) }
       }
       let f = found[s] || hit
       var k = 0 - 1
       for q in 0..lists.len {
-        if found[q] == f && lists[q] == next {
+        if found[q] == f && lists[q] == nl {
           k = q
           break
         }
       }
       if k < 0 {
-        if lists.len >= MAX_FSTATES() { return noMdfa() }
+        if lists.len >= MAX_FSTATES() { return ([], false) }
         k = lists.len
-        // a match ends where a state holds the match instruction; none can once one was seen and no thread is left
-        var ends = false
-        for pc in next { if prog[pc].op == 6 { ends = true } }
-        flags.push(if ends { 1 } else if f && next.len == 0 { 2 } else { 0 })
-        lists.push(next)
+        flags.push(flagOf(prog, nl, f))
+        lists.push(nl)
         found.push(f)
       }
-      fnext.push(k)
+      next.push(k)
     }
     s += 1
   }
-  for i in 0..fnext.len { fnext[i] = fnext[i] * classes * 4 + flags[fnext[i]] }
-  // reverse: sets of the reversed pattern's tests (as buildDfa's), from its start only (anchored at the match's end)
+  for i in 0..next.len {
+    let t = next[i]
+    let fl = flags[t]
+    let same = t == i / classes
+    next[i] = if fl == 2 { 0 - 2 } else if fl == 3 { 0 - 3 } else if fl == 1 { if same { 0 - 4 } else { 0 - 5 - t } } else if same { 0 - 1 } else { t }
+  }
+  (widen(next, cls), anchored && flags[0] != 0)
+}
+
+/// A table by class (entries: a state, -1 to -4, or -5 - a state) as rows of 128 + classes columns (see Mdfa).
+fn widen(tab: int[], cls: Dfa): int[] {
+  let classes = cls.bounds.len - 1
+  let w = 128 + classes
+  var out: int[] = []
+  var row = 0
+  while row < tab.len {
+    for col in 0..w {
+      let v = tab[row + (if col < 128 { cls.ascii[col] } else { col - 128 })]
+      out.push(if v >= 0 { v * w } else if v >= 0 - 4 { v } else { 0 - 5 - (0 - 5 - v) * w })
+    }
+    row += classes
+  }
+  out
+}
+
+/// What entering a forward DFA state with these threads says: 1 a match ends there (a thread is the match instruction),
+/// 3 one does and nothing can follow it (the first thread is: the rest are dropped), 2 none can end from there on (no
+/// thread is left and a match was seen, found), 0 none of these.
+fn flagOf(prog: Inst[], list: int[], found: bool): int {
+  if list.len == 0 { return if found { 2 } else { 0 } }
+  if prog[list[0]].op == 6 { return 3 }
+  for pc in list { if prog[pc].op == 6 { return 1 } }
+  0
+}
+
+/// The reverse DFA of a reversed program over the classes bounds gives (see Mdfa: rnext's rows), from its start: sets of
+/// its character tests, as buildDfa's; null: the start matches "" already. Empty past MAX_TESTS or MAX_FSTATES.
+fn revTable(rprog: Inst[], cls: Dfa): (int[], bool) {
+  let bounds = cls.bounds
+  let classes = bounds.len - 1
   var tests: int[] = []
   for pc in 0..rprog.len {
     if rprog[pc].op <= 2 {
-      if tests.len >= MAX_TESTS() { return noMdfa() }
+      if tests.len >= MAX_TESTS() { return ([], false) }
       tests.push(pc)
     }
   }
@@ -842,7 +938,7 @@ fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
   var takers: i64[] = []
   for c in 0..classes {
     var set = i64(0)
-    for j in 0..tests.len { if takes(rprog, tests[j], d.bounds[c]) { set = set | i64(1).shl(j) } }
+    for j in 0..tests.len { if takes(rprog, tests[j], bounds[c]) { set = set | i64(1).shl(j) } }
     takers.push(set)
   }
   var states = [start.0]
@@ -868,16 +964,198 @@ fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
           }
         }
         if k < 0 {
-          if states.len >= MAX_FSTATES() { return noMdfa() }
+          if states.len >= MAX_FSTATES() { return ([], false) }
           k = states.len
           states.push(reach)
         }
       }
-      rnext.push(if k < 0 { 0 } else { (k * classes + 1) * 2 } + if starts { 1 } else { 0 })
+      rnext.push(if k < 0 { if starts { 0 - 3 } else { 0 - 2 } } else if k == r { if starts { 0 - 4 } else { 0 - 1 } } else if starts { 0 - 5 - k } else { k })
     }
     r += 1
   }
-  Mdfa { ascii: d.ascii, bounds: d.bounds, fnext, rnext }
+  (widen(rnext, cls), start.1)
+}
+
+/// Both match DFAs over the first-start DFA's character classes, or none (past MAX_FSTATES or MAX_TESTS).
+fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
+  let f = fwdTable(prog, d, false)
+  if f.0.len == 0 { return noMdfa() }
+  let r = revTable(rprog, d)
+  if r.0.len == 0 { return noMdfa() }
+  Mdfa { ascii: d.ascii, bounds: d.bounds, fnext: f.0, rnext: r.0, lit: "", lit2: "", pnext: [], pnull: false, snext: [], snull: false, bol: false, eol: false }
+}
+
+/// The items of a pattern read as a sequence (one item is a sequence of one).
+fn itemsOf(n: Node): Node[] => match n {
+  RxCat(xs) => xs
+  _ => [n]
+}
+
+fn isLetter(c: int): bool => (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+
+/// The other case of an ASCII letter.
+fn otherCase(c: int): int => if c >= 97 { c - 32 } else { c + 32 }
+
+/// The ASCII character n takes, when it is a literal that is one byte (and not a letter under (?i)); else -1.
+fn litByte(n: Node, icase: bool): int => match n {
+  RxLit(c) => if c < 128 && !(icase && isLetter(c)) { c } else { 0 - 1 }
+  _ => 0 - 1
+}
+
+/// Can some character test in n take character c? (as gen compiles it)
+fn mayTake(n: Node, icase: bool, c: int): bool {
+  match n {
+    RxLit(x) => return x == c || (icase && isLetter(x) && isLetter(c) && otherCase(x) == c)
+    RxAnyChar => return c != 10
+    RxCls(rs, neg) => return inRanges(if icase { foldRanges(rs) } else { rs }, c) != neg
+    RxCat(xs) => { for x in xs { if mayTake(x, icase, c) { return true } } }
+    RxAlt(xs) => { for x in xs { if mayTake(x, icase, c) { return true } } }
+    RxRep(x, _, _, _) => return mayTake(x, icase, c)
+    RxGrp(x, _) => return mayTake(x, icase, c)
+    _ => {}
+  }
+  false
+}
+
+/// How rare a letter is in text (1: e, the most common, to 26: z).
+fn rarity(c: int): int => "etaoinshrdlcumwfgypbvkjxqz".indexOf(str(char(if c < 97 { c + 32 } else { c }))) + 1
+
+/// The literal a search looks for first (see Mdfa.lit), as items k up to j: a run of one-byte literals, or one letter
+/// under (?i), whose first byte items before k cannot take. Of those: a run whose first byte is not a space, a
+/// lowercase letter or a digit (rarer in text), then the longest run; else the rarest letter; then the first. None: -1.
+fn pickLit(items: Node[], icase: bool): (int, int) {
+  var bk = 0 - 1
+  var bj = 0 - 1
+  var best = 0
+  for k in 0..items.len {
+    let c = litByte(items[k], icase)
+    var j = k
+    var score = 0
+    var c2 = 0 - 1
+    if c >= 0 {
+      while j < items.len && litByte(items[j], icase) >= 0 { j += 1 }
+      let common = c == 32 || (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
+      score = (if common { 1000 } else { 2000 }) + min(j - k, 999)
+    } else {
+      match items[k] {
+        RxLit(x) => if icase && isLetter(x) {
+          j = k + 1
+          c2 = otherCase(x)
+          score = rarity(x)
+        }
+        _ => {}
+      }
+    }
+    if j == k || score <= best { continue }
+    let first = if c >= 0 { c } else { otherCase(c2) }
+    var ok = true
+    for i in 0..k { if mayTake(items[i], icase, first) || (c2 >= 0 && mayTake(items[i], icase, c2)) { ok = false } }
+    if ok {
+      bk = k
+      bj = j
+      best = score
+    }
+  }
+  (bk, bj)
+}
+
+/// m with a literal to look for first (see Mdfa.lit), when the pattern has one and its tables are within the limits.
+fn withLit(m: Mdfa, tree: Node, icase: bool): Mdfa {
+  let items = itemsOf(tree)
+  let kj = pickLit(items, icase)
+  let k = kj.0
+  let j = kj.1
+  if k < 0 { return m }
+  var lit = ""
+  var lit2 = ""
+  if litByte(items[k], icase) >= 0 {
+    for i in k..j { lit = lit + str(char(litByte(items[i], icase))) }
+  } else {
+    let x = match items[k] {
+      RxLit(c) => c
+      _ => 0
+    }
+    lit = str(char(x))
+    lit2 = str(char(otherCase(x)))
+  }
+  var pnext: int[] = []
+  var pnull = true
+  if k > 0 {
+    var rp = Prog { insts: [], over: false }
+    gen(&rp, reversed(RxCat(items.slice(0, k))), icase)
+    emit(&rp, 6, 0, 0, [])
+    if rp.over { return m }
+    let r = revTable(rp.insts, Dfa { ascii: m.ascii, bounds: m.bounds, next: [] })
+    if r.0.len == 0 { return m }
+    pnext = r.0
+    pnull = r.1
+  }
+  var snext: int[] = []
+  var snull = true
+  if j < items.len {
+    var sp = Prog { insts: [], over: false }
+    gen(&sp, RxCat(items.slice(j, items.len)), icase)
+    emit(&sp, 6, 0, 0, [])
+    if sp.over { return m }
+    let f = fwdTable(sp.insts, Dfa { ascii: m.ascii, bounds: m.bounds, next: [] }, true)
+    if f.0.len == 0 { return m }
+    snext = f.0
+    snull = f.1
+  }
+  Mdfa { ascii: m.ascii, bounds: m.bounds, fnext: m.fnext, rnext: m.rnext, lit, lit2, pnext, pnull, snext, snull, bol: false, eol: false }
+}
+
+fn hasAssert(n: Node): bool {
+  match n {
+    RxBol => return true
+    RxEol => return true
+    RxWordB(_) => return true
+    RxCat(xs) => { for x in xs { if hasAssert(x) { return true } } }
+    RxAlt(xs) => { for x in xs { if hasAssert(x) { return true } } }
+    RxRep(x, _, _, _) => return hasAssert(x)
+    RxGrp(x, _) => return hasAssert(x)
+    _ => {}
+  }
+  false
+}
+
+fn isBol(n: Node): bool => match n {
+  RxBol => true
+  _ => false
+}
+
+fn isEol(n: Node): bool => match n {
+  RxEol => true
+  _ => false
+}
+
+/// The DFAs of ^R, R$ or ^R$ (see Mdfa.bol), or none.
+fn anchoredMdfa(tree: Node, icase: bool): Mdfa {
+  let items = itemsOf(tree)
+  if items.len == 0 { return noMdfa() }
+  let bol = isBol(items[0])
+  let eol = isEol(items[items.len - 1]) && (items.len > 1 || !bol)
+  if !bol && !eol { return noMdfa() }
+  let r = RxCat(items.slice(if bol { 1 } else { 0 }, if eol { items.len - 1 } else { items.len }))
+  if hasAssert(r) { return noMdfa() }
+  var fp = Prog { insts: [], over: false }
+  gen(&fp, r, icase)
+  emit(&fp, 6, 0, 0, [])
+  if fp.over { return noMdfa() }
+  let cls = classesOf(fp.insts)
+  if cls.bounds.len == 0 { return noMdfa() }
+  if eol {
+    var rp = Prog { insts: [], over: false }
+    gen(&rp, reversed(r), icase)
+    emit(&rp, 6, 0, 0, [])
+    if rp.over { return noMdfa() }
+    let t = revTable(rp.insts, cls)
+    if t.0.len == 0 { return noMdfa() }
+    return Mdfa { ascii: cls.ascii, bounds: cls.bounds, fnext: [], rnext: [], lit: "", lit2: "", pnext: t.0, pnull: t.1, snext: [], snull: false, bol, eol }
+  }
+  let t = fwdTable(fp.insts, cls, true)
+  if t.0.len == 0 { return noMdfa() }
+  Mdfa { ascii: cls.ascii, bounds: cls.bounds, fnext: [], rnext: [], lit: "", lit2: "", pnext: [], pnull: false, snext: t.0, snull: t.1, bol, eol }
 }
 
 fn classOf(bounds: int[], cp: int): int {
@@ -890,32 +1168,34 @@ fn classOf(bounds: int[], cp: int): int {
   lo
 }
 
-/// Where the leftmost match from byte from ends, or -1 when there is none; any: the end of the first match seen (only
-/// whether there is one counts).
-fn matchEnd(m: Mdfa, s: string, from: int, any: bool): int {
+/// The forward table tab of m (see Mdfa: fnext, snext) read from byte from: where the leftmost-first match it finds ends,
+/// or, when there is none, -1 - the byte where the reading stopped. null: its first state holds a match (of "") already.
+/// any: the end of the first match seen will do (only whether there is one counts).
+fn scanEnd(m: Mdfa, tab: int[], null: bool, s: string, from: int, any: bool): int {
   var st = 0
-  var last = 0 - 1
+  var last = if null { from } else { 0 - 1 }
+  if any && null { return from }
+  let n = s.len
   var i = from
-  while i < s.len {
-    let b = s.byteAt(i)
-    var c = 0
-    if b < 128 {
-      c = m.ascii[b]
-      i += 1
-    } else {
+  while i < n {
+    var c = s.byteAt(i)
+    if c < 128 { i += 1 } else {
       let cw = cpAt(s, i)
       i += cw.1
-      c = classOf(m.bounds, cw.0)
+      c = 128 + classOf(m.bounds, cw.0)
     }
-    let v = m.fnext[st + c]
-    st = v.shr(2)
-    let f = v & 3
-    if f == 1 {
-      last = i
-      if any { return last }
-    } else if f == 2 { return last }
+    let v = tab[st + c]
+    // (a state that stays, -1, keeps st as it was: the next step's row does not wait for this load)
+    if v != 0 - 1 {
+      if v >= 0 { st = v } else {
+        if v == 0 - 2 { return if last >= 0 { last } else { 0 - 1 - i } }
+        if v == 0 - 3 || any { return i }
+        last = i
+        if v != 0 - 4 { st = 0 - 5 - v }
+      }
+    }
   }
-  last
+  if last >= 0 { last } else { 0 - 1 - i }
 }
 
 /// The code point that ends just before byte i, and its length in bytes.
@@ -925,40 +1205,209 @@ fn cpBefore(s: string, i: int): (int, int) {
   (cpAt(s, j).0, i - j)
 }
 
-/// Where the leftmost match that ends at end begins (not before from): the reverse DFA's longest match backwards.
-fn matchStart(m: Mdfa, s: string, end: int, from: int): int {
+/// The reverse table tab of m (see Mdfa: rnext, pnext) read backwards from byte end, not past from: the leftmost start
+/// of a match that ends at end, or -1. null: end itself is one (the pattern matches "").
+fn scanStart(m: Mdfa, tab: int[], null: bool, s: string, end: int, from: int): int {
   var st = 0
-  var best = 0 - 1
+  var best = if null { end } else { 0 - 1 }
   var i = end
   while i > from {
-    let b = s.byteAt(i - 1)
-    var c = 0
-    if b < 128 {
-      c = m.ascii[b]
-      i -= 1
-    } else {
+    var c = s.byteAt(i - 1)
+    if c < 128 { i -= 1 } else {
       let cw = cpBefore(s, i)
       i -= cw.1
-      c = classOf(m.bounds, cw.0)
+      c = 128 + classOf(m.bounds, cw.0)
     }
-    let v = m.rnext[st + c]
-    if (v & 1) == 1 { best = i }
-    st = v.shr(1) - 1
-    if st < 0 { return best }
+    let v = tab[st + c]
+    if v != 0 - 1 {
+      if v >= 0 { st = v } else {
+        if v == 0 - 2 { return best }
+        if v == 0 - 3 { return i }
+        best = i
+        if v != 0 - 4 { st = 0 - 5 - v }
+      }
+    }
   }
   best
 }
 
-/// The leftmost match at byte from or later, as execAt finds it: with the match DFAs, where it is without the Pike VM,
-/// which then runs (for the groups) only from the match's start.
+/// A match as one number: its start × 2^32 + its end.
+fn pack(start: int, end: int): i64 => i64(start).shl(32) | i64(end)
+
+fn startOf(sp: i64): int => int(sp.shr(32))
+
+fn endOf(sp: i64): int => int(sp & i64(4294967295))
+
+/// The leftmost match at byte from or later by the match DFAs (fnext, rnext), packed; -1 when there is none, -2 when
+/// they cannot say. any: only whether there is one counts (the start is then from).
+fn dfaSpan(m: Mdfa, s: string, from: int, any: bool): i64 {
+  let end = scanEnd(m, m.fnext, false, s, from, any)
+  if end < 0 { return i64(0 - 1) }
+  if any { return pack(from, end) }
+  let start = scanStart(m, m.rnext, false, s, end, from)
+  if start < 0 { return i64(0 - 2) }
+  pack(start, end)
+}
+
+/// dfaSpan by the literal (see Mdfa.lit): the next L from floor; P read back from it to the leftmost start not before
+/// floor; S read on from its end. With no start, or no S, no match starts before the L or at it (they all would have
+/// their L there), so the search goes on from the byte after it. Linear: P's reads stop at floor, so they never read a
+/// byte twice; S's reads may (an L inside what one read), so once they have read more than twice the text passed (and
+/// 256 bytes), the match DFAs go on from floor instead.
+fn litSpan(m: Mdfa, s: string, from: int, any: bool): i64 {
+  var floor = from
+  // the next L (and the next of lit2) at floor or later, once looked for (-2 not yet, -1 none)
+  var n1 = 0 - 2
+  var n2 = if m.lit2.len > 0 { 0 - 2 } else { 0 - 1 }
+  var spent = 0
+  while true {
+    if n1 != 0 - 1 && n1 < floor { n1 = __find(s, m.lit, floor) }
+    if n2 != 0 - 1 && n2 < floor { n2 = __find(s, m.lit2, floor) }
+    var q = n1
+    if n2 >= 0 && (q < 0 || n2 < q) { q = n2 }
+    if q < 0 { return i64(0 - 1) }
+    if spent > 256 && spent / 2 > q - from { return dfaSpan(m, s, floor, any) }
+    let start = if m.pnext.len == 0 { q } else { scanStart(m, m.pnext, m.pnull, s, q, floor) }
+    if start >= 0 {
+      let after = q + m.lit.len
+      let end = if m.snext.len == 0 { after } else { scanEnd(m, m.snext, m.snull, s, after, any) }
+      if end >= 0 { return pack(start, end) }
+      spent += 0 - 1 - end - after
+    }
+    floor = q + 1
+  }
+  i64(0 - 1)
+}
+
+/// The leftmost match at byte from or later by the DFAs (Mdfa), packed (see pack); -1 when there is none, -2 when the
+/// pattern has no DFAs (the Pike VM looks). any: only whether there is one counts.
+fn spanOf(re: Regex, s: string, from: int, any: bool): i64 {
+  if re.m.lit.len > 0 { return litSpan(re.m, s, from, any) }
+  if re.m.fnext.len > 0 { return dfaSpan(re.m, s, from, any) }
+  if re.m.eol {
+    // ^R$ and R$: the leftmost start of R ending at the end of the text
+    if re.m.bol && from > 0 { return i64(0 - 1) }
+    let start = scanStart(re.m, re.m.pnext, re.m.pnull, s, s.len, from)
+    if start < 0 || (re.m.bol && start > 0) { return i64(0 - 1) }
+    return pack(start, s.len)
+  }
+  if re.m.bol {
+    if from > 0 { return i64(0 - 1) }
+    let end = scanEnd(re.m, re.m.snext, re.m.snull, s, 0, any)
+    if end < 0 { return i64(0 - 1) }
+    return pack(0, end)
+  }
+  i64(0 - 2)
+}
+
+/// The leftmost match at byte from or later, as execAt finds it: with the DFAs, where it is without the Pike VM; the
+/// groups then come from the match alone (groupsAt).
 fn search(re: Regex, s: string, from: int): Option<int[]> {
-  if re.m.fnext.len == 0 { return execAt(re, s, from) }
-  let end = matchEnd(re.m, s, from, false)
-  if end < 0 { return None }
-  let start = matchStart(re.m, s, end, from)
-  if start < 0 { return execAt(re, s, from) }
-  if re.groups == 0 { return Some([start, end]) }
-  execAt(re, s, start)
+  let sp = spanOf(re, s, from, false)
+  if sp == i64(0 - 2) { return execAt(re, s, from) }
+  if sp < i64(0) { return None }
+  if re.groups == 0 { return Some([startOf(sp), endOf(sp)]) }
+  var t = track()
+  if backtrack(re, s, startOf(sp), endOf(sp), &t) { Some(t.caps) } else { execAt(re, s, startOf(sp)) }
+}
+
+// ── groups of a match found (bounded backtracking) ──
+
+/// The work space of backtrack, kept from one match to the next by findAll and replaceAll: a bit per (join, position)
+/// tried, the paths still to try, and the slots of the match found.
+type Track = { seen: int[], stack: int[], caps: int[] }
+
+fn track(): Track => Track { seen: [], stack: [], caps: [] }
+
+/// The most bits backtrack may mark (the pattern's joins × the match's length + 1): past it, execAt runs.
+fn MAX_TRACK(): int => 262144
+
+/// The slots of the match from start to end (where the DFAs found it) into t.caps, as execAt gives them: the paths
+/// through the pattern tried one at a time in the Pike VM's priority order (first alternative first, greedy repeats
+/// longest), each (instruction, position) at most once, reading no further than end. The first path to reach the
+/// match instruction is the one the Pike VM keeps. RE2's BitState, marking only the joins (re.joins: any other
+/// instruction has one way in, so a second visit would come through a join first). False past MAX_TRACK (or should the
+/// path not end at end): then execAt finds them.
+fn backtrack(re: Regex, s: string, start: int, end: int, t: inout Track): bool {
+  let w = end - start + 1
+  let nj = re.njoins
+  if nj > 0 && w > MAX_TRACK() / nj { return false }
+  let words = (nj * w + 31) / 32
+  while t.seen.len < words { t.seen.push(0) }
+  for i in 0..words { t.seen[i] = 0 }
+  let k = (re.groups + 1) * 2
+  while t.caps.len < k { t.caps.push(0 - 1) }
+  for i in 0..t.caps.len { t.caps[i] = 0 - 1 }
+  while t.stack.len > 0 { t.stack.pop() }
+  // the paths to try: pairs (instruction, position); a pair (-1 - slot, value) puts a slot back as it was. With no
+  // path left to try, a slot needs no putting back.
+  var paths = 1
+  t.stack.push(0)
+  t.stack.push(start)
+  while t.stack.len > 0 {
+    var at = t.stack.pop()
+    var pc = t.stack.pop()
+    if pc < 0 {
+      t.caps[0 - 1 - pc] = at
+      continue
+    }
+    paths -= 1
+    while true {
+      let j = re.joins[pc]
+      if j >= 0 {
+        let bit = j * w + at - start
+        let word = bit.shr(5)
+        let mask = 1.shl(bit & 31)
+        if (t.seen[word] & mask) != 0 { break }
+        t.seen[word] = t.seen[word] | mask
+      }
+      // (a borrow of the instruction: it is read in place)
+      let inst = re.prog[pc]
+      let op = inst.op
+      if op == 0 && inst.a < 128 {
+        if at >= end || s.byteAt(at) != inst.a { break }
+        at += 1
+        pc += 1
+      } else if op <= 2 {
+        if at >= end { break }
+        var c = s.byteAt(at)
+        var len = 1
+        if c >= 128 {
+          let cw = cpAt(s, at)
+          c = cw.0
+          len = cw.1
+        }
+        if !(if op == 0 { c == inst.a } else if op == 1 { c != 10 } else { inRanges(inst.ranges, c) != (inst.a == 1) }) { break }
+        at += len
+        pc += 1
+      } else if op == 3 {
+        t.stack.push(inst.b)
+        t.stack.push(at)
+        paths += 1
+        pc = inst.a
+      } else if op == 4 { pc = inst.a } else if op == 5 {
+        let slot = inst.a
+        if paths > 0 {
+          t.stack.push(0 - 1 - slot)
+          t.stack.push(t.caps[slot])
+        }
+        t.caps[slot] = at
+        pc += 1
+      } else if op == 6 { return at == end } else if op == 7 {
+        if at != 0 { break }
+        pc += 1
+      } else if op == 8 {
+        if at != s.len { break }
+        pc += 1
+      } else {
+        let before = at > 0 && isWordCp(s.byteAt(at - 1))
+        let after = at < s.len && isWordCp(s.byteAt(at))
+        if (before != after) == (inst.a == 1) { break }
+        pc += 1
+      }
+    }
+  }
+  false
 }
 
 // ── match (Pike VM) ──
@@ -1128,7 +1577,12 @@ fn toMatch(re: Regex, s: string, caps: int[]): Match {
 }
 
 /// Is there a match anywhere in s?
-fn Regex.test(re: Regex, s: string): bool => if re.m.fnext.len > 0 { matchEnd(re.m, s, 0, true) >= 0 } else { execAt(re, s, 0).isSome() }
+fn Regex.test(re: Regex, s: string): bool {
+  // ^R$, the usual check of a whole input: R read back from the end must start at 0
+  if re.m.bol && re.m.eol { return scanStart(re.m, re.m.pnext, re.m.pnull, s, s.len, 0) == 0 }
+  let sp = spanOf(re, s, 0, true)
+  if sp == i64(0 - 2) { execAt(re, s, 0).isSome() } else { sp >= i64(0) }
+}
 
 /// The first (leftmost) match in s.
 fn Regex.find(re: Regex, s: string): Option<Match> {
@@ -1143,15 +1597,31 @@ fn Regex.find(re: Regex, s: string): Option<Match> {
 /// the worst case is quadratic in s.len (see the top of this file).
 fn Regex.findAll(re: Regex, s: string): Match[] {
   var out: Match[] = []
+  var t = track()
   var at = 0
   while at <= s.len {
-    match search(re, s, at) {
-      Some(c) => {
-        out.push(toMatch(re, s, c))
-        at = if c[1] > c[0] { c[1] } else if c[1] < s.len { c[1] + cpAt(s, c[1]).1 } else { s.len + 1 }
-      }
-      None => break
+    var a = 0
+    var b = 0
+    let sp = spanOf(re, s, at, false)
+    if sp == i64(0 - 1) { break }
+    if sp >= i64(0) {
+      a = startOf(sp)
+      b = endOf(sp)
     }
+    if sp >= i64(0) && re.groups == 0 {
+      // found by the DFAs, with no groups: the match is its span (as toMatch would make it, without the slots)
+      out.push(Match { text: s.slice(a, b), start: a, end: b, groups: [], names: [] })
+    } else if sp >= i64(0) && backtrack(re, s, a, b, &t) { out.push(toMatch(re, s, t.caps)) } else {
+      match execAt(re, s, if sp >= i64(0) { a } else { at }) {
+        Some(c) => {
+          a = c[0]
+          b = c[1]
+          out.push(toMatch(re, s, c))
+        }
+        None => break
+      }
+    }
+    at = if b > a { b } else if b < s.len { b + cpAt(s, b).1 } else { s.len + 1 }
   }
   out
 }
@@ -1208,13 +1678,108 @@ fn Regex.replace(re: Regex, s: string, with: string): string => match re.find(s)
 
 /// s with every match replaced by with.
 fn Regex.replaceAll(re: Regex, s: string, with: string): string {
+  // the same text as each match's expand(m, with), from the slots: no Match is made
+  let tpl = template(re, with)
+  var groups = false
+  for r in tpl.refs { if r > 0 { groups = true } }
   var out = ""
   var last = 0
-  for m in re.findAll(s) {
-    out = out + s.slice(last, m.start) + expand(m, with)
-    last = m.end
+  var t = track()
+  var at = 0
+  while at <= s.len {
+    let sp = spanOf(re, s, at, false)
+    if sp == i64(0 - 1) { break }
+    var a = 0
+    var b = 0
+    if sp >= i64(0) && (!groups || backtrack(re, s, startOf(sp), endOf(sp), &t)) {
+      a = startOf(sp)
+      b = endOf(sp)
+    } else {
+      match execAt(re, s, if sp >= i64(0) { startOf(sp) } else { at }) {
+        Some(c) => {
+          a = c[0]
+          b = c[1]
+          while t.caps.len < c.len { t.caps.push(0) }
+          for i in 0..c.len { t.caps[i] = c[i] }
+        }
+        None => break
+      }
+    }
+    out = out + s.slice(last, a)
+    for i in 0..tpl.refs.len {
+      let r = tpl.refs[i]
+      if r < 0 { out = out + tpl.pieces[i] } else if r == 0 { out = out + s.slice(a, b) } else if t.caps[r * 2] >= 0 && t.caps[r * 2 + 1] >= 0 { out = out + s.slice(t.caps[r * 2], t.caps[r * 2 + 1]) }
+    }
+    last = b
+    at = if b > a { b } else if b < s.len { b + cpAt(s, b).1 } else { s.len + 1 }
   }
   out + s.slice(last, s.len)
+}
+
+/// with as expand reads it, once for every match of replaceAll: refs[i] < 0, the text pieces[i]; else the group whose
+/// text goes there (0: the whole match).
+type Template = { pieces: string[], refs: int[] }
+
+fn template(re: Regex, with: string): Template {
+  var pieces: string[] = []
+  var refs: int[] = []
+  var text = ""
+  var i = 0
+  while i < with.len {
+    let b = with.byteAt(i)
+    if b != 36 || i + 1 >= with.len {
+      let cw = cpAt(with, i)
+      text = text + with.slice(i, i + cw.1)
+      i += cw.1
+      continue
+    }
+    let nb = with.byteAt(i + 1)
+    if nb == 36 {
+      text = text + "$"
+      i += 2
+      continue
+    }
+    var j = i + 1
+    var braced = false
+    if nb == 123 {
+      braced = true
+      j += 1
+    }
+    let from = j
+    while j < with.len && isWordCp(with.byteAt(j)) { j += 1 }
+    let ref = with.slice(from, j)
+    if ref == "" || (braced && (j >= with.len || with.byteAt(j) != 125)) {
+      text = text + "$"
+      i += 1
+      continue
+    }
+    if braced { j += 1 }
+    // the group expand would take (Match.group for a name: the first group so named); none gives ""
+    var g = 0 - 1
+    match parseInt(ref) {
+      Some(k) => if k >= 0 && k <= re.groups { g = k }
+      None => {
+        for q in 1..re.names.len {
+          if g < 0 && re.names[q] == ref && q <= re.groups { g = q }
+        }
+      }
+    }
+    if g >= 0 {
+      if text.len > 0 {
+        pieces.push(text)
+        refs.push(0 - 1)
+        text = ""
+      }
+      pieces.push("")
+      refs.push(g)
+    }
+    i = j
+  }
+  if text.len > 0 {
+    pieces.push(text)
+    refs.push(0 - 1)
+  }
+  Template { pieces, refs }
 }
 
 /// s cut at every match (the matches are dropped), by JavaScript's rule: a match that ends where the last cut was (an empty

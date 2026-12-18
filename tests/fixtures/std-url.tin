@@ -19,6 +19,17 @@ fn mainUrl() {
   print(url.parse("https:/x").mapErr(e => "E " + e))
   print(url.decode("%E2%82%AC+%"))
   print(url.encode("a b+c/é"))
+  // each part, and each error, across the shapes parse reads
+  for x in ["https://user@example.com:8080/a/b3?x=1#f", "http://a", "https://[::1]:443/p", "https://[::1]", "https://[::1]:", "https://[::1]x", "https://[::1",
+    "file:///etc/hosts", "ftp://u:p@h:21/d?q#f", "https://h:65535/", "https://h:65536/", "https://h:12a/", "https://h:/x", "http://", "http:x", ":x", "1http://a",
+    "a+b-c.d://x", "https://a|b", "https://h/p?#", "https://h/p#?x", "https://h?x#y", "https://h#y?x", "https://us@er@h/", "https://h@/x", "https://Ab%20C.example/",
+    "https://h_x/", "https://h!x/", "https://h:8080:9090/", "data:text/plain,hi", "HTTP://USER@HOST.COM/PATH?Q#F", "", "https://", "wss://", "https://h/ü", "https://üser@h/",
+    "https://İx.com/", "https://h:8İ/"] {
+    match url.parse(x) {
+      Ok(u) => print("{u.scheme}|{u.user}|{u.host}|{u.port}|{u.path}|{u.query}|{u.fragment}"),
+      Err(e) => print("E " + e),
+    }
+  }
 }
 type Ev = { kind: string, n: int }
 fn mainJsonl() {

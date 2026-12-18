@@ -1,0 +1,24 @@
+import "std/regex"
+
+// reads "pattern\ttext" lines; prints how a search runs (lit: around a literal, end: ^R / R$ / ^R$ from their end, dfa:
+// the two match DFAs, vm: the Pike VM), a tab, then every match as start-end (byte offsets) and test(); or err
+fn main() {
+  while true {
+    match readLine() {
+      Some(line) => {
+        let tab = line.indexOf("\t")
+        let t = line.slice(tab + 1, line.len)
+        match regex.compile(line.slice(0, tab)) {
+          Ok(re) => {
+            let path = if re.m.lit.len > 0 { "lit" } else if re.m.bol || re.m.eol { "end" } else if re.m.fnext.len > 0 { "dfa" } else { "vm" }
+            var out: string[] = []
+            for m in re.findAll(t) { out.push("{m.start}-{m.end}") }
+            print("{path}\t{out.join(" ")} {re.test(t)}")
+          }
+          Err(_) => print("err")
+        }
+      }
+      None => break
+    }
+  }
+}

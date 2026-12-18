@@ -1,6 +1,7 @@
 // std/csv (RFC 4180), std/time (RFC 3339, calendar dates), std/toml, std/url, JSON Lines and the typed reads fromToml / fromCsv / fromJsonl: fixture programs whose output was
 // checked by hand and against Python's datetime, run on tin run, WASI (0.2 and preview 1) and natively; the calendar
-// checked against JavaScript's Date for 1,000 days spread over years 1 to 9999; CSV written and read back.
+// checked against JavaScript's Date for 1,000 days spread over years 1 to 9999; CSV written and read back, and read the
+// same as the byte-at-a-time reader it had before on random texts.
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -107,6 +108,48 @@ fn main() {
 }
 `)
   assert.equal(run(f), 'true\n7\n10\n')
+})
+
+// csv.parse cuts a plain field out after finding its end 8 bytes a step and a quoted one after __find, and counts line
+// and column only for an error: the same rows and the same errors as the reader that walked a byte at a time
+// (tests/fixtures/csv-diff.tin keeps it), on random texts of commas, quotes, "", CR, LF, CRLF and UTF-8, most of them
+// broken and then most of them well formed
+test('std/csv: parse gives the rows and the errors the byte-at-a-time reader gave, on random texts', () => {
+  let x = 17
+  const r = () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 4294967296)
+  const pick = <T,>(xs: T[]): T => xs[Math.floor(r() * xs.length)]
+  const pieces = [',', '"', '""', '\n', '\r\n', '\r', 'a', 'bc', ' ', 'é', '😀', 'longerfieldtext', '0123456789', '!', '#', ',,', '"x"', '"a,b"', '"q""q"']
+  const plain = ['a', 'bc', ' ', 'é', '😀', 'longerfieldtext', '0123456789', '!', '#', '\r', 'x y', '']
+  const cases: string[] = []
+  while (cases.length < 4000) {
+    let t = ''
+    if (cases.length % 2) {
+      for (let k = Math.floor(r() * 25); k > 0; k--) t += pick(pieces)
+    } else {
+      const rows = Math.floor(r() * 5)
+      for (let q = 0; q < rows; q++) {
+        for (let f = 1 + Math.floor(r() * 5); f > 0; f--) {
+          if (t && !/[\n]$/.test(t)) t += ','
+          if (r() < 0.3) {
+            let v = ''
+            for (let k = Math.floor(r() * 4); k > 0; k--) v += pick(['a', '""', ',', '\n', '\r\n', 'é', ' '])
+            t += `"${v}"`
+          } else for (let k = Math.floor(r() * 4); k > 0; k--) t += pick(plain)
+        }
+        if (q < rows - 1 || r() < 0.5) t += pick(['\n', '\r\n'])
+      }
+    }
+    // (a closing quote before a character of more than one byte stops both with the same panic: its slice of one byte)
+    if (/"[^\x00-\x7f]/.test(t)) continue
+    cases.push(t)
+  }
+  const out = spawnSync(tin, ['run', fixture('csv-diff.tin')], { input: cases.map((t) => Buffer.from(t).toString('hex')).join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 26 })
+  const got = out.stdout.split('\n').slice(0, cases.length)
+  assert.equal(got.length, cases.length, out.stderr)
+  const bad = cases.map((t, i) => [t, ...got[i].split('|')]).filter(([, a, b]) => a !== b)
+  assert.deepEqual(bad.slice(0, 3), [])
+  const errs = got.filter((g) => g.startsWith('Err')).length
+  assert.ok(errs > 800 && errs < 3200, `${errs} errors`)
 })
 
 test('fromToml and fromCsv need the type from the place the value goes, and fromCsv only reads rows of plain fields', async () => {

@@ -88,7 +88,8 @@ function endsHost(prefix: string): boolean {
   // "https:/" and "mailto:" have not named a host yet
   return !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(prefix) && /^[^/?#]+[/?#]/.test(prefix)
 }
-const isConcat = (fn: IRFunc) => !fn.user && (label(fn) === '__str_concat' || label(fn) === '__raw_str_append')
+// an interpolation's pieces are appended to the string __raw_str_room started (src/checker.ts interpolate): a join too
+const isConcat = (fn: IRFunc) => !fn.user && (label(fn) === '__str_concat' || label(fn) === '__raw_str_append' || label(fn) === '__raw_str_append_int')
 /** The texts a clean string value may be (OWN where the program computes it); more than a few: just OWN. */
 function texts(e: IR, defs: Map<number, IR[]>, seen: Set<number> = new Set()): string[] {
   switch (e.k) {
@@ -111,6 +112,8 @@ function texts(e: IR, defs: Map<number, IR[]>, seen: Set<number> = new Set()): s
       return out.length > 8 ? [OWN] : out
     }
     case 'call': {
+      // the start of an interpolation: its first piece (the room after it holds nothing yet)
+      if (!e.fn.user && label(e.fn) === '__raw_str_room') return texts(e.args[0], defs, seen)
       if (!isConcat(e.fn)) return [OWN]
       const a = texts(e.args[0], defs, seen)
       if (a.length && a.every(endsHost)) return a
@@ -228,7 +231,7 @@ const join = (...l: Level[]): Level => l.reduce<Level>((a, b) => (b > a ? b : a)
  */
 const KEEPS = new Set([
   // interpolation, formatting and copies
-  '__str_concat', '__raw_str_append', '__raw_str_append_bytes', '__int_to_str', '__i64_to_str', '__hz_to_str', '__rad_to_str', 'float.fixed',
+  '__str_concat', '__raw_str_append', '__raw_str_append_bytes', '__raw_str_room', '__raw_str_append_int', '__int_to_str', '__i64_to_str', '__float_to_str', '__float_fixed', '__hz_to_str', '__rad_to_str', 'float.fixed',
   '__show_quoted', '__fmt_pad', '__fmt_zero', '__fmt_trunc', '__fmt_upper', 'join', '__arr_to_str', '__map_to_str', '__map_keys_to_str',
   '__copy_str', '__copy_arr', '__copy_flat', '__copy_fn', '__copy_task', '__parts_prompt', 'jsonQuote', 'Json.stringify', 'Json.show', 'toJsonl', 'string.bytes',
   // base64 of harmless text stays harmless: its letters, digits, + / and = cannot end a header or make a host (x402's

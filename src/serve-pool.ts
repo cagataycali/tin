@@ -27,8 +27,8 @@ import { parseModule, Reader, walk } from './wasm-read.ts'
 
 /** Hosts that finish inside the call and keep nothing alive after it (src/host.ts names). */
 const SYNC_LOCAL = new Set([
-  'print', 'write', 'eprint', 'panic', 'float_to_str', 'float_fixed', 'parse_float', 'parse_ok', 'sin', 'cos', 'tan',
-  'exp', 'ln', 'pow', 'random', 'random_bytes', 'now', 'wall_ms', 'duration_to_str', 'fuel', 'span_start', 'span_end',
+  'print', 'write', 'eprint', 'panic', 'float_to_str', 'float_fixed', 'parse_float', 'parse_ok', 'bytes_encode', 'bytes_decode', 'sin', 'cos', 'tan',
+  'exp', 'ln', 'pow', 'random', 'random_bytes', 'digest', 'now', 'wall_ms', 'duration_to_str', 'fuel', 'span_start', 'span_end',
   'span_attr', 'env', 'json_decode', 'serve_arg', 'serve_done',
 ])
 

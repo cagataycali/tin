@@ -15,6 +15,44 @@ Err("E 'https://a:99999/': the port 99999 is out of range (0 to 65535)")
 Err("E 'https:/x': a https URL needs // and a host")
 Err("'%E2%82%AC+%': a broken % escape at byte 10")
 a%20b%2Bc%2F%C3%A9
+https|user|example.com|Some(8080)|/a/b3|x=1|f
+http||a|None|/||
+https||[::1]|Some(443)|/p||
+https||[::1]|None|/||
+https||[::1]|None|/||
+E 'https://[::1]x': text after the IPv6 host
+E 'https://[::1': an IPv6 host without ']'
+file|||None|/etc/hosts||
+ftp|u:p|h|Some(21)|/d|q|f
+https||h|Some(65535)|/||
+E 'https://h:65536/': the port 65536 is out of range (0 to 65535)
+E 'https://h:12a/': the port '12a' is not a number from 0 to 65535
+https||h|None|/x||
+E 'http://': no host after //
+E 'http:x': a http URL needs // and a host
+E ':x': no scheme (an absolute URL starts like https:)
+E '1http://a': no scheme (an absolute URL starts like https:)
+a+b-c.d||x|None|||
+E 'https://a|b': '|' at byte 9 must be percent-encoded
+https||h|None|/p||
+https||h|None|/p||?x
+https||h|None|/|x|y
+https||h|None|/||y?x
+https|us@er|h|None|/||
+E 'https://h@/x': no host after //
+https||ab%20c.example|None|/||
+https||h_x|None|/||
+https||h!x|None|/||
+https||h:8080|Some(9090)|/||
+data|||None|text/plain,hi||
+http|USER|host.com|None|/PATH|Q|F
+E '': no scheme (an absolute URL starts like https:)
+E 'https://': no host after //
+E 'wss://': no host after //
+https||h|None|/ü||
+https|üser|h|None|/||
+https||ix.com|None|/||
+E 'https://h:8İ/': the port '8İ' is not a number from 0 to 65535
 Ok([Ev { kind: "a", n: 1 }, Ev { kind: "b", n: 2 }])
 Err("$[1].n: expected an integer, got \"2\"")
 Err("JSON Lines: line 1: JSON: the text ends where ',' or '}' should be")

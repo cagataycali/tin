@@ -373,6 +373,62 @@ const NUDGES = ['Your last reply was empty. Reply with your final answer.', 'Rep
 const enc = new TextEncoder()
 const dec = new TextDecoder()
 
+/** The digest import (src/host.ts digest) by node:crypto: the algorithm of each kind (src/prelude.ts hashing), an HMAC
+ *  for kinds 4 and 5. Where there is no node:crypto (a browser: no synchronous hash there) the import answers 0 and the
+ *  module's own Tin code does the work, with the same bytes. So it does for fewer than DIGEST_SHORT bytes: a call into
+ *  node:crypto costs about what the module's code takes for two blocks (measured on Node 26: at 128 bytes the two are
+ *  even, at 12 bytes an HMAC-SHA256 is a quarter faster in the module than through createHmac, at 64 KiB 9 times slower). */
+const DIGEST_ALGS = ['', 'sha1', 'sha256', 'sha512', 'sha256', 'sha512', 'keccak-256']
+const DIGEST_SHORT = 128
+interface NodeHashes {
+  hash?: (alg: string, data: Uint8Array, enc: 'buffer') => Uint8Array
+  createHash(alg: string): { update(d: Uint8Array): { digest(): Uint8Array } }
+  createHmac(alg: string, key: Uint8Array): { update(d: Uint8Array): { digest(): Uint8Array } }
+  getHashes(): string[]
+}
+/** node:crypto and the algorithms it has, looked up at the first digest; null without one */
+let nodeHashes: { c: NodeHashes; has: Set<string> } | null | undefined
+function digestHashes(): typeof nodeHashes {
+  if (nodeHashes !== undefined) return nodeHashes
+  const proc = (globalThis as { process?: { getBuiltinModule?: (m: string) => unknown } }).process
+  const c = proc?.getBuiltinModule?.('node:crypto') as NodeHashes | undefined
+  return (nodeHashes = c ? { c, has: new Set(c.getHashes()) } : null)
+}
+
+/**
+ * The bytes_encode / bytes_decode imports (src/host.ts): a leading part of a base64 (kind 0) or hex (kind 1) encoding by
+ * the engine's own Uint8Array methods (toBase64, setFromBase64, setFromHex: V8 14, Firefox 133, Safari 18.2), which are
+ * several times faster than the prelude's loops in wasm. The answer is how much of the input was done; 0 leaves it all
+ * to the prelude, which also reports every error. So a part is taken only when it is exactly what the prelude makes: a
+ * decode the engine read differently (whitespace it skipped, padding inside, a character of neither alphabet, the two
+ * alphabets mixed) is 0. Not for short input, where the call costs more than it saves, nor hex encoding (V8's toHex is
+ * slower than the prelude's).
+ */
+const CODEC_MIN = 512
+const U8 = Uint8Array.prototype as unknown as Record<string, ((...a: any[]) => any) | undefined>
+export function bytesEncode(memory: ArrayBuffer, kind: number, src: number, n: number, dst: number): number {
+  if (kind !== 0 || n < CODEC_MIN || !U8.toBase64) return 0
+  const k = n - (n % 3)
+  const text: string = U8.toBase64.call(new Uint8Array(memory, src, k))
+  return enc.encodeInto(text, new Uint8Array(memory, dst, (k / 3) * 4)).written === (k / 3) * 4 ? k : 0
+}
+export function bytesDecode(memory: ArrayBuffer, kind: number, src: number, n: number, dst: number): number {
+  const set = kind === 0 ? U8.setFromBase64 : kind === 1 ? U8.setFromHex : undefined
+  if (n < CODEC_MIN || !set) return 0
+  const k = kind === 0 ? n - (n % 4) : n - (n % 2)
+  const text = dec.decode(new Uint8Array(memory, src, k))
+  const out = new Uint8Array(memory, dst, kind === 0 ? (k / 4) * 3 : k / 2)
+  for (const alphabet of kind === 0 ? ['base64', 'base64url'] : ['hex']) {
+    try {
+      const r = kind === 0 ? set.call(out, text, { alphabet }) : set.call(out, text)
+      if (r.read === k && r.written === out.length) return k
+    } catch {
+      // a character the engine does not take: the next alphabet, else the prelude's own loops, which name it
+    }
+  }
+  return 0
+}
+
 interface AgentInstance {
   meta: AgentMeta
   /** tools lent for the question being asked (Robot.ask: a robot's verbs), by index into meta.tools */
@@ -2432,6 +2488,8 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
       return parseOk ? v : 0
     },
     parse_ok: () => (parseOk ? 1 : 0),
+    bytes_encode: (kind: number, src: number, n: number, dst: number) => bytesEncode(ex.memory.buffer, kind, src >>> 0, n, dst >>> 0),
+    bytes_decode: (kind: number, src: number, n: number, dst: number) => bytesDecode(ex.memory.buffer, kind, src >>> 0, n, dst >>> 0),
     sin: Math.sin,
     cos: Math.cos,
     tan: Math.tan,
@@ -2450,6 +2508,16 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
       const b = new Uint8Array(n)
       for (let i = 0; i < n; i++) b[i] = parseInt(hex.slice(2 * i, 2 * i + 2), 16)
       return newRaw(b)
+    },
+    // a digest of the bytes at data (an HMAC under key for kinds 4 and 5) written at out → 1; 0 leaves it to the module
+    digest: (kind: number, key: number, data: number, out: number) => {
+      const h = digestHashes()
+      const alg = DIGEST_ALGS[kind]
+      if (!h || !alg || !h.has.has(alg) || (kind !== 6 && getI32(data) < DIGEST_SHORT)) return 0
+      const at = (p: number) => new Uint8Array(ex.memory.buffer, (p >>> 0) + 4, getI32(p))
+      const d = kind === 4 || kind === 5 ? h.c.createHmac(alg, at(key)).update(at(data)).digest() : h.c.hash ? h.c.hash(alg, at(data), 'buffer') : h.c.createHash(alg).update(at(data)).digest()
+      bytesView().set(d, out >>> 0)
+      return 1
     },
     now: () => (fake ? fake.base + fake.elapsed : opts.clock ? opts.clock.now() : performance.now() - started),
     // taped (uuidV7 is built on it); a tape from before the clock was taped has no wall list and reads the live clock

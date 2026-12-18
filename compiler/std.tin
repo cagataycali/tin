@@ -178,21 +178,25 @@ fn __show_quoted(s: string): string {
 fn __str_eq(a: string, b: string): bool {
   let n = a.len
   if n != b.len { return false }
-  let pa = __ptr(a) + 4
-  let pb = __ptr(b) + 4
+  // the blocks: their bytes start at offset 4
+  let pa = __ptr(a)
+  let pb = __ptr(b)
   // one block (a key shared into a map and looked up with the same string): equal without reading it
   if pa == pb { return true }
+  // eight bytes at a time; the last word is read where it ends at n (it may overlap the one before), and 4 to 8 bytes
+  // are two words of four that may overlap: never a byte past either string
+  if n >= 8 {
+    var i = 0
+    while i + 8 < n {
+      if __load64(pa + i + 4) != __load64(pb + i + 4) { return false }
+      i += 8
+    }
+    return __load64(pa + (n - 4)) == __load64(pb + (n - 4))
+  }
+  if n >= 4 { return __load32(pa + 4) == __load32(pb + 4) && __load32(pa + n) == __load32(pb + n) }
   var i = 0
-  while i + 8 <= n {
-    if __load64(pa + i) != __load64(pb + i) { return false }
-    i += 8
-  }
-  if i + 4 <= n {
-    if __load32(pa + i) != __load32(pb + i) { return false }
-    i += 4
-  }
   while i < n {
-    if __load8(pa + i) != __load8(pb + i) { return false }
+    if __load8(pa + i + 4) != __load8(pb + i + 4) { return false }
     i += 1
   }
   true
@@ -215,30 +219,55 @@ fn __str_cmp(a: string, b: string): int {
 
 fn __int_to_str(n: int): string {
   if n == 0 { return "0" }
-  // the digits counted first, then the string made at once (a scratch buffer was a second allocation and a copy);
-  // counted down in negative space so the smallest int does not overflow
-  var v = if n < 0 { n } else { 0 - n }
-  var k = if n < 0 { 1 } else { 0 }
-  var t = v
-  while t != 0 {
-    k += 1
-    t = t / 10
-  }
+  // the digits counted by comparisons, then the string made at once and written eight digits at a time (__put_digits);
+  // in i64, so the smallest int's size is a number too
+  let neg = n < 0
+  let u = if neg { i64(0) - i64(n) } else { i64(n) }
+  let d = __dec_len(u)
+  let k = if neg { d + 1 } else { d }
   let p = __alloc(4 + k)
   __store32(p, k)
-  var i = p + 4 + k
-  while v != 0 {
-    i -= 1
-    __store8(i, 48 - (v % 10))
-    v = v / 10
-  }
-  if n < 0 { __store8(p + 4, 45) }
+  if neg { __store8(p + 4, 45) }
+  __put_digits(p + 4 + k - d, u, d)
   __str(p)
 }
 
 fn __i64_to_str(n: i64): string {
   if n == 0 { return "0" }
   __raw_str_append_i64("", n)
+}
+
+// "a{x}b{n}" is made once (src/checker.ts interpolate): its first piece copied into a block with room for what the
+// checker counted after it (text, 11 bytes for an int, 16 for any other piece), then each piece appended in place,
+// an int's digits written there with no string of them. A piece past the room grows the block (__raw_str_append_bytes).
+// Always a new string.
+fn __raw_str_room(first: string, extra: int): string {
+  let n = first.len
+  let p = __alloc(4 + n + extra)
+  __store32(p, n)
+  __copy_bytes(p + 4, __ptr(first) + 4, n)
+  __str(p)
+}
+
+// o (given up) with v's digits after it, written in place where o's block has room (a piece of "a{n}b"): counted by
+// comparisons and written eight at a time (__put_digits), no division per digit
+fn __raw_str_append_int(o: string, v: int): string {
+  let neg = v < 0
+  let u = if neg { i64(0) - i64(v) } else { i64(v) }
+  let d = __dec_len(u)
+  let k = if neg { d + 1 } else { d }
+  let la = o.len
+  let pa = __ptr(o)
+  var out = o
+  if pa >= __heap_base() && __unheld(pa) && 4 + la + k <= __rotl(1, __load32(pa - 8)) - 8 {
+    __store32(pa, la + k)
+  } else {
+    out = __raw_str_append_bytes(o, __ptr("00000000000") + 4, k)
+  }
+  let at = __ptr(out) + 4 + la
+  if neg { __store8(at, 45) }
+  __put_digits(at + k - d, u, d)
+  out
 }
 
 // o (given up) with n's digits after it, made in place (no string of them first): JSON's numbers, i64 printing
@@ -265,6 +294,377 @@ fn __raw_str_append_i64(o: string, n: i64): string {
   out
 }
 
+// ── floats as text ───────────────────────────────────────────────────────
+// str(x), "{x}" and a float inside a value print here, the same on every host (each host used to print them itself:
+// runtime.ts formatFloat, the WASI shim's js_layout; tests/float-print.test.ts holds this to that text). The digits are
+// the fewest that read back as the same double, of those the nearest to it, a tie going to the even last digit:
+// JavaScript's Number#toString digits. They come from Ryu (Ulf Adams, PLDI 2018) with its small tables: 5^i and 5^-i
+// to 125 bits are one of 13 (15) stored powers times 5^(i mod 26), plus a stored correction of 0 to 3, which gives the
+// full table's value exactly (the test recomputes every one with BigInt). Unsigned 64-bit arithmetic is done in i64
+// with wrapping operations; the values divided stay below 2^63.
+
+// 5^0 .. 5^25; 5^26k to 125 bits (k = 0..12) and 5^-26k (k = 0..14), each as its low then its high word; the
+// corrections, two bits per power. All little-endian.
+fn __ryu_pow5(): int => __data_hex("0100000000000000050000000000000019000000000000007d000000000000007102000000000000350c000000000000093d0000000000002d31010000000000e1f505000000000065cd1d0000000000f902950000000000dd0ee90200000000514a8d0e000000009573c24800000000e941cc6b010000008d49fd1a07000000c16ff28623000000c52ebca2b1000000d9e9ac2d780300003d9160e45811000031d6e275bc560000f52e6e4daeb10100c9ea268367780800ed95c28f055a2a00a1edccce1bc2d30025a4000a8bca2204")
+fn __ryu_split(): int => __data_hex("000000000000000000000000000000100000000000000000b9340332b7f4ad1410db1ab30892540e0d307d951447ba1a66088f4d26adc66df598bf85e2b74511ca96853d92bd1debfca11860dcef52163c92ae220bb8c1b4839d2d5b0562da1c304c7e8f4e8bb25b16f4529f8b56a512fbd4827643ed8af08fe7f9311565191850f19bd94a13eeb4284cf0a686c1251f035fc270cb9e4916e642889c44eb2014b0650836ad6ea58585f0ca14e2fd031a0b899979d5b13d09d8da973a35ebcf10ac363f5e73bb38cf3e6752fa44afba15")
+fn __ryu_inv_split(): int => __data_hex("01000000000000000000000000000020345065c05fc9a652bb13cbaec440c21806c8df7100d5a87cf56f0fda58fc27136e4756357d24206502c7e768e48ca41de9e60268d7cd39617977fcc2405bef16798cde43ffa751f991f3b278f5bdbe11e857e9d6e8bee87bb054ac8f848d751bea23a499e9f9d38bb7a3714061da3e15cee33ecb73f948088c97b427d51b7010a2bfefb9eb8532154db44db49bbb6f1996b6076cf8e7eead36d9b4f59135ae13222218af4e6a684d91daaa3d4f40741e9fbd9ee006a1c09857c2a7fda40e90170e7d497173e3208fb220d87605143b12853d7434811343b0ad297a5f27f4351c")
+fn __ryu_offsets(): int => __data_hex("000000000000000000000000000000000000004095596959555554551555555604051541105455404551554440455044505555450040004040044496655556554540455451411540559155555555405105010000")
+fn __ryu_inv_offsets(): int => __data_hex("54455454455505040010041014044000000001405555154154040000440001000000004041000044504445505400555554556551004000400100000100050100115451515455550500154150000004401001040500000000")
+
+// the high 64 bits of the unsigned product a * b (the low ones are __mul_wrap64(a, b))
+fn __mulhi64(a: i64, b: i64): i64 {
+  let aLo = a & 4294967295
+  let aHi = a.ushr(32)
+  let bLo = b & 4294967295
+  let bHi = b.ushr(32)
+  let mid1 = __add_wrap64(__mul_wrap64(aHi, bLo), __mul_wrap64(aLo, bLo).ushr(32))
+  let mid2 = __add_wrap64(__mul_wrap64(aLo, bHi), mid1 & 4294967295)
+  __add_wrap64(__add_wrap64(__mul_wrap64(aHi, bHi), mid1.ushr(32)), mid2.ushr(32))
+}
+
+// a < b, both unsigned
+fn __ult64(a: i64, b: i64): bool => (a ^ __rotl64(i64(1), 63)) < (b ^ __rotl64(i64(1), 63))
+fn __wrap_sub64(a: i64, b: i64): i64 => __add_wrap64(a, __mul_wrap64(b, -1))
+// the 64 bits of the 128-bit hi:lo from bit d up (0 < d < 64)
+fn __shr128(lo: i64, hi: i64, d: int): i64 => hi.shl(64 - d) | lo.ushr(d)
+
+// the bits of 5^e, rounded up (e from 0 to 3528)
+fn __pow5bits(e: int): int => __shr_u(__mul_wrap(e, 1217359), 19) + 1
+
+// how many times 5 divides v (v > 0)
+fn __pow5_factor(v: i64): int {
+  var x = v
+  var n = 0
+  while x % 5 == 0 {
+    x = x / 5
+    n += 1
+  }
+  n
+}
+
+// Ryu's power of ten for x before digits are removed (x finite, above 0): q, or q + e2 (see __f64_shortest)
+fn __f64_e10(x: float): int {
+  let be = __lo32(__f64_bits(x).ushr(52)) & 2047
+  let e2 = if be == 0 { -1076 } else { be - 1077 }
+  if e2 >= 0 { return __shr_u(e2 * 78913, 18) - (if e2 > 3 { 1 } else { 0 }) }
+  __shr_u((0 - e2) * 732923, 20) - (if e2 < -1 { 1 } else { 0 }) + e2
+}
+
+// The shortest digits of x (finite, above 0) as an integer, output * 32 + removed: x is output * 10^(__f64_e10(x) +
+// removed), read back. Ryu's d2d (the 64-bit form: one product of 2m with the power, vp and vm from it).
+fn __f64_shortest(x: float): i64 {
+  let bits = __f64_bits(x)
+  let mant = bits & 4503599627370495
+  let be = __lo32(bits.ushr(52)) & 2047
+  let e2 = if be == 0 { -1076 } else { be - 1077 }
+  let m2 = if be == 0 { mant } else { mant | 4503599627370496 }
+  let accept = (m2 & 1) == 0
+  let mv = m2.shl(2)
+  let mmShift = if mant != 0 || be <= 1 { 1 } else { 0 }
+  var mul0 = i64(0)
+  var mul1 = i64(0)
+  var j = 0
+  var q = 0
+  if e2 >= 0 {
+    q = __shr_u(e2 * 78913, 18) - (if e2 > 3 { 1 } else { 0 })
+    j = q - e2 + 124 + __pow5bits(q)
+    // 5^-q from 5^-26(base) and 5^off
+    let base = (q + 25) / 26
+    let off = base * 26 - q
+    let t = __ryu_inv_split() + base * 16
+    mul0 = __load64(t)
+    mul1 = __load64(t + 8)
+    if off != 0 {
+      let m = __load64(__ryu_pow5() + off * 8)
+      let lm = __add_wrap64(mul0, -1)
+      let low0 = __mul_wrap64(m, lm)
+      let high0 = __mulhi64(m, lm)
+      let sum = __add_wrap64(high0, __mul_wrap64(m, mul1))
+      var high1 = __mulhi64(m, mul1)
+      if __ult64(sum, high0) { high1 = __add_wrap64(high1, 1) }
+      let delta = __pow5bits(base * 26) - __pow5bits(q)
+      let c = __shr_u(__load32(__ryu_inv_offsets() + q / 16 * 4), q % 16 * 2) & 3
+      mul0 = __add_wrap64(__shr128(low0, sum, delta), i64(1 + c))
+      mul1 = __shr128(sum, high1, delta)
+    }
+  } else {
+    q = __shr_u((0 - e2) * 732923, 20) - (if e2 < -1 { 1 } else { 0 })
+    let i = 0 - e2 - q
+    j = q - __pow5bits(i) + 125
+    // 5^i from 5^26(base) and 5^off; below 5^26 (every x from about 2e-9 to 2^54 that is not whole) it is exact, all
+    // in the high word, and so is the product: one multiplication of 64 by 64 bits
+    let base = i / 26
+    let off = i - base * 26
+    let t = __ryu_split() + base * 16
+    mul0 = __load64(t)
+    mul1 = __load64(t + 8)
+    if base == 0 { mul1 = __load64(__ryu_pow5() + i * 8).shl(61 - __pow5bits(i)) }
+    else if off != 0 {
+      let m = __load64(__ryu_pow5() + off * 8)
+      let low0 = __mul_wrap64(m, mul0)
+      let high0 = __mulhi64(m, mul0)
+      let sum = __add_wrap64(high0, __mul_wrap64(m, mul1))
+      var high1 = __mulhi64(m, mul1)
+      if __ult64(sum, high0) { high1 = __add_wrap64(high1, 1) }
+      let delta = __pow5bits(i) - __pow5bits(base * 26)
+      let c = __shr_u(__load32(__ryu_offsets() + i / 16 * 4), i % 16 * 2) & 3
+      mul0 = __add_wrap64(__shr128(low0, sum, delta), i64(c))
+      mul1 = __shr128(sum, high1, delta)
+    }
+  }
+  // vr, vp, vm: 4m, 4m + 2 and 4m - 1 - mmShift times the power, shifted down by j; one product of 2m, the others
+  // by adding or taking away the power once
+  let m2x = m2.shl(1)
+  var lo = i64(0)
+  var mid = __mul_wrap64(m2x, mul1)
+  var hi = __mulhi64(m2x, mul1)
+  if mul0 != 0 {
+    lo = __mul_wrap64(m2x, mul0)
+    let tmp = __mulhi64(m2x, mul0)
+    mid = __add_wrap64(tmp, mid)
+    if __ult64(mid, tmp) { hi = __add_wrap64(hi, 1) }
+  }
+  var vr = __shr128(mid, hi, j - 65)
+  let lo2 = __add_wrap64(lo, mul0)
+  let mid2 = __add_wrap64(__add_wrap64(mid, mul1), if __ult64(lo2, lo) { 1 } else { 0 })
+  let hi2 = __add_wrap64(hi, if __ult64(mid2, mid) { 1 } else { 0 })
+  var vp = __shr128(mid2, hi2, j - 65)
+  var vm = i64(0)
+  if mmShift == 1 {
+    let lo3 = __wrap_sub64(lo, mul0)
+    let mid3 = __wrap_sub64(__wrap_sub64(mid, mul1), if __ult64(lo, lo3) { 1 } else { 0 })
+    let hi3 = __wrap_sub64(hi, if __ult64(mid, mid3) { 1 } else { 0 })
+    vm = __shr128(mid3, hi3, j - 65)
+  } else {
+    let lo3 = __add_wrap64(lo, lo)
+    let mid3 = __add_wrap64(__add_wrap64(mid, mid), if __ult64(lo3, lo) { 1 } else { 0 })
+    let hi3 = __add_wrap64(__add_wrap64(hi, hi), if __ult64(mid3, mid) { 1 } else { 0 })
+    let lo4 = __wrap_sub64(lo3, mul0)
+    let mid4 = __wrap_sub64(__wrap_sub64(mid3, mul1), if __ult64(lo3, lo4) { 1 } else { 0 })
+    let hi4 = __wrap_sub64(hi3, if __ult64(mid3, mid4) { 1 } else { 0 })
+    vm = __shr128(mid4, hi4, j - 64)
+  }
+  // whether the digits dropped from vr (and vm) are all zeros: only for small q is that possible
+  var vrZeros = false
+  var vmZeros = false
+  if e2 >= 0 {
+    if q <= 21 {
+      if mv % 5 == 0 { vrZeros = __pow5_factor(mv) >= q }
+      else if accept { vmZeros = __pow5_factor(mv - 1 - i64(mmShift)) >= q }
+      else if __pow5_factor(mv + 2) >= q { vp = vp - 1 }
+    }
+  } else if q <= 1 {
+    vrZeros = true
+    if accept { vmZeros = mmShift == 1 } else { vp = vp - 1 }
+  } else if q < 63 { vrZeros = (mv & __wrap_sub64(i64(1).shl(q), 1)) == 0 }
+  // drop digits while vp and vm still differ above them
+  var removed = 0
+  var out = i64(0)
+  if vmZeros || vrZeros {
+    var last = 0
+    while true {
+      let vpd = vp / 10
+      let vmd = vm / 10
+      if vpd <= vmd { break }
+      let vrd = vr / 10
+      vmZeros = vmZeros && __sub_wrap(__lo32(vm), __mul_wrap(__lo32(vmd), 10)) == 0
+      vrZeros = vrZeros && last == 0
+      last = __sub_wrap(__lo32(vr), __mul_wrap(__lo32(vrd), 10))
+      vr = vrd
+      vp = vpd
+      vm = vmd
+      removed += 1
+    }
+    if vmZeros {
+      while true {
+        let vmd = vm / 10
+        if __sub_wrap(__lo32(vm), __mul_wrap(__lo32(vmd), 10)) != 0 { break }
+        let vrd = vr / 10
+        vrZeros = vrZeros && last == 0
+        last = __sub_wrap(__lo32(vr), __mul_wrap(__lo32(vrd), 10))
+        vr = vrd
+        vp = vp / 10
+        vm = vmd
+        removed += 1
+      }
+    }
+    // exactly half way: to the even digit
+    if vrZeros && last == 5 && vr % 2 == 0 { last = 4 }
+    out = if (vr == vm && (!accept || !vmZeros)) || last >= 5 { vr + 1 } else { vr }
+  } else {
+    var up = false
+    let vpd100 = vp / 100
+    let vmd100 = vm / 100
+    // two digits at a time first (most numbers drop at least two)
+    if vpd100 > vmd100 {
+      let vrd100 = vr / 100
+      up = __sub_wrap(__lo32(vr), __mul_wrap(__lo32(vrd100), 100)) >= 50
+      vr = vrd100
+      vp = vpd100
+      vm = vmd100
+      removed += 2
+    }
+    while true {
+      let vpd = vp / 10
+      let vmd = vm / 10
+      if vpd <= vmd { break }
+      let vrd = vr / 10
+      up = __sub_wrap(__lo32(vr), __mul_wrap(__lo32(vrd), 10)) >= 5
+      vr = vrd
+      vp = vpd
+      vm = vmd
+      removed += 1
+    }
+    out = if vr == vm || up { vr + 1 } else { vr }
+  }
+  out.shl(5) | i64(removed)
+}
+
+// how many decimal digits v has (0 <= v < 10^17; 0 has one)
+fn __dec_len(v: i64): int {
+  if v < 100000000 {
+    if v < 10000 { return if v < 100 { if v < 10 { 1 } else { 2 } } else if v < 1000 { 3 } else { 4 } }
+    return if v < 1000000 { if v < 100000 { 5 } else { 6 } } else if v < 10000000 { 7 } else { 8 }
+  }
+  if v < 1000000000000 { return if v < 10000000000 { if v < 1000000000 { 9 } else { 10 } } else if v < 100000000000 { 11 } else { 12 } }
+  if v < 10000000000000000 { return if v < 100000000000000 { if v < 10000000000000 { 13 } else { 14 } } else if v < 1000000000000000 { 15 } else { 16 } }
+  17
+}
+
+// v < 10^8 as eight ASCII digits (leading zeros too) in one word, the first digit in its low byte: v's two halves of
+// four digits in the word's two 32-bit lanes, each lane split into two pairs, each pair into two digits, every lane at once
+fn __digits8(v: int): i64 {
+  let hi = v / 10000
+  let x = __u32(hi) | __u32(v - hi * 10000).shl(32)
+  let h = __mul_wrap64(x, 10486).ushr(20) & 545460846719
+  let y = h | __add_wrap64(x, __mul_wrap64(h, -100)).shl(16)
+  let t = __mul_wrap64(y, 103).ushr(10) & 4222189076152335
+  __add_wrap64(t | __add_wrap64(y, __mul_wrap64(t, -10)).shl(8), 3472328296227680304)
+}
+
+// v's m digits at at (1 <= m <= 8, v < 10^m): one or two stores
+fn __put_short(at: int, v: int, m: int) {
+  if m == 1 {
+    __store8(at, 48 + v)
+    return
+  }
+  let z = __digits8(v).ushr(64 - 8 * m)
+  if m >= 4 {
+    // two four-byte stores that overlap where m < 8
+    __store32(at, __lo32(z))
+    __store32(at + m - 4, __lo32(z.ushr(8 * m - 32)))
+  } else {
+    __store8(at, __lo32(z))
+    __store8(at + 1, __lo32(z.ushr(8)))
+    if m == 3 { __store8(at + 2, __lo32(z.ushr(16))) }
+  }
+}
+
+// v's m digits at at (leading zeros too: v < 10^m), eight at a time from the end
+fn __put_digits(at: int, v: i64, m: int) {
+  var w = v
+  var e = at + m
+  while e - at > 8 {
+    let q = w / 100000000
+    __store64(e - 8, __digits8(__sub_wrap(__lo32(w), __mul_wrap(__lo32(q), 100000000))))
+    w = q
+    e -= 8
+  }
+  __put_short(at, __lo32(w), e - at)
+}
+
+// The length of the text __f64_write writes for k digits with the decimal point after n of them (k > n when n >= 1).
+fn __f64_len(neg: bool, k: int, n: int): int {
+  let sign = if neg { 1 } else { 0 }
+  if n > 0 && n <= 16 { return sign + k + 1 }
+  if n > -6 && n <= 0 { return sign + 2 - n + k }
+  let e = if n > 0 { n - 1 } else { 1 - n }
+  sign + k + (if k > 1 { 1 } else { 0 }) + 2 + (if e >= 100 { 3 } else if e >= 10 { 2 } else { 1 })
+}
+
+// The digits out (k of them, the decimal point after n) at at, laid out as Number#toString does, but with an exponent
+// past 16 integer digits (JavaScript's limit is 21): 123.45, 0.00012345, 1.2345e-7, 1.2345e+21. Returns the length.
+// Where a point goes inside the digits, they are written one place to the right and the n before it moved back.
+fn __f64_write(at: int, neg: bool, out: i64, k: int, n: int): int {
+  var p = at
+  if neg {
+    __store8(p, 45)
+    p += 1
+  }
+  if n > 0 && n <= 16 {
+    __put_digits(p + 1, out, k)
+    // the first n digits one place back (read before written: the two halves may overlap)
+    if n >= 8 {
+      let a = __load64(p + 1)
+      let b = __load64(p + n - 7)
+      __store64(p, a)
+      __store64(p + n - 8, b)
+    } else if n >= 4 {
+      let a = __load32(p + 1)
+      let b = __load32(p + n - 3)
+      __store32(p, a)
+      __store32(p + n - 4, b)
+    } else {
+      __store8(p, __load8(p + 1))
+      if n > 1 { __store8(p + 1, __load8(p + 2)) }
+      if n > 2 { __store8(p + 2, __load8(p + 3)) }
+    }
+    __store8(p + n, 46)
+    return p + k + 1 - at
+  }
+  if n > -6 && n <= 0 {
+    __store8(p, 48)
+    __store8(p + 1, 46)
+    for i in 0..(0 - n) { __store8(p + 2 + i, 48) }
+    __put_digits(p + 2 - n, out, k)
+    return p + 2 - n + k - at
+  }
+  __put_digits(p + 1, out, k)
+  __store8(p, __load8(p + 1))
+  var q = p + 1
+  if k > 1 {
+    __store8(q, 46)
+    q += k
+  }
+  let e = if n > 0 { n - 1 } else { 1 - n }
+  __store8(q, 101)
+  __store8(q + 1, if n > 0 { 43 } else { 45 })
+  let c = if e >= 100 { 3 } else if e >= 10 { 2 } else { 1 }
+  __put_short(q + 2, e, c)
+  q + 2 + c - at
+}
+
+/// str(x) of a float: 0.1, 3.0, -2.5e-7, 1e+16, NaN, inf. A new string.
+fn __float_to_str(x: float): string {
+  if x != x { return "NaN" }
+  if x - x != 0.0 { return if x > 0.0 { "inf" } else { "-inf" } }
+  let neg = x < 0.0
+  let ax = if neg { 0.0 - x } else { x }
+  if ax < 1e16 && ax == floor(ax) {
+    // a whole number below 10^16, as toFixed(1) writes it: its digits, then .0 (-0 too: 0.0)
+    let v = i64(ax)
+    let k = __dec_len(v)
+    let sign = if neg { 1 } else { 0 }
+    let len = sign + k + 2
+    let p = __alloc(4 + len)
+    __store32(p, len)
+    if neg { __store8(p + 4, 45) }
+    __put_digits(p + 4 + sign, v, k)
+    __store8(p + 4 + sign + k, 46)
+    __store8(p + 5 + sign + k, 48)
+    return __str(p)
+  }
+  let r = __f64_shortest(ax)
+  let out = r.ushr(5)
+  let k = __dec_len(out)
+  let n = __f64_e10(ax) + __lo32(r & 31) + k
+  let len = __f64_len(neg, k, n)
+  let p = __alloc(4 + len)
+  __store32(p, len)
+  __f64_write(p + 4, neg, out, k, n)
+  __str(p)
+}
+
 fn __make_str(from: int, len: int): string {
   let p = __alloc(4 + len)
   __store32(p, len)
@@ -279,14 +679,21 @@ fn __copy_bytes(d: int, s: int, n: int) {
     __copy(d, s, n)
     return
   }
-  var i = 0
-  while i + 4 <= n {
-    __store32(d + i, __load32(s + i))
-    i += 4
-  }
-  while i < n {
-    __store8(d + i, __load8(s + i))
-    i += 1
+  // two loads, then two stores that overlap where n is not 8 or 16 (or 4 or 8): every byte read is one of the n
+  if n >= 8 {
+    let a = __load64(s)
+    let b = __load64(s + n - 8)
+    __store64(d, a)
+    __store64(d + n - 8, b)
+  } else if n >= 4 {
+    let a = __load32(s)
+    let b = __load32(s + n - 4)
+    __store32(d, a)
+    __store32(d + n - 4, b)
+  } else if n > 0 {
+    __store8(d, __load8(s))
+    if n > 1 { __store8(d + 1, __load8(s + 1)) }
+    if n > 2 { __store8(d + 2, __load8(s + 2)) }
   }
 }
 
@@ -352,13 +759,13 @@ fn __arr_grow(a: int, es: int) {
 
 /// 135Hz prints as "135Hz", 1.5kHz as "1500Hz".
 fn __hz_to_str(hz: float): string {
-  let s = __host_float_to_str(hz)
+  let s = __float_to_str(hz)
   if s.endsWith(".0") { s.slice(0, s.len - 2) + "Hz" } else { s + "Hz" }
 }
 
 /// 0.5rad prints as "0.5rad", 30deg as "0.5235987755982988rad" (angles are held in radians).
 fn __rad_to_str(r: float): string {
-  let s = __host_float_to_str(r)
+  let s = __float_to_str(r)
   if s.endsWith(".0") { s.slice(0, s.len - 2) + "rad" } else { s + "rad" }
 }
 
@@ -517,8 +924,20 @@ fn __find(s: string, sub: string, from: int): int {
       let w = __load32(ps + i + 4) ^ rep
       if ((__sub_wrap(v, 16843009) & (v ^ -1)) | (__sub_wrap(w, 16843009) & (w ^ -1))) & -2139062144 == 0 {
         i += 8
-        // a clean run: sixteen bytes a step from here, in two 64-bit words (not before: a separator a few bytes
-        // ahead, as split and replace find, is found sooner without)
+        // a clean run: thirty-two bytes a step from here, four 64-bit words tested together, then sixteen (not
+        // before: a separator a few bytes ahead, as split and replace find, is found sooner without)
+        while i + 31 <= last {
+          let x0 = __load64(ps + i) ^ rep8
+          let x1 = __load64(ps + i + 8) ^ rep8
+          let x2 = __load64(ps + i + 16) ^ rep8
+          let x3 = __load64(ps + i + 24) ^ rep8
+          let h0 = __add_wrap64(x0, -72340172838076673) & (x0 ^ -1)
+          let h1 = __add_wrap64(x1, -72340172838076673) & (x1 ^ -1)
+          let h2 = __add_wrap64(x2, -72340172838076673) & (x2 ^ -1)
+          let h3 = __add_wrap64(x3, -72340172838076673) & (x3 ^ -1)
+          if (h0 | h1 | h2 | h3) & -9187201950435737472 != 0 { break }
+          i += 32
+        }
         while i + 15 <= last {
           let x = __load64(ps + i) ^ rep8
           let hx = __add_wrap64(x, -72340172838076673) & (x ^ -1) & -9187201950435737472
@@ -813,13 +1232,16 @@ fn string.split(s: string, sep: string): string[] {
 }
 
 fn string.trim(s: string): string {
+  // every index read is below s.len: the bytes are read in place
+  let p = __ptr(s) + 4
   var a = 0
   var b = s.len
-  while a < b && __is_space(s.byteAt(a)) { a += 1 }
-  while b > a && __is_space(s.byteAt(b - 1)) { b -= 1 }
+  while a < b && __is_space(__load8(p + a)) { a += 1 }
+  while b > a && __is_space(__load8(p + b - 1)) { b -= 1 }
   // nothing to trim: s itself (shared, not copied)
   if a == 0 && b == s.len { return s }
-  s.slice(a, b)
+  // spaces are ASCII, so a and b are where characters start or end: no slice checks needed
+  __make_str(p + a, b - a)
 }
 
 fn __is_space(c: int): bool => c == 32 || c == 10 || c == 9 || c == 13
@@ -1068,19 +1490,32 @@ fn __put_text(at: int, t: string): int {
 }
 
 fn parseInt(s: string): Option<int> {
-  // the digits between the spaces around them (as s.trim(), with no trimmed copy made)
+  // the digits between the spaces around them (as s.trim(), with no trimmed copy made); every index read is below
+  // s.len, so the bytes are read in place
+  let p = __ptr(s) + 4
   var i = 0
   var n = s.len
-  while i < n && __is_space(s.byteAt(i)) { i += 1 }
-  while n > i && __is_space(s.byteAt(n - 1)) { n -= 1 }
+  while i < n && __is_space(__load8(p + i)) { i += 1 }
+  while n > i && __is_space(__load8(p + n - 1)) { n -= 1 }
   if n == i { return None }
-  let neg = s.byteAt(i) == 45
-  if neg || s.byteAt(i) == 43 { i += 1 }
+  let neg = __load8(p + i) == 45
+  if neg || __load8(p + i) == 43 { i += 1 }
   if i == n { return None }
+  // nine digits or fewer cannot leave int's range: counted up with no range test
+  if n - i <= 9 {
+    var u = 0
+    while i < n {
+      let d = __load8(p + i) - 48
+      if d < 0 || d > 9 { return None }
+      u = __add_wrap(__mul_wrap(u, 10), d)
+      i += 1
+    }
+    return Some(if neg { 0 - u } else { u })
+  }
   // count down from 0, so the most negative int fits; text out of range is None, not a panic
   var v = 0
   while i < n {
-    let c = s.byteAt(i)
+    let c = __load8(p + i)
     if c < 48 || c > 57 { return None }
     let d = c - 48
     if v < -214748364 || (v == -214748364 && d > 8) { return None }
@@ -1092,7 +1527,89 @@ fn parseInt(s: string): Option<int> {
   Some(0 - v)
 }
 
+// the space JavaScript's Number() trims that is ASCII: tab, line feed, vertical tab, form feed, carriage return, space
+fn __is_js_space(c: int): bool => c == 32 || (c >= 9 && c <= 13)
+
+// 10^n for 0 <= n <= 22: exact (every step is a power of ten a double holds exactly)
+fn __exact_pow10(n: int): float {
+  var v = 1.0
+  var k = n
+  if k >= 16 {
+    v = 1e16
+    k -= 16
+  } else if k >= 8 {
+    v = 1e8
+    k -= 8
+  }
+  while k > 0 {
+    v = v * 10.0
+    k -= 1
+  }
+  v
+}
+
 fn parseFloat(s: string): Option<float> {
+  // The usual text, [+-]digits[.digits][e[+-]digits] with ASCII space around it, is read here: at most 15
+  // significant digits are an exact double w, and with a power of ten an exact double too (10^22 at most) the value is
+  // w * 10^e or w / 10^-e, rounded once, which is the correctly rounded value JavaScript's Number() gives (Clinger's
+  // fast path). Anything else (more digits, hex, Infinity, Unicode spaces, text that is not a number) is the host's
+  // to read, as before.
+  let p = __ptr(s) + 4
+  var i = 0
+  var n = s.len
+  while i < n && __is_js_space(__load8(p + i)) { i += 1 }
+  while n > i && __is_js_space(__load8(p + n - 1)) { n -= 1 }
+  if i == n { return None }
+  let neg = __load8(p + i) == 45
+  if neg || __load8(p + i) == 43 { i += 1 }
+  var w = i64(0)
+  var sig = 0
+  var digits = 0
+  var frac = 0
+  var point = false
+  while i < n {
+    let c = __load8(p + i)
+    if c == 46 && !point {
+      point = true
+      i += 1
+      continue
+    }
+    if c < 48 || c > 57 { break }
+    w = __add_wrap64(__mul_wrap64(w, i64(10)), i64(c - 48))
+    // significant digits: from the first that is not 0
+    if sig > 0 || c != 48 { sig += 1 }
+    digits += 1
+    if point { frac += 1 }
+    i += 1
+  }
+  var e = 0
+  var fast = digits > 0 && sig <= 15
+  if fast && i < n && (__load8(p + i) == 101 || __load8(p + i) == 69) {
+    i += 1
+    let eneg = i < n && __load8(p + i) == 45
+    if i < n && (eneg || __load8(p + i) == 43) { i += 1 }
+    let from = i
+    while i < n && i - from < 6 && __load8(p + i) >= 48 && __load8(p + i) <= 57 {
+      e = e * 10 + (__load8(p + i) - 48)
+      i += 1
+    }
+    if i == from { fast = false }
+    if eneg { e = 0 - e }
+  }
+  if fast && i == n {
+    let e10 = e - frac
+    var m = float(w)
+    var ok = true
+    if sig == 0 {}
+    else if e10 >= 0 && e10 <= 22 { m = m * __exact_pow10(e10) }
+    else if e10 < 0 && e10 >= -22 { m = m / __exact_pow10(0 - e10) }
+    else if e10 > 22 && e10 - 22 <= 15 - sig {
+      // w * 10^(e10 - 22) still has at most 15 digits: exact, then one rounded step
+      m = m * __exact_pow10(e10 - 22)
+      m = m * 1e22
+    } else { ok = false }
+    if ok { return Some(if neg { -m } else { m }) }
+  }
   let v = __host_parse_float(s)
   if __host_parse_ok() { Some(v) } else { None }
 }
@@ -1384,10 +1901,13 @@ fn Result.unwrap<T, E>(r: Result<T, E>): T => match r {
 }
 
 // ── Map: an insertion-ordered hash map ───────────────────────────────────
-// keys and vals hold the entries in insertion order. From 8 entries on, __index is an
-// open-addressing table (a power of two, at most half full) of entry positions + 1, 0 = free,
-// keyed by __hash_val, which agrees with ==. An empty __index (a small map, or one that came
-// from JSON) means: scan keys. Programs can't see or touch __index.
+// keys and vals hold the entries in insertion order. From 8 entries on, __index is an open-addressing table with
+// linear probing. Its first two ints are a hint: the position + 1 of the entry a lookup last found (0 = none), which
+// m[k] and set check first with ==, so a get and then a set of the same key search once. After them come the slots, a
+// power of two of them, at most half full, two ints each: the key's hash (__key_hash, which agrees with ==), then the
+// entry's position + 1 (0 = a free slot). A lookup compares the stored hash before it compares keys, and growing or
+// removing moves slots by their stored hashes without hashing a key again. An empty __index (a small map, or one that
+// came from JSON) means: scan keys. Programs can't see or touch __index.
 
 type Map<K, V> = { __keys: K[], __vals: V[], __index: int[] }
 
@@ -1395,17 +1915,38 @@ fn newMap<K, V>(): Map<K, V> {
   Map { __keys: [], __vals: [], __index: [] }
 }
 
-/// FNV-1a over the bytes.
+/// A hash of the bytes: up to 8 of them read as two words of four that may overlap (as wyhash reads them), more eight
+/// at a time in two lanes, each word multiplied into its lane and turned; never a byte past the string. Callers
+/// spread the result over the bits (__mix).
 fn __str_hash(s: string): int {
-  let p = __ptr(s) + 4
+  // p is the block: its bytes start at p + 4, so the n bytes end at p + 4 + n
+  let p = __ptr(s)
   let n = s.len
-  var h = -2128831035
-  var i = 0
-  while i < n {
-    h = __mul_wrap(h ^ __load8(p + i), 16777619)
-    i += 1
+  if n > 8 { return __str_hash_long(p, n) }
+  var a = __mul_wrap64(i64(n), -7046029254386353131)
+  if n >= 4 {
+    a = a ^ (__u32(__load32(p + 4)) | __u32(__load32(p + n)).shl(32))
+  } else if n > 0 {
+    a = a ^ __u32(__load8(p + 4) | __load8(p + __shr_u(n, 1) + 4).shl(8) | __load8(p + n + 3).shl(16))
   }
-  h
+  let h = __mul_wrap64(a, -4417276706812531889)
+  __lo32(h ^ __rotr64(h, 32))
+}
+
+fn __str_hash_long(p: int, n: int): int {
+  var a = __mul_wrap64(i64(n), -7046029254386353131)
+  var b: i64 = 1609587929392839161
+  var i = 0
+  while i + 16 < n {
+    a = __rotl64(__mul_wrap64(a ^ __load64(p + i + 4), -4417276706812531889), 31)
+    b = __rotl64(__mul_wrap64(b ^ __load64(p + i + 12), -7046029254386353131), 29)
+    i += 16
+  }
+  if i + 8 < n { a = __rotl64(__mul_wrap64(a ^ __load64(p + i + 4), -4417276706812531889), 31) }
+  // the last eight bytes, wherever they start
+  b = __rotl64(__mul_wrap64(b ^ __load64(p + (n - 4)), -7046029254386353131), 29)
+  let h = __mul_wrap64(a ^ b, -4417276706812531889)
+  __lo32(h ^ __rotr64(h, 32))
 }
 
 fn __arr_hash<T>(xs: T[]): int {
@@ -1421,6 +1962,10 @@ fn __mix(x: int): int {
   b ^ __shr_u(b, 16)
 }
 
+/// The hash a Map's index keeps for a key.
+fn __key_hash<K>(key: K): int => __mix(__hash_val(key))
+
+/// The entry position of key, or -1. A key found becomes the index's hint.
 fn __map_find<K, V>(m: Map<K, V>, key: K): int {
   let n = m.__index.len
   if n == 0 {
@@ -1429,52 +1974,125 @@ fn __map_find<K, V>(m: Map<K, V>, key: K): int {
     }
     return -1
   }
-  let mask = n - 1
-  var j = __mix(__hash_val(key)) & mask
+  let h = __mix(__hash_val(key))
+  let d = __load32(__ptr(m.__index) + 8)
+  let mask = __shr_u(n, 1) - 2
+  var j = h & mask
   while true {
-    let e = m.__index[j]
+    let e = __load32(d + __mul_wrap(j, 8) + 12)
     if e == 0 { return -1 }
-    if m.__keys[e - 1] == key { return e - 1 }
+    if __load32(d + __mul_wrap(j, 8) + 8) == h && m.__keys[e - 1] == key {
+      // the hint is the index's own: writing it changes nothing a program can see (arrays are never shared)
+      __store32(d, e)
+      return e - 1
+    }
     j = (j + 1) & mask
   }
   -1
 }
 
-/// Rebuild the index for the current entries: room for 4x as many, so it is at most a quarter full.
-fn __map_reindex<K, V>(m: inout Map<K, V>) {
-  var cap = 16
-  while cap < m.__keys.len * 4 { cap = cap * 2 }
-  var idx: int[] = []
-  for i in 0..cap { idx.push(0) }
-  let mask = cap - 1
-  for i in 0..m.__keys.len {
-    var j = __mix(__hash_val(m.__keys[i])) & mask
-    while idx[j] != 0 { j = (j + 1) & mask }
-    idx[j] = i + 1
+/// The index's hint, when it is key's entry: its position + 1, else 0. m[k] checks it (if m.has(k) { m[k] }), and so
+/// does set, which uses it up (m.set(k, m.get(k).or(0) + 1)).
+fn __map_hint<K, V>(m: Map<K, V>, key: K): int {
+  if m.__index.len == 0 { return 0 }
+  let last = __load32(__load32(__ptr(m.__index) + 8))
+  if last > 0 && last <= m.__keys.len && m.__keys[last - 1] == key { last } else { 0 }
+}
+
+/// The index slot of key (whose hash is h): the one holding its position + 1, or the free slot its probe ends at.
+fn __map_slot<K, V>(m: Map<K, V>, key: K, h: int): int {
+  let d = __load32(__ptr(m.__index) + 8)
+  let mask = __shr_u(m.__index.len, 1) - 2
+  var j = h & mask
+  while true {
+    let e = __load32(d + __mul_wrap(j, 8) + 12)
+    if e == 0 { return j }
+    if __load32(d + __mul_wrap(j, 8) + 8) == h && m.__keys[e - 1] == key { return j }
+    j = (j + 1) & mask
+  }
+  -1
+}
+
+/// Put hash h and entry position + 1 e in the first free slot from h's on, in the index whose items are at d.
+fn __index_put(d: int, mask: int, h: int, e: int) {
+  var j = h & mask
+  while __load32(d + __mul_wrap(j, 8) + 12) != 0 { j = (j + 1) & mask }
+  __store32(d + __mul_wrap(j, 8) + 8, h)
+  __store32(d + __mul_wrap(j, 8) + 12, e)
+}
+
+/// Rebuild the index for the current entries with room for 4x as many, so it is at most a quarter full: from the old
+/// index's stored hashes when there is one (the newest entry, not in it yet, has hash h), else by hashing every key.
+fn __map_reindex<K, V>(m: inout Map<K, V>, h: int) {
+  let n = m.__keys.len
+  var slots = 16
+  while slots < n * 4 { slots = slots * 2 }
+  let idx: int[] = filled(slots * 2 + 2, 0)
+  let d = __load32(__ptr(idx) + 8)
+  let mask = slots - 1
+  let old = m.__index.len
+  if old == 0 {
+    for i in 0..n { __index_put(d, mask, __key_hash(m.__keys[i]), i + 1) }
+  } else {
+    let od = __load32(__ptr(m.__index) + 8)
+    var j = 2
+    while j < old {
+      let e = __load32(od + __mul_wrap(j, 4) + 4)
+      if e != 0 { __index_put(d, mask, __load32(od + __mul_wrap(j, 4)), e) }
+      j += 2
+    }
+    __index_put(d, mask, h, n)
   }
   m.__index = idx
 }
 
 fn Map.set<K, V>(m: inout Map<K, V>, key: K, value: V) {
-  let at = __map_find(m, key)
-  if at >= 0 {
-    m.__vals[at] = value
+  let size = m.__index.len
+  if size == 0 {
+    // a small map without an index is scanned; from 8 entries on it gets one
+    let at = __map_find(m, key)
+    if at >= 0 {
+      m.__vals[at] = value
+      return
+    }
+    m.__keys.push(key)
+    m.__vals.push(value)
+    if m.__keys.len >= 8 { __map_reindex(&m, 0) }
     return
+  }
+  // a map that had an index keeps it (also one that shrank through remove), so a new key goes into it
+  let d = __load32(__ptr(m.__index) + 8)
+  // the hint of the lookup just before, used once: a run of sets alone never has one to check
+  let last = __load32(d)
+  if last > 0 {
+    __store32(d, 0)
+    if last <= m.__keys.len && m.__keys[last - 1] == key {
+      m.__vals[last - 1] = value
+      return
+    }
+  }
+  // the probe of __map_slot, written out here (the hot path of a map that is filled or updated)
+  let h = __mix(__hash_val(key))
+  let mask = __shr_u(size, 1) - 2
+  var j = h & mask
+  while true {
+    let e = __load32(d + __mul_wrap(j, 8) + 12)
+    if e == 0 { break }
+    if __load32(d + __mul_wrap(j, 8) + 8) == h && m.__keys[e - 1] == key {
+      m.__vals[e - 1] = value
+      return
+    }
+    j = (j + 1) & mask
   }
   m.__keys.push(key)
   m.__vals.push(value)
   let n = m.__keys.len
-  // a small map without an index is scanned; one that had an index (it was bigger, then shrank
-  // through remove) keeps it, so the new key must go into it too
-  if n < 8 && m.__index.len == 0 { return }
-  if n * 2 > m.__index.len {
-    __map_reindex(&m)
+  if n * 4 > size - 2 {
+    __map_reindex(&m, h)
     return
   }
-  let mask = m.__index.len - 1
-  var j = __mix(__hash_val(key)) & mask
-  while m.__index[j] != 0 { j = (j + 1) & mask }
-  m.__index[j] = n
+  __store32(d + __mul_wrap(j, 8) + 8, h)
+  __store32(d + __mul_wrap(j, 8) + 12, n)
 }
 
 fn Map.get<K, V>(m: Map<K, V>, key: K): Option<V> {
@@ -1484,7 +2102,8 @@ fn Map.get<K, V>(m: Map<K, V>, key: K): Option<V> {
 
 /// The value for key; panics if there is none. \`m[key]\` is the same. Use \`m.get(key)\` for an Option.
 fn Map.at<K, V>(m: Map<K, V>, key: K): V {
-  let at = __map_find(m, key)
+  let last = __map_hint(m, key)
+  let at = if last > 0 { last - 1 } else { __map_find(m, key) }
   if at < 0 { panic("no key {__show(key)} in the map") }
   m.__vals[at]
 }
@@ -1511,17 +2130,24 @@ fn Map.getOr<K, V>(m: Map<K, V>, key: K, fallback: V): V {
 }
 /// Removes key and gives back its value, or None. Keeps the order of the rest; takes time in the size of the map.
 fn Map.remove<K, V>(m: inout Map<K, V>, key: K): Option<V> {
-  let at = __map_find(m, key)
+  var j = -1
+  var at = -1
+  if m.__index.len == 0 {
+    at = __map_find(m, key)
+  } else {
+    j = __map_slot(m, key, __key_hash(key))
+    at = __load32(__load32(__ptr(m.__index) + 8) + __mul_wrap(j, 8) + 12) - 1
+  }
   if at < 0 { return None }
   // the value goes out as its own copy, made before its slot is freed
   let out = Some(m.__vals[at])
   // in place: free the entry, move the later ones down one slot (no copies of keys or values),
-  // and fix the index without hashing every key again
+  // and fix the index without hashing a key
   __drop_val(m.__keys[at])
   __drop_val(m.__vals[at])
   __slot_remove(__ptr(m.__keys), at, __elem_size(m.__keys))
   __slot_remove(__ptr(m.__vals), at, __elem_size(m.__vals))
-  if m.__index.len > 0 { __index_remove(&m, key, at) }
+  if j >= 0 { __index_remove(&m, j, at) }
   out
 }
 
@@ -1533,29 +2159,37 @@ fn __slot_remove(a: int, at: int, es: int) {
   __store32(a, n - 1)
 }
 
-/// The index after entry \`at\` (whose key is \`key\`) left: empty its slot, shift the probe chain
-/// back over it (linear probing has no tombstones), and renumber the entries that moved down.
-fn __index_remove<K, V>(m: inout Map<K, V>, key: K, at: int) {
-  let mask = m.__index.len - 1
-  var j = __mix(__hash_val(key)) & mask
-  while m.__index[j] != at + 1 { j = (j + 1) & mask }
-  m.__index[j] = 0
+/// The index after entry \`at\` left from slot \`hole\`: shift the probe chain back over the hole by the stored hashes
+/// (linear probing has no tombstones), empty the slot left over, renumber the entries that moved down, drop the hint.
+fn __index_remove<K, V>(m: inout Map<K, V>, hole: int, at: int) {
+  let d = __load32(__ptr(m.__index) + 8)
+  let mask = __shr_u(m.__index.len, 1) - 2
+  var j = hole
   var k = (j + 1) & mask
-  while m.__index[k] != 0 {
-    let e = m.__index[k]
-    // e's key is at keys[e - 1] for e <= at, at keys[e - 2] for the entries that moved down
-    let home = __mix(__hash_val(m.__keys[if e > at + 1 { e - 2 } else { e - 1 }])) & mask
-    // move e back into the hole unless its home lies cyclically in (j, k]
+  while __load32(d + __mul_wrap(k, 8) + 12) != 0 {
+    let h = __load32(d + __mul_wrap(k, 8) + 8)
+    let home = h & mask
+    // move k's entry back into the hole unless its home lies cyclically in (j, k]
     let stays = if j <= k { home > j && home <= k } else { home > j || home <= k }
     if !stays {
-      m.__index[j] = e
-      m.__index[k] = 0
+      __store32(d + __mul_wrap(j, 8) + 8, h)
+      __store32(d + __mul_wrap(j, 8) + 12, __load32(d + __mul_wrap(k, 8) + 12))
       j = k
     }
     k = (k + 1) & mask
   }
-  for i in 0..m.__index.len {
-    if m.__index[i] > at + 1 { m.__index[i] -= 1 }
+  __store32(d + __mul_wrap(j, 8) + 8, 0)
+  __store32(d + __mul_wrap(j, 8) + 12, 0)
+  __store32(d, 0)
+  // the entries after at moved down one (none when the last one left)
+  if at < m.__keys.len {
+    let n = m.__index.len
+    var i = 3
+    while i < n {
+      let e = __load32(d + __mul_wrap(i, 4))
+      if e > at + 1 { __store32(d + __mul_wrap(i, 4), e - 1) }
+      i += 2
+    }
   }
 }
 /// Two maps are equal when they hold the same keys with equal values, in any order.
@@ -1624,7 +2258,8 @@ fn Set.hash<T>(s: Set<T>): int {
 }
 /// Adds x; adding it again changes nothing.
 fn Set.add<T>(s: inout Set<T>, x: T) {
-  if !s.__map.has(x) { s.__map.set(x, true) }
+  // one lookup: set keeps the key it has and gives it true again
+  s.__map.set(x, true)
 }
 fn Set.has<T>(s: Set<T>, x: T): bool => s.__map.has(x)
 /// Removes x; gives whether it was there.
@@ -1807,16 +2442,43 @@ fn Bytes.show(b: Bytes): string => "bytes({b.__s.len}: {b.hex()})"
 
 fn __hex_digit(d: int): int => if d < 10 { 48 + d } else { 87 + d }
 
+// the four bytes in x's low 32 bits as eight lower-case hex digits, in their order: byte k spread to bits 16k.., its
+// high four bits to byte 2k and its low four to byte 2k + 1, then every digit made at once: '0' plus the four bits,
+// and 39 more where they are 10 or more (where they plus 6 reach 16; no sum carries out of its byte)
+fn __hex8(x: i64): i64 {
+  var v = (x | x.shl(16)) & 281470681808895
+  v = (v | v.shl(8)) & 71777214294589695
+  let d = (v & 67555025218437360).ushr(4) | (v & 4222189076152335).shl(8)
+  __add_wrap64(__add_wrap64(d, 3472328296227680304), __mul_wrap64(__add_wrap64(d, 434041037028460038).ushr(4) & 72340172838076673, 39))
+}
+
+// what the host did of a byte encoding (src/host.ts bytes_encode, bytes_decode): k of the n bytes or characters, taken
+// only when it is a whole number of steps (unit) from 0 to n; anything else is taken as nothing done
+fn __host_part(k: int, n: int, unit: int): int => if k > 0 && k <= n && k % unit == 0 { k } else { 0 }
+
 /// Lower-case hex, two digits a byte.
 fn Bytes.hex(b: Bytes): string {
   let n = b.__s.len
   let p = __alloc(4 + 2 * n)
   __store32(p, 2 * n)
   let src = __ptr(b.__s) + 4
-  for i in 0..n {
+  // the host first (natively SIMD: NEON, SSSE3), which may do a leading part or none; then eight bytes a step, as
+  // two words of eight digits; then a byte at a time
+  var i = if n >= 16 { __host_part(__host_bytes_encode(1, src, n, p + 4), n, 1) } else { 0 }
+  var o = p + 4 + 2 * i
+  while i + 8 <= n {
+    let w = __load64(src + i)
+    __store64(o, __hex8(w & 4294967295))
+    __store64(o + 8, __hex8(w.ushr(32)))
+    i += 8
+    o += 16
+  }
+  while i < n {
     let x = __load8(src + i)
-    __store8(p + 4 + 2 * i, __hex_digit(x.ushr(4)))
-    __store8(p + 5 + 2 * i, __hex_digit(x & 15))
+    __store8(o, __hex_digit(x.ushr(4)))
+    __store8(o + 1, __hex_digit(x & 15))
+    i += 1
+    o += 2
   }
   __str(p)
 }
@@ -1828,18 +2490,47 @@ fn __hex_val(c: int): int {
   0 - 1
 }
 
+// eight hex digits (the bytes of w, in their order) as four bytes in the low 32 bits, or -1 when one of the eight is not
+// a hex digit. Per byte, all below 128 (so no sum carries out of its byte): c >= '0' and not c > '9', or (c | 32) >= 'a'
+// and not (c | 32) > 'f', each in the byte's top bit. A digit's value is its low four bits, a letter's those plus 9.
+fn __unhex8(w: i64): i64 {
+  let top: i64 = -9187201950435737472
+  if (w & top) != 0 { return -1 }
+  let digit = __add_wrap64(w, 5787213827046133840) & (__add_wrap64(w, 5063812098665367110) ^ -1)
+  let l = w | 2314885530818453536
+  let letter = __add_wrap64(l, 2242545357980376863) & (__add_wrap64(l, 1808504320951916825) ^ -1) & top
+  if ((digit | letter) & top) != top { return -1 }
+  let v = __add_wrap64(w & 1085102592571150095, __mul_wrap64(letter.ushr(7), 9))
+  // byte 2k (the high digit) and 2k + 1 (the low one) into byte k
+  var t = (v & 71777214294589695).shl(4) | (v.ushr(8) & 71777214294589695)
+  t = (t | t.ushr(8)) & 281470681808895
+  (t | t.ushr(16)) & 4294967295
+}
+
 /// Bytes from hex text (either case, no separators).
 fn hexBytes(s: string): Result<Bytes, string> {
   if s.len % 2 == 1 { return Err("hex text has an odd number of digits ({s.len})") }
-  let p = __bytes_new(s.len / 2)
-  for i in 0..s.len / 2 {
-    let h = __hex_val(s.byteAt(2 * i))
-    let l = __hex_val(s.byteAt(2 * i + 1))
+  let n = s.len / 2
+  let p = __bytes_new(n)
+  let q = __ptr(s) + 4
+  // the host first (natively SIMD; V8's own under tin run), which may do a leading part or none; then
+  // eight digits a step while all eight are digits (one that is not is found again below, which names it)
+  var i = if n >= 16 { __host_part(__host_bytes_decode(1, q, s.len, p + 4), s.len, 2) / 2 } else { 0 }
+  while i + 4 <= n {
+    let v = __unhex8(__load64(q + 2 * i))
+    if v < 0 { break }
+    __store32(p + 4 + i, v.lo32())
+    i += 4
+  }
+  while i < n {
+    let h = __hex_val(__load8(q + 2 * i))
+    let l = __hex_val(__load8(q + 2 * i + 1))
     if h < 0 || l < 0 {
       __free(p)
       return Err("not a hex digit at {if h < 0 { 2 * i } else { 2 * i + 1 }}")
     }
     __store8(p + 4 + i, h * 16 + l)
+    i += 1
   }
   Ok(__bytes_raw(p))
 }
@@ -1858,14 +2549,15 @@ fn Bytes.base64(b: Bytes): string {
   let p = __alloc(4 + m)
   __store32(p, m)
   let src = __ptr(b.__s) + 4
-  let tab = __ptr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") + 4
-  // whole groups of three bytes, four characters each, then the last one or two bytes with = padding
   let whole = n - n % 3
-  var i = 0
-  var o = p + 4
+  // the host first (natively SIMD: NEON, SSSE3; V8's own under tin run), which may do a leading part or none
+  var i = if whole >= 48 { __host_part(__host_bytes_encode(0, src, whole, p + 4), whole, 3) } else { 0 }
+  var o = p + 4 + i / 3 * 4
+  // whole groups of three bytes, four characters each in one store (the first in the lowest byte), then the last one
+  // or two bytes with = padding
+  let tab = __ptr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") + 4
   while i < whole {
     let v = __load8(src + i).shl(16) | __load8(src + i + 1).shl(8) | __load8(src + i + 2)
-    // the four characters in one store (the first in the lowest byte)
     __store32(o, __load8(tab + v.ushr(18)) | __load8(tab + (v.ushr(12) & 63)).shl(8) | __load8(tab + (v.ushr(6) & 63)).shl(16) | __load8(tab + (v & 63)).shl(24))
     i += 3
     o += 4
@@ -1890,6 +2582,23 @@ fn __b64_val(c: int): int {
   0 - 1
 }
 
+// what each byte adds to a base64 group's three bytes as its first, second, third or fourth character: four words per
+// byte (at 16c), the three bytes in the low 24 bits in their order, bit 24 + k set when the byte is base64 (a zero
+// word: it is not). A group is then four loads OR'ed: its bytes, and 15 in the top byte when all four are base64.
+fn __b64_groups(): int {
+  let t = __alloc(4096)
+  let abc = __ptr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_") + 4
+  for k in 0..66 {
+    let v = if k < 64 { k } else { k - 2 }
+    let at = t + __load8(abc + k).shl(4)
+    __store32(at, v.shl(2) | 16777216)
+    __store32(at + 4, v.ushr(4) | (v & 15).shl(12) | 33554432)
+    __store32(at + 8, v.ushr(2).shl(8) | (v & 3).shl(22) | 67108864)
+    __store32(at + 12, v.shl(16) | 134217728)
+  }
+  t
+}
+
 /// Bytes from base64 text: standard or URL-safe alphabet, padding optional, no whitespace.
 fn base64Bytes(s: string): Result<Bytes, string> {
   var n = s.len
@@ -1899,28 +2608,22 @@ fn base64Bytes(s: string): Result<Bytes, string> {
   let p = __bytes_new(n * 3 / 4)
   // four characters at a time make three bytes; then the last two or three characters make one or two (and a
   // character that is not base64 is found and named there)
-  var i = 0
-  var o = p + 4
   let full = n - n % 4
-  // long text: every byte's value in a table first (255: not base64), so a character is one load, not five tests
-  if full >= 256 {
-    let tv = __alloc(256)
-    for c in 0..256 { __store8(tv + c, __b64_val(c) & 255) }
-    while i < full {
-      let a = __load8(tv + __load8(q + i))
-      let b = __load8(tv + __load8(q + i + 1))
-      let c = __load8(tv + __load8(q + i + 2))
-      let d = __load8(tv + __load8(q + i + 3))
-      // (a character that is not base64 is found again below, which names it)
-      if (a | b | c | d) > 63 { break }
-      let v = a.shl(18) | b.shl(12) | c.shl(6) | d
-      __store8(o, v.ushr(16))
-      __store8(o + 1, v.ushr(8) & 255)
-      __store8(o + 2, v & 255)
+  // the host first (natively SIMD: NEON, SSSE3; V8's own under tin run), which may do a leading part or none
+  var i = if full >= 64 { __host_part(__host_bytes_decode(0, q, full, p + 4), full, 4) } else { 0 }
+  var o = p + 4 + i / 4 * 3
+  // long text: every group but the last through the table (its store writes a fourth byte, which the next group writes
+  // again), while all its characters are base64 (one that is not is found again below, which names it)
+  if full - i >= 128 {
+    let t = __b64_groups()
+    while i + 4 < full {
+      let w = __load32(t + __load8(q + i).shl(4)) | __load32(t + __load8(q + i + 1).shl(4) + 4) | __load32(t + __load8(q + i + 2).shl(4) + 8) | __load32(t + __load8(q + i + 3).shl(4) + 12)
+      if w < 251658240 { break }
+      __store32(o, w)
       i += 4
       o += 3
     }
-    __free(tv)
+    __free(t)
   }
   while i < full {
     let a = __b64_val(__load8(q + i))
@@ -1959,7 +2662,7 @@ fn base64Bytes(s: string): Result<Bytes, string> {
 // JSON as a value. Objects keep their keys in order, so text -> Json -> text is stable.
 // stringify() writes what JavaScript's JSON.stringify writes (compact, same escapes and numbers).
 /// Where parseJson is in its text (internal).
-type JsonReader__ = { __s: string, __at: int, __err: string }
+type JsonReader__ = { __s: string, __at: int, __err: string, __stk: int, __cap: int, __keys: int, __yes: int, __no: int }
 type Json = | Null | Bool(bool) | Num(float) | Str(string) | Arr(Json[]) | Obj((string, Json)[])
 
 /// Read JSON text: exactly what JSON.parse accepts (RFC 8259). Err says where it went wrong.
@@ -1990,37 +2693,292 @@ fn __from_json<T>(text: string, id: int, rid: int): Result<T, string> {
   __val(__host_json_decode(text, id, rid))
 }
 
-// The parser builds each value once and moves it into its parent (__raw: no implicit copies or frees,
-// so every free here is written out). The first error is kept in r.__err; a value that fails is Null.
+// The parser passes its place from function to function in locals and builds each value once (__raw: no implicit
+// copies or frees, so every free here is written out); a value is handed back as its address, 0 after an error. The
+// values of an array or object wait on one stack (r.__stk, r.__cap bytes) above those of the containers around it,
+// and each container is made at its end, at its exact size. A key that repeats (an array of records) is shared from a
+// small table, one more holder of one string, and so are true and false. A string with an escape (__json_str) and a
+// number its digits do not give exactly (parseFloat) go the long way. The first error stops it (r.__err, in the words
+// of __json_msg) and what was built so far is freed.
 fn __raw_parse_json(text: string): Result<Json, string> {
-  var r = JsonReader__ { __s: text, __at: 0, __err: "" }
-  let v = __raw_json_value(&r)
-  if r.__err.len == 0 {
-    __json_space(&r)
-    if r.__at < text.len {
-      __drop_val(v)
-      r.__err = __json_after(text, r.__at)
+  var r = JsonReader__ { __s: text, __at: 0, __err: "", __stk: 0, __cap: 0, __keys: 0, __yes: 0, __no: 0 }
+  let p = __ptr(text) + 4
+  let n = text.len
+  let v = __raw_jval(&r, p, n, __json_skip(p, n, 0), 0)
+  if v != 0 {
+    let at = __json_skip(p, n, r.__at)
+    if at < n {
+      let j: Json = __val(v)
+      __drop_val(j)
+      r.__err = __json_after(text, at)
     }
   }
+  // the table's and the parser's own holds on what they shared
+  let keys = r.__keys
+  if keys != 0 {
+    for i in 0..64 {
+      let e = __load32(keys + i * 4)
+      if e != 0 {
+        let s: string = __str(e)
+        __drop_val(s)
+      }
+    }
+    __free(keys)
+  }
+  if r.__yes != 0 {
+    let b: Json = __val(r.__yes)
+    __drop_val(b)
+  }
+  if r.__no != 0 {
+    let b: Json = __val(r.__no)
+    __drop_val(b)
+  }
+  __free(r.__stk)
   let err = r.__err
   __free(__ptr(r))
   if err.len > 0 { return Err(err) }
-  Ok(v)
+  let j: Json = __val(v)
+  Ok(j)
+}
+
+// the value at byte at (no space before it) of the text at p, n bytes; r.__at: where it ends. The values of an array
+// or object in it wait on the stack from byte sp
+fn __raw_jval(r: inout JsonReader__, p: int, n: int, at: int, sp: int): int {
+  let c = if at < n { __load8(p + at) } else { 0 }
+  if c == 123 { return __raw_jobj(&r, p, n, at + 1, sp) }
+  if c == 91 { return __raw_jarr(&r, p, n, at + 1, sp) }
+  __raw_jscalar(&r, p, n, at)
+}
+
+// a value that is not an array or object (the containers read strings and numbers themselves, and come here for
+// the words)
+fn __raw_jscalar(r: inout JsonReader__, p: int, n: int, at: int): int {
+  if at >= n {
+    __json_expect_at(&r, at, "a value")
+    return 0
+  }
+  let c = __load8(p + at)
+  if c == 34 { return __raw_jstr(&r, p, n, at) }
+  if c == 45 || (c >= 48 && c <= 57) { return __raw_jnum(&r, p, n, at) }
+  // true, false and null, their bytes read as one little-endian int
+  if c == 116 && at + 4 <= n && __load32(p + at) == 1702195828 {
+    r.__at = at + 4
+    if r.__yes == 0 { r.__yes = __ptr(Bool(true)) }
+    let b: Json = __val(r.__yes)
+    return __ptr(__copy_val(b))
+  }
+  if c == 102 && at + 5 <= n && __load32(p + at + 1) == 1702063201 {
+    r.__at = at + 5
+    if r.__no == 0 { r.__no = __ptr(Bool(false)) }
+    let b: Json = __val(r.__no)
+    return __ptr(__copy_val(b))
+  }
+  if c == 110 && at + 4 <= n && __load32(p + at) == 1819047278 {
+    r.__at = at + 4
+    return __ptr(Null)
+  }
+  __json_expect_at(&r, at, "a value")
+  0
+}
+
+// the array whose [ is just before byte at
+fn __raw_jarr(r: inout JsonReader__, p: int, n: int, from: int, base: int): int {
+  var at = __json_skip(p, n, from)
+  if at < n && __load8(p + at) == 93 {
+    r.__at = at + 1
+    let xs: Json[] = []
+    return __ptr(Arr(xs))
+  }
+  var sp = base
+  while true {
+    if at < n && __load8(p + at) <= 32 { at = __json_skip(p, n, at) }
+    let c0 = if at < n { __load8(p + at) } else { 0 }
+    let v = if c0 == 34 { __raw_jstr(&r, p, n, at) } else if c0 == 45 || (c0 >= 48 && c0 <= 57) { __raw_jnum(&r, p, n, at) } else if c0 == 123 { __raw_jobj(&r, p, n, at + 1, sp) } else if c0 == 91 { __raw_jarr(&r, p, n, at + 1, sp) } else { __raw_jscalar(&r, p, n, at) }
+    if v == 0 {
+      __raw_jdrop(r.__stk, base, sp, false)
+      return 0
+    }
+    if sp + 4 > r.__cap { __raw_jgrow(&r) }
+    __store32(r.__stk + sp, v)
+    sp += 4
+    at = r.__at
+    if at < n && __load8(p + at) <= 32 { at = __json_skip(p, n, at) }
+    let c = if at < n { __load8(p + at) } else { 0 }
+    if c == 44 { at += 1 }
+    else if c == 93 {
+      r.__at = at + 1
+      return __raw_json_arr(r.__stk, base, sp)
+    } else {
+      __json_expect_at(&r, at, "',' or ']'")
+      __raw_jdrop(r.__stk, base, sp, false)
+      return 0
+    }
+  }
+  0
+}
+
+// the object whose { is just before byte at. A repeated key keeps its first place and takes the last value, as
+// JSON.parse. Up to 16 keys a new one is compared with the earlier ones; past that the index finds it (comparing with
+// every earlier key is quadratic: 50 million comparisons for an object of 10000 keys, which any request body could hold)
+fn __raw_jobj(r: inout JsonReader__, p: int, n: int, from: int, base: int): int {
+  var at = __json_skip(p, n, from)
+  if at < n && __load8(p + at) == 125 {
+    r.__at = at + 1
+    let fs: (string, Json)[] = []
+    return __ptr(Obj(fs))
+  }
+  var sp = base
+  var index = 0
+  while true {
+    if at < n && __load8(p + at) <= 32 { at = __json_skip(p, n, at) }
+    if at >= n || __load8(p + at) != 34 {
+      __json_expect_at(&r, at, "a key in quotes")
+      __raw_jdrop_obj(r.__stk, base, sp, index)
+      return 0
+    }
+    let k = __raw_jkey(&r, p, n, at)
+    if k == 0 {
+      __raw_jdrop_obj(r.__stk, base, sp, index)
+      return 0
+    }
+    at = r.__at
+    if at < n && __load8(p + at) <= 32 { at = __json_skip(p, n, at) }
+    if at >= n || __load8(p + at) != 58 {
+      __json_expect_at(&r, at, "':'")
+      let ks: string = __str(k)
+      __drop_val(ks)
+      __raw_jdrop_obj(r.__stk, base, sp, index)
+      return 0
+    }
+    at = __json_skip(p, n, at + 1)
+    let c0 = if at < n { __load8(p + at) } else { 0 }
+    let v = if c0 == 34 { __raw_jstr(&r, p, n, at) } else if c0 == 45 || (c0 >= 48 && c0 <= 57) { __raw_jnum(&r, p, n, at) } else if c0 == 123 { __raw_jobj(&r, p, n, at + 1, sp) } else if c0 == 91 { __raw_jarr(&r, p, n, at + 1, sp) } else { __raw_jscalar(&r, p, n, at) }
+    if v == 0 {
+      let ks: string = __str(k)
+      __drop_val(ks)
+      __raw_jdrop_obj(r.__stk, base, sp, index)
+      return 0
+    }
+    at = r.__at
+    let stk = r.__stk
+    let pairs = (sp - base) / 8
+    var dup = 0 - 1
+    if pairs < 16 {
+      var i = base
+      while i < sp {
+        if __json_key_eq(__load32(stk + i), k) {
+          dup = i
+          break
+        }
+        i += 8
+      }
+    } else { dup = __raw_jidx_find(index, stk, base, k) }
+    if dup >= 0 {
+      let ok: string = __str(__load32(stk + dup))
+      __drop_val(ok)
+      let ov: Json = __val(__load32(stk + dup + 4))
+      __drop_val(ov)
+      __store32(stk + dup, k)
+      __store32(stk + dup + 4, v)
+    } else {
+      if sp + 8 > r.__cap { __raw_jgrow(&r) }
+      __store32(r.__stk + sp, k)
+      __store32(r.__stk + sp + 4, v)
+      sp += 8
+      if pairs >= 15 { index = __raw_jidx_put(index, r.__stk, base, pairs) }
+    }
+    if at < n && __load8(p + at) <= 32 { at = __json_skip(p, n, at) }
+    let c = if at < n { __load8(p + at) } else { 0 }
+    if c == 44 { at += 1 }
+    else if c == 125 {
+      r.__at = at + 1
+      if index != 0 { __free(index) }
+      return __raw_json_obj(r.__stk, base, sp)
+    } else {
+      __json_expect_at(&r, at, "',' or '}'")
+      __raw_jdrop_obj(r.__stk, base, sp, index)
+      return 0
+    }
+  }
+  0
+}
+
+// the stack twice as big (256 bytes at first)
+fn __raw_jgrow(r: inout JsonReader__) {
+  let k = r.__cap
+  let q = __alloc(if k == 0 { 256 } else { k * 2 })
+  if k > 0 {
+    __copy(q, r.__stk, k)
+    __free(r.__stk)
+  }
+  r.__stk = q
+  r.__cap = if k == 0 { 256 } else { k * 2 }
+}
+
+// the values on the stack from byte base to sp, as an array that holds them: one header, one block of items
+fn __raw_json_arr(stk: int, base: int, sp: int): int {
+  let k = sp - base
+  let h = __alloc(12)
+  let d = __alloc(k)
+  __copy(d, stk + base, k)
+  __store32(h, k / 4)
+  __store32(h + 4, k / 4)
+  __store32(h + 8, d)
+  let xs: Json[] = __val(h)
+  __ptr(Arr(xs))
+}
+
+// the keys and values on the stack from byte base to sp, as an object that holds them
+fn __raw_json_obj(stk: int, base: int, sp: int): int {
+  let k = (sp - base) / 8
+  let h = __alloc(12)
+  let d = __alloc(k * 4)
+  var i = 0
+  while i < k {
+    let key: string = __str(__load32(stk + base + i * 8))
+    let val: Json = __val(__load32(stk + base + i * 8 + 4))
+    let f = (key, val)
+    __store32(d + i * 4, __ptr(f))
+    i += 1
+  }
+  __store32(h, k)
+  __store32(h + 4, k)
+  __store32(h + 8, d)
+  let fs: (string, Json)[] = __val(h)
+  __ptr(Obj(fs))
+}
+
+// after an error: the values waiting on the stack from byte base to sp (an object's: keys and values) and its index
+fn __raw_jdrop(stk: int, base: int, sp: int, keys: bool) {
+  var i = base
+  while i < sp {
+    if keys && (i - base) % 8 == 0 {
+      let s: string = __str(__load32(stk + i))
+      __drop_val(s)
+    } else {
+      let j: Json = __val(__load32(stk + i))
+      __drop_val(j)
+    }
+    i += 4
+  }
+}
+fn __raw_jdrop_obj(stk: int, base: int, sp: int, index: int) {
+  __raw_jdrop(stk, base, sp, true)
+  if index != 0 { __free(index) }
+}
+
+// where the spaces (space, \n, \r, \t) from at end
+fn __json_skip(p: int, n: int, at: int): int {
+  var i = at
+  while i < n {
+    let c = __load8(p + i)
+    if c > 32 || (c != 32 && c != 10 && c != 13 && c != 9) { break }
+    i += 1
+  }
+  i
 }
 
 fn __json_after(text: string, at: int): string => "JSON: unexpected '{text.charAt(at)}' after the value at byte {at}"
-
-fn __json_space(r: inout JsonReader__) {
-  let p = __ptr(r.__s) + 4
-  let n = r.__s.len
-  var i = r.__at
-  while i < n {
-    let c = __load8(p + i)
-    if c != 32 && c != 10 && c != 13 && c != 9 { break }
-    i += 1
-  }
-  r.__at = i
-}
 
 fn __json_msg(s: string, at: int, want: string): string {
   if at >= s.len { return "JSON: the text ends where {want} should be" }
@@ -2033,212 +2991,160 @@ fn __json_fail(r: inout JsonReader__, msg: string) {
 }
 
 fn __json_expect(r: inout JsonReader__, want: string) => __json_fail(&r, __json_msg(r.__s, r.__at, want))
+fn __json_expect_at(r: inout JsonReader__, at: int, want: string) => __json_fail(&r, __json_msg(r.__s, at, want))
 
-fn __raw_json_value(r: inout JsonReader__): Json {
-  __json_space(&r)
-  if r.__at >= r.__s.len {
-    __json_expect(&r, "a value")
-    return Null
-  }
-  let c = r.__s.byteAt(r.__at)
-  if c == 123 {
-    r.__at += 1
-    var fields: (string, Json)[] = []
-    __json_space(&r)
-    if r.__at < r.__s.len && r.__s.byteAt(r.__at) == 125 {
-      r.__at += 1
-      return Obj(fields)
-    }
-    // past 16 keys, the fields by their key's hash (see the repeat check below)
-    var index: int[] = []
-    while true {
-      __json_space(&r)
-      if r.__at >= r.__s.len || r.__s.byteAt(r.__at) != 34 {
-        __json_expect(&r, "a key in quotes")
-        __drop_val(fields)
-        __drop_val(index)
-        return Null
-      }
-      let k = __json_str(&r)
-      if r.__err.len > 0 {
-        __drop_val(fields)
-        __drop_val(index)
-        return Null
-      }
-      __json_space(&r)
-      if r.__at >= r.__s.len || r.__s.byteAt(r.__at) != 58 {
-        __json_expect(&r, "':'")
-        __drop_val(k)
-        __drop_val(fields)
-        __drop_val(index)
-        return Null
-      }
-      r.__at += 1
-      let v = __raw_json_value(&r)
-      if r.__err.len > 0 {
-        __drop_val(k)
-        __drop_val(fields)
-        __drop_val(index)
-        return Null
-      }
-      // a repeated key keeps its first place and takes the last value, as JSON.parse. Up to 16 keys a new one is
-      // compared with the earlier ones; past that the index finds it (comparing with every earlier key is quadratic:
-      // 50 million comparisons for an object of 10000 keys, which any request body could hold)
-      var dup = 0 - 1
-      if fields.len < 16 {
-        for i in 0..fields.len { if fields[i].0 == k { dup = i } }
-      } else { dup = __json_index_find(index, fields, k) }
-      if dup >= 0 {
-        __drop_val(fields[dup])
-        fields[dup] = (k, v)
-      } else {
-        fields.push((k, v))
-        if fields.len >= 16 { __json_index_put(&index, fields, fields.len - 1) }
-      }
-      __json_space(&r)
-      if r.__at < r.__s.len && r.__s.byteAt(r.__at) == 44 { r.__at += 1 }
-      else if r.__at < r.__s.len && r.__s.byteAt(r.__at) == 125 {
-        r.__at += 1
-        __drop_val(index)
-        return Obj(fields)
-      } else {
-        __json_expect(&r, "',' or '}'")
-        __drop_val(fields)
-        __drop_val(index)
-        return Null
-      }
-    }
-  }
-  if c == 91 {
-    r.__at += 1
-    var items: Json[] = []
-    __json_space(&r)
-    if r.__at < r.__s.len && r.__s.byteAt(r.__at) == 93 {
-      r.__at += 1
-      return Arr(items)
-    }
-    while true {
-      let v = __raw_json_value(&r)
-      if r.__err.len > 0 {
-        __drop_val(items)
-        return Null
-      }
-      items.push(v)
-      __json_space(&r)
-      if r.__at < r.__s.len && r.__s.byteAt(r.__at) == 44 { r.__at += 1 }
-      else if r.__at < r.__s.len && r.__s.byteAt(r.__at) == 93 {
-        r.__at += 1
-        return Arr(items)
-      } else {
-        __json_expect(&r, "',' or ']'")
-        __drop_val(items)
-        return Null
-      }
-    }
-  }
-  if c == 34 {
-    let s = __json_str(&r)
-    if r.__err.len > 0 { return Null }
-    return Str(s)
-  }
-  // (a number before the words: most values that are none of the above are numbers; each word only on its first byte)
-  if c == 45 || (c >= 48 && c <= 57) { return __json_number(&r) }
-  if c == 116 && __match_at(r.__s, "true", r.__at) {
-    r.__at += 4
-    return Bool(true)
-  }
-  if c == 102 && __match_at(r.__s, "false", r.__at) {
-    r.__at += 5
-    return Bool(false)
-  }
-  if c == 110 && __match_at(r.__s, "null", r.__at) {
-    r.__at += 4
-    return Null
-  }
-  __json_expect(&r, "a value")
-  Null
+// two keys (string addresses): the same string, or the same bytes
+fn __json_key_eq(a: int, b: int): bool => a == b || (__load32(a) == __load32(b) && __json_same(a + 4, b + 4, __load32(a)))
+
+// The bytes of x that are a quote, a backslash or below 32, as the top bit of each (__find's test: a byte's top bit
+// set by the subtraction and not by the byte itself); 0 when there is none. The lowest one marked is the first such
+// byte (a borrow only marks bytes above a true one)
+fn __json_hits(x: i64): i64 {
+  let y = x ^ 2459565876494606882
+  let z = x ^ 6655295901103053916
+  ((__add_wrap64(x, -2314885530818453536) & (x ^ -1)) | (__add_wrap64(y, -72340172838076673) & (y ^ -1)) | (__add_wrap64(z, -72340172838076673) & (z ^ -1))) & -9187201950435737472
 }
 
-// An object's fields by their key's hash, past its 16th (__raw_json_value): field + 1 in each used slot, a power of two
-// long, at most half full. The field of key k, or -1.
-fn __json_index_find(index: int[], fs: (string, Json)[], k: string): int {
-  let mask = index.len - 1
-  var j = __mix(__str_hash(k)) & mask
-  while index[j] != 0 {
-    if fs[index[j] - 1].0 == k { return index[j] - 1 }
-    j = (j + 1) & mask
+// where, from byte k of the text at p (n bytes), the first quote, backslash or byte below 32 is: eight bytes at a
+// time where eight are left, then one by one; n when there is none
+fn __json_scan(p: int, n: int, from: int): int {
+  var k = from
+  while k + 8 <= n {
+    let h = __json_hits(__load64(p + k))
+    if h != 0 { return k + __ctz64(h).ushr(3) }
+    k += 8
   }
-  0 - 1
-}
-// field i (the last) into the index, which grows first when it would pass half full
-fn __json_index_put(index: inout int[], fs: (string, Json)[], i: int) {
-  if (i + 1) * 2 > index.len {
-    var size = 64
-    while size < (i + 1) * 4 { size = size * 2 }
-    index = filled(size, 0)
-    for f in 0..i { __json_index_at(&index, fs, f) }
-  }
-  __json_index_at(&index, fs, i)
-}
-fn __json_index_at(index: inout int[], fs: (string, Json)[], i: int) {
-  let mask = index.len - 1
-  var j = __mix(__str_hash(fs[i].0)) & mask
-  while index[j] != 0 { j = (j + 1) & mask }
-  index[j] = i + 1
-}
-
-// RFC 8259: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?, as JSON.parse
-fn __json_number(r: inout JsonReader__): Json {
-  let from = r.__at
-  if r.__s.byteAt(r.__at) == 45 { r.__at += 1 }
-  let first = r.__at
-  let digits = __json_digits(&r)
-  if digits == 0 {
-    __json_fail(&r, __json_msg(r.__s, first, "a digit"))
-    return Null
-  }
-  if digits > 1 && r.__s.byteAt(first) == 48 {
-    __json_fail(&r, "JSON: a number cannot start with 0 at byte {first}")
-    return Null
-  }
-  if r.__at < r.__s.len && r.__s.byteAt(r.__at) == 46 {
-    r.__at += 1
-    if __json_digits(&r) == 0 {
-      __json_expect(&r, "a digit after '.'")
-      return Null
-    }
-  }
-  if r.__at < r.__s.len && (r.__s.byteAt(r.__at) == 101 || r.__s.byteAt(r.__at) == 69) {
-    r.__at += 1
-    if r.__at < r.__s.len && (r.__s.byteAt(r.__at) == 43 || r.__s.byteAt(r.__at) == 45) { r.__at += 1 }
-    if __json_digits(&r) == 0 {
-      __json_expect(&r, "a digit in the exponent")
-      return Null
-    }
-  }
-  // most numbers: the value straight from the digits, when that is exact: at most 15 digits (a whole number below
-  // 2^53), at most 22 of them after the point and no exponent, so the result is one division of two exact doubles,
-  // rounded once, as JSON.parse rounds the text (Clinger's fast path); anything else is read by the host as before
-  let q = __ptr(r.__s) + 4
-  var mant = 0.0
-  var nd = 0
-  var frac = 0
-  var simple = true
-  var k = first
-  while k < r.__at {
-    let c = __load8(q + k)
-    if c == 46 { frac = r.__at - k - 1 }
-    else if c >= 48 && c <= 57 {
-      mant = mant * 10.0 + float(c - 48)
-      nd += 1
-    } else { simple = false }
+  while k < n {
+    let b = __load8(p + k)
+    if b == 34 || b == 92 || b < 32 { return k }
     k += 1
   }
-  if simple && nd <= 15 && frac <= 22 {
-    let v = if frac == 0 { mant } else { mant / __pow10(frac) }
-    return Num(if from < first { -v } else { v })
+  n
+}
+
+// whether the n bytes at pa and pb are the same. Up to 16 of them (most keys): two loads from each, which overlap when
+// n is not twice their width, and no loop
+fn __json_same(pa: int, pb: int, n: int): bool {
+  if n >= 8 {
+    if n > 16 { return __bytes_eq(pa, pb, n) }
+    return __load64(pa) == __load64(pb) && __load64(pa + (n - 8)) == __load64(pb + (n - 8))
   }
-  let t = r.__s.slice(from, r.__at)
+  if n >= 4 { return __load32(pa) == __load32(pb) && __load32(pa + (n - 4)) == __load32(pb + (n - 4)) }
+  if n == 0 { return true }
+  // 1 to 3: the first, middle and last bytes
+  __load8(pa) == __load8(pb) && __load8(pa + n / 2) == __load8(pb + n / 2) && __load8(pa + (n - 1)) == __load8(pb + (n - 1))
+}
+
+// the key whose opening quote is at byte at (r.__at: after its closing one), as a string's address. A key without
+// escapes is shared from the table (64 slots by its length and first, middle and last bytes) when it is there; else it
+// is made and takes its slot
+fn __raw_jkey(r: inout JsonReader__, p: int, n: int, at: int): int {
+  let k = __json_scan(p, n, at + 1)
+  if k >= n || __load8(p + k) != 34 {
+    r.__at = at
+    let s = __json_str(&r)
+    if r.__err.len > 0 { return 0 }
+    return __ptr(s)
+  }
+  r.__at = k + 1
+  let len = k - at - 1
+  let from = p + at + 1
+  if r.__keys == 0 { r.__keys = __alloc(256) }
+  let h = if len == 0 { 0 } else { __shr_u(__mul_wrap(len * 16777216 + __load8(from) * 65536 + __load8(from + len / 2) * 256 + __load8(from + len - 1), -1640531535), 26) }
+  let slot = r.__keys + h * 4
+  let e = __load32(slot)
+  if e != 0 && __load32(e) == len && __json_same(e + 4, from, len) {
+    let s: string = __str(e)
+    return __ptr(__copy_val(s))
+  }
+  let s = __make_str(from, len)
+  if e != 0 {
+    let old: string = __str(e)
+    __drop_val(old)
+  }
+  __store32(slot, __ptr(__copy_val(s)))
+  __ptr(s)
+}
+
+// the string value whose opening quote is at byte at (r.__at: after its closing one)
+fn __raw_jstr(r: inout JsonReader__, p: int, n: int, at: int): int {
+  let k = __json_scan(p, n, at + 1)
+  if k >= n || __load8(p + k) != 34 {
+    r.__at = at
+    let s = __json_str(&r)
+    if r.__err.len > 0 { return 0 }
+    return __ptr(Str(s))
+  }
+  r.__at = k + 1
+  __ptr(Str(__make_str(p + at + 1, k - at - 1)))
+}
+
+// the number at byte at (r.__at: where it ends). RFC 8259: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?, as
+// JSON.parse. Most numbers: the value straight from the digits, when that is exact: at most 15 digits (a whole number
+// below 2^53), at most 22 of them after the point and no exponent, so the result is one division of two exact doubles,
+// rounded once, as JSON.parse rounds the text (Clinger's fast path); anything else is read by parseFloat
+fn __raw_jnum(r: inout JsonReader__, p: int, n: int, at: int): int {
+  var k = at
+  if __load8(p + k) == 45 { k += 1 }
+  let first = k
+  var mant = 0.0
+  while k < n {
+    let d = __load8(p + k) - 48
+    if d < 0 || d > 9 { break }
+    mant = mant * 10.0 + float(d)
+    k += 1
+  }
+  var nd = k - first
+  if nd == 0 {
+    __json_expect_at(&r, first, "a digit")
+    return 0
+  }
+  if nd > 1 && __load8(p + first) == 48 {
+    __json_zero(&r, first)
+    return 0
+  }
+  var frac = 0
+  if k < n && __load8(p + k) == 46 {
+    k += 1
+    let f = k
+    while k < n {
+      let d = __load8(p + k) - 48
+      if d < 0 || d > 9 { break }
+      mant = mant * 10.0 + float(d)
+      k += 1
+    }
+    frac = k - f
+    if frac == 0 {
+      __json_expect_at(&r, k, "a digit after '.'")
+      return 0
+    }
+    nd += frac
+  }
+  r.__at = k
+  if k < n && (__load8(p + k) == 101 || __load8(p + k) == 69) {
+    k += 1
+    if k < n && (__load8(p + k) == 43 || __load8(p + k) == 45) { k += 1 }
+    let e = k
+    while k < n && __load8(p + k) >= 48 && __load8(p + k) <= 57 { k += 1 }
+    if k == e {
+      __json_expect_at(&r, k, "a digit in the exponent")
+      return 0
+    }
+    r.__at = k
+    return __raw_jfloat(&r, at, k)
+  }
+  if nd <= 15 && frac <= 22 {
+    let x = if frac == 0 { mant } else { mant / __pow10(frac) }
+    return __ptr(Num(if first > at { -x } else { x }))
+  }
+  __raw_jfloat(&r, at, k)
+}
+
+fn __json_zero(r: inout JsonReader__, at: int) => __json_fail(&r, "JSON: a number cannot start with 0 at byte {at}")
+
+// the number from..to of the text, read by parseFloat (Null and the error when it is not one)
+fn __json_float(r: inout JsonReader__, from: int, to: int): Json {
+  let t = r.__s.slice(from, to)
   match parseFloat(t) {
     Some(x) => Num(x),
     None => {
@@ -2247,11 +3153,44 @@ fn __json_number(r: inout JsonReader__): Json {
     }
   }
 }
+// __json_float's value as an address (0 after an error)
+fn __raw_jfloat(r: inout JsonReader__, from: int, to: int): int {
+  let j = __json_float(&r, from, to)
+  if r.__err.len > 0 { return 0 }
+  __ptr(j)
+}
 
-fn __json_digits(r: inout JsonReader__): int {
-  let from = r.__at
-  while r.__at < r.__s.len && r.__s.byteAt(r.__at) >= 48 && r.__s.byteAt(r.__at) <= 57 { r.__at += 1 }
-  r.__at - from
+// An object's keys past its 16th by their hash: a block of ints, the mask first, then mask + 1 slots of pair + 1 (at
+// most half of them used). The stack offset of the key equal to kp, or -1
+fn __raw_jidx_find(index: int, stk: int, base: int, kp: int): int {
+  let mask = __load32(index)
+  var j = __mix(__str_hash(__str(kp))) & mask
+  while __load32(index + 4 + j * 4) != 0 {
+    let at = base + (__load32(index + 4 + j * 4) - 1) * 8
+    if __json_key_eq(__load32(stk + at), kp) { return at }
+    j = (j + 1) & mask
+  }
+  0 - 1
+}
+// the last pair into the index, which is made or grows first when it would pass half full: the index
+fn __raw_jidx_put(index: int, stk: int, base: int, pair: int): int {
+  var x = index
+  if x == 0 || (pair + 1) * 2 > __load32(x) + 1 {
+    var size = 64
+    while size < (pair + 1) * 4 { size = size * 2 }
+    if x != 0 { __free(x) }
+    x = __alloc(size * 4 + 4)
+    __store32(x, size - 1)
+    for f in 0..pair { __raw_jidx_at(x, stk, base, f) }
+  }
+  __raw_jidx_at(x, stk, base, pair)
+  x
+}
+fn __raw_jidx_at(index: int, stk: int, base: int, pair: int) {
+  let mask = __load32(index)
+  var j = __mix(__str_hash(__str(__load32(stk + base + pair * 8)))) & mask
+  while __load32(index + 4 + j * 4) != 0 { j = (j + 1) & mask }
+  __store32(index + 4 + j * 4, pair + 1)
 }
 
 fn __json_hex4(s: string, at: int): int {
@@ -2434,126 +3373,343 @@ fn __raw_json_write(j: Json, out: string): string {
 fn Json.stringify(j: Json): string => __raw_json_text(j)
 
 // Json.stringify's writer: the text grows in one block of its own (__p: a string's block, its length word written at the
-// end), __n bytes written, room for __cap. A piece goes straight in: appending each to a string checked, every time,
-// whether another value held it and how big its block was (more than half of what stringify cost).
-type JsonWriter__ = { __p: int, __n: int, __cap: int }
+// end), with room for __cap bytes. Each function takes the count of bytes written so far and returns the new count, so
+// the place it writes at stays in a local; a piece makes room for itself once and then stores its bytes straight in.
+// Arrays and objects have functions of their own, and write the values in them that are neither by type, so the
+// function a value goes through is small.
+type JsonWriter__ = { __p: int, __cap: int }
 fn __raw_json_text(j: Json): string {
   let p = __alloc(256)
-  var w = JsonWriter__ { __p: p, __n: 0, __cap: __rotl(1, __load32(p - 8)) - 12 }
-  __raw_json_put(j, &w)
+  var w = JsonWriter__ { __p: p, __cap: __rotl(1, __load32(p - 8)) - 12 }
+  let n = match j {
+    Arr(xs) => __raw_jw_arr(xs, &w, 0),
+    Obj(fs) => __raw_jw_obj(fs, &w, 0),
+    _ => __raw_jw_scalar(j, &w, 0),
+  }
   let q = w.__p
-  __store32(q, w.__n)
+  __store32(q, n)
   __free(__ptr(w))
   __str(q)
 }
-fn __raw_jw_room(w: inout JsonWriter__, k: int) {
-  if w.__n + k <= w.__cap { return }
+// room for k more bytes after the first n: a block at least twice as big, the n bytes moved into it
+fn __raw_jw_room(w: inout JsonWriter__, n: int, k: int) {
   var c = (w.__cap + 12) * 2
-  while c - 12 < w.__n + k { c = c * 2 }
+  while c - 12 < n + k { c = c * 2 }
   let q = __alloc(c - 8)
-  __copy(q + 4, w.__p + 4, w.__n)
+  __copy(q + 4, w.__p + 4, n)
   __free(w.__p)
   w.__p = q
   w.__cap = __rotl(1, __load32(q - 8)) - 12
 }
-fn __raw_jw_byte(w: inout JsonWriter__, b: int) {
-  if w.__n >= w.__cap { __raw_jw_room(&w, 1) }
-  __store8(w.__p + 4 + w.__n, b)
-  w.__n += 1
-}
-fn __raw_jw_bytes(w: inout JsonWriter__, from: int, k: int) {
-  if w.__n + k > w.__cap { __raw_jw_room(&w, k) }
-  let to = w.__p + 4 + w.__n
-  // a key, a short value, punctuation: in place (memory.copy is a libc call natively)
-  if k <= 16 { for t in 0..k { __store8(to + t, __load8(from + t)) } } else { __copy(to, from, k) }
-  w.__n += k
-}
-fn __raw_jw_quote(w: inout JsonWriter__, s: string) {
-  __raw_jw_byte(&w, 34)
-  let q = __ptr(s) + 4
-  let n = s.len
-  var from = 0
+// an array after the first n bytes: the count after it
+fn __raw_jw_arr(xs: Json[], w: inout JsonWriter__, from: int): int {
+  var n = from
+  let k = xs.len
+  let d = __load32(__ptr(xs) + 8)
+  if n + 2 > w.__cap { __raw_jw_room(&w, n, 2) }
+  __store8(w.__p + 4 + n, 91)
+  n += 1
   var i = 0
-  while i < n {
-    // eight bytes at a time while none is below 32, a quote or a backslash (__find's test: a byte's top bit set by
-    // the subtraction, and not by the byte itself)
-    while i + 8 <= n {
-      let x = __load64(q + i)
-      let y = x ^ 2459565876494606882
-      let z = x ^ 6655295901103053916
-      let hit = (__add_wrap64(x, -2314885530818453536) & (x ^ -1)) | (__add_wrap64(y, -72340172838076673) & (y ^ -1)) | (__add_wrap64(z, -72340172838076673) & (z ^ -1))
-      if (hit & -9187201950435737472) != 0 { break }
-      i += 8
+  while i < k {
+    if i > 0 {
+      if n + 1 > w.__cap { __raw_jw_room(&w, n, 1) }
+      __store8(w.__p + 4 + n, 44)
+      n += 1
     }
-    if i >= n { break }
-    let c = __load8(q + i)
-    if c < 32 || c == 34 || c == 92 {
-      if i > from { __raw_jw_bytes(&w, q + from, i - from) }
-      let e = if c == 34 { "\\\"" } else if c == 92 { "\\\\" } else if c == 10 { "\\n" } else if c == 13 { "\\r" } else if c == 9 { "\\t" } else if c == 8 { "\\b" } else if c == 12 { "\\f" } else { "" }
-      if e.len > 0 { __raw_jw_bytes(&w, __ptr(e) + 4, e.len) } else {
-        let u = __json_u00(c)
-        __raw_jw_bytes(&w, __ptr(u) + 4, u.len)
-        __drop_val(u)
-      }
-      from = i + 1
+    let x: Json = __val(__load32(d + i * 4))
+    n = match x {
+      Arr(ys) => __raw_jw_arr(ys, &w, n),
+      Obj(fs) => __raw_jw_obj(fs, &w, n),
+      _ => __raw_jw_scalar(x, &w, n),
     }
     i += 1
   }
-  if n > from { __raw_jw_bytes(&w, q + from, n - from) }
-  __raw_jw_byte(&w, 34)
+  if n + 1 > w.__cap { __raw_jw_room(&w, n, 1) }
+  __store8(w.__p + 4 + n, 93)
+  n + 1
 }
-fn __raw_json_put(j: Json, w: inout JsonWriter__) {
+// an object after the first n bytes: the count after it
+fn __raw_jw_obj(fs: (string, Json)[], w: inout JsonWriter__, from: int): int {
+  var n = from
+  let k = fs.len
+  let d = __load32(__ptr(fs) + 8)
+  if n + 2 > w.__cap { __raw_jw_room(&w, n, 2) }
+  __store8(w.__p + 4 + n, 123)
+  n += 1
+  var i = 0
+  while i < k {
+    let f = __load32(d + i * 4)
+    if i > 0 {
+      if n + 1 > w.__cap { __raw_jw_room(&w, n, 1) }
+      __store8(w.__p + 4 + n, 44)
+      n += 1
+    }
+    n = __raw_jw_str(&w, n, __load32(f))
+    if n + 1 > w.__cap { __raw_jw_room(&w, n, 1) }
+    __store8(w.__p + 4 + n, 58)
+    n += 1
+    let x: Json = __val(__load32(f + 4))
+    n = match x {
+      Arr(ys) => __raw_jw_arr(ys, &w, n),
+      Obj(gs) => __raw_jw_obj(gs, &w, n),
+      _ => __raw_jw_scalar(x, &w, n),
+    }
+    i += 1
+  }
+  if n + 1 > w.__cap { __raw_jw_room(&w, n, 1) }
+  __store8(w.__p + 4 + n, 125)
+  n + 1
+}
+// a value that is not an array or object after the first n bytes: the count after it
+fn __raw_jw_scalar(j: Json, w: inout JsonWriter__, n: int): int {
   match j {
-    Null => __raw_jw_bytes(&w, __ptr("null") + 4, 4),
-    Bool(b) => if b { __raw_jw_bytes(&w, __ptr("true") + 4, 4) } else { __raw_jw_bytes(&w, __ptr("false") + 4, 5) },
-    Num(x) => {
-      // a whole number below 10^15 (as __json_num): its digits written in place, from the last
-      if x == floor(x) && x > -1e15 && x < 1e15 {
-        let v0 = i64(x)
-        var v = if v0 < 0 { v0 } else { 0 - v0 }
-        var k = if v0 < 0 { 1 } else { 0 }
-        var t = v
-        while t != 0 {
-          k += 1
-          t = t / 10
-        }
-        if v0 == 0 { k = 1 }
-        __raw_jw_room(&w, k)
-        let start = w.__p + 4 + w.__n
-        var at = start + k
-        if v0 == 0 { __store8(start, 48) }
-        while v != 0 {
-          at -= 1
-          __store8(at, 48 - int(v % 10))
-          v = v / 10
-        }
-        if v0 < 0 { __store8(start, 45) }
-        w.__n += k
+    Str(s) => __raw_jw_str(&w, n, __ptr(s)),
+    Num(x) => __raw_jw_num(&w, n, x),
+    Bool(b) => {
+      if n + 5 > w.__cap { __raw_jw_room(&w, n, 5) }
+      // the four bytes as one little-endian int (and alse's and null's below)
+      if b {
+        __store32(w.__p + 4 + n, 1702195828)
+        n + 4
       } else {
-        let t = __json_num(x)
-        __raw_jw_bytes(&w, __ptr(t) + 4, t.len)
-        __drop_val(t)
+        __store8(w.__p + 4 + n, 102)
+        __store32(w.__p + 5 + n, 1702063201)
+        n + 5
       }
     }
-    Str(s) => __raw_jw_quote(&w, s),
-    Arr(xs) => {
-      __raw_jw_byte(&w, 91)
-      for i in 0..xs.len {
-        if i > 0 { __raw_jw_byte(&w, 44) }
-        __raw_json_put(xs[i], &w)
+    _ => {
+      if n + 4 > w.__cap { __raw_jw_room(&w, n, 4) }
+      __store32(w.__p + 4 + n, 1819047278)
+      n + 4
+    }
+  }
+}
+// the string at address s as a JSON string literal after the first n bytes: room for it as it is, then a short one
+// with nothing to escape copied at once; a longer one, or one with a byte that needs an escape, by __raw_jw_esc
+fn __raw_jw_str(w: inout JsonWriter__, from: int, s: int): int {
+  let len = __load32(s)
+  if from + len + 2 > w.__cap { __raw_jw_room(&w, from, len + 2) }
+  let o = w.__p + 4 + from
+  let q = s + 4
+  __store8(o, 34)
+  // up to 16 bytes: tested and stored as two words that overlap (the first and last 8, or 4)
+  if len >= 8 && len <= 16 {
+    let a = __load64(q)
+    let b = __load64(q + (len - 8))
+    if (__json_hits(a) | __json_hits(b)) == 0 {
+      __store64(o + 1, a)
+      __store64(o + 1 + (len - 8), b)
+      __store8(o + 1 + len, 34)
+      return from + len + 2
+    }
+  } else if len >= 4 && len < 8 {
+    let a = __load32(q)
+    let b = __load32(q + (len - 4))
+    // (the four zero bytes above each would count as below 32)
+    if ((__json_hits(__u32(a)) | __json_hits(__u32(b))) & 2155905152) == 0 {
+      __store32(o + 1, a)
+      __store32(o + 1 + (len - 4), b)
+      __store8(o + 1 + len, 34)
+      return from + len + 2
+    }
+  } else if len < 4 {
+    var i = 0
+    while i < len {
+      let c = __load8(q + i)
+      if c < 32 || c == 34 || c == 92 { break }
+      __store8(o + 1 + i, c)
+      i += 1
+    }
+    if i == len {
+      __store8(o + 1 + len, 34)
+      return from + len + 2
+    }
+  }
+  __raw_jw_esc(&w, from + 1, q, 0, len)
+}
+// the bytes i..len of the string at q, after the first n bytes of the text, and its closing quote (room for them as
+// they are has been made): copied eight at a time while none of the eight needs an escape (__json_hits); an escape
+// makes room for itself and the rest
+fn __raw_jw_esc(w: inout JsonWriter__, from: int, q: int, at: int, len: int): int {
+  var n = from
+  var i = at
+  while i < len {
+    while i + 8 <= len {
+      let x = __load64(q + i)
+      if __json_hits(x) != 0 { break }
+      __store64(w.__p + 4 + n, x)
+      n += 8
+      i += 8
+    }
+    if i >= len { break }
+    let c = __load8(q + i)
+    if c < 32 || c == 34 || c == 92 {
+      // the escape (two bytes, or six for \u00XX), the rest of the string and the quote, at most
+      if n + 6 + len - i > w.__cap { __raw_jw_room(&w, n, 6 + len - i) }
+      let o = w.__p + 4 + n
+      __store8(o, 92)
+      let e = if c == 34 { 34 } else if c == 92 { 92 } else if c == 10 { 110 } else if c == 13 { 114 } else if c == 9 { 116 } else if c == 8 { 98 } else if c == 12 { 102 } else { 0 }
+      if e > 0 {
+        __store8(o + 1, e)
+        n += 2
+      } else {
+        __store8(o + 1, 117)
+        __store8(o + 2, 48)
+        __store8(o + 3, 48)
+        __store8(o + 4, __hex_digit(c.ushr(4)))
+        __store8(o + 5, __hex_digit(c & 15))
+        n += 6
       }
-      __raw_jw_byte(&w, 93)
+    } else {
+      __store8(w.__p + 4 + n, c)
+      n += 1
+    }
+    i += 1
+  }
+  __store8(w.__p + 4 + n, 34)
+  n + 1
+}
+// x as JavaScript writes it, after the first n bytes. A whole number below 10^15 (as __json_num): its digits written in
+// place, from the last (in int when it fits)
+fn __raw_jw_num(w: inout JsonWriter__, from: int, x: float): int {
+  if x == floor(x) && x > -2147483648.0 && x < 2147483648.0 {
+    let v = int(x)
+    var u = if v < 0 { 0 - v } else { v }
+    var k = if v < 0 { 2 } else { 1 }
+    var t = u / 10
+    while t != 0 {
+      k += 1
+      t = t / 10
+    }
+    if from + k > w.__cap { __raw_jw_room(&w, from, k) }
+    let start = w.__p + 4 + from
+    var at = start + k
+    while true {
+      at -= 1
+      __store8(at, 48 + u % 10)
+      u = u / 10
+      if u == 0 { break }
+    }
+    if v < 0 { __store8(start, 45) }
+    return from + k
+  }
+  if x == floor(x) && x > -1e15 && x < 1e15 {
+    let v0 = i64(x)
+    var v = if v0 < 0 { v0 } else { 0 - v0 }
+    var k = if v0 < 0 { 1 } else { 0 }
+    var t = v
+    while t != 0 {
+      k += 1
+      t = t / 10
+    }
+    if from + k > w.__cap { __raw_jw_room(&w, from, k) }
+    let start = w.__p + 4 + from
+    var at = start + k
+    while v != 0 {
+      at -= 1
+      __store8(at, 48 - int(v % 10))
+      v = v / 10
+    }
+    if v0 < 0 { __store8(start, 45) }
+    return from + k
+  }
+  let t = __json_num(x)
+  let k = t.len
+  if from + k > w.__cap { __raw_jw_room(&w, from, k) }
+  __copy(w.__p + 4 + from, __ptr(t) + 4, k)
+  __drop_val(t)
+  from + k
+}
+
+// JSON.stringify(j, null, 2), the text of a server's JSON reply without JavaScript (src/wasi-serve.ts __tin_json): the
+// compact writer's pieces, each item of an array or object on a line of its own, two spaces deeper than its container
+fn __json_pretty(j: Json): string => __raw_json_pretty(j)
+fn __raw_json_pretty(j: Json): string {
+  let p = __alloc(256)
+  var w = JsonWriter__ { __p: p, __cap: __rotl(1, __load32(p - 8)) - 12 }
+  let n = __raw_jw_pretty(j, &w, 0, 0)
+  let q = w.__p
+  __store32(q, n)
+  __free(__ptr(w))
+  __str(q)
+}
+// a line break and two spaces a level, after the first n bytes: the count after them
+fn __raw_jw_line(w: inout JsonWriter__, from: int, depth: int): int {
+  let k = 1 + depth * 2
+  if from + k > w.__cap { __raw_jw_room(&w, from, k) }
+  let o = w.__p + 4 + from
+  __store8(o, 10)
+  var i = 1
+  while i < k {
+    __store8(o + i, 32)
+    i += 1
+  }
+  from + k
+}
+fn __raw_jw_pretty(j: Json, w: inout JsonWriter__, from: int, depth: int): int {
+  var n = from
+  match j {
+    Arr(xs) => {
+      let k = xs.len
+      if n + 2 > w.__cap { __raw_jw_room(&w, n, 2) }
+      __store8(w.__p + 4 + n, 91)
+      if k == 0 {
+        __store8(w.__p + 5 + n, 93)
+        return n + 2
+      }
+      n += 1
+      let d = __load32(__ptr(xs) + 8)
+      var i = 0
+      while i < k {
+        if i > 0 {
+          if n + 1 > w.__cap { __raw_jw_room(&w, n, 1) }
+          __store8(w.__p + 4 + n, 44)
+          n += 1
+        }
+        n = __raw_jw_line(&w, n, depth + 1)
+        let x: Json = __val(__load32(d + i * 4))
+        n = __raw_jw_pretty(x, &w, n, depth + 1)
+        i += 1
+      }
+      n = __raw_jw_line(&w, n, depth)
+      if n + 1 > w.__cap { __raw_jw_room(&w, n, 1) }
+      __store8(w.__p + 4 + n, 93)
+      n + 1
     }
     Obj(fs) => {
-      __raw_jw_byte(&w, 123)
-      for i in 0..fs.len {
-        if i > 0 { __raw_jw_byte(&w, 44) }
-        __raw_jw_quote(&w, fs[i].0)
-        __raw_jw_byte(&w, 58)
-        __raw_json_put(fs[i].1, &w)
+      let k = fs.len
+      if n + 2 > w.__cap { __raw_jw_room(&w, n, 2) }
+      __store8(w.__p + 4 + n, 123)
+      if k == 0 {
+        __store8(w.__p + 5 + n, 125)
+        return n + 2
       }
-      __raw_jw_byte(&w, 125)
+      n += 1
+      let d = __load32(__ptr(fs) + 8)
+      var i = 0
+      while i < k {
+        let f = __load32(d + i * 4)
+        if i > 0 {
+          if n + 1 > w.__cap { __raw_jw_room(&w, n, 1) }
+          __store8(w.__p + 4 + n, 44)
+          n += 1
+        }
+        n = __raw_jw_line(&w, n, depth + 1)
+        n = __raw_jw_str(&w, n, __load32(f))
+        if n + 2 > w.__cap { __raw_jw_room(&w, n, 2) }
+        __store8(w.__p + 4 + n, 58)
+        __store8(w.__p + 5 + n, 32)
+        n += 2
+        let x: Json = __val(__load32(f + 4))
+        n = __raw_jw_pretty(x, &w, n, depth + 1)
+        i += 1
+      }
+      n = __raw_jw_line(&w, n, depth)
+      if n + 1 > w.__cap { __raw_jw_room(&w, n, 1) }
+      __store8(w.__p + 4 + n, 125)
+      n + 1
     }
+    _ => __raw_jw_scalar(j, &w, n),
   }
 }
 
@@ -2604,12 +3760,8 @@ fn Json.field(j: Json, name: string): Json {
   match j {
     Obj(fs) => {
       // an Obj built by hand may repeat a key: the last one wins, as in JSON.parse
-      var i = fs.len - 1
-      while i >= 0 {
-        if fs[i].0 == name { return fs[i].1 }
-        i -= 1
-      }
-      Null
+      let i = __json_find(fs, name)
+      if i < 0 { Null } else { fs[i].1 }
     }
     _ => Null,
   }
@@ -2618,7 +3770,7 @@ fn Json.field(j: Json, name: string): Json {
 /// Whether an object has this field.
 fn Json.has(j: Json, name: string): bool {
   match j {
-    Obj(fs) => any(fs, (f) => f.0 == name),
+    Obj(fs) => __json_find(fs, name) >= 0,
     _ => false,
   }
 }
@@ -2632,10 +3784,35 @@ fn Json.item(j: Json, i: int): Json {
 }
 
 /// An array's items ([] for anything else).
-fn Json.items(j: Json): Json[] {
+fn Json.items(j: Json): Json[] => __raw_json_items(j)
+// (a new array of the items, one more holder of each, made at its exact size in one block of items)
+fn __raw_json_items(j: Json): Json[] {
   match j {
-    Arr(xs) => xs,
-    _ => [],
+    Arr(xs) => {
+      let k = xs.len
+      if k == 0 {
+        let e: Json[] = []
+        return e
+      }
+      let from = __load32(__ptr(xs) + 8)
+      let h = __alloc(12)
+      let d = __alloc(k * 4)
+      var i = 0
+      while i < k {
+        let x: Json = __val(__load32(from + i * 4))
+        __store32(d + i * 4, __ptr(__copy_val(x)))
+        i += 1
+      }
+      __store32(h, k)
+      __store32(h + 4, k)
+      __store32(h + 8, d)
+      let ys: Json[] = __val(h)
+      ys
+    }
+    _ => {
+      let e: Json[] = []
+      e
+    }
   }
 }
 
@@ -2676,110 +3853,127 @@ fn Json.isNull(j: Json): bool => match j { Null => true, _ => false }
 // of j.items().len, j.field("k").items().len and j.field("k").asInt(), without copying the part first.
 fn __json_len(j: Json): int => match j { Arr(xs) => xs.len, _ => 0 }
 fn __json_entry_count(j: Json): int => match j { Obj(fs) => fs.len, _ => 0 }
-// where an object's field is (the last of a repeated key, as in Json.field), or -1
+// where an object's field is (the last of a repeated key, as in Json.field), or -1. A key is compared by its length
+// first, then (unless it is the name's own string) by its bytes
 fn __json_find(fs: (string, Json)[], name: string): int {
+  let d = __load32(__ptr(fs) + 8)
+  let np = __ptr(name)
+  let nl = __load32(np)
   var i = fs.len - 1
   while i >= 0 {
-    if fs[i].0 == name { return i }
+    let k = __load32(__load32(d + i * 4))
+    if k == np || (__load32(k) == nl && __json_same(k + 4, np + 4, nl)) { return i }
     i -= 1
   }
   0 - 1
 }
-fn __json_field_len(j: Json, name: string): int {
+// the address of j's field called name (the last of a repeated key), 0 when j is not an object or has none: the
+// search of __json_find, by the place of each pair in the block of items
+fn __raw_json_at(j: Json, name: string): int {
   match j {
     Obj(fs) => {
-      let i = __json_find(fs, name)
-      if i < 0 { 0 } else { __json_len(fs[i].1) }
-    }
-    _ => 0,
-  }
-}
-fn __json_field_entry_count(j: Json, name: string): int {
-  match j {
-    Obj(fs) => {
-      let i = __json_find(fs, name)
-      if i < 0 { 0 } else { __json_entry_count(fs[i].1) }
-    }
-    _ => 0,
-  }
-}
-// j.field("k").asInt().or(d) and the others with a literal default (src/checker.ts "Json reads"): the value, or d
-fn __json_field_bool_or(j: Json, name: string, d: bool): bool {
-  match j {
-    Obj(fs) => {
-      let i = __json_find(fs, name)
-      if i < 0 { d } else { match fs[i].1 { Bool(b) => b, _ => d } }
-    }
-    _ => d,
-  }
-}
-fn __json_field_int_or(j: Json, name: string, d: int): int {
-  match j {
-    Obj(fs) => {
-      let i = __json_find(fs, name)
-      if i < 0 { d } else {
-        match fs[i].1 {
-          Num(x) => if x == floor(x) && x >= -2147483648.0 && x <= 2147483647.0 { int(x) } else { d },
-          _ => d,
-        }
+      let d = __load32(__ptr(fs) + 8)
+      let np = __ptr(name)
+      let nl = __load32(np)
+      var o = fs.len * 4
+      while o > 0 {
+        o -= 4
+        let f = __load32(d + o)
+        let k = __load32(f)
+        if k == np || (__load32(k) == nl && __json_same(k + 4, np + 4, nl)) { return __load32(f + 4) }
       }
+      0
+    }
+    _ => 0,
+  }
+}
+fn __json_field_len(j: Json, name: string): int => __raw_json_len_at(__raw_json_at(j, name))
+fn __raw_json_len_at(a: int): int {
+  if a == 0 { return 0 }
+  let v: Json = __val(a)
+  __json_len(v)
+}
+fn __json_field_entry_count(j: Json, name: string): int => __raw_json_count_at(__raw_json_at(j, name))
+fn __raw_json_count_at(a: int): int {
+  if a == 0 { return 0 }
+  let v: Json = __val(a)
+  __json_entry_count(v)
+}
+// j.field("k").asInt().or(d) and the others with a literal default (src/checker.ts "Json reads"): the value, or d.
+// A whole number in int's range: the one whose int, as a float again, is the number (int() saturates; NaN is 0)
+fn __json_field_bool_or(j: Json, name: string, d: bool): bool => __raw_json_bool_or(__raw_json_at(j, name), d)
+fn __raw_json_bool_or(a: int, d: bool): bool {
+  if a == 0 { return d }
+  let v: Json = __val(a)
+  match v { Bool(b) => b, _ => d }
+}
+fn __json_field_int_or(j: Json, name: string, d: int): int => __raw_json_int_or(__raw_json_at(j, name), d)
+fn __raw_json_int_or(a: int, d: int): int {
+  if a == 0 { return d }
+  let v: Json = __val(a)
+  match v {
+    Num(x) => {
+      let i = int(x)
+      if float(i) == x { i } else { d }
     }
     _ => d,
   }
 }
-fn __json_field_num_or(j: Json, name: string, d: float): float {
-  match j {
-    Obj(fs) => {
-      let i = __json_find(fs, name)
-      if i < 0 { d } else { match fs[i].1 { Num(x) => x, _ => d } }
-    }
-    _ => d,
-  }
+fn __json_field_num_or(j: Json, name: string, d: float): float => __raw_json_num_or(__raw_json_at(j, name), d)
+fn __raw_json_num_or(a: int, d: float): float {
+  if a == 0 { return d }
+  let v: Json = __val(a)
+  match v { Num(x) => x, _ => d }
 }
-fn __json_field_str_or(j: Json, name: string, d: string): string {
-  match j {
-    Obj(fs) => {
-      let i = __json_find(fs, name)
-      if i < 0 { d } else { match fs[i].1 { Str(s) => s, _ => d } }
+fn __json_field_str_or(j: Json, name: string, d: string): string => __raw_json_str_or(__raw_json_at(j, name), d)
+// (the string another value holds: one more holder of it, which the caller gives up)
+fn __raw_json_str_or(a: int, d: string): string {
+  if a != 0 {
+    let v: Json = __val(a)
+    match v {
+      Str(s) => return __copy_val(s),
+      _ => {}
     }
-    _ => d,
   }
+  __copy_val(d)
 }
 fn __json_field_bool(j: Json, name: string): Option<bool> {
-  match j {
-    Obj(fs) => {
-      let i = __json_find(fs, name)
-      if i < 0 { None } else { fs[i].1.asBool() }
-    }
-    _ => None,
-  }
+  let a = __raw_json_at(j, name)
+  if a == 0 { None } else { __raw_json_bool(a) }
+}
+fn __raw_json_bool(a: int): Option<bool> {
+  let v: Json = __val(a)
+  match v { Bool(b) => Some(b), _ => None }
 }
 fn __json_field_int(j: Json, name: string): Option<int> {
-  match j {
-    Obj(fs) => {
-      let i = __json_find(fs, name)
-      if i < 0 { None } else { fs[i].1.asInt() }
+  let a = __raw_json_at(j, name)
+  if a == 0 { None } else { __raw_json_int(a) }
+}
+fn __raw_json_int(a: int): Option<int> {
+  let v: Json = __val(a)
+  match v {
+    Num(x) => {
+      let i = int(x)
+      if float(i) == x { Some(i) } else { None }
     }
     _ => None,
   }
 }
 fn __json_field_num(j: Json, name: string): Option<float> {
-  match j {
-    Obj(fs) => {
-      let i = __json_find(fs, name)
-      if i < 0 { None } else { fs[i].1.asNum() }
-    }
-    _ => None,
-  }
+  let a = __raw_json_at(j, name)
+  if a == 0 { None } else { __raw_json_num(a) }
+}
+fn __raw_json_num(a: int): Option<float> {
+  let v: Json = __val(a)
+  match v { Num(x) => Some(x), _ => None }
 }
 fn __json_field_str(j: Json, name: string): Option<string> {
-  match j {
-    Obj(fs) => {
-      let i = __json_find(fs, name)
-      if i < 0 { None } else { fs[i].1.asStr() }
-    }
-    _ => None,
-  }
+  let a = __raw_json_at(j, name)
+  if a == 0 { None } else { __raw_json_str(a) }
+}
+fn __raw_json_str(a: int): Option<string> {
+  let v: Json = __val(a)
+  match v { Str(s) => Some(__copy_val(s)), _ => None }
 }
 
 // ── runtime support: TOML read into a Json value (std/toml, fromToml) ──
@@ -3364,94 +4558,104 @@ fn __from_toml<T>(text: string): Result<T, string> {
 }
 
 // ── runtime support: CSV (std/csv, fromCsv) ───────────────────────────────
+// Every record of text as fields (std/csv parse says what is read). The rows are built by __csv_rows and handed on
+// whole: Ok of a call takes its value as it is, where Ok of a variable would copy every row.
 fn __csv_parse(text: string): Result<string[][], string> {
+  var err: string[] = []
+  let r: Result<string[][], string> = Ok(__csv_rows(text, &err))
+  if err.len > 0 { return Err(err[0]) }
+  r
+}
+
+// The records of text, or (with err set to the message) the ones before the first error. A field is cut out of text
+// once: a plain one up to the next comma, quote or line break, found eight bytes a step while no byte is below 45 (the
+// four are: 44 34 10 13); a quoted one up to its closing quote (__find), in one piece unless it holds "". A row goes
+// into rows as its first field starts, and each field into it there (no row is copied in). Line and column of an error
+// are counted only when there is one.
+fn __csv_rows(text: string, err: inout string[]): string[][] {
   var rows: string[][] = []
-  var row: string[] = []
-  var field = ""
-  var i = 0
-  var line = 1
-  var col = 1
   let n = text.len
-  var started = false
-  while i < n {
-    let c = text.byteAt(i)
-    if c == 34 && field.len == 0 && !started {
+  if n == 0 { return rows }
+  let p = __ptr(text) + 4
+  var r = 0
+  rows.push([])
+  var i = 0
+  while true {
+    // a field starts at i
+    if i < n && __load8(p + i) == 34 {
       // a quoted field: up to the closing quote; "" is one quote
-      let qline = line
-      let qcol = col
-      i += 1
-      col += 1
-      var closed = false
-      var from = i
-      var parts: string[] = []
-      while i < n {
-        let d = text.byteAt(i)
-        if d == 34 {
-          parts.push(text.slice(from, i))
-          if i + 1 < n && text.byteAt(i + 1) == 34 {
-            parts.push("\"")
-            i += 2
-            col += 2
-            from = i
+      var field = ""
+      var from = i + 1
+      var k = __find(text, "\"", from)
+      while k >= 0 && k + 1 < n && __load8(p + k + 1) == 34 {
+        field = field + __make_str(p + from, k + 1 - from)
+        from = k + 2
+        k = __find(text, "\"", from)
+      }
+      if k < 0 {
+        err.push("{__csv_pos(text, i)}: a quoted field is not closed")
+        return rows
+      }
+      if field.len == 0 { field = __make_str(p + from, k - from) } else { field = field + __make_str(p + from, k - from) }
+      i = k + 1
+      if i < n {
+        let e = __load8(p + i)
+        if e != 44 && e != 10 && !(e == 13 && i + 1 < n && __load8(p + i + 1) == 10) {
+          err.push("{__csv_pos(text, i)}: '{text.slice(i, i + 1)}' after a closing quote (a field ends at the quote)")
+          return rows
+        }
+      }
+      rows[r].push(field)
+    } else {
+      // the run of plain bytes up to the next comma, quote or line break (a CR only before an LF)
+      var j = i
+      while true {
+        if j + 8 <= n {
+          let x = __load64(p + j)
+          let low = __add_wrap64(x, -3255307777713450285) & (x ^ -1) & -9187201950435737472
+          if low == 0 {
+            j += 8
             continue
           }
-          i += 1
-          col += 1
-          closed = true
-          break
+          // the lowest marked byte is the first below 45 (the marks above it can be wrong)
+          j += __ctz64(low).ushr(3)
         }
-        if d == 10 {
-          line += 1
-          col = 1
-        } else { col += 1 }
-        i += 1
+        if j >= n { break }
+        let b = __load8(p + j)
+        if b == 44 || b == 34 || b == 10 || (b == 13 && j + 1 < n && __load8(p + j + 1) == 10) { break }
+        j += 1
       }
-      if !closed { return Err("line {qline}, column {qcol}: a quoted field is not closed") }
-      field = parts.join("")
-      started = true
-      if i < n {
-        let e = text.byteAt(i)
-        if e != 44 && e != 10 && !(e == 13 && i + 1 < n && text.byteAt(i + 1) == 10) {
-          return Err("line {line}, column {col}: '{text.slice(i, i + 1)}' after a closing quote (a field ends at the quote)")
-        }
+      if j < n && __load8(p + j) == 34 {
+        err.push("{__csv_pos(text, j)}: a quote inside an unquoted field (quote the whole field and write it as \"\")")
+        return rows
       }
-      continue
+      rows[r].push(if j == i { "" } else { __make_str(p + i, j - i) })
+      i = j
     }
-    if c == 44 {
-      row.push(field)
-      field = ""
-      started = false
-      i += 1
-      col += 1
-    } else if c == 10 || (c == 13 && i + 1 < n && text.byteAt(i + 1) == 10) {
-      row.push(field)
-      rows.push(row)
-      row = []
-      field = ""
-      started = false
-      i += if c == 13 { 2 } else { 1 }
+    // the field ends at a comma, a line break or the end
+    if i >= n { return rows }
+    let d = __load8(p + i)
+    if d == 44 { i += 1 } else {
+      i += if d == 13 { 2 } else { 1 }
+      if i >= n { return rows }
+      rows.push([])
+      r += 1
+    }
+  }
+  rows
+}
+
+// "line L, column C" of byte at in text, for __csv_parse's errors: lines end at LF, columns count bytes from 1
+fn __csv_pos(text: string, at: int): string {
+  var line = 1
+  var start = 0
+  for k in 0..at {
+    if text.byteAt(k) == 10 {
       line += 1
-      col = 1
-    } else if c == 34 {
-      return Err("line {line}, column {col}: a quote inside an unquoted field (quote the whole field and write it as \"\")")
-    } else {
-      // the run of plain bytes up to the next comma, quote or line break
-      let from = i
-      while i < n {
-        let d = text.byteAt(i)
-        if d == 44 || d == 10 || d == 34 || (d == 13 && i + 1 < n && text.byteAt(i + 1) == 10) { break }
-        i += 1
-      }
-      field = field + text.slice(from, i)
-      col += i - from
-      started = true
+      start = k + 1
     }
   }
-  if started || row.len > 0 {
-    row.push(field)
-    rows.push(row)
-  }
-  Ok(rows)
+  "line {line}, column {at - start + 1}"
 }
 
 // fromCsv (src/checker.ts builtin): the rows as JSON text for fromJson's decoder, each cell typed by the schema the
@@ -3549,6 +4753,46 @@ fn __url_encode(s: string): string {
   out.join("")
 }
 
+// std/url's decode: the %XX escapes (and + as a space when plus) written into one new string a byte at a time, then
+// its UTF-8 checked where it is (an int[] of the bytes, then Bytes, then text, made three copies)
+fn __url_decode(s: string, plus: bool): Result<string, string> {
+  let n = s.len
+  let q = __ptr(s) + 4
+  let p = __alloc(4 + n)
+  var o = p + 4
+  var i = 0
+  while i < n {
+    let c = __load8(q + i)
+    if c == 37 {
+      let h = if i + 2 < n { __hex_val(__load8(q + i + 1)) } else { 0 - 1 }
+      let l = if i + 2 < n { __hex_val(__load8(q + i + 2)) } else { 0 - 1 }
+      if h < 0 || l < 0 {
+        __free(p)
+        return Err("'{s}': a broken % escape at byte {i}")
+      }
+      __store8(o, h * 16 + l)
+      i += 3
+    } else {
+      __store8(o, if plus && c == 43 { 32 } else { c })
+      i += 1
+    }
+    o += 1
+  }
+  // (the block's bytes past the length stay zero, as a block of that length would have them)
+  let m = o - p - 4
+  __store32(p, m)
+  var k = 0
+  while k < m {
+    let len = if __load8(p + 4 + k) < 128 { 1 } else { __utf8_at(p + 4, m, k) }
+    if len < 0 {
+      __free(p)
+      return Err("'{s}': the decoded bytes are not UTF-8")
+    }
+    k += len
+  }
+  Ok(__str(p))
+}
+
 // ── runtime support: SQL text (std/sqlite) ───────────────────────────────
 // A SqlText is SQL the program wrote: the checker makes one only from a constant string (a literal, a top-level let
 // of one, or + of those; src/checker.ts constSql), so request or model text cannot become a statement.
@@ -3594,9 +4838,115 @@ fn __sql_values(vs: SqlValue[]): Bytes {
 }
 
 // ── hashing ──────────────────────────────────────────────────────────────
+// sha1, sha256, sha512 and the HMACs ask the host first (__host_digest): natively the CPU's SHA instructions
+// (src/native/digest.c), under tin run node:crypto (src/runtime.ts). Where it has nothing faster than the module itself
+// (a browser, WASI) it answers false, and the Tin code below does the work: the same bytes either way. That code works on
+// raw memory: a message's whole blocks are read where they lie (only its tail is copied, to be padded), an HMAC's pads
+// are one block each hashed ahead of the message, and the round constants and the schedule are words read through
+// pointers with constant offsets, so the rounds have no index checks.
+// The kinds of __host_digest (src/native/tinhost.h TH_*): 1 SHA-1, 2 SHA-256, 3 SHA-512, 4 HMAC-SHA-256,
+// 5 HMAC-SHA-512, 6 Keccak-256 (std/eth); the key is read for the HMACs only.
 
-fn __sha256_k(): int[] {
-  let k: i64[] = [
+/// The SHA-256 digest of the bytes (32 bytes).
+fn sha256(data: Bytes): Bytes {
+  let p = __bytes_new(32)
+  if !__host_digest(2, "", data.__s, p + 4) {
+    let s = __sha256_scratch()
+    __sha256_run(s, 0, __ptr(data.__s) + 4, data.len, p + 4)
+    __free(s)
+  }
+  __bytes_raw(p)
+}
+
+/// HMAC-SHA256 of the message under the key (RFC 2104): 32 bytes.
+fn hmacSha256(key: Bytes, message: Bytes): Bytes {
+  let p = __bytes_new(32)
+  if !__host_digest(4, key.__s, message.__s, p + 4) { __hmac_to(false, key, message, p + 4) }
+  __bytes_raw(p)
+}
+
+/// The SHA-512 digest of the bytes (64 bytes, FIPS 180-4).
+fn sha512(data: Bytes): Bytes {
+  let p = __bytes_new(64)
+  if !__host_digest(3, "", data.__s, p + 4) {
+    let s = __sha512_scratch()
+    __sha512_run(s, 0, __ptr(data.__s) + 4, data.len, p + 4)
+    __free(s)
+  }
+  __bytes_raw(p)
+}
+
+/// HMAC-SHA512 of the message under the key (RFC 2104): 64 bytes.
+fn hmacSha512(key: Bytes, message: Bytes): Bytes {
+  let p = __bytes_new(64)
+  if !__host_digest(5, key.__s, message.__s, p + 4) { __hmac_to(true, key, message, p + 4) }
+  __bytes_raw(p)
+}
+
+/// The SHA-1 digest of the bytes (20 bytes). SHA-1 is broken for collisions: use it only where a protocol
+/// requires it (WebSocket handshakes, git object ids, old HMAC-SHA1 APIs), and sha256 for anything new.
+fn sha1(data: Bytes): Bytes {
+  let p = __bytes_new(20)
+  if !__host_digest(1, "", data.__s, p + 4) {
+    // scratch: the schedule w 320 bytes, the state 20, two tail blocks 128
+    let s = __alloc(468)
+    let h = s + 320
+    let init: i64[] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0]
+    for i in 0..5 { __store32(h + 4 * i, init[i].lo32()) }
+    let d = __ptr(data.__s) + 4
+    let n = data.len
+    var at = 0
+    while at + 64 <= n {
+      __sha1_block(h, s, d + at)
+      at += 64
+    }
+    let t = h + 20
+    let end = __pad_tail(t, d + at, n - at, 64, i64(n))
+    __sha1_block(h, s, t)
+    if end > 64 { __sha1_block(h, s, t + 64) }
+    __store_be(p + 4, h, 5)
+    __free(s)
+  }
+  __bytes_raw(p)
+}
+
+// std/eth's keccak256 asks the host first: Some(the 32 bytes), or None where it has nothing faster than eth's own Tin
+fn __keccak256_host(data: Bytes): Option<Bytes> {
+  let p = __bytes_new(32)
+  if __host_digest(6, "", data.__s, p + 4) { return Some(__bytes_raw(p)) }
+  __free(p)
+  None
+}
+
+// the r bytes at d, 0x80, zeros and the message's bit length (bytes * 8, big-endian, in the last 8 bytes) to t, as one or
+// two blocks of b bytes (a 64-byte block takes 8 bytes of length, a 128-byte one 16): their length
+fn __pad_tail(t: int, d: int, r: int, b: int, bytes: i64): int {
+  let end = if r + 1 + b / 8 > b { 2 * b } else { b }
+  var z = 0
+  while z < end {
+    __store64(t + z, i64(0))
+    z += 8
+  }
+  __copy(t, d, r)
+  __store8(t + r, 128)
+  let bits = bytes * 8
+  for i in 0..8 { __store8(t + end - 1 - i, bits.ushr(8 * i).lo32() & 255) }
+  end
+}
+
+// a word's bytes the other way round: big-endian words to and from the little-endian loads of wasm
+fn __bswap32(x: int): int => (__rotr(x, 8) & -16711936) | (__rotl(x, 8) & 16711935)
+
+// scratch for __sha256_run: the round constants k (256 bytes), the schedule w (256), the state (32), two tail blocks
+// (128), and for an HMAC a pad (64), the key's digest (32) and the inner digest (32)
+fn __sha256_scratch(): int {
+  let s = __alloc(800)
+  __sha256_k_at(s)
+  s
+}
+// the 64 round constants as words at k
+fn __sha256_k_at(k: int) {
+  let ks: i64[] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
     0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
@@ -3606,231 +4956,68 @@ fn __sha256_k(): int[] {
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
   ]
-  var out: int[] = []
-  for x in k { out.push(x.lo32()) }
-  out
+  for t in 0..64 { __store32(k + 4 * t, ks[t].lo32()) }
+}
+// the SHA-256 of one 64-byte block at pre (an HMAC pad; 0: none) and the n bytes at d, to out (32 bytes)
+fn __sha256_run(s: int, pre: int, d: int, n: int, out: int) {
+  let w = s + 256
+  let h = w + 256
+  __sha256_init_at(h)
+  if pre != 0 { __sha256_block(h, w, s, pre) }
+  var at = 0
+  while at + 64 <= n {
+    __sha256_block(h, w, s, d + at)
+    at += 64
+  }
+  let t = h + 32
+  let end = __pad_tail(t, d + at, n - at, 64, i64(n) + (if pre != 0 { 64 } else { 0 }))
+  __sha256_block(h, w, s, t)
+  if end > 64 { __sha256_block(h, w, s, t + 64) }
+  __store_be(out, h, 8)
 }
 
-/// The SHA-256 digest of the bytes (32 bytes).
-fn sha256(data: Bytes): Bytes {
-  let k = __sha256_k()
-  let init: i64[] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
-  var h: int[] = []
-  for x in init { h.push(x.lo32()) }
-  let n = data.len
-  // the message, a 1 bit, zeros, and the bit length (64-bit big-endian) fill whole 64-byte blocks
-  let total = (n + 9 + 63) / 64 * 64
-  let buf = __alloc(total)
-  __copy(buf, __ptr(data.__s) + 4, n)
-  for i in n..total { __store8(buf + i, 0) }
-  __store8(buf + n, 128)
-  let bits: i64 = i64(n) * 8
-  for i in 0..8 { __store8(buf + total - 1 - i, bits.ushr(8 * i).lo32() & 255) }
-  // the schedule w and the constants k as raw words, read through pointers with constant offsets (no index checks
-  // in the 64 rounds of every block); a message word is one load, its bytes swapped (big-endian)
-  let wp = __alloc(256)
-  let kp = __alloc(256)
-  for t in 0..64 { __store32(kp + 4 * t, k[t]) }
-  var block = 0
-  while block < total {
-    for t in 0..16 {
-      let x = __load32(buf + block + 4 * t)
-      __store32(wp + 4 * t, (x.rotr(8) & -16711936) | (x.rotl(8) & 16711935))
-    }
-    // pw: w[t - 16]; w[t - 15] is 4 past it, w[t - 7] 36, w[t - 2] 56 and w[t] 64
-    var pw = wp
-    for t in 16..64 {
-      let a = __load32(pw + 4)
-      let b = __load32(pw + 56)
-      let s0 = a.rotr(7) ^ a.rotr(18) ^ a.ushr(3)
-      let s1 = b.rotr(17) ^ b.rotr(19) ^ b.ushr(10)
-      __store32(pw + 64, __load32(pw).wrapAdd(s0).wrapAdd(__load32(pw + 36)).wrapAdd(s1))
-      pw += 4
-    }
-    var a = h[0]
-    var b = h[1]
-    var c = h[2]
-    var d = h[3]
-    var e = h[4]
-    var f = h[5]
-    var g = h[6]
-    var hh = h[7]
-    var pr = 0
-    while pr < 256 {
-      let S1 = e.rotr(6) ^ e.rotr(11) ^ e.rotr(25)
-      let ch = (e & f) ^ ((e ^ (0 - 1)) & g)
-      let t1 = hh.wrapAdd(S1).wrapAdd(ch).wrapAdd(__load32(kp + pr)).wrapAdd(__load32(wp + pr))
-      let S0 = a.rotr(2) ^ a.rotr(13) ^ a.rotr(22)
-      let maj = (a & b) ^ (a & c) ^ (b & c)
-      let t2 = S0.wrapAdd(maj)
-      hh = g
-      g = f
-      f = e
-      e = d.wrapAdd(t1)
-      d = c
-      c = b
-      b = a
-      a = t1.wrapAdd(t2)
-      pr += 4
-    }
-    h[0] = h[0].wrapAdd(a)
-    h[1] = h[1].wrapAdd(b)
-    h[2] = h[2].wrapAdd(c)
-    h[3] = h[3].wrapAdd(d)
-    h[4] = h[4].wrapAdd(e)
-    h[5] = h[5].wrapAdd(f)
-    h[6] = h[6].wrapAdd(g)
-    h[7] = h[7].wrapAdd(hh)
-    block += 64
+// HMAC (RFC 2104) of the message under the key, to out: SHA-512 when wide, else SHA-256. A key longer than a block is
+// hashed first; each pad is the first block of its pass, the message's and then the inner digest's.
+fn __hmac_to(wide: bool, key: Bytes, message: Bytes, out: int) {
+  let b = if wide { 128 } else { 64 }
+  let size = b / 2
+  let s = if wide { __sha512_scratch() } else { __sha256_scratch() }
+  let pad = s + (if wide { 1600 } else { 672 })
+  let kd = pad + b
+  let inner = kd + size
+  var k = __ptr(key.__s) + 4
+  var kn = key.len
+  if kn > b {
+    if wide { __sha512_run(s, 0, k, kn, kd) } else { __sha256_run(s, 0, k, kn, kd) }
+    k = kd
+    kn = size
   }
-  __free(buf)
-  __free(wp)
-  __free(kp)
-  let p = __bytes_new(32)
-  for i in 0..8 {
-    let x = h[i]
-    __store8(p + 4 + 4 * i, x.ushr(24))
-    __store8(p + 5 + 4 * i, x.ushr(16) & 255)
-    __store8(p + 6 + 4 * i, x.ushr(8) & 255)
-    __store8(p + 7 + 4 * i, x & 255)
-  }
-  __bytes_raw(p)
-}
-
-/// HMAC-SHA256 of the message under the key (RFC 2104): 32 bytes.
-fn hmacSha256(key: Bytes, message: Bytes): Bytes {
-  let k = if key.len > 64 { sha256(key) } else { key }
-  var ipad: int[] = filled(64, 54)
-  var opad: int[] = filled(64, 92)
-  for i in 0..k.len {
-    ipad[i] = ipad[i] ^ k.at(i)
-    opad[i] = opad[i] ^ k.at(i)
-  }
-  let inner = sha256(bytesOf(ipad).concat(message))
-  sha256(bytesOf(opad).concat(inner))
-}
-
-// 64-bit words from (high, low) 32-bit halves: hex literals above 2^63 do not fit an i64
-fn __w64(xs: i64[]): i64[] {
-  var out: i64[] = []
-  var i = 0
-  while i < xs.len {
-    out.push(xs[i].shl(32) | xs[i + 1])
-    i += 2
-  }
-  out
-}
-fn __sha512_k(): i64[] => __w64([
-  0x428a2f98, 0xd728ae22, 0x71374491, 0x23ef65cd, 0xb5c0fbcf, 0xec4d3b2f, 0xe9b5dba5, 0x8189dbbc,
-  0x3956c25b, 0xf348b538, 0x59f111f1, 0xb605d019, 0x923f82a4, 0xaf194f9b, 0xab1c5ed5, 0xda6d8118,
-  0xd807aa98, 0xa3030242, 0x12835b01, 0x45706fbe, 0x243185be, 0x4ee4b28c, 0x550c7dc3, 0xd5ffb4e2,
-  0x72be5d74, 0xf27b896f, 0x80deb1fe, 0x3b1696b1, 0x9bdc06a7, 0x25c71235, 0xc19bf174, 0xcf692694,
-  0xe49b69c1, 0x9ef14ad2, 0xefbe4786, 0x384f25e3, 0x0fc19dc6, 0x8b8cd5b5, 0x240ca1cc, 0x77ac9c65,
-  0x2de92c6f, 0x592b0275, 0x4a7484aa, 0x6ea6e483, 0x5cb0a9dc, 0xbd41fbd4, 0x76f988da, 0x831153b5,
-  0x983e5152, 0xee66dfab, 0xa831c66d, 0x2db43210, 0xb00327c8, 0x98fb213f, 0xbf597fc7, 0xbeef0ee4,
-  0xc6e00bf3, 0x3da88fc2, 0xd5a79147, 0x930aa725, 0x06ca6351, 0xe003826f, 0x14292967, 0x0a0e6e70,
-  0x27b70a85, 0x46d22ffc, 0x2e1b2138, 0x5c26c926, 0x4d2c6dfc, 0x5ac42aed, 0x53380d13, 0x9d95b3df,
-  0x650a7354, 0x8baf63de, 0x766a0abb, 0x3c77b2a8, 0x81c2c92e, 0x47edaee6, 0x92722c85, 0x1482353b,
-  0xa2bfe8a1, 0x4cf10364, 0xa81a664b, 0xbc423001, 0xc24b8b70, 0xd0f89791, 0xc76c51a3, 0x0654be30,
-  0xd192e819, 0xd6ef5218, 0xd6990624, 0x5565a910, 0xf40e3585, 0x5771202a, 0x106aa070, 0x32bbd1b8,
-  0x19a4c116, 0xb8d2d0c8, 0x1e376c08, 0x5141ab53, 0x2748774c, 0xdf8eeb99, 0x34b0bcb5, 0xe19b48a8,
-  0x391c0cb3, 0xc5c95a63, 0x4ed8aa4a, 0xe3418acb, 0x5b9cca4f, 0x7763e373, 0x682e6ff3, 0xd6b2b8a3,
-  0x748f82ee, 0x5defb2fc, 0x78a5636f, 0x43172f60, 0x84c87814, 0xa1f0ab72, 0x8cc70208, 0x1a6439ec,
-  0x90befffa, 0x23631e28, 0xa4506ceb, 0xde82bde9, 0xbef9a3f7, 0xb2c67915, 0xc67178f2, 0xe372532b,
-  0xca273ece, 0xea26619c, 0xd186b8c7, 0x21c0c207, 0xeada7dd6, 0xcde0eb1e, 0xf57d4f7f, 0xee6ed178,
-  0x06f067aa, 0x72176fba, 0x0a637dc5, 0xa2c898a6, 0x113f9804, 0xbef90dae, 0x1b710b35, 0x131c471b,
-  0x28db77f5, 0x23047d84, 0x32caab7b, 0x40c72493, 0x3c9ebe0a, 0x15c9bebc, 0x431d67c4, 0x9c100d4c,
-  0x4cc5d4be, 0xcb3e42b6, 0x597f299c, 0xfc657e2a, 0x5fcb6fab, 0x3ad6faec, 0x6c44198c, 0x4a475817,
-])
-
-/// The SHA-512 digest of the bytes (64 bytes, FIPS 180-4).
-fn sha512(data: Bytes): Bytes {
-  let k = __sha512_k()
-  var h = __w64([
-    0x6a09e667, 0xf3bcc908, 0xbb67ae85, 0x84caa73b, 0x3c6ef372, 0xfe94f82b, 0xa54ff53a, 0x5f1d36f1,
-    0x510e527f, 0xade682d1, 0x9b05688c, 0x2b3e6c1f, 0x1f83d9ab, 0xfb41bd6b, 0x5be0cd19, 0x137e2179,
-  ])
-  let n = data.len
-  // the message, a 1 bit, zeros, and the bit length (128-bit big-endian) fill whole 128-byte blocks
-  let total = (n + 17 + 127) / 128 * 128
-  let buf = __alloc(total)
-  __copy(buf, __ptr(data.__s) + 4, n)
-  for i in n..total { __store8(buf + i, 0) }
-  __store8(buf + n, 128)
-  let bits: i64 = i64(n) * 8
-  for i in 0..8 { __store8(buf + total - 1 - i, bits.ushr(8 * i).lo32() & 255) }
-  var w: i64[] = filled(80, i64(0))
-  var block = 0
-  while block < total {
-    for t in 0..16 {
-      let p = buf + block + 8 * t
-      var x: i64 = 0
-      for j in 0..8 { x = x.shl(8) | i64(__load8(p + j)) }
-      w[t] = x
-    }
-    for t in 16..80 {
-      let a = w[t - 15]
-      let b = w[t - 2]
-      let s0 = a.rotr(1) ^ a.rotr(8) ^ a.ushr(7)
-      let s1 = b.rotr(19) ^ b.rotr(61) ^ b.ushr(6)
-      w[t] = w[t - 16].wrapAdd(s0).wrapAdd(w[t - 7]).wrapAdd(s1)
-    }
-    var a = h[0]
-    var b = h[1]
-    var c = h[2]
-    var d = h[3]
-    var e = h[4]
-    var f = h[5]
-    var g = h[6]
-    var hh = h[7]
-    for t in 0..80 {
-      let S1 = e.rotr(14) ^ e.rotr(18) ^ e.rotr(41)
-      let ch = (e & f) ^ ((e ^ i64(0 - 1)) & g)
-      let t1 = hh.wrapAdd(S1).wrapAdd(ch).wrapAdd(k[t]).wrapAdd(w[t])
-      let S0 = a.rotr(28) ^ a.rotr(34) ^ a.rotr(39)
-      let maj = (a & b) ^ (a & c) ^ (b & c)
-      let t2 = S0.wrapAdd(maj)
-      hh = g
-      g = f
-      f = e
-      e = d.wrapAdd(t1)
-      d = c
-      c = b
-      b = a
-      a = t1.wrapAdd(t2)
-    }
-    h[0] = h[0].wrapAdd(a)
-    h[1] = h[1].wrapAdd(b)
-    h[2] = h[2].wrapAdd(c)
-    h[3] = h[3].wrapAdd(d)
-    h[4] = h[4].wrapAdd(e)
-    h[5] = h[5].wrapAdd(f)
-    h[6] = h[6].wrapAdd(g)
-    h[7] = h[7].wrapAdd(hh)
-    block += 128
-  }
-  __free(buf)
-  let p = __bytes_new(64)
-  for i in 0..8 {
-    let x = h[i]
-    for j in 0..8 { __store8(p + 4 + 8 * i + j, x.ushr(56 - 8 * j).lo32() & 255) }
-  }
-  __bytes_raw(p)
+  for i in 0..b { __store8(pad + i, 54 ^ (if i < kn { __load8(k + i) } else { 0 })) }
+  if wide { __sha512_run(s, pad, __ptr(message.__s) + 4, message.len, inner) } else { __sha256_run(s, pad, __ptr(message.__s) + 4, message.len, inner) }
+  for i in 0..b { __store8(pad + i, 92 ^ (if i < kn { __load8(k + i) } else { 0 })) }
+  if wide { __sha512_run(s, pad, inner, size, out) } else { __sha256_run(s, pad, inner, size, out) }
+  __free(s)
 }
 
 // one SHA-256 block (64 bytes at p) into the 8-word state at h; w is 64 words of scratch, k the 64 round constants
-// (all words in linear memory: PBKDF2 runs this hundreds of thousands of times, and arrays cost a bounds check each)
+// (PBKDF2 runs this hundreds of thousands of times). A message word is one load, its bytes swapped (big-endian).
 fn __sha256_block(h: int, w: int, k: int, p: int) {
-  for t in 0..16 {
-    let q = p + 4 * t
-    __store32(w + 4 * t, __load8(q).shl(24) | __load8(q + 1).shl(16) | __load8(q + 2).shl(8) | __load8(q + 3))
+  var i = 0
+  while i < 64 {
+    let x = __load32(p + i)
+    __store32(w + i, (__rotr(x, 8) & -16711936) | (__rotl(x, 8) & 16711935))
+    i += 4
   }
-  for t in 16..64 {
-    let a = __load32(w + 4 * (t - 15))
-    let b = __load32(w + 4 * (t - 2))
+  // pw: w[t - 16]; w[t - 15] is 4 past it, w[t - 7] 36, w[t - 2] 56 and w[t] 64
+  var pw = w
+  let last = w + 192
+  while pw < last {
+    let a = __load32(pw + 4)
+    let b = __load32(pw + 56)
     let s0 = __rotr(a, 7) ^ __rotr(a, 18) ^ a.ushr(3)
     let s1 = __rotr(b, 17) ^ __rotr(b, 19) ^ b.ushr(10)
-    __store32(w + 4 * t, __add_wrap(__add_wrap(__add_wrap(__load32(w + 4 * (t - 16)), s0), __load32(w + 4 * (t - 7))), s1))
+    __store32(pw + 64, __add_wrap(__add_wrap(__add_wrap(__load32(pw), s0), __load32(pw + 36)), s1))
+    pw += 4
   }
   var a = __load32(h)
   var b = __load32(h + 4)
@@ -3840,13 +5027,13 @@ fn __sha256_block(h: int, w: int, k: int, p: int) {
   var f = __load32(h + 20)
   var g = __load32(h + 24)
   var hh = __load32(h + 28)
-  for t in 0..64 {
+  var pr = 0
+  while pr < 256 {
     let S1 = __rotr(e, 6) ^ __rotr(e, 11) ^ __rotr(e, 25)
     let ch = (e & f) ^ ((e ^ (0 - 1)) & g)
-    let t1 = __add_wrap(__add_wrap(__add_wrap(__add_wrap(hh, S1), ch), __load32(k + 4 * t)), __load32(w + 4 * t))
+    let t1 = __add_wrap(__add_wrap(__add_wrap(__add_wrap(hh, S1), ch), __load32(k + pr)), __load32(w + pr))
     let S0 = __rotr(a, 2) ^ __rotr(a, 13) ^ __rotr(a, 22)
     let maj = (a & b) ^ (a & c) ^ (b & c)
-    let t2 = __add_wrap(S0, maj)
     hh = g
     g = f
     f = e
@@ -3854,7 +5041,8 @@ fn __sha256_block(h: int, w: int, k: int, p: int) {
     d = c
     c = b
     b = a
-    a = __add_wrap(t1, t2)
+    a = __add_wrap(t1, __add_wrap(S0, maj))
+    pr += 4
   }
   __store32(h, __add_wrap(__load32(h), a))
   __store32(h + 4, __add_wrap(__load32(h + 4), b))
@@ -3871,13 +5059,185 @@ fn __sha256_init_at(h: int) {
 }
 // n words at h, big-endian, to p
 fn __store_be(p: int, h: int, n: int) {
-  for i in 0..n {
-    let x = __load32(h + 4 * i)
-    __store8(p + 4 * i, x.ushr(24))
-    __store8(p + 4 * i + 1, x.ushr(16) & 255)
-    __store8(p + 4 * i + 2, x.ushr(8) & 255)
-    __store8(p + 4 * i + 3, x & 255)
+  for i in 0..n { __store32(p + 4 * i, __bswap32(__load32(h + 4 * i))) }
+}
+
+// scratch for __sha512_run: the round constants k (640 bytes), the schedule w (640), the state (64), two tail blocks
+// (256), and for an HMAC a pad (128), the key's digest (64) and the inner digest (64)
+fn __sha512_scratch(): int {
+  let s = __alloc(1856)
+  // each constant as its high and low 32 bits: hex literals above 2^63 do not fit an i64
+  let ks: i64[] = [
+    0x428a2f98, 0xd728ae22, 0x71374491, 0x23ef65cd, 0xb5c0fbcf, 0xec4d3b2f, 0xe9b5dba5, 0x8189dbbc,
+    0x3956c25b, 0xf348b538, 0x59f111f1, 0xb605d019, 0x923f82a4, 0xaf194f9b, 0xab1c5ed5, 0xda6d8118,
+    0xd807aa98, 0xa3030242, 0x12835b01, 0x45706fbe, 0x243185be, 0x4ee4b28c, 0x550c7dc3, 0xd5ffb4e2,
+    0x72be5d74, 0xf27b896f, 0x80deb1fe, 0x3b1696b1, 0x9bdc06a7, 0x25c71235, 0xc19bf174, 0xcf692694,
+    0xe49b69c1, 0x9ef14ad2, 0xefbe4786, 0x384f25e3, 0x0fc19dc6, 0x8b8cd5b5, 0x240ca1cc, 0x77ac9c65,
+    0x2de92c6f, 0x592b0275, 0x4a7484aa, 0x6ea6e483, 0x5cb0a9dc, 0xbd41fbd4, 0x76f988da, 0x831153b5,
+    0x983e5152, 0xee66dfab, 0xa831c66d, 0x2db43210, 0xb00327c8, 0x98fb213f, 0xbf597fc7, 0xbeef0ee4,
+    0xc6e00bf3, 0x3da88fc2, 0xd5a79147, 0x930aa725, 0x06ca6351, 0xe003826f, 0x14292967, 0x0a0e6e70,
+    0x27b70a85, 0x46d22ffc, 0x2e1b2138, 0x5c26c926, 0x4d2c6dfc, 0x5ac42aed, 0x53380d13, 0x9d95b3df,
+    0x650a7354, 0x8baf63de, 0x766a0abb, 0x3c77b2a8, 0x81c2c92e, 0x47edaee6, 0x92722c85, 0x1482353b,
+    0xa2bfe8a1, 0x4cf10364, 0xa81a664b, 0xbc423001, 0xc24b8b70, 0xd0f89791, 0xc76c51a3, 0x0654be30,
+    0xd192e819, 0xd6ef5218, 0xd6990624, 0x5565a910, 0xf40e3585, 0x5771202a, 0x106aa070, 0x32bbd1b8,
+    0x19a4c116, 0xb8d2d0c8, 0x1e376c08, 0x5141ab53, 0x2748774c, 0xdf8eeb99, 0x34b0bcb5, 0xe19b48a8,
+    0x391c0cb3, 0xc5c95a63, 0x4ed8aa4a, 0xe3418acb, 0x5b9cca4f, 0x7763e373, 0x682e6ff3, 0xd6b2b8a3,
+    0x748f82ee, 0x5defb2fc, 0x78a5636f, 0x43172f60, 0x84c87814, 0xa1f0ab72, 0x8cc70208, 0x1a6439ec,
+    0x90befffa, 0x23631e28, 0xa4506ceb, 0xde82bde9, 0xbef9a3f7, 0xb2c67915, 0xc67178f2, 0xe372532b,
+    0xca273ece, 0xea26619c, 0xd186b8c7, 0x21c0c207, 0xeada7dd6, 0xcde0eb1e, 0xf57d4f7f, 0xee6ed178,
+    0x06f067aa, 0x72176fba, 0x0a637dc5, 0xa2c898a6, 0x113f9804, 0xbef90dae, 0x1b710b35, 0x131c471b,
+    0x28db77f5, 0x23047d84, 0x32caab7b, 0x40c72493, 0x3c9ebe0a, 0x15c9bebc, 0x431d67c4, 0x9c100d4c,
+    0x4cc5d4be, 0xcb3e42b6, 0x597f299c, 0xfc657e2a, 0x5fcb6fab, 0x3ad6faec, 0x6c44198c, 0x4a475817,
+  ]
+  for t in 0..80 { __store64(s + 8 * t, ks[2 * t].shl(32) | ks[2 * t + 1]) }
+  s
+}
+// the SHA-512 of one 128-byte block at pre (an HMAC pad; 0: none) and the n bytes at d, to out (64 bytes)
+fn __sha512_run(s: int, pre: int, d: int, n: int, out: int) {
+  let w = s + 640
+  let h = w + 640
+  let init: i64[] = [
+    0x6a09e667, 0xf3bcc908, 0xbb67ae85, 0x84caa73b, 0x3c6ef372, 0xfe94f82b, 0xa54ff53a, 0x5f1d36f1,
+    0x510e527f, 0xade682d1, 0x9b05688c, 0x2b3e6c1f, 0x1f83d9ab, 0xfb41bd6b, 0x5be0cd19, 0x137e2179,
+  ]
+  for i in 0..8 { __store64(h + 8 * i, init[2 * i].shl(32) | init[2 * i + 1]) }
+  if pre != 0 { __sha512_block(h, w, s, pre) }
+  var at = 0
+  while at + 128 <= n {
+    __sha512_block(h, w, s, d + at)
+    at += 128
   }
+  let t = h + 64
+  let end = __pad_tail(t, d + at, n - at, 128, i64(n) + (if pre != 0 { 128 } else { 0 }))
+  __sha512_block(h, w, s, t)
+  if end > 128 { __sha512_block(h, w, s, t + 128) }
+  for i in 0..8 {
+    let x = __load64(h + 8 * i)
+    __store32(out + 8 * i, __bswap32(x.ushr(32).lo32()))
+    __store32(out + 8 * i + 4, __bswap32(x.lo32()))
+  }
+}
+// one SHA-512 block (128 bytes at p) into the 8-word state at h; w is 80 words of scratch, k the 80 round constants
+fn __sha512_block(h: int, w: int, k: int, p: int) {
+  var i = 0
+  while i < 128 {
+    let x = __load32(p + i)
+    let y = __load32(p + i + 4)
+    let hi = (__rotr(x, 8) & -16711936) | (__rotl(x, 8) & 16711935)
+    let lo = (__rotr(y, 8) & -16711936) | (__rotl(y, 8) & 16711935)
+    __store64(w + i, __u32(hi).shl(32) | __u32(lo))
+    i += 8
+  }
+  // pw: w[t - 16]; w[t - 15] is 8 past it, w[t - 7] 72, w[t - 2] 112 and w[t] 128
+  var pw = w
+  let last = w + 512
+  while pw < last {
+    let a = __load64(pw + 8)
+    let b = __load64(pw + 112)
+    let s0 = __rotr64(a, 1) ^ __rotr64(a, 8) ^ a.ushr(7)
+    let s1 = __rotr64(b, 19) ^ __rotr64(b, 61) ^ b.ushr(6)
+    __store64(pw + 128, __add_wrap64(__add_wrap64(__add_wrap64(__load64(pw), s0), __load64(pw + 72)), s1))
+    pw += 8
+  }
+  let ones = i64(0 - 1)
+  var a = __load64(h)
+  var b = __load64(h + 8)
+  var c = __load64(h + 16)
+  var d = __load64(h + 24)
+  var e = __load64(h + 32)
+  var f = __load64(h + 40)
+  var g = __load64(h + 48)
+  var hh = __load64(h + 56)
+  var pr = 0
+  while pr < 640 {
+    let S1 = __rotr64(e, 14) ^ __rotr64(e, 18) ^ __rotr64(e, 41)
+    let ch = (e & f) ^ ((e ^ ones) & g)
+    let t1 = __add_wrap64(__add_wrap64(__add_wrap64(__add_wrap64(hh, S1), ch), __load64(k + pr)), __load64(w + pr))
+    let S0 = __rotr64(a, 28) ^ __rotr64(a, 34) ^ __rotr64(a, 39)
+    let maj = (a & b) ^ (a & c) ^ (b & c)
+    hh = g
+    g = f
+    f = e
+    e = __add_wrap64(d, t1)
+    d = c
+    c = b
+    b = a
+    a = __add_wrap64(t1, __add_wrap64(S0, maj))
+    pr += 8
+  }
+  __store64(h, __add_wrap64(__load64(h), a))
+  __store64(h + 8, __add_wrap64(__load64(h + 8), b))
+  __store64(h + 16, __add_wrap64(__load64(h + 16), c))
+  __store64(h + 24, __add_wrap64(__load64(h + 24), d))
+  __store64(h + 32, __add_wrap64(__load64(h + 32), e))
+  __store64(h + 40, __add_wrap64(__load64(h + 40), f))
+  __store64(h + 48, __add_wrap64(__load64(h + 48), g))
+  __store64(h + 56, __add_wrap64(__load64(h + 56), hh))
+}
+
+// one SHA-1 block (64 bytes at p) into the 5-word state at h; w is 80 words of scratch
+fn __sha1_block(h: int, w: int, p: int) {
+  var i = 0
+  while i < 64 {
+    let x = __load32(p + i)
+    __store32(w + i, (__rotr(x, 8) & -16711936) | (__rotl(x, 8) & 16711935))
+    i += 4
+  }
+  // pw: w[t - 16]; w[t - 14] is 8 past it, w[t - 8] 32, w[t - 3] 52 and w[t] 64
+  var pw = w
+  let last = w + 256
+  while pw < last {
+    __store32(pw + 64, __rotl(__load32(pw + 52) ^ __load32(pw + 32) ^ __load32(pw + 8) ^ __load32(pw), 1))
+    pw += 4
+  }
+  var a = __load32(h)
+  var b = __load32(h + 4)
+  var c = __load32(h + 8)
+  var d = __load32(h + 12)
+  var e = __load32(h + 16)
+  // four times twenty rounds: choose, parity, majority, parity
+  var pr = 0
+  while pr < 80 {
+    let x = __add_wrap(__add_wrap(__add_wrap(__add_wrap(__rotl(a, 5), (b & c) | ((b ^ (0 - 1)) & d)), e), 1518500249), __load32(w + pr))
+    e = d
+    d = c
+    c = __rotl(b, 30)
+    b = a
+    a = x
+    pr += 4
+  }
+  while pr < 160 {
+    let x = __add_wrap(__add_wrap(__add_wrap(__add_wrap(__rotl(a, 5), b ^ c ^ d), e), 1859775393), __load32(w + pr))
+    e = d
+    d = c
+    c = __rotl(b, 30)
+    b = a
+    a = x
+    pr += 4
+  }
+  while pr < 240 {
+    let x = __add_wrap(__add_wrap(__add_wrap(__add_wrap(__rotl(a, 5), (b & c) | (b & d) | (c & d)), e), -1894007588), __load32(w + pr))
+    e = d
+    d = c
+    c = __rotl(b, 30)
+    b = a
+    a = x
+    pr += 4
+  }
+  while pr < 320 {
+    let x = __add_wrap(__add_wrap(__add_wrap(__add_wrap(__rotl(a, 5), b ^ c ^ d), e), -899497514), __load32(w + pr))
+    e = d
+    d = c
+    c = __rotl(b, 30)
+    b = a
+    a = x
+    pr += 4
+  }
+  __store32(h, __add_wrap(__load32(h), a))
+  __store32(h + 4, __add_wrap(__load32(h + 4), b))
+  __store32(h + 8, __add_wrap(__load32(h + 8), c))
+  __store32(h + 12, __add_wrap(__load32(h + 12), d))
+  __store32(h + 16, __add_wrap(__load32(h + 16), e))
 }
 
 /// PBKDF2 with HMAC-SHA256 (RFC 8018): \`length\` bytes (1 to 1024) of key from a password and a salt, after
@@ -3896,8 +5256,7 @@ fn pbkdf2Sha256(password: Bytes, salt: Bytes, iterations: int, length: int): Byt
   let u = st + 32
   let t = u + 32
   let m = t + 32
-  let kk = __sha256_k()
-  for i in 0..64 { __store32(k + 4 * i, kk[i]) }
+  __sha256_k_at(k)
   // the pads' states, once
   __sha256_init_at(ist)
   __sha256_init_at(ost)
@@ -3936,79 +5295,6 @@ fn pbkdf2Sha256(password: Bytes, salt: Bytes, iterations: int, length: int): Byt
   }
   __free(k)
   __bytes_raw(out).slice(0, length)
-}
-
-/// HMAC-SHA512 of the message under the key (RFC 2104): 64 bytes.
-fn hmacSha512(key: Bytes, message: Bytes): Bytes {
-  let k = if key.len > 128 { sha512(key) } else { key }
-  var ipad: int[] = filled(128, 54)
-  var opad: int[] = filled(128, 92)
-  for i in 0..k.len {
-    ipad[i] = ipad[i] ^ k.at(i)
-    opad[i] = opad[i] ^ k.at(i)
-  }
-  let inner = sha512(bytesOf(ipad).concat(message))
-  sha512(bytesOf(opad).concat(inner))
-}
-
-/// The SHA-1 digest of the bytes (20 bytes). SHA-1 is broken for collisions: use it only where a protocol
-/// requires it (WebSocket handshakes, git object ids, old HMAC-SHA1 APIs), and sha256 for anything new.
-fn sha1(data: Bytes): Bytes {
-  let init: i64[] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0]
-  var h: int[] = []
-  for x in init { h.push(x.lo32()) }
-  let n = data.len
-  let total = (n + 9 + 63) / 64 * 64
-  let buf = __alloc(total)
-  __copy(buf, __ptr(data.__s) + 4, n)
-  for i in n..total { __store8(buf + i, 0) }
-  __store8(buf + n, 128)
-  let bits: i64 = i64(n) * 8
-  for i in 0..8 { __store8(buf + total - 1 - i, bits.ushr(8 * i).lo32() & 255) }
-  let k1 = i64(0x5a827999).lo32()
-  let k2 = i64(0x6ed9eba1).lo32()
-  let k3 = i64(0x8f1bbcdc).lo32()
-  let k4 = i64(0xca62c1d6).lo32()
-  var w: int[] = filled(80, 0)
-  var block = 0
-  while block < total {
-    for t in 0..16 {
-      let p = buf + block + 4 * t
-      w[t] = __load8(p).shl(24) | __load8(p + 1).shl(16) | __load8(p + 2).shl(8) | __load8(p + 3)
-    }
-    for t in 16..80 { w[t] = (w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16]).rotl(1) }
-    var a = h[0]
-    var b = h[1]
-    var c = h[2]
-    var d = h[3]
-    var e = h[4]
-    for t in 0..80 {
-      let f = if t < 20 { (b & c) | ((b ^ (0 - 1)) & d) } else if t < 40 || t >= 60 { b ^ c ^ d } else { (b & c) | (b & d) | (c & d) }
-      let kt = if t < 20 { k1 } else if t < 40 { k2 } else if t < 60 { k3 } else { k4 }
-      let tmp = a.rotl(5).wrapAdd(f).wrapAdd(e).wrapAdd(kt).wrapAdd(w[t])
-      e = d
-      d = c
-      c = b.rotl(30)
-      b = a
-      a = tmp
-    }
-    h[0] = h[0].wrapAdd(a)
-    h[1] = h[1].wrapAdd(b)
-    h[2] = h[2].wrapAdd(c)
-    h[3] = h[3].wrapAdd(d)
-    h[4] = h[4].wrapAdd(e)
-    block += 64
-  }
-  __free(buf)
-  let p = __bytes_new(20)
-  for i in 0..5 {
-    let x = h[i]
-    __store8(p + 4 + 4 * i, x.ushr(24))
-    __store8(p + 5 + 4 * i, x.ushr(16) & 255)
-    __store8(p + 6 + 4 * i, x.ushr(8) & 255)
-    __store8(p + 7 + 4 * i, x & 255)
-  }
-  __bytes_raw(p)
 }
 
 // ── secure random ─────────────────────────────────────────────────────────
@@ -4187,7 +5473,44 @@ fn __sys_call(f: () => string, slot: int) {
 }
 
 /// Format with a fixed number of decimals: (3.14159).fixed(2) is "3.14".
-fn float.fixed(x: float, digits: int): string => __host_float_fixed(x, digits)
+fn float.fixed(x: float, digits: int): string => __float_fixed(x, digits)
+
+// x.fixed(n) and "{x:.n}": JavaScript's toFixed (the hosts' float_fixed): the integer nearest x * 10^n, a tie going
+// away from 0, a minus kept for any x below 0. Written here for n up to 4 and x within 9e14 (x * 10^n then fits in
+// i64): x is m * 2^e exactly, so x * 10^n is m * 5^n shifted by e + n, rounded on the bits shifted out. Anything else
+// (more digits, larger x, NaN, inf) is the host's, as before.
+fn __float_fixed(x: float, digits: int): string {
+  let f = if digits < 0 { 0 } else if digits > 20 { 20 } else { digits }
+  if f > 4 || !(x > -9e14 && x < 9e14) { return __host_float_fixed(x, f) }
+  let neg = x < 0.0
+  let bits = __f64_bits(x)
+  let be = __lo32(bits.ushr(52)) & 2047
+  let mant = bits & 4503599627370495
+  let m = if be == 0 { mant } else { mant | 4503599627370496 }
+  let sh = (if be == 0 { -1074 } else { be - 1075 }) + f
+  let pw = if f == 0 { 1 } else if f == 1 { 10 } else if f == 2 { 100 } else if f == 3 { 1000 } else { 10000 }
+  let p = __mul_wrap64(m, i64(if f == 0 { 1 } else if f == 1 { 5 } else if f == 2 { 25 } else if f == 3 { 125 } else { 625 }))
+  var n = i64(0)
+  if sh >= 0 { n = p.shl(sh) }
+  else if sh > -64 {
+    n = p.ushr(0 - sh)
+    let r = p & __wrap_sub64(i64(1).shl(0 - sh), 1)
+    if r >= i64(1).shl(-1 - sh) { n = n + 1 }
+  }
+  let whole = n / i64(pw)
+  let k = __dec_len(whole)
+  let sign = if neg { 1 } else { 0 }
+  let len = sign + k + (if f > 0 { f + 1 } else { 0 })
+  let out = __alloc(4 + len)
+  __store32(out, len)
+  if neg { __store8(out + 4, 45) }
+  __put_digits(out + 4 + sign, whole, k)
+  if f > 0 {
+    __store8(out + 4 + sign + k, 46)
+    __put_digits(out + 5 + sign + k, __wrap_sub64(n, __mul_wrap64(whole, i64(pw))), f)
+  }
+  __str(out)
+}
 /// The IEEE 754 bits of x as an i64 (for writing a float out byte by byte); floatFromBits turns them back.
 fn float.bits(x: float): i64 => __f64_bits(x)
 /// The float whose IEEE 754 bits are b: floatFromBits(x.bits()) is x.
@@ -10718,7 +12041,8 @@ fn stringify(rows: string[][]): string {
 "#) }
   if key == "std/eth.tin" { return Some(r#"// Ethereum's hashing, addresses and typed-data signing in Tin: Keccak-256 (the pre-NIST padding Ethereum uses),
 // EIP-55 checksummed addresses, 65-byte signatures (r, s, v + 27) over secp256k1, and EIP-712 typed data (the domain,
-// a struct's hash and the digest that is signed). The same bytes on every host, with no library.
+// a struct's hash and the digest that is signed). The same bytes on every host, with no library: Keccak-256 is the host's
+// own where it has one (the prelude's __keccak256_host), else the Tin code here.
 // import "std/eth"   then   let a = eth.account(secret)?   eth.recoverAddress(digest, sig)?
 //
 // An Account holds its secret key inside a function (sign), never in a field: printing one, or a value that holds one,
@@ -10770,6 +12094,9 @@ fn keccakF(s: inout i64[], rc: i64[], rot: int[], pi: int[]) {
 
 /// The Keccak-256 digest of the bytes (32 bytes): Ethereum's hash, which is not NIST SHA3-256 (the padding differs).
 fn keccak256(data: Bytes): Bytes {
+  // the host's own where it has one (natively src/native/digest.c, under tin run node:crypto); the Tin below elsewhere
+  let fast = __keccak256_host(data)
+  if fast.isSome() { return fast.unwrap() }
   let rc = keccakRc()
   let rot = keccakRot()
   let pi = keccakPi()
@@ -16419,8 +17746,10 @@ fn needsRehash(stored: string): bool => match parse(stored) {
   if key == "std/regex.tin" { return Some(r#"// Regular expressions in Tin with RE2's promise: one search takes time linear in the text, whatever the pattern (a Pike
 // VM runs every possible path at once, one step per character), so a pattern a model or a request wrote cannot make
 // test/find/replace hang. Most patterns (no ^ $ \b, no empty match) are found by two DFAs built at compile(), as RE2 does:
-// one table step per character to where the leftmost match ends, then backwards to where it starts; the Pike VM then
-// runs only for the groups, over the match (Mdfa, search). findAll, replaceAll and split run one search per match, so their worst case is quadratic in
+// one table step per character to where the leftmost match ends, then backwards to where it starts (Mdfa, search). A
+// pattern with a literal every match holds (an @, "://") skips to it 8 bytes at a time and reads only around it; ^R, R$
+// and ^R$ are read from their end. The groups of a match found so are tried path by path over its bytes alone (backtrack,
+// RE2's BitState); the Pike VM runs for the rest. findAll, replaceAll and split run one search per match, so their worst case is quadratic in
 // the text (\w+x|\w over n letters), as with RE2's and Rust's find-all: cap the length of untrusted text. RE2 syntax without backreferences or lookaround: literals, ., [classes], \d \w \s (and \D \W \S), ^ $,
 // \b \B, groups ( ), (?: ) and (?<name> ), |, * + ? {n} {n,} {n,m} and their lazy forms (*? …), (?i) at the start.
 // Positions are byte offsets into the text; . and classes take one character (UTF-8 code point).
@@ -16449,22 +17778,36 @@ type Inst = { op: int, a: int, b: int, ranges: int[] }
 /// alive. Empty when the pattern can match "", uses ^ $ \b, or is past one of the limits at buildDfa.
 type Dfa = { ascii: int[], bounds: int[], next: int[] }
 
-/// The two DFAs that find a match with no thread machine, for a pattern with no ^ $ \b that cannot match "" (and within
-/// MAX_FSTATES). The forward one reads from where a search starts to the end of the leftmost match, the one the Pike VM
-/// picks (leftmost, then first among alternatives and repeats); the reverse one reads that match backwards to its start.
-/// A state of the forward DFA is the threads the Pike VM holds at a position (the instructions that take a character,
-/// or match, in priority order) and whether a match was seen (then no thread starts at a later position). A state is
-/// kept as its row (state × classes): fnext[row + class] is the next row times 4, plus 1 when a match ends there and 2
-/// when none can end from there on. A state of the reverse DFA is a set of the reversed pattern's character tests (order
-/// does not matter backwards: the longest match is the leftmost start): rnext[row + class] is the next row + 1 times 2
-/// (0 when none is alive), plus 1 when a match starts at the character just read. Classes as Dfa's. fnext is empty for
-/// every other pattern.
-type Mdfa = { ascii: int[], bounds: int[], fnext: int[], rnext: int[] }
+/// The DFAs that find a match with no thread machine, over one set of character classes (ascii, bounds: as Dfa's). Each
+/// table is empty where the pattern does not have its form, or is past MAX_FSTATES or MAX_TESTS:
+/// - fnext, rnext: for a pattern with no ^ $ \b that cannot match "". The forward one reads from where a search starts to
+///   the end of the leftmost match, the one the Pike VM picks (leftmost, then first among alternatives and repeats); the
+///   reverse one reads that match backwards to its start.
+/// - lit, pnext, snext (with fnext and rnext): the pattern is P L S, where L, a literal every match holds (lit; or one
+///   letter under (?i): lit and lit2, its two cases), starts with a byte P cannot take. A match that starts before an L
+///   then has its L at the first one after its start, so a search finds the next L (__find: 8 bytes at a time), reads P
+///   backwards from it to the leftmost start (pnext; pnull: P matches "", so L's own byte is a start) and S forwards from
+///   L's end (snext, anchored there; snull: S matches ""). Empty P or S: no table, nothing to read.
+/// - bol / eol: the pattern is ^R, R$ or ^R$ with no ^ $ \b in R. pnext is R's reverse DFA, read from the end of the text
+///   (R$ and ^R$: the leftmost start is the match); else snext its forward DFA from byte 0.
+/// A state of a forward DFA is the threads the Pike VM holds at a position (the instructions that take a character,
+/// or match, in priority order) and whether a match was seen (then no thread starts at a later position; anchored, no
+/// thread ever does). A state is kept as its row, state × (128 + classes): the column of an ASCII byte is the byte, of
+/// any other character 128 + its class (so an ASCII byte needs no class first). fnext[row + column] is the next row (another state);
+/// -1 the same state; -2 no match can end from there on; -3 a match ends at the character just read and nothing can
+/// follow it (its first thread matched); -4 a match ends there and the state stays, -5 - the next row when it changes.
+/// A state of a reverse DFA is a set of the reversed pattern's character tests (order does not matter backwards: the
+/// longest match is the leftmost start): rnext[row + column] is the next row; -1 the same state; -2 none is alive; -3
+/// none is and a match starts at the character just read; -4 one starts there and the state stays, -5 - the next row
+/// when it changes. (A state that stays is a code of its own, not its row: the next step's row then does not wait for
+/// the load of this one.)
+type Mdfa = { ascii: int[], bounds: int[], fnext: int[], rnext: int[], lit: string, lit2: string, pnext: int[], pnull: bool, snext: int[], snull: bool, bol: bool, eol: bool }
 
 /// A compiled pattern: compile(pattern) makes one. Without a DFA, lead: the ASCII bytes a match can start with (lead[b]),
 /// or empty when a match may start with anything else (a non-ASCII character, an empty match, ^ $ \b): searches skip the
-/// other positions. m: see Mdfa.
-type Regex = { pattern: string, prog: Inst[], groups: int, names: string[], icase: bool, lead: bool[], dfa: Dfa, m: Mdfa }
+/// other positions. m: see Mdfa. joins: for each instruction that more than one path leads to (a split's or a jump's
+/// target, or where the paths of a split meet), its number among them, else -1; njoins of them (see backtrack).
+type Regex = { pattern: string, prog: Inst[], groups: int, names: string[], icase: bool, lead: bool[], dfa: Dfa, m: Mdfa, joins: int[], njoins: int }
 
 /// One match: the text it covers and where (byte offsets), and each group (None when it took no part).
 type Match = { text: string, start: int, end: int, groups: Option<string>[], names: string[] }
@@ -16933,15 +18276,41 @@ fn compile(pattern: string): Result<Regex, string> {
   var lead: bool[] = []
   if dfa.next.len == 0 { lead = leadBytes(pg.insts) }
   // the match DFAs, for a pattern the first-start DFA takes (no ^ $ \b, no empty match): the reversed pattern, with
-  // no groups, gives the reverse one
+  // no groups, gives the reverse one; then a literal to look for first, when the pattern has one. Else ^R, R$, ^R$.
   var m = noMdfa()
   if dfa.next.len > 0 {
     var rev = Prog { insts: [], over: false }
     gen(&rev, reversed(tree), icase)
     emit(&rev, 6, 0, 0, [])
     if !rev.over { m = buildMdfa(pg.insts, rev.insts, dfa) }
+    if m.fnext.len > 0 { m = withLit(m, tree, icase) }
+  } else { m = anchoredMdfa(tree, icase) }
+  let joins = joinsOf(pg.insts)
+  var njoins = 0
+  for j in joins { if j >= njoins { njoins = j + 1 } }
+  Ok(Regex { pattern, prog: pg.insts, groups: ps.groups, names: ps.names, icase, lead, dfa, m, joins, njoins })
+}
+
+/// Regex.joins of a program: the instructions with more than one way in, numbered.
+fn joinsOf(prog: Inst[]): int[] {
+  var ins = filled(prog.len, 0)
+  ins[0] = 1
+  for pc in 0..prog.len {
+    let op = prog[pc].op
+    if op == 3 {
+      ins[prog[pc].a] += 1
+      ins[prog[pc].b] += 1
+    } else if op == 4 { ins[prog[pc].a] += 1 } else if op != 6 && pc + 1 < prog.len { ins[pc + 1] += 1 }
   }
-  Ok(Regex { pattern, prog: pg.insts, groups: ps.groups, names: ps.names, icase, lead, dfa, m })
+  var out = filled(prog.len, 0 - 1)
+  var n = 0
+  for pc in 0..prog.len {
+    if ins[pc] > 1 {
+      out[pc] = n
+      n += 1
+    }
+  }
+  out
 }
 
 /// The pattern read backwards: the same alternatives and repeats, each sequence reversed, no groups.
@@ -17027,24 +18396,19 @@ fn closure(prog: Inst[], tests: int[], pc0: int, seen: inout bool[]): (i64, bool
 
 fn noDfa(): Dfa => Dfa { ascii: [], bounds: [], next: [] }
 
-/// The DFA of a program (see Dfa). Built whole, at compile time, so a search only reads it.
-fn buildDfa(prog: Inst[]): Dfa {
-  var tests: int[] = []
-  // where the classes begin: every edge of every character test
+/// The character classes of a program's tests (ascii and bounds, as Dfa's; no next): a class begins at every edge of
+/// every character test. None (empty) past MAX_CLASSES.
+fn classesOf(prog: Inst[]): Dfa {
   var edges = [0, 1114112]
   for pc in 0..prog.len {
     let op = prog[pc].op
-    if op == 7 || op == 8 || op == 9 { return noDfa() }
-    if op > 2 { continue }
-    if tests.len >= MAX_TESTS() { return noDfa() }
-    tests.push(pc)
     if op == 0 {
       edges.push(prog[pc].a)
       edges.push(prog[pc].a + 1)
     } else if op == 1 {
       edges.push(10)
       edges.push(11)
-    } else {
+    } else if op == 2 {
       var i = 0
       while i + 1 < prog[pc].ranges.len {
         edges.push(prog[pc].ranges[i])
@@ -17053,16 +18417,38 @@ fn buildDfa(prog: Inst[]): Dfa {
       }
     }
   }
-  var seen = filled(prog.len, false)
-  let start = closure(prog, tests, 0, &seen)
-  // a pattern that can match "" matches everywhere: nothing to skip
-  if start.1 { return noDfa() }
   var bounds: int[] = []
   for e in sort(edges) {
     if e <= 1114112 && (bounds.len == 0 || e != bounds[bounds.len - 1]) { bounds.push(e) }
   }
+  if bounds.len - 1 > MAX_CLASSES() { return noDfa() }
+  var ascii: int[] = []
+  var c = 0
+  for b in 0..128 {
+    while bounds[c + 1] <= b { c += 1 }
+    ascii.push(c)
+  }
+  Dfa { ascii, bounds, next: [] }
+}
+
+/// The DFA of a program (see Dfa). Built whole, at compile time, so a search only reads it.
+fn buildDfa(prog: Inst[]): Dfa {
+  var tests: int[] = []
+  for pc in 0..prog.len {
+    let op = prog[pc].op
+    if op == 7 || op == 8 || op == 9 { return noDfa() }
+    if op > 2 { continue }
+    if tests.len >= MAX_TESTS() { return noDfa() }
+    tests.push(pc)
+  }
+  var seen = filled(prog.len, false)
+  let start = closure(prog, tests, 0, &seen)
+  // a pattern that can match "" matches everywhere: nothing to skip
+  if start.1 { return noDfa() }
+  let cls = classesOf(prog)
+  if cls.bounds.len == 0 { return noDfa() }
+  let bounds = cls.bounds
   let classes = bounds.len - 1
-  if classes > MAX_CLASSES() { return noDfa() }
   // after test j takes a character: the tests that wait next, and whether a match has ended (the bits of ends)
   var follow: i64[] = []
   var ends = i64(0)
@@ -17119,13 +18505,7 @@ fn buildDfa(prog: Inst[]): Dfa {
     }
     s += 1
   }
-  var ascii: int[] = []
-  var c = 0
-  for b in 0..128 {
-    while bounds[c + 1] <= b { c += 1 }
-    ascii.push(c)
-  }
-  Dfa { ascii, bounds, next }
+  Dfa { ascii: cls.ascii, bounds, next }
 }
 
 /// Where a search of s from byte from may begin: the last position, before the first place any match ends, at which no
@@ -17165,7 +18545,7 @@ fn firstStart(d: Dfa, s: string, from: int): int {
 /// The most states either match DFA may have: past that, compile() makes neither, and searches run the Pike VM.
 fn MAX_FSTATES(): int => 512
 
-fn noMdfa(): Mdfa => Mdfa { ascii: [], bounds: [], fnext: [], rnext: [] }
+fn noMdfa(): Mdfa => Mdfa { ascii: [], bounds: [], fnext: [], rnext: [], lit: "", lit2: "", pnext: [], pnull: false, snext: [], snull: false, bol: false, eol: false }
 
 /// Append to list, in priority order (the order addThread adds them), the instructions that take a character or match,
 /// reachable from pc0 without taking one; seen: the instructions passed already (marked here as they are).
@@ -17190,14 +18570,22 @@ fn takes(prog: Inst[], pc: int, ch: int): bool {
   if op == 0 { ch == prog[pc].a } else if op == 1 { ch != 10 } else { inRanges(prog[pc].ranges, ch) != (prog[pc].a == 1) }
 }
 
-/// Both match DFAs over the first-start DFA's character classes, or none (past MAX_FSTATES or MAX_TESTS).
-fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
-  let classes = d.bounds.len - 1
-  // forward: the Pike VM's step from each state, on a character of each class
-  var lists: int[][] = [[]]
-  var found = [false]
-  var fnext: int[] = []
-  var flags: int[] = [0]
+/// A forward DFA over the classes bounds gives (see Mdfa: fnext's rows; its first state is row 0): the Pike VM's step
+/// from each state on a character of each class. Unanchored, a thread starts at every position until a match is seen;
+/// anchored, only the threads of the position the reading starts at, and null says whether they hold a match already
+/// (of ""). Empty past MAX_FSTATES.
+fn fwdTable(prog: Inst[], cls: Dfa, anchored: bool): (int[], bool) {
+  let bounds = cls.bounds
+  let classes = bounds.len - 1
+  var first: int[] = []
+  if anchored {
+    var seen0 = filled(prog.len, false)
+    fclosure(prog, 0, &first, &seen0)
+  }
+  var lists: int[][] = [first]
+  var found = [anchored]
+  var next: int[] = []
+  var flags: int[] = [flagOf(prog, first, anchored)]
   var s = 0
   while s < lists.len {
     // the threads at this position: the state's, then (no match seen yet) those of a match starting here
@@ -17206,7 +18594,7 @@ fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
     for pc in here { seen[pc] = true }
     if !found[s] { fclosure(prog, 0, &here, &seen) }
     for c in 0..classes {
-      var next: int[] = []
+      var nl: int[] = []
       var seen2 = filled(prog.len, false)
       var hit = false
       for pc in here {
@@ -17215,36 +18603,71 @@ fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
           hit = true
           break
         }
-        if takes(prog, pc, d.bounds[c]) { fclosure(prog, pc + 1, &next, &seen2) }
+        if takes(prog, pc, bounds[c]) { fclosure(prog, pc + 1, &nl, &seen2) }
       }
       let f = found[s] || hit
       var k = 0 - 1
       for q in 0..lists.len {
-        if found[q] == f && lists[q] == next {
+        if found[q] == f && lists[q] == nl {
           k = q
           break
         }
       }
       if k < 0 {
-        if lists.len >= MAX_FSTATES() { return noMdfa() }
+        if lists.len >= MAX_FSTATES() { return ([], false) }
         k = lists.len
-        // a match ends where a state holds the match instruction; none can once one was seen and no thread is left
-        var ends = false
-        for pc in next { if prog[pc].op == 6 { ends = true } }
-        flags.push(if ends { 1 } else if f && next.len == 0 { 2 } else { 0 })
-        lists.push(next)
+        flags.push(flagOf(prog, nl, f))
+        lists.push(nl)
         found.push(f)
       }
-      fnext.push(k)
+      next.push(k)
     }
     s += 1
   }
-  for i in 0..fnext.len { fnext[i] = fnext[i] * classes * 4 + flags[fnext[i]] }
-  // reverse: sets of the reversed pattern's tests (as buildDfa's), from its start only (anchored at the match's end)
+  for i in 0..next.len {
+    let t = next[i]
+    let fl = flags[t]
+    let same = t == i / classes
+    next[i] = if fl == 2 { 0 - 2 } else if fl == 3 { 0 - 3 } else if fl == 1 { if same { 0 - 4 } else { 0 - 5 - t } } else if same { 0 - 1 } else { t }
+  }
+  (widen(next, cls), anchored && flags[0] != 0)
+}
+
+/// A table by class (entries: a state, -1 to -4, or -5 - a state) as rows of 128 + classes columns (see Mdfa).
+fn widen(tab: int[], cls: Dfa): int[] {
+  let classes = cls.bounds.len - 1
+  let w = 128 + classes
+  var out: int[] = []
+  var row = 0
+  while row < tab.len {
+    for col in 0..w {
+      let v = tab[row + (if col < 128 { cls.ascii[col] } else { col - 128 })]
+      out.push(if v >= 0 { v * w } else if v >= 0 - 4 { v } else { 0 - 5 - (0 - 5 - v) * w })
+    }
+    row += classes
+  }
+  out
+}
+
+/// What entering a forward DFA state with these threads says: 1 a match ends there (a thread is the match instruction),
+/// 3 one does and nothing can follow it (the first thread is: the rest are dropped), 2 none can end from there on (no
+/// thread is left and a match was seen, found), 0 none of these.
+fn flagOf(prog: Inst[], list: int[], found: bool): int {
+  if list.len == 0 { return if found { 2 } else { 0 } }
+  if prog[list[0]].op == 6 { return 3 }
+  for pc in list { if prog[pc].op == 6 { return 1 } }
+  0
+}
+
+/// The reverse DFA of a reversed program over the classes bounds gives (see Mdfa: rnext's rows), from its start: sets of
+/// its character tests, as buildDfa's; null: the start matches "" already. Empty past MAX_TESTS or MAX_FSTATES.
+fn revTable(rprog: Inst[], cls: Dfa): (int[], bool) {
+  let bounds = cls.bounds
+  let classes = bounds.len - 1
   var tests: int[] = []
   for pc in 0..rprog.len {
     if rprog[pc].op <= 2 {
-      if tests.len >= MAX_TESTS() { return noMdfa() }
+      if tests.len >= MAX_TESTS() { return ([], false) }
       tests.push(pc)
     }
   }
@@ -17260,7 +18683,7 @@ fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
   var takers: i64[] = []
   for c in 0..classes {
     var set = i64(0)
-    for j in 0..tests.len { if takes(rprog, tests[j], d.bounds[c]) { set = set | i64(1).shl(j) } }
+    for j in 0..tests.len { if takes(rprog, tests[j], bounds[c]) { set = set | i64(1).shl(j) } }
     takers.push(set)
   }
   var states = [start.0]
@@ -17286,16 +18709,198 @@ fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
           }
         }
         if k < 0 {
-          if states.len >= MAX_FSTATES() { return noMdfa() }
+          if states.len >= MAX_FSTATES() { return ([], false) }
           k = states.len
           states.push(reach)
         }
       }
-      rnext.push(if k < 0 { 0 } else { (k * classes + 1) * 2 } + if starts { 1 } else { 0 })
+      rnext.push(if k < 0 { if starts { 0 - 3 } else { 0 - 2 } } else if k == r { if starts { 0 - 4 } else { 0 - 1 } } else if starts { 0 - 5 - k } else { k })
     }
     r += 1
   }
-  Mdfa { ascii: d.ascii, bounds: d.bounds, fnext, rnext }
+  (widen(rnext, cls), start.1)
+}
+
+/// Both match DFAs over the first-start DFA's character classes, or none (past MAX_FSTATES or MAX_TESTS).
+fn buildMdfa(prog: Inst[], rprog: Inst[], d: Dfa): Mdfa {
+  let f = fwdTable(prog, d, false)
+  if f.0.len == 0 { return noMdfa() }
+  let r = revTable(rprog, d)
+  if r.0.len == 0 { return noMdfa() }
+  Mdfa { ascii: d.ascii, bounds: d.bounds, fnext: f.0, rnext: r.0, lit: "", lit2: "", pnext: [], pnull: false, snext: [], snull: false, bol: false, eol: false }
+}
+
+/// The items of a pattern read as a sequence (one item is a sequence of one).
+fn itemsOf(n: Node): Node[] => match n {
+  RxCat(xs) => xs
+  _ => [n]
+}
+
+fn isLetter(c: int): bool => (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+
+/// The other case of an ASCII letter.
+fn otherCase(c: int): int => if c >= 97 { c - 32 } else { c + 32 }
+
+/// The ASCII character n takes, when it is a literal that is one byte (and not a letter under (?i)); else -1.
+fn litByte(n: Node, icase: bool): int => match n {
+  RxLit(c) => if c < 128 && !(icase && isLetter(c)) { c } else { 0 - 1 }
+  _ => 0 - 1
+}
+
+/// Can some character test in n take character c? (as gen compiles it)
+fn mayTake(n: Node, icase: bool, c: int): bool {
+  match n {
+    RxLit(x) => return x == c || (icase && isLetter(x) && isLetter(c) && otherCase(x) == c)
+    RxAnyChar => return c != 10
+    RxCls(rs, neg) => return inRanges(if icase { foldRanges(rs) } else { rs }, c) != neg
+    RxCat(xs) => { for x in xs { if mayTake(x, icase, c) { return true } } }
+    RxAlt(xs) => { for x in xs { if mayTake(x, icase, c) { return true } } }
+    RxRep(x, _, _, _) => return mayTake(x, icase, c)
+    RxGrp(x, _) => return mayTake(x, icase, c)
+    _ => {}
+  }
+  false
+}
+
+/// How rare a letter is in text (1: e, the most common, to 26: z).
+fn rarity(c: int): int => "etaoinshrdlcumwfgypbvkjxqz".indexOf(str(char(if c < 97 { c + 32 } else { c }))) + 1
+
+/// The literal a search looks for first (see Mdfa.lit), as items k up to j: a run of one-byte literals, or one letter
+/// under (?i), whose first byte items before k cannot take. Of those: a run whose first byte is not a space, a
+/// lowercase letter or a digit (rarer in text), then the longest run; else the rarest letter; then the first. None: -1.
+fn pickLit(items: Node[], icase: bool): (int, int) {
+  var bk = 0 - 1
+  var bj = 0 - 1
+  var best = 0
+  for k in 0..items.len {
+    let c = litByte(items[k], icase)
+    var j = k
+    var score = 0
+    var c2 = 0 - 1
+    if c >= 0 {
+      while j < items.len && litByte(items[j], icase) >= 0 { j += 1 }
+      let common = c == 32 || (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
+      score = (if common { 1000 } else { 2000 }) + min(j - k, 999)
+    } else {
+      match items[k] {
+        RxLit(x) => if icase && isLetter(x) {
+          j = k + 1
+          c2 = otherCase(x)
+          score = rarity(x)
+        }
+        _ => {}
+      }
+    }
+    if j == k || score <= best { continue }
+    let first = if c >= 0 { c } else { otherCase(c2) }
+    var ok = true
+    for i in 0..k { if mayTake(items[i], icase, first) || (c2 >= 0 && mayTake(items[i], icase, c2)) { ok = false } }
+    if ok {
+      bk = k
+      bj = j
+      best = score
+    }
+  }
+  (bk, bj)
+}
+
+/// m with a literal to look for first (see Mdfa.lit), when the pattern has one and its tables are within the limits.
+fn withLit(m: Mdfa, tree: Node, icase: bool): Mdfa {
+  let items = itemsOf(tree)
+  let kj = pickLit(items, icase)
+  let k = kj.0
+  let j = kj.1
+  if k < 0 { return m }
+  var lit = ""
+  var lit2 = ""
+  if litByte(items[k], icase) >= 0 {
+    for i in k..j { lit = lit + str(char(litByte(items[i], icase))) }
+  } else {
+    let x = match items[k] {
+      RxLit(c) => c
+      _ => 0
+    }
+    lit = str(char(x))
+    lit2 = str(char(otherCase(x)))
+  }
+  var pnext: int[] = []
+  var pnull = true
+  if k > 0 {
+    var rp = Prog { insts: [], over: false }
+    gen(&rp, reversed(RxCat(items.slice(0, k))), icase)
+    emit(&rp, 6, 0, 0, [])
+    if rp.over { return m }
+    let r = revTable(rp.insts, Dfa { ascii: m.ascii, bounds: m.bounds, next: [] })
+    if r.0.len == 0 { return m }
+    pnext = r.0
+    pnull = r.1
+  }
+  var snext: int[] = []
+  var snull = true
+  if j < items.len {
+    var sp = Prog { insts: [], over: false }
+    gen(&sp, RxCat(items.slice(j, items.len)), icase)
+    emit(&sp, 6, 0, 0, [])
+    if sp.over { return m }
+    let f = fwdTable(sp.insts, Dfa { ascii: m.ascii, bounds: m.bounds, next: [] }, true)
+    if f.0.len == 0 { return m }
+    snext = f.0
+    snull = f.1
+  }
+  Mdfa { ascii: m.ascii, bounds: m.bounds, fnext: m.fnext, rnext: m.rnext, lit, lit2, pnext, pnull, snext, snull, bol: false, eol: false }
+}
+
+fn hasAssert(n: Node): bool {
+  match n {
+    RxBol => return true
+    RxEol => return true
+    RxWordB(_) => return true
+    RxCat(xs) => { for x in xs { if hasAssert(x) { return true } } }
+    RxAlt(xs) => { for x in xs { if hasAssert(x) { return true } } }
+    RxRep(x, _, _, _) => return hasAssert(x)
+    RxGrp(x, _) => return hasAssert(x)
+    _ => {}
+  }
+  false
+}
+
+fn isBol(n: Node): bool => match n {
+  RxBol => true
+  _ => false
+}
+
+fn isEol(n: Node): bool => match n {
+  RxEol => true
+  _ => false
+}
+
+/// The DFAs of ^R, R$ or ^R$ (see Mdfa.bol), or none.
+fn anchoredMdfa(tree: Node, icase: bool): Mdfa {
+  let items = itemsOf(tree)
+  if items.len == 0 { return noMdfa() }
+  let bol = isBol(items[0])
+  let eol = isEol(items[items.len - 1]) && (items.len > 1 || !bol)
+  if !bol && !eol { return noMdfa() }
+  let r = RxCat(items.slice(if bol { 1 } else { 0 }, if eol { items.len - 1 } else { items.len }))
+  if hasAssert(r) { return noMdfa() }
+  var fp = Prog { insts: [], over: false }
+  gen(&fp, r, icase)
+  emit(&fp, 6, 0, 0, [])
+  if fp.over { return noMdfa() }
+  let cls = classesOf(fp.insts)
+  if cls.bounds.len == 0 { return noMdfa() }
+  if eol {
+    var rp = Prog { insts: [], over: false }
+    gen(&rp, reversed(r), icase)
+    emit(&rp, 6, 0, 0, [])
+    if rp.over { return noMdfa() }
+    let t = revTable(rp.insts, cls)
+    if t.0.len == 0 { return noMdfa() }
+    return Mdfa { ascii: cls.ascii, bounds: cls.bounds, fnext: [], rnext: [], lit: "", lit2: "", pnext: t.0, pnull: t.1, snext: [], snull: false, bol, eol }
+  }
+  let t = fwdTable(fp.insts, cls, true)
+  if t.0.len == 0 { return noMdfa() }
+  Mdfa { ascii: cls.ascii, bounds: cls.bounds, fnext: [], rnext: [], lit: "", lit2: "", pnext: [], pnull: false, snext: t.0, snull: t.1, bol, eol }
 }
 
 fn classOf(bounds: int[], cp: int): int {
@@ -17308,32 +18913,34 @@ fn classOf(bounds: int[], cp: int): int {
   lo
 }
 
-/// Where the leftmost match from byte from ends, or -1 when there is none; any: the end of the first match seen (only
-/// whether there is one counts).
-fn matchEnd(m: Mdfa, s: string, from: int, any: bool): int {
+/// The forward table tab of m (see Mdfa: fnext, snext) read from byte from: where the leftmost-first match it finds ends,
+/// or, when there is none, -1 - the byte where the reading stopped. null: its first state holds a match (of "") already.
+/// any: the end of the first match seen will do (only whether there is one counts).
+fn scanEnd(m: Mdfa, tab: int[], null: bool, s: string, from: int, any: bool): int {
   var st = 0
-  var last = 0 - 1
+  var last = if null { from } else { 0 - 1 }
+  if any && null { return from }
+  let n = s.len
   var i = from
-  while i < s.len {
-    let b = s.byteAt(i)
-    var c = 0
-    if b < 128 {
-      c = m.ascii[b]
-      i += 1
-    } else {
+  while i < n {
+    var c = s.byteAt(i)
+    if c < 128 { i += 1 } else {
       let cw = cpAt(s, i)
       i += cw.1
-      c = classOf(m.bounds, cw.0)
+      c = 128 + classOf(m.bounds, cw.0)
     }
-    let v = m.fnext[st + c]
-    st = v.shr(2)
-    let f = v & 3
-    if f == 1 {
-      last = i
-      if any { return last }
-    } else if f == 2 { return last }
+    let v = tab[st + c]
+    // (a state that stays, -1, keeps st as it was: the next step's row does not wait for this load)
+    if v != 0 - 1 {
+      if v >= 0 { st = v } else {
+        if v == 0 - 2 { return if last >= 0 { last } else { 0 - 1 - i } }
+        if v == 0 - 3 || any { return i }
+        last = i
+        if v != 0 - 4 { st = 0 - 5 - v }
+      }
+    }
   }
-  last
+  if last >= 0 { last } else { 0 - 1 - i }
 }
 
 /// The code point that ends just before byte i, and its length in bytes.
@@ -17343,40 +18950,209 @@ fn cpBefore(s: string, i: int): (int, int) {
   (cpAt(s, j).0, i - j)
 }
 
-/// Where the leftmost match that ends at end begins (not before from): the reverse DFA's longest match backwards.
-fn matchStart(m: Mdfa, s: string, end: int, from: int): int {
+/// The reverse table tab of m (see Mdfa: rnext, pnext) read backwards from byte end, not past from: the leftmost start
+/// of a match that ends at end, or -1. null: end itself is one (the pattern matches "").
+fn scanStart(m: Mdfa, tab: int[], null: bool, s: string, end: int, from: int): int {
   var st = 0
-  var best = 0 - 1
+  var best = if null { end } else { 0 - 1 }
   var i = end
   while i > from {
-    let b = s.byteAt(i - 1)
-    var c = 0
-    if b < 128 {
-      c = m.ascii[b]
-      i -= 1
-    } else {
+    var c = s.byteAt(i - 1)
+    if c < 128 { i -= 1 } else {
       let cw = cpBefore(s, i)
       i -= cw.1
-      c = classOf(m.bounds, cw.0)
+      c = 128 + classOf(m.bounds, cw.0)
     }
-    let v = m.rnext[st + c]
-    if (v & 1) == 1 { best = i }
-    st = v.shr(1) - 1
-    if st < 0 { return best }
+    let v = tab[st + c]
+    if v != 0 - 1 {
+      if v >= 0 { st = v } else {
+        if v == 0 - 2 { return best }
+        if v == 0 - 3 { return i }
+        best = i
+        if v != 0 - 4 { st = 0 - 5 - v }
+      }
+    }
   }
   best
 }
 
-/// The leftmost match at byte from or later, as execAt finds it: with the match DFAs, where it is without the Pike VM,
-/// which then runs (for the groups) only from the match's start.
+/// A match as one number: its start × 2^32 + its end.
+fn pack(start: int, end: int): i64 => i64(start).shl(32) | i64(end)
+
+fn startOf(sp: i64): int => int(sp.shr(32))
+
+fn endOf(sp: i64): int => int(sp & i64(4294967295))
+
+/// The leftmost match at byte from or later by the match DFAs (fnext, rnext), packed; -1 when there is none, -2 when
+/// they cannot say. any: only whether there is one counts (the start is then from).
+fn dfaSpan(m: Mdfa, s: string, from: int, any: bool): i64 {
+  let end = scanEnd(m, m.fnext, false, s, from, any)
+  if end < 0 { return i64(0 - 1) }
+  if any { return pack(from, end) }
+  let start = scanStart(m, m.rnext, false, s, end, from)
+  if start < 0 { return i64(0 - 2) }
+  pack(start, end)
+}
+
+/// dfaSpan by the literal (see Mdfa.lit): the next L from floor; P read back from it to the leftmost start not before
+/// floor; S read on from its end. With no start, or no S, no match starts before the L or at it (they all would have
+/// their L there), so the search goes on from the byte after it. Linear: P's reads stop at floor, so they never read a
+/// byte twice; S's reads may (an L inside what one read), so once they have read more than twice the text passed (and
+/// 256 bytes), the match DFAs go on from floor instead.
+fn litSpan(m: Mdfa, s: string, from: int, any: bool): i64 {
+  var floor = from
+  // the next L (and the next of lit2) at floor or later, once looked for (-2 not yet, -1 none)
+  var n1 = 0 - 2
+  var n2 = if m.lit2.len > 0 { 0 - 2 } else { 0 - 1 }
+  var spent = 0
+  while true {
+    if n1 != 0 - 1 && n1 < floor { n1 = __find(s, m.lit, floor) }
+    if n2 != 0 - 1 && n2 < floor { n2 = __find(s, m.lit2, floor) }
+    var q = n1
+    if n2 >= 0 && (q < 0 || n2 < q) { q = n2 }
+    if q < 0 { return i64(0 - 1) }
+    if spent > 256 && spent / 2 > q - from { return dfaSpan(m, s, floor, any) }
+    let start = if m.pnext.len == 0 { q } else { scanStart(m, m.pnext, m.pnull, s, q, floor) }
+    if start >= 0 {
+      let after = q + m.lit.len
+      let end = if m.snext.len == 0 { after } else { scanEnd(m, m.snext, m.snull, s, after, any) }
+      if end >= 0 { return pack(start, end) }
+      spent += 0 - 1 - end - after
+    }
+    floor = q + 1
+  }
+  i64(0 - 1)
+}
+
+/// The leftmost match at byte from or later by the DFAs (Mdfa), packed (see pack); -1 when there is none, -2 when the
+/// pattern has no DFAs (the Pike VM looks). any: only whether there is one counts.
+fn spanOf(re: Regex, s: string, from: int, any: bool): i64 {
+  if re.m.lit.len > 0 { return litSpan(re.m, s, from, any) }
+  if re.m.fnext.len > 0 { return dfaSpan(re.m, s, from, any) }
+  if re.m.eol {
+    // ^R$ and R$: the leftmost start of R ending at the end of the text
+    if re.m.bol && from > 0 { return i64(0 - 1) }
+    let start = scanStart(re.m, re.m.pnext, re.m.pnull, s, s.len, from)
+    if start < 0 || (re.m.bol && start > 0) { return i64(0 - 1) }
+    return pack(start, s.len)
+  }
+  if re.m.bol {
+    if from > 0 { return i64(0 - 1) }
+    let end = scanEnd(re.m, re.m.snext, re.m.snull, s, 0, any)
+    if end < 0 { return i64(0 - 1) }
+    return pack(0, end)
+  }
+  i64(0 - 2)
+}
+
+/// The leftmost match at byte from or later, as execAt finds it: with the DFAs, where it is without the Pike VM; the
+/// groups then come from the match alone (groupsAt).
 fn search(re: Regex, s: string, from: int): Option<int[]> {
-  if re.m.fnext.len == 0 { return execAt(re, s, from) }
-  let end = matchEnd(re.m, s, from, false)
-  if end < 0 { return None }
-  let start = matchStart(re.m, s, end, from)
-  if start < 0 { return execAt(re, s, from) }
-  if re.groups == 0 { return Some([start, end]) }
-  execAt(re, s, start)
+  let sp = spanOf(re, s, from, false)
+  if sp == i64(0 - 2) { return execAt(re, s, from) }
+  if sp < i64(0) { return None }
+  if re.groups == 0 { return Some([startOf(sp), endOf(sp)]) }
+  var t = track()
+  if backtrack(re, s, startOf(sp), endOf(sp), &t) { Some(t.caps) } else { execAt(re, s, startOf(sp)) }
+}
+
+// ── groups of a match found (bounded backtracking) ──
+
+/// The work space of backtrack, kept from one match to the next by findAll and replaceAll: a bit per (join, position)
+/// tried, the paths still to try, and the slots of the match found.
+type Track = { seen: int[], stack: int[], caps: int[] }
+
+fn track(): Track => Track { seen: [], stack: [], caps: [] }
+
+/// The most bits backtrack may mark (the pattern's joins × the match's length + 1): past it, execAt runs.
+fn MAX_TRACK(): int => 262144
+
+/// The slots of the match from start to end (where the DFAs found it) into t.caps, as execAt gives them: the paths
+/// through the pattern tried one at a time in the Pike VM's priority order (first alternative first, greedy repeats
+/// longest), each (instruction, position) at most once, reading no further than end. The first path to reach the
+/// match instruction is the one the Pike VM keeps. RE2's BitState, marking only the joins (re.joins: any other
+/// instruction has one way in, so a second visit would come through a join first). False past MAX_TRACK (or should the
+/// path not end at end): then execAt finds them.
+fn backtrack(re: Regex, s: string, start: int, end: int, t: inout Track): bool {
+  let w = end - start + 1
+  let nj = re.njoins
+  if nj > 0 && w > MAX_TRACK() / nj { return false }
+  let words = (nj * w + 31) / 32
+  while t.seen.len < words { t.seen.push(0) }
+  for i in 0..words { t.seen[i] = 0 }
+  let k = (re.groups + 1) * 2
+  while t.caps.len < k { t.caps.push(0 - 1) }
+  for i in 0..t.caps.len { t.caps[i] = 0 - 1 }
+  while t.stack.len > 0 { t.stack.pop() }
+  // the paths to try: pairs (instruction, position); a pair (-1 - slot, value) puts a slot back as it was. With no
+  // path left to try, a slot needs no putting back.
+  var paths = 1
+  t.stack.push(0)
+  t.stack.push(start)
+  while t.stack.len > 0 {
+    var at = t.stack.pop()
+    var pc = t.stack.pop()
+    if pc < 0 {
+      t.caps[0 - 1 - pc] = at
+      continue
+    }
+    paths -= 1
+    while true {
+      let j = re.joins[pc]
+      if j >= 0 {
+        let bit = j * w + at - start
+        let word = bit.shr(5)
+        let mask = 1.shl(bit & 31)
+        if (t.seen[word] & mask) != 0 { break }
+        t.seen[word] = t.seen[word] | mask
+      }
+      // (a borrow of the instruction: it is read in place)
+      let inst = re.prog[pc]
+      let op = inst.op
+      if op == 0 && inst.a < 128 {
+        if at >= end || s.byteAt(at) != inst.a { break }
+        at += 1
+        pc += 1
+      } else if op <= 2 {
+        if at >= end { break }
+        var c = s.byteAt(at)
+        var len = 1
+        if c >= 128 {
+          let cw = cpAt(s, at)
+          c = cw.0
+          len = cw.1
+        }
+        if !(if op == 0 { c == inst.a } else if op == 1 { c != 10 } else { inRanges(inst.ranges, c) != (inst.a == 1) }) { break }
+        at += len
+        pc += 1
+      } else if op == 3 {
+        t.stack.push(inst.b)
+        t.stack.push(at)
+        paths += 1
+        pc = inst.a
+      } else if op == 4 { pc = inst.a } else if op == 5 {
+        let slot = inst.a
+        if paths > 0 {
+          t.stack.push(0 - 1 - slot)
+          t.stack.push(t.caps[slot])
+        }
+        t.caps[slot] = at
+        pc += 1
+      } else if op == 6 { return at == end } else if op == 7 {
+        if at != 0 { break }
+        pc += 1
+      } else if op == 8 {
+        if at != s.len { break }
+        pc += 1
+      } else {
+        let before = at > 0 && isWordCp(s.byteAt(at - 1))
+        let after = at < s.len && isWordCp(s.byteAt(at))
+        if (before != after) == (inst.a == 1) { break }
+        pc += 1
+      }
+    }
+  }
+  false
 }
 
 // ── match (Pike VM) ──
@@ -17546,7 +19322,12 @@ fn toMatch(re: Regex, s: string, caps: int[]): Match {
 }
 
 /// Is there a match anywhere in s?
-fn Regex.test(re: Regex, s: string): bool => if re.m.fnext.len > 0 { matchEnd(re.m, s, 0, true) >= 0 } else { execAt(re, s, 0).isSome() }
+fn Regex.test(re: Regex, s: string): bool {
+  // ^R$, the usual check of a whole input: R read back from the end must start at 0
+  if re.m.bol && re.m.eol { return scanStart(re.m, re.m.pnext, re.m.pnull, s, s.len, 0) == 0 }
+  let sp = spanOf(re, s, 0, true)
+  if sp == i64(0 - 2) { execAt(re, s, 0).isSome() } else { sp >= i64(0) }
+}
 
 /// The first (leftmost) match in s.
 fn Regex.find(re: Regex, s: string): Option<Match> {
@@ -17561,15 +19342,31 @@ fn Regex.find(re: Regex, s: string): Option<Match> {
 /// the worst case is quadratic in s.len (see the top of this file).
 fn Regex.findAll(re: Regex, s: string): Match[] {
   var out: Match[] = []
+  var t = track()
   var at = 0
   while at <= s.len {
-    match search(re, s, at) {
-      Some(c) => {
-        out.push(toMatch(re, s, c))
-        at = if c[1] > c[0] { c[1] } else if c[1] < s.len { c[1] + cpAt(s, c[1]).1 } else { s.len + 1 }
-      }
-      None => break
+    var a = 0
+    var b = 0
+    let sp = spanOf(re, s, at, false)
+    if sp == i64(0 - 1) { break }
+    if sp >= i64(0) {
+      a = startOf(sp)
+      b = endOf(sp)
     }
+    if sp >= i64(0) && re.groups == 0 {
+      // found by the DFAs, with no groups: the match is its span (as toMatch would make it, without the slots)
+      out.push(Match { text: s.slice(a, b), start: a, end: b, groups: [], names: [] })
+    } else if sp >= i64(0) && backtrack(re, s, a, b, &t) { out.push(toMatch(re, s, t.caps)) } else {
+      match execAt(re, s, if sp >= i64(0) { a } else { at }) {
+        Some(c) => {
+          a = c[0]
+          b = c[1]
+          out.push(toMatch(re, s, c))
+        }
+        None => break
+      }
+    }
+    at = if b > a { b } else if b < s.len { b + cpAt(s, b).1 } else { s.len + 1 }
   }
   out
 }
@@ -17626,13 +19423,108 @@ fn Regex.replace(re: Regex, s: string, with: string): string => match re.find(s)
 
 /// s with every match replaced by with.
 fn Regex.replaceAll(re: Regex, s: string, with: string): string {
+  // the same text as each match's expand(m, with), from the slots: no Match is made
+  let tpl = template(re, with)
+  var groups = false
+  for r in tpl.refs { if r > 0 { groups = true } }
   var out = ""
   var last = 0
-  for m in re.findAll(s) {
-    out = out + s.slice(last, m.start) + expand(m, with)
-    last = m.end
+  var t = track()
+  var at = 0
+  while at <= s.len {
+    let sp = spanOf(re, s, at, false)
+    if sp == i64(0 - 1) { break }
+    var a = 0
+    var b = 0
+    if sp >= i64(0) && (!groups || backtrack(re, s, startOf(sp), endOf(sp), &t)) {
+      a = startOf(sp)
+      b = endOf(sp)
+    } else {
+      match execAt(re, s, if sp >= i64(0) { startOf(sp) } else { at }) {
+        Some(c) => {
+          a = c[0]
+          b = c[1]
+          while t.caps.len < c.len { t.caps.push(0) }
+          for i in 0..c.len { t.caps[i] = c[i] }
+        }
+        None => break
+      }
+    }
+    out = out + s.slice(last, a)
+    for i in 0..tpl.refs.len {
+      let r = tpl.refs[i]
+      if r < 0 { out = out + tpl.pieces[i] } else if r == 0 { out = out + s.slice(a, b) } else if t.caps[r * 2] >= 0 && t.caps[r * 2 + 1] >= 0 { out = out + s.slice(t.caps[r * 2], t.caps[r * 2 + 1]) }
+    }
+    last = b
+    at = if b > a { b } else if b < s.len { b + cpAt(s, b).1 } else { s.len + 1 }
   }
   out + s.slice(last, s.len)
+}
+
+/// with as expand reads it, once for every match of replaceAll: refs[i] < 0, the text pieces[i]; else the group whose
+/// text goes there (0: the whole match).
+type Template = { pieces: string[], refs: int[] }
+
+fn template(re: Regex, with: string): Template {
+  var pieces: string[] = []
+  var refs: int[] = []
+  var text = ""
+  var i = 0
+  while i < with.len {
+    let b = with.byteAt(i)
+    if b != 36 || i + 1 >= with.len {
+      let cw = cpAt(with, i)
+      text = text + with.slice(i, i + cw.1)
+      i += cw.1
+      continue
+    }
+    let nb = with.byteAt(i + 1)
+    if nb == 36 {
+      text = text + "$"
+      i += 2
+      continue
+    }
+    var j = i + 1
+    var braced = false
+    if nb == 123 {
+      braced = true
+      j += 1
+    }
+    let from = j
+    while j < with.len && isWordCp(with.byteAt(j)) { j += 1 }
+    let ref = with.slice(from, j)
+    if ref == "" || (braced && (j >= with.len || with.byteAt(j) != 125)) {
+      text = text + "$"
+      i += 1
+      continue
+    }
+    if braced { j += 1 }
+    // the group expand would take (Match.group for a name: the first group so named); none gives ""
+    var g = 0 - 1
+    match parseInt(ref) {
+      Some(k) => if k >= 0 && k <= re.groups { g = k }
+      None => {
+        for q in 1..re.names.len {
+          if g < 0 && re.names[q] == ref && q <= re.groups { g = q }
+        }
+      }
+    }
+    if g >= 0 {
+      if text.len > 0 {
+        pieces.push(text)
+        refs.push(0 - 1)
+        text = ""
+      }
+      pieces.push("")
+      refs.push(g)
+    }
+    i = j
+  }
+  if text.len > 0 {
+    pieces.push(text)
+    refs.push(0 - 1)
+  }
+  Template { pieces, refs }
 }
 
 /// s cut at every match (the matches are dropped), by JavaScript's rule: a match that ends where the last cut was (an empty
@@ -18761,24 +20653,7 @@ fn encode(s: string): string => __url_encode(s)
 fn hexv(c: int): int => if digit(c) { c - 48 } else if c >= 97 && c <= 102 { c - 87 } else if c >= 65 && c <= 70 { c - 55 } else { 0 - 1 }
 
 /// Decode %XX sequences (and + as a space when plus is true); Err for a broken escape or bytes that are not UTF-8.
-fn decodeWith(s: string, plus: bool): Result<string, string> {
-  var bytes: int[] = []
-  var i = 0
-  while i < s.len {
-    let c = s.byteAt(i)
-    if c == 37 {
-      let h = if i + 2 < s.len { hexv(s.byteAt(i + 1)) } else { 0 - 1 }
-      let l = if i + 2 < s.len { hexv(s.byteAt(i + 2)) } else { 0 - 1 }
-      if h < 0 || l < 0 { return Err("'{s}': a broken % escape at byte {i}") }
-      bytes.push(h * 16 + l)
-      i += 3
-    } else {
-      bytes.push(if plus && c == 43 { 32 } else { c })
-      i += 1
-    }
-  }
-  bytesOf(bytes).text().mapErr(e => "'{s}': the decoded bytes are not UTF-8")
-}
+fn decodeWith(s: string, plus: bool): Result<string, string> => __url_decode(s, plus)
 /// Decode a percent-encoded component (a + stays a +).
 fn decode(s: string): Result<string, string> => decodeWith(s, false)
 
@@ -18790,72 +20665,115 @@ fn badChar(s: string): int {
   0 - 1
 }
 
+// s.slice(a, b).lower(): the slice itself when it is ASCII with no capital letter ("" when empty)
+fn lowerSlice(s: string, a: int, b: int): string {
+  if a >= b { return "" }
+  for k in a..b {
+    let c = s.byteAt(k)
+    if (c >= 65 && c <= 90) || c >= 128 { return s.slice(a, b).lower() }
+  }
+  s.slice(a, b)
+}
+fn part(s: string, a: int, b: int): string => if a >= b { "" } else { s.slice(a, b) }
+
 /// Read an absolute URL: scheme:[//[user@]host[:port]]path[?query][#fragment]. The scheme and host are lower-cased,
 /// an http(s) URL with no path gets "/". Err names what is wrong (no scheme, a space, a port out of range).
 fn parse(text: string): Result<Url, string> {
   let s = __url_from(text)
-  let bad = badChar(s)
+  let n = s.len
+  // one pass: the first byte that must be percent-encoded, the first # and the first ? before it; every part is then
+  // cut out of s once, by position
+  var bad = -1
+  var hash = n
+  var qmark = -1
+  // bit c of scanLo (c < 64) or of scanHi (c - 64): a byte badChar refuses, or # or ?
+  let scanLo = i64(-3458764453690998785)
+  let scanHi = i64(-5188146765093666816)
+  for k in 0..n {
+    let c = s.byteAt(k)
+    // most bytes are none of those: one bit of a mask over the ASCII bytes says so (the bits: badChar's bytes, # and ?)
+    if c >= 128 || (if c < 64 { scanLo.ushr(c) } else { scanHi.ushr(c - 64) }) & 1 == 0 { continue }
+    if c == 35 {
+      if hash == n { hash = k }
+    } else if c == 63 {
+      if qmark < 0 && hash == n { qmark = k }
+    } else {
+      bad = k
+      break
+    }
+  }
   if bad >= 0 { return Err("'{s}': '{s.slice(bad, bad + 1)}' at byte {bad} must be percent-encoded") }
   var i = 0
-  while i < s.len && (alpha(s.byteAt(i)) || (i > 0 && (digit(s.byteAt(i)) || s.byteAt(i) == 43 || s.byteAt(i) == 45 || s.byteAt(i) == 46))) { i += 1 }
-  if i == 0 || i >= s.len || s.byteAt(i) != 58 { return Err("'{s}': no scheme (an absolute URL starts like https:)") }
-  let scheme = s.slice(0, i).lower()
-  var rest = s.slice(i + 1, s.len)
-  var fragment = ""
-  let h = rest.indexOf("# + "\"#" + r#"")
-  if h >= 0 {
-    fragment = rest.slice(h + 1, rest.len)
-    rest = rest.slice(0, h)
-  }
-  var query = ""
-  let q = rest.indexOf("?")
-  if q >= 0 {
-    query = rest.slice(q + 1, rest.len)
-    rest = rest.slice(0, q)
-  }
+  while i < n && (alpha(s.byteAt(i)) || (i > 0 && (digit(s.byteAt(i)) || s.byteAt(i) == 43 || s.byteAt(i) == 45 || s.byteAt(i) == 46))) { i += 1 }
+  if i == 0 || i >= n || s.byteAt(i) != 58 { return Err("'{s}': no scheme (an absolute URL starts like https:)") }
+  let scheme = lowerSlice(s, 0, i)
+  let fragment = part(s, hash + 1, n)
+  // the scheme holds no ? or #: both are after it
+  let query = if qmark >= 0 { part(s, qmark + 1, hash) } else { "" }
+  let end = if qmark >= 0 { qmark } else { hash }
   var user = ""
   var host = ""
   var port: Option<int> = None
-  var path = rest
-  if rest.startsWith("//") {
-    let after = rest.slice(2, rest.len)
-    let slash = after.indexOf("/")
-    var auth = if slash >= 0 { after.slice(0, slash) } else { after }
-    path = if slash >= 0 { after.slice(slash, after.len) } else { "" }
-    let at = auth.lastIndexOf("@")
-    if at >= 0 {
-      user = auth.slice(0, at)
-      auth = auth.slice(at + 1, auth.len)
+  var path = ""
+  let r = i + 1
+  if end - r >= 2 && s.byteAt(r) == 47 && s.byteAt(r + 1) == 47 {
+    let a0 = r + 2
+    var authEnd = end
+    for k in a0..end {
+      if s.byteAt(k) == 47 {
+        authEnd = k
+        break
+      }
+    }
+    path = part(s, authEnd, end)
+    var h0 = a0
+    var k = authEnd - 1
+    while k >= a0 {
+      if s.byteAt(k) == 64 {
+        user = part(s, a0, k)
+        h0 = k + 1
+        break
+      }
+      k -= 1
     }
     // [v6]:port or name:port
-    var hp = auth
-    var ps = ""
-    if auth.startsWith("[") {
-      let close = auth.indexOf("]")
+    var hpEnd = authEnd
+    var p0 = authEnd
+    if h0 < authEnd && s.byteAt(h0) == 91 {
+      var close = -1
+      for j in h0..authEnd {
+        if s.byteAt(j) == 93 {
+          close = j
+          break
+        }
+      }
       if close < 0 { return Err("'{s}': an IPv6 host without ']'") }
-      hp = auth.slice(0, close + 1)
-      let tail = auth.slice(close + 1, auth.len)
-      if tail.len > 0 {
-        if !tail.startsWith(":") { return Err("'{s}': text after the IPv6 host") }
-        ps = tail.slice(1, tail.len)
+      hpEnd = close + 1
+      if hpEnd < authEnd {
+        if s.byteAt(hpEnd) != 58 { return Err("'{s}': text after the IPv6 host") }
+        p0 = hpEnd + 1
       }
     } else {
-      let colon = auth.lastIndexOf(":")
-      if colon >= 0 {
-        hp = auth.slice(0, colon)
-        ps = auth.slice(colon + 1, auth.len)
+      var j = authEnd - 1
+      while j >= h0 {
+        if s.byteAt(j) == 58 {
+          hpEnd = j
+          p0 = j + 1
+          break
+        }
+        j -= 1
       }
     }
-    if ps.len > 0 {
-      var n = 0
-      for k in 0..ps.len {
-        if !digit(ps.byteAt(k)) || n > 65535 { return Err("'{s}': the port '{ps}' is not a number from 0 to 65535") }
-        n = n * 10 + (ps.byteAt(k) - 48)
+    if p0 < authEnd {
+      var v = 0
+      for j in p0..authEnd {
+        if !digit(s.byteAt(j)) || v > 65535 { return Err("'{s}': the port '{s.slice(p0, authEnd)}' is not a number from 0 to 65535") }
+        v = v * 10 + (s.byteAt(j) - 48)
       }
-      if n > 65535 { return Err("'{s}': the port {n} is out of range (0 to 65535)") }
-      port = Some(n)
+      if v > 65535 { return Err("'{s}': the port {v} is out of range (0 to 65535)") }
+      port = Some(v)
     }
-    host = hp.lower()
+    host = lowerSlice(s, h0, hpEnd)
     if host.len == 0 && scheme != "file" { return Err("'{s}': no host after //") }
     for k in 0..host.len {
       let c = host.byteAt(k)
@@ -18863,6 +20781,7 @@ fn parse(text: string): Result<Url, string> {
     }
     if path.len == 0 && special(scheme) { path = "/" }
   } else if special(scheme) { return Err("'{s}': a {scheme} URL needs // and a host") }
+  else { path = part(s, r, end) }
   Ok(Url { scheme, user, host, port, path, query, fragment })
 }
 

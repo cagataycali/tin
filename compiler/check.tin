@@ -3620,7 +3620,7 @@ fn freshStr(ck: Ck, x: int): bool {
   match ck.ir.nodes[x] {
     ICall { fnId } => {
       let n = ck.ir.funcs[fnId].name
-      if n == "__str_concat" || n == "__int_to_str" || n == "__copy_str" || n == "__share_str" || n == "__fmt_radix" || n == "__show_quoted" { return true }
+      if n == "__str_concat" || n == "__int_to_str" || n == "__float_to_str" || n == "__float_fixed" || n == "__copy_str" || n == "__share_str" || n == "__fmt_radix" || n == "__show_quoted" { return true }
     }
     IHost { name } => return name == "float_to_str" || name == "duration_to_str" || name == "float_fixed"
     _ => {}
@@ -3745,6 +3745,65 @@ fn readKey(ck: Ck, e: Expr): string {
 fn isMapRead(ck: Ck, e: Expr): bool => ck.mapReads.len > 0 && ck.mapReads.has(readKey(ck, e))
 
 fn inRaw(ck: Ck): bool => hasCtx(ck) && ckRaw(ck)
+
+/// Whether concat(a, …) appends to the variable being assigned (TS startsAppend): a is that variable or its appends.
+fn startsAppend(ck: Ck, a: int): bool => ck.appendDepth >= 0 && ck.appendDepth == ck.ctxs.len && (isLocalId(ck.ir, a, ck.appendId) || ck.appended.has(a))
+
+/// "item {i}: {n * 2}" (TS interpolate): the pieces run first, in order, then the string is made once: the first piece
+/// copied into a block with room for the rest (text as it is, 11 bytes for an int, 16 for any other piece), then each
+/// appended in place, an int's digits written there. New strings among the pieces are freed after.
+fn interpolate(ck: inout Ck, parts: int[]): Result<int, Diag> {
+  var items: int[] = []
+  var frees: int[] = []
+  var pieces: int[] = []
+  var ints: bool[] = []
+  var room = 0
+  for p in parts {
+    let lit = match ck.ir.nodes[p] {
+      IData { id } => ck.ir.data[id].bytes.len - 4
+      _ => -1
+    }
+    if lit >= 0 {
+      pieces.push(p)
+      ints.push(false)
+      room += lit
+      continue
+    }
+    let intArg = match ck.ir.nodes[p] {
+      ICall { fnId, args } => if ck.ir.funcs[fnId].name == "__int_to_str" { args[0] } else { -1 }
+      _ => -1
+    }
+    let isInt = intArg >= 0
+    let tx = temp(&ck, if isInt { intArg } else { p })
+    items.push(tx.set)
+    pieces.push(tx.get)
+    ints.push(isInt)
+    room += if isInt { 11 } else { 16 }
+    if !isInt && freshStr(ck, p) { frees.push(node(&ck.ir, IFree { p: irAs(&ck.ir, tx.get, tInt()), t: tVoid() })) }
+  }
+  let first = pieces[0]
+  let firstLit = match ck.ir.nodes[first] {
+    IData { id } => ck.ir.data[id].bytes.len - 4
+    _ => -1
+  }
+  let start = if ints[0] { strData(&ck, "") } else { first }
+  room -= if ints[0] { 0 } else if firstLit >= 0 { firstLit } else { 16 }
+  let fr = preludeFn(&ck, "__raw_str_room")?
+  var out = iCall(&ck.ir, fr, [start, iInt(&ck.ir, room)])
+  var k = if ints[0] { 0 } else { 1 }
+  while k < pieces.len {
+    let f = preludeFn(&ck, if ints[k] { "__raw_str_append_int" } else { "__raw_str_append" })?
+    out = iCall(&ck.ir, f, [out, pieces[k]])
+    k += 1
+  }
+  let tr = temp(&ck, out)
+  items.push(tr.set)
+  for x in frees { items.push(x) }
+  items.push(tr.get)
+  let joined = iSeq(&ck.ir, items, tStr())
+  ck.freshIR.add(joined)
+  Ok(joined)
+}
 
 fn concat(ck: inout Ck, a: int, b: int): Result<int, Diag> {
   // `x = x + b`: b goes onto x's own buffer (amortised O(len b), not a copy of x every time)
@@ -4663,6 +4722,12 @@ fn checkMethodCall(ck: inout Ck, obj: Expr, name: string, args0: Expr[], span: S
       }
       _ => {}
     }
+  }
+  // m.get(k).or(d), m a variable holding a Map, k a variable or a literal of its key type and d a literal of its value
+  // type: m.getOr(k, d), the value or d with no Option made between them (src/checker.ts mapGetOr the same)
+  if name == "or" && args.len == 1 && orDecl >= 0 && ck.fnDecls[orDecl].prelude {
+    let parts = mapGetOr(&ck, obj, args[0])?
+    if parts.len == 3 { return callFn(&ck, fnNamed(ck, "Map.getOr"), [AExpr(parts[0]), AExpr(parts[1]), AExpr(parts[2])], hint, span) }
   }
   // j.field("k").asInt() and the other readers: read in place (see Json reads)
   let reader = if args.len > 0 { "" } else if name == "asBool" { "__json_field_bool" } else if name == "asInt" { "__json_field_int" } else if name == "asNum" { "__json_field_num" } else if name == "asStr" { "__json_field_str" } else { "" }
@@ -5718,6 +5783,16 @@ fn panicMsg(ck: inout Ck, msg: string): int {
 }
 
 /// The standard library's own operations (TS builtin, its second switch).
+// __data_hex's literal: one or more pairs of 0-9 a-f
+fn hexPairs(s: string): bool {
+  if s.len == 0 || s.len % 2 != 0 { return false }
+  for i in 0..s.len {
+    if hexNibble(s.byteAt(i)) < 0 { return false }
+  }
+  true
+}
+fn hexNibble(c: int): int => if c >= 48 && c <= 57 { c - 48 } else if c >= 97 && c <= 102 { c - 87 } else { -1 }
+
 fn intrinsic(ck: inout Ck, name: string, args: Expr[], span: Span, hint: int): Result<int, Diag> {
   if name == "__run_test" {
     // tin test natively (src/checker.ts __run_test): call test i, or say there is none
@@ -5772,6 +5847,33 @@ fn intrinsic(ck: inout Ck, name: string, args: Expr[], span: Span, hint: int): R
     "__free" => {
       let p = arg(&ck, args[0], tInt())?
       Ok(node(&ck.ir, IFree { p, t: tVoid() }))
+    }
+    // __data_hex("0a1b…"): the address of these bytes, static data the program holds once (src/checker.ts the same)
+    "__data_hex" => {
+      let lit = if args.len == 1 { match args[0] {
+        EStr { parts } => if parts.len == 1 { match parts[0] {
+          StrLit(t) => t
+          _ => ""
+        } } else { "" }
+        _ => ""
+      } } else { "" }
+      if !hexPairs(lit) { return Err(cerr(ck, "__data_hex takes one literal of lowercase hex pairs", span, [], noFix())) }
+      let key = "x:" + lit
+      let id = match ck.dataCache.get(key) {
+        Some(id) => id
+        None => {
+          var bytes: int[] = []
+          var i = 0
+          while i < lit.len {
+            bytes.push(hexNibble(lit.byteAt(i)) * 16 + hexNibble(lit.byteAt(i + 1)))
+            i += 2
+          }
+          ck.ir.data.push(Blob { bytes, relocs: [] })
+          ck.dataCache.set(key, ck.ir.data.len - 1)
+          ck.ir.data.len - 1
+        }
+      }
+      Ok(node(&ck.ir, IData { id, t: tInt() }))
     }
     "__heap_base" => Ok(node(&ck.ir, IHeapBase(tInt())))
     "__unheld" => {
@@ -6452,6 +6554,68 @@ fn jsonCall(ck: inout Ck, e: Expr, method: string, args: int): Result<Expr[], Di
   Ok(none)
 }
 
+/// A literal that is a value of type t: an int or float (negated or not), a bool, or a string with no holes.
+fn litOf(ck: Ck, x: Expr, t: int): bool => match x {
+  EInt { v } => t == tInt()
+  EFloat { v } => t == tFloat()
+  EBool { v } => t == tBool()
+  EStr { parts } => t == tStr() && parts.all((p) => match p { StrLit(_) => true, StrHole(_) => false })
+  EUnary { op, e } => op == "-" && match e {
+    EInt { v } => t == tInt()
+    EFloat { v } => t == tFloat()
+    _ => false
+  }
+  _ => false
+}
+
+/// `m.get(k)` given `d` for its `.or(d)`: [m, k, d] when m is a variable holding a Map (the standard library's get,
+/// getOr and or), k a variable of the key type or a literal of it and d a literal of the value type, else []
+/// (src/checker.ts mapGetOr).
+fn mapGetOr(ck: inout Ck, e: Expr, d: Expr): Result<Expr[], Diag> {
+  var none: Expr[] = []
+  if ck.record || ckRaw(ck) { return Ok(none) }
+  match e {
+    ECall { callee, args: given } => {
+      if given.len != 1 { return Ok(none) }
+      match callee {
+        EField { obj, name } => {
+          if name != "get" { return Ok(none) }
+          match obj {
+            EIdent { name: on, span: osp } => {
+              let g = fnNamed(ck, "Map.get")
+              let go = fnNamed(ck, "Map.getOr")
+              if g < 0 || !ck.fnDecls[g].prelude || go < 0 || !ck.fnDecls[go].prelude { return Ok(none) }
+              let m = match lookupCapture(&ck, on, osp)? {
+                Some(v) => v
+                None => return Ok(none)
+              }
+              if !isMapT(ck, m.ty) { return Ok(none) }
+              let kv = match ck.ir.types[m.ty] {
+                TyStruct { args: ta } => ta
+                _ => return Ok(none)
+              }
+              let k = given[0]
+              let keyOk = match k {
+                EIdent { name: kn, span: ksp } => match lookupCapture(&ck, kn, ksp)? {
+                  Some(kvar) => kvar.ty == kv[0]
+                  None => false
+                }
+                _ => litOf(ck, k, kv[0])
+              }
+              if !keyOk || !litOf(ck, d, kv[1]) { return Ok(none) }
+              return Ok([obj, k, d])
+            }
+            _ => {}
+          }
+        }
+        _ => {}
+      }
+    }
+    _ => {}
+  }
+  Ok(none)
+}
+
 /// Json.method is the standard library's.
 fn jsonOwn(ck: Ck, method: string): bool {
   let d = fnNamed(ck, "Json." + method)
@@ -6724,7 +6888,11 @@ fn showQ(ck: inout Ck, v: int, span: Span, quoted: bool): Result<int, Diag> {
     let c = iCall(&ck.ir, f, [v])
     return Ok(builtText(&ck, c))
   }
-  if t == tFloat() { return Ok(host(&ck, "float_to_str", [v])) }
+  if t == tFloat() {
+    // printed in Tin on every host (src/prelude.ts __float_to_str)
+    let f = preludeFn(&ck, "__float_to_str")?
+    return Ok(iCall(&ck.ir, f, [v]))
+  }
   if t == tDuration() { return Ok(host(&ck, "duration_to_str", [v])) }
   if t == tFrequency() {
     let f = preludeFn(&ck, "__hz_to_str")?
@@ -7647,6 +7815,7 @@ fn checkStr(ck: inout Ck, parts: StrPart[], specs: Option<FormatSpec>[]): Result
     }
     i += 1
   }
+  if irs.len > 1 && !inRaw(ck) && !startsAppend(ck, irs[0]) { return interpolate(&ck, irs) }
   var joined = irs[0]
   i = 1
   while i < irs.len {
@@ -14875,10 +15044,11 @@ fn endsHost(prefix: string): bool {
   !hasScheme(prefix) && hostThenEnd(prefix, 0)
 }
 
+// an interpolation's pieces are appended to the string __raw_str_room started (TS interpolate): a join too
 fn isConcat(ir: Ir, f: int): bool {
   if ir.funcs[f].user { return false }
   let l = fnLabelIr(ir, f)
-  l == "__str_concat" || l == "__raw_str_append"
+  l == "__str_concat" || l == "__raw_str_append" || l == "__raw_str_append_int"
 }
 
 /// The texts a clean string value may be (src/taint.ts texts); more than a few: just ownText().
@@ -14916,6 +15086,8 @@ fn urlTexts(ir: Ir, f: int, e: int, defs: Map<int, int[]>, seen: inout Set<int>)
       }
     }
     ICall { fnId, args } => {
+      // the start of an interpolation: its first piece (the room after it holds nothing yet)
+      if !ir.funcs[fnId].user && fnLabelIr(ir, fnId) == "__raw_str_room" { return urlTexts(ir, f, args[0], defs, &seen) }
       if !isConcat(ir, fnId) { return [ownText()] }
       let a = urlTexts(ir, f, args[0], defs, &seen)
       if a.len > 0 && allEnded(a) { return a }
@@ -15076,7 +15248,7 @@ fn asText(m: TMode): int => if m.plain { 1 } else { 2 }
 /// The standard functions that hand on, or format, the values they are given (src/taint.ts KEEPS): any other that is
 /// given a marked value and returns more than a number gives tainted text.
 fn keepsMarked(n: string): bool => match n {
-  "__str_concat" | "__raw_str_append" | "__raw_str_append_bytes" | "__int_to_str" | "__i64_to_str" | "__hz_to_str" | "__rad_to_str" | "float.fixed" => true
+  "__str_concat" | "__raw_str_append" | "__raw_str_append_bytes" | "__raw_str_room" | "__raw_str_append_int" | "__int_to_str" | "__i64_to_str" | "__float_to_str" | "__float_fixed" | "__hz_to_str" | "__rad_to_str" | "float.fixed" => true
   "__show_quoted" | "__fmt_pad" | "__fmt_zero" | "__fmt_trunc" | "__fmt_upper" | "join" | "__arr_to_str" | "__map_to_str" | "__map_keys_to_str" => true
   "__copy_str" | "__copy_arr" | "__copy_flat" | "__copy_fn" | "__copy_task" | "__parts_prompt" | "jsonQuote" | "Json.stringify" | "Json.show" | "toJsonl" | "string.bytes" => true
   // base64 of harmless text stays harmless (TS KEEPS: x402's headers are base64 JSON)
@@ -18890,7 +19062,8 @@ fn formatted(ck: inout Ck, v: int, spec: FormatSpec, span: Span): Result<int, Di
     let pr = parseInt(spec.precision).unwrap()
     if t == tFloat() {
       let pn = iInt(&ck.ir, pr)
-      text = host(&ck, "float_fixed", [v, pn])
+      let f = preludeFn(&ck, "__float_fixed")?
+      text = iCall(&ck.ir, f, [v, pn])
     } else if t == tStr() && spec.ty != "?" {
       // {s:.5}: at most 5 characters
       let c = copyVal(&ck, v)?

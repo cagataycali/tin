@@ -1,0 +1,49 @@
+import "std/regex"
+
+// reads "pattern\ttext\ttemplate" lines; prints every match with its groups (start-end, then each group's text or -) as
+// findAll gives them, | the same from the Pike VM alone (execAt from where each search starts), | replaceAll(text,
+// template), | the same built from findAll and expand; or err
+fn main() {
+  while true {
+    match readLine() {
+      Some(line) => {
+        let parts = line.split("\t")
+        let t = parts[1]
+        let with = parts[2]
+        match regex.compile(parts[0]) {
+          Ok(re) => {
+            var out: string[] = []
+            for m in re.findAll(t) { out.push("{m.start}-{m.end}" + m.groups.map((g) => " " + g.or("-")).join("")) }
+            var vm: string[] = []
+            var at = 0
+            while at <= t.len {
+              match regex.execAt(re, t, at) {
+                Some(c) => {
+                  var g = ""
+                  var k = 2
+                  while k < c.len {
+                    g = g + " " + (if c[k] >= 0 && c[k + 1] >= 0 { t.slice(c[k], c[k + 1]) } else { "-" })
+                    k += 2
+                  }
+                  vm.push("{c[0]}-{c[1]}" + g)
+                  at = if c[1] > c[0] { c[1] } else if c[1] < t.len { c[1] + regex.cpAt(t, c[1]).1 } else { t.len + 1 }
+                }
+                None => break
+              }
+            }
+            var ref = ""
+            var last = 0
+            for m in re.findAll(t) {
+              ref = ref + t.slice(last, m.start) + regex.expand(m, with)
+              last = m.end
+            }
+            ref = ref + t.slice(last, t.len)
+            print(out.join(",") + "|" + vm.join(",") + "|" + re.replaceAll(t, with) + "|" + ref)
+          }
+          Err(_) => print("err")
+        }
+      }
+      None => break
+    }
+  }
+}

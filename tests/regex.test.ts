@@ -1,7 +1,9 @@
-// std/regex: RE2-style regular expressions in Tin, matched in time linear in the text (two DFAs find most matches, a
-// Pike VM the rest and the groups).
+// std/regex: RE2-style regular expressions in Tin, matched in time linear in the text (DFAs find most matches, around a
+// literal or from the end of ^R$ where a pattern has one; a Pike VM the rest; the groups of a match by bounded
+// backtracking over it).
 // Checked against JavaScript's RegExp on random patterns (the syntax both share, where both are leftmost-first),
-// against catastrophic patterns that hang a backtracking engine, and for the same output on WASI and native.
+// against catastrophic patterns that hang a backtracking engine, the groups and replaceAll against the Pike VM alone, and
+// for the same output on WASI and native.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -202,6 +204,185 @@ test('std/regex finds every match JavaScript finds in long texts (the skip DFA m
   })
   assert.deepEqual(bad.slice(0, 5), [])
   assert.ok(matched > 300, `only ${matched} cases had a match`)
+})
+
+// a literal every match holds (litSpan) and ^R / R$ / ^R$ (read from their end): patterns of both forms on long texts
+// with sparse matches, against JavaScript; the paths they take are counted, so a pattern that silently lost its fast path
+// fails here too
+test('std/regex finds every match JavaScript finds around a literal and from either end of ^R, R$ and ^R$', () => {
+  const r = rnd(23)
+  const cases: [string, string, string][] = []
+  const atoms = ['a', 'b', 'é', '.', '[ab]', '[^a]', '[^@ ]', '\\d', 'x', ' ', '1', '😀', '\\w', '-']
+  const one = () => {
+    let a = atoms[Math.floor(r() * atoms.length)]
+    const q = r()
+    if (q < 0.15) a += '*'
+    else if (q < 0.3) a += '+'
+    else if (q < 0.36) a += '?'
+    else if (q < 0.42) a += '{1,3}'
+    return /[*+?}]$/.test(a) && r() < 0.2 ? a + '?' : a
+  }
+  const seq = (n: number) => Array.from({ length: n }, one).join('')
+  const lits = ['@', '@x', '://', '-', ' a', '11', 'é', '#', 'ab@', '.c']
+  while (cases.length < 2500) {
+    let p: string
+    let flags = 'gu'
+    const kind = r()
+    if (kind < 0.5) {
+      // P L S: a literal somewhere, maybe under (?i)
+      p = seq(Math.floor(r() * 3)) + (r() < 0.2 ? `(${seq(1)}|${seq(2)})` : '') + lits[Math.floor(r() * lits.length)] + seq(Math.floor(r() * 3))
+      if (r() < 0.2) {
+        p = '(?i)' + p
+        flags = 'giu'
+      }
+    } else {
+      p = (r() < 0.6 ? '^' : '') + seq(1 + Math.floor(r() * 3)) + (r() < 0.6 ? '$' : '')
+    }
+    const few = ['a', 'b', 'é', 'x', 'X', '1', ' ', '@', '😀', '-', '#', ':', '/', 'A']
+    const some = [few[Math.floor(r() * few.length)], few[Math.floor(r() * few.length)], few[Math.floor(r() * few.length)]]
+    let t = ''
+    const len = kind < 0.5 ? Math.floor(r() * 150) : Math.floor(r() * 8)
+    for (let k = 0; k < len; k++) t += r() < 0.85 ? some[Math.floor(r() * 3)] : few[Math.floor(r() * few.length)]
+    // a literal often enough to be found
+    if (kind < 0.5 && r() < 0.7) t = t.slice(0, t.length >> 1) + lits[Math.floor(r() * lits.length)] + t.slice(t.length >> 1)
+    cases.push([p, t, flags])
+  }
+  const out = run(join(root, 'tests/fixtures/regex-paths.tin'), cases.map(([p, t]) => `${p}\t${t}`).join('\n') + '\n')
+  const got = out.stdout.split('\n').slice(0, cases.length)
+  assert.equal(got.length, cases.length, out.stderr)
+  const paths: Record<string, number> = {}
+  let matched = 0
+  const bad: string[] = []
+  cases.forEach(([p, t, flags], i) => {
+    const bytes = (n: number) => Buffer.byteLength(t.slice(0, n))
+    const ms = [...t.matchAll(new RegExp(p.replace('(?i)', ''), flags))]
+    const want = ms.map((m) => `${bytes(m.index)}-${bytes(m.index + m[0].length)}`).join(' ') + ' ' + (ms.length > 0)
+    if (ms.length) matched++
+    const [path, res] = got[i].split('\t')
+    paths[path] = (paths[path] ?? 0) + 1
+    if (res !== want) bad.push(`/${p}/ on '${t}' (${path}): tin ${res}, js ${want}`)
+  })
+  assert.deepEqual(bad.slice(0, 5), [])
+  assert.ok(matched > 300, `only ${matched} cases had a match`)
+  assert.ok((paths.lit ?? 0) > 600 && (paths.end ?? 0) > 600, JSON.stringify(paths))
+})
+
+test('std/regex picks the literal a search looks for, and reads ^R$ from the end', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tin-relit2-'))
+  const f = join(dir, 'p.tin')
+  writeFileSync(f, `import "std/regex"
+
+fn main() {
+  for p in [r#"[a-z0-9]+@[a-z0-9]+\\.example\\.com"#, "https?://\\\\S+", "(?i)error", "(xa@ya|a)@", "é.@", "\\\\d+-\\\\d+", "^[^@\\\\s]+@[^@\\\\s]+$", "^ab+", "c$", "x"] {
+    let re = regex.compile(p).unwrap()
+    print("{p} [{re.m.lit}] [{re.m.lit2}] {re.m.bol} {re.m.eol}")
+  }
+}
+`)
+  const r = run(f)
+  assert.equal(r.stdout, [
+    '[a-z0-9]+@[a-z0-9]+\\.example\\.com [.example.com] [] false false',
+    'https?://\\S+ [://] [] false false',
+    '(?i)error [r] [R] false false',
+    // P can take the @ (a . or a group holding one): no literal, the two DFAs read everything
+    '(xa@ya|a)@ [] [] false false',
+    'é.@ [] [] false false',
+    '\\d+-\\d+ [-] [] false false',
+    '^[^@\\s]+@[^@\\s]+$ [] [] true true',
+    '^ab+ [] [] true false',
+    'c$ [] [] false true',
+    'x [x] [] false false',
+    '',
+  ].join('\n'), r.stderr)
+})
+
+test('a search around a literal stays linear when what follows the literal reads far and fails (a text of @ and no z)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tin-relin-'))
+  const f = join(dir, 'l.tin')
+  writeFileSync(f, `import "std/regex"
+
+fn main() {
+  let re = regex.compile("@[^z]*z").unwrap()
+  print(re.m.lit)
+  let s = "@".repeat(200000)
+  let t0 = now()
+  print(re.find(s).isSome())
+  print(re.test(s + "z"))
+  print(re.find("ab@cd@ez").map((m) => "{m.start} {m.end}"))
+  print(now() - t0 < 3000ms)
+}
+`)
+  const r = run(f)
+  assert.equal(r.stdout, '@\nfalse\ntrue\nSome("2 8")\ntrue\n', r.stderr)
+})
+
+// groups come from backtrack (the match's own bytes, RE2's BitState) and replaceAll writes from the slots without a
+// Match: both against the Pike VM alone and against findAll + expand, on patterns with every construct, empty iterations
+// and named groups included; and the groups against JavaScript where its rule for them is the same (no quantifier on a
+// group: JavaScript forgets a group's text at each new iteration)
+test('std/regex groups and replaceAll are the Pike VM\'s on random patterns, and JavaScript\'s where they agree', () => {
+  const r = rnd(31)
+  const atoms = ['a', 'b', 'c', '.', '[ab]', '[^a]', '\\d', 'x', '-', 'é', '\\w', ' ']
+  let names = 0
+  const gen = (depth: number, quantGroups: boolean): string => {
+    const n = 1 + Math.floor(r() * 3)
+    let out = ''
+    for (let i = 0; i < n; i++) {
+      let atom: string
+      let group = false
+      if (depth < 3 && r() < 0.35) {
+        const alts = [gen(depth + 1, quantGroups)]
+        while (r() < 0.3) alts.push(gen(depth + 1, quantGroups))
+        const q0 = r()
+        atom = (q0 < 0.2 ? '(?:' : q0 < 0.35 ? `(?<g${names++}>` : '(') + alts.join('|') + ')'
+        group = true
+      } else atom = atoms[Math.floor(r() * atoms.length)]
+      if (!group || quantGroups) {
+        const q = r()
+        if (q < 0.15) atom += '*'
+        else if (q < 0.25) atom += '+'
+        else if (q < 0.32) atom += '?'
+        else if (q < 0.36) atom += `{${Math.floor(r() * 2)},${2 + Math.floor(r() * 2)}}`
+        if (/[*+?}]$/.test(atom) && r() < 0.25) atom += '?'
+      }
+      out += atom
+    }
+    return out
+  }
+  const tpls = ['$1', '$2-$1', '[$0]', '$$', '$', '$x', '${1}', '${n', '<$3$10$01>', '$12', 'é$1é', '${0}$', '$g0', '${g1}x']
+  const cases: [string, string, string, boolean][] = []
+  for (let i = 0; i < 3000; i++) {
+    names = 0
+    const js = i % 2 === 0
+    let p = gen(0, !js)
+    if (!js) {
+      if (r() < 0.12) p = '^' + p
+      if (r() < 0.12) p += '$'
+      if (r() < 0.05) p = '\\b' + p
+      if (r() < 0.1) p = '(?i)' + p
+    }
+    let t = ''
+    const len = Math.floor(r() * 30)
+    for (let k = 0; k < len; k++) t += 'abcxX1-é A'[Math.floor(r() * 10)]
+    cases.push([p, t, tpls[Math.floor(r() * tpls.length)], js])
+  }
+  const out = run(join(root, 'tests/fixtures/regex-groups.tin'), cases.map(([p, t, w]) => `${p}\t${t}\t${w}`).join('\n') + '\n')
+  const got = out.stdout.split('\n').slice(0, cases.length)
+  assert.equal(got.length, cases.length, out.stderr)
+  const bad: string[] = []
+  let grouped = 0
+  cases.forEach(([p, t, w, js], i) => {
+    const [all, vm, rep, ref] = got[i].split('|')
+    if (all !== vm || rep !== ref) bad.push(`/${p}/ on '${t}': findAll ${all} vs Pike VM ${vm}; replaceAll(${w}) ${rep} vs ${ref}`)
+    if (all.includes(' ')) grouped++
+    if (!js) return
+    const bytes = (n: number) => Buffer.byteLength(t.slice(0, n))
+    // the groups in Tin's order: numbered left to right, named ones too
+    const want = [...t.matchAll(new RegExp(p, 'gu'))].map((m) => `${bytes(m.index)}-${bytes(m.index + m[0].length)}` + m.slice(1).map((g) => ' ' + (g ?? '-')).join('')).join(',')
+    if (all !== want) bad.push(`/${p}/ on '${t}': tin ${all}, js ${want}`)
+  })
+  assert.deepEqual(bad.slice(0, 5), [])
+  assert.ok(grouped > 400, `only ${grouped} cases had groups`)
 })
 
 test('std/regex prints the same under WASI and native', { skip: wasmtime && nativeAvailable() ? false : 'wasmtime or wasm2c is not installed' }, () => {

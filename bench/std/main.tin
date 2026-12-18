@@ -52,6 +52,11 @@ fn main() {
     for i in 0..n { t += str((float(i) + 0.5) / 7.0).len }
     t
   }) }
+  if want("float.fixed") { run("float.fixed", 200000, (n) => {
+    var t = 0
+    for i in 0..n { t += "{(float(i) + 0.5) / 7.0:.2}".len }
+    t
+  }) }
   if want("parseFloat") { run("parseFloat", 1000000, (n) => {
     let xs = ["3.25", "-0.5", "1e3", "12.75"]
     var t = 0
@@ -173,6 +178,42 @@ fn main() {
     }
     hits
   }) }
+  // a word count: 100000 words of text (each its own string) over 3000 words of 2 to 12 letters, the early ones commoner
+  let letters = "abcdefghijklmnopqrstuvwxyz"
+  var vocab: string[] = []
+  var x = 7
+  for i in 0..3000 {
+    x = lcg(x)
+    var w = ""
+    for c in 0..2 + x % 11 {
+      x = lcg(x)
+      w = w + letters.slice(x % 26, x % 26 + 1)
+    }
+    vocab.push(w)
+  }
+  var picks: string[] = []
+  for i in 0..100000 {
+    x = lcg(x)
+    let r = x % 3000
+    picks.push(vocab[r * r / 3000])
+  }
+  let textWords = join(picks, " ").split(" ")
+  let common = vocab[0]
+  if want("map.words") { run("map.words", textWords.len, (n) => {
+    var m: Map<string, int> = newMap()
+    for w in textWords { m.set(w, m.get(w).or(0) + 1) }
+    m.len * 100000 + m.get(common).or(0)
+  }) }
+  // the same as map.string with keys of 50 to 60 bytes
+  let urls = range(0, 5000).map(i => "https://example.com/catalog/items/{i * 7919 % 100003}/details?lang=en")
+  if want("map.urls") { run("map.urls", 200000, (n) => {
+    var m: Map<string, int> = newMap()
+    for i in 0..n {
+      let k = urls[i % 5000]
+      m.set(k, m.get(k).or(0) + 1)
+    }
+    m.len + m.get(urls[7]).or(0)
+  }) }
 
   // ── JSON ──
   let records = "[" + join(range(0, 1000).map(i => "\{\"id\":{i},\"name\":\"user{i}\",\"tags\":[\"t{i % 7}\",\"t{i % 11}\"],\"score\":{i * 7 % 1000},\"ok\":{i % 3 == 0}\}"), ",") + "]"
@@ -208,11 +249,35 @@ fn main() {
     for i in 0..n { t += hmacSha256(key, "message {i}".bytes()).at(0) }
     t
   }) }
+  if want("sha512") { run("sha512", 50, (n) => {
+    var t = 0
+    for i in 0..n { t += sha512(blob).at(i % 64) }
+    t
+  }) }
+  if want("sha1") { run("sha1", 50, (n) => {
+    var t = 0
+    for i in 0..n { t += sha1(blob).at(i % 20) }
+    t
+  }) }
+  if want("hmacSha512") { run("hmacSha512", 20000, (n) => {
+    let key = "secret key".bytes()
+    var t = 0
+    for i in 0..n { t += hmacSha512(key, "message {i}".bytes()).at(0) }
+    t
+  }) }
   if want("base64") { run("base64", 100, (n) => {
     var t = 0
     for i in 0..n {
       let e = blob.base64()
       t += e.len + base64Bytes(e).unwrap().len
+    }
+    t
+  }) }
+  if want("hex") { run("hex", 100, (n) => {
+    var t = 0
+    for i in 0..n {
+      let h = blob.hex()
+      t += h.len + hexBytes(h).unwrap().len
     }
     t
   }) }
@@ -223,6 +288,33 @@ fn main() {
   if want("regex.findAll") { run("regex.findAll", 20, (n) => {
     var t = 0
     for i in 0..n { t += email.findAll(logText).len }
+    t
+  }) }
+  // common web uses: a whole-string check of short inputs, a replace that moves groups, a case-insensitive search, and a
+  // pattern with a literal in it
+  let addrs = range(0, 1000).map(i => if i % 5 == 0 { "user {i}@example.com" } else if i % 7 == 0 { "user{i}.example.com" } else { "user{i}@host{i % 13}.example.com" })
+  let valid = regex.compile(r#"^[^@\s]+@[^@\s]+$"#).unwrap()
+  if want("regex.validate") { run("regex.validate", 200000, (n) => {
+    var t = 0
+    for i in 0..n { if valid.test(addrs[i % 1000]) { t += 1 } }
+    t
+  }) }
+  let dates = regex.compile(r#"(\d{4})-(\d{2})-(\d{2})"#).unwrap()
+  if want("regex.replace") { run("regex.replace", 20, (n) => {
+    var t = 0
+    for i in 0..n { t += dates.replaceAll(logText, "$3/$2/$1").len }
+    t
+  }) }
+  let gets = regex.compile(r#"(?i)get /items/\d+ 404"#).unwrap()
+  if want("regex.icase") { run("regex.icase", 20, (n) => {
+    var t = 0
+    for i in 0..n { t += gets.findAll(logText).len }
+    t
+  }) }
+  let missing = regex.compile(r#"/items/\d+ 404"#).unwrap()
+  if want("regex.literal") { run("regex.literal", 20, (n) => {
+    var t = 0
+    for i in 0..n { t += missing.findAll(logText).len }
     t
   }) }
   if want("url.parse") { run("url.parse", 100000, (n) => {

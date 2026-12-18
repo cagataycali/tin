@@ -15,6 +15,10 @@ extern "C" {
     fn clock_mono_ns() -> i64;
     fn clock_wall_ms() -> f64;
     fn random_fill(p: *mut u8, n: usize) -> i32;
+    /// ABI v1 (additive, HASH): a digest of the bytes at d (an HMAC under k for the HMAC kinds) written at out → 1, or 0
+    /// for a kind the host does not know (src/native/digest.c th_digest)
+    #[link_name = "digest"]
+    fn host_digest(kind: i32, k: *const u8, kn: usize, d: *const u8, dn: usize, out: *mut u8) -> i32;
     fn park(handles: *const i32, n: usize, deadline_ns: i64) -> i32;
     fn result_read(dst: *mut u8) -> i32;
     fn result_len() -> i32;
@@ -255,6 +259,14 @@ pub fn random_u64() -> u64 {
     // no secure random source: stop rather than hand out zeros (randomBytes makes keys and salts)
     if unsafe { random_fill(b.as_mut_ptr(), 8) } != 0 { crate::fatal(b"randomBytes: the system gave no random bytes") }
     u64::from_le_bytes(b)
+}
+
+/// digest(kind, key, data, out) of lib.rs tin_digest: the native host's (the CPU's SHA instructions)
+pub fn digest(kind: i32, key: i32, data: i32, out: i32) -> i32 {
+    unsafe {
+        let (k, d) = (super::bytes_of(key), super::bytes_of(data));
+        (host_digest(kind, k.as_ptr(), k.len(), d.as_ptr(), d.len(), out as usize as *mut u8) == 1) as i32
+    }
 }
 
 pub fn wall_ms() -> f64 {
@@ -579,3 +591,16 @@ pub fn robot_cmd(h: i32, c: &[u8]) -> i32 {
     unsafe { host_robot_cmd(h, c.as_ptr(), c.len()) };
     result_str(b"")
 }
+
+// bytes_encode / bytes_decode (ABI v1, additive): a leading part of a base64 (kind 0) or hex (kind 1) encoding, done by
+// the host (src/native/tinhost.c th_bytes_encode: NEON, SSSE3); the answer is how much of the input it did, which may
+// be none. The addresses are Tin's, in this same memory. Appended, so no line moves.
+#[link(wasm_import_module = "tinhost")]
+extern "C" {
+    #[link_name = "bytes_encode"]
+    fn host_bytes_encode(kind: i32, src: i32, n: i32, dst: i32) -> i32;
+    #[link_name = "bytes_decode"]
+    fn host_bytes_decode(kind: i32, src: i32, n: i32, dst: i32) -> i32;
+}
+pub fn bytes_encode(kind: i32, src: i32, n: i32, dst: i32) -> i32 { unsafe { host_bytes_encode(kind, src, n, dst) } }
+pub fn bytes_decode(kind: i32, src: i32, n: i32, dst: i32) -> i32 { unsafe { host_bytes_decode(kind, src, n, dst) } }

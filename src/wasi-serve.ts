@@ -390,44 +390,7 @@ fn __tin_serve(method: string, target: string, rawHeaders: string, body: string)
   out
 }
 
-fn __tin_pad(n: int): string {
-  var s = ""
-  for i in 0..n { s = s + "  " }
-  s
-}
-/// JSON.stringify(v, null, 2)
-fn __tin_pretty(j: Json, depth: int, out: inout string[]) {
-  match j {
-    Arr(xs) => {
-      if xs.len == 0 { out.push("[]") } else {
-        out.push("[\\n")
-        for i in 0..xs.len {
-          if i > 0 { out.push(",\\n") }
-          out.push(__tin_pad(depth + 1))
-          __tin_pretty(xs[i], depth + 1, &out)
-        }
-        out.push("\\n" + __tin_pad(depth) + "]")
-      }
-    }
-    Obj(fs) => {
-      if fs.len == 0 { out.push("\\{}") } else {
-        out.push("\\{\\n")
-        for i in 0..fs.len {
-          if i > 0 { out.push(",\\n") }
-          out.push(__tin_pad(depth + 1) + jsonQuote(fs[i].0) + ": ")
-          __tin_pretty(fs[i].1, depth + 1, &out)
-        }
-        out.push("\\n" + __tin_pad(depth) + "}")
-      }
-    }
-    other => out.push(other.stringify()),
-  }
-}
-fn __tin_json(status: int, j: Json): string {
-  var out: string[] = []
-  __tin_pretty(j, 0, &out)
-  "{status}\\ncontent-type: application/json; charset=utf-8\\n\\n" + join(out, "") + "\\n"
-}
+fn __tin_json(status: int, j: Json): string => "{status}\\ncontent-type: application/json; charset=utf-8\\n\\n" + __json_pretty(j) + "\\n"
 fn __tin_resp(r: Response): string {
   if r.status < 200 || r.status > 599 { panic("a Response status must be 200 to 599, not {r.status}") }
   var head = ""

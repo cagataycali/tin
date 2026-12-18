@@ -23,6 +23,7 @@ if (want('string.interpolate')) run('string.interpolate', 200000, (n) => { let t
 if (want('int.toString')) run('int.toString', 1000000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += String(i).length; return t })
 if (want('parseInt')) run('parseInt', 1000000, (n) => { const xs = ['12345', '-77', '9', '2147483647']; let t = 0; for (let i = 0; i < n; i++) t += parseInt(xs[i % 4], 10) % 1000; return t })
 if (want('float.toString')) run('float.toString', 200000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += String((i + 0.5) / 7).length; return t })
+if (want('float.fixed')) run('float.fixed', 200000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += ((i + 0.5) / 7).toFixed(2).length; return t })
 if (want('parseFloat')) run('parseFloat', 1000000, (n) => { const xs = ['3.25', '-0.5', '1e3', '12.75']; let t = 0; for (let i = 0; i < n; i++) t += Math.trunc(parseFloat(xs[i % 4])); return t })
 const words = range(0, 1000).map((i) => `w${i}`).join(' ')
 if (want('split.join')) run('split.join', 2000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += words.split(' ').join(',').length; return t })
@@ -55,6 +56,21 @@ const keys = range(0, 5000).map((i) => `key${i}`)
 if (want('map.string')) run('map.string', 200000, (n) => { const m = new Map(); for (let i = 0; i < n; i++) { const k = keys[i % 5000]; m.set(k, (m.get(k) ?? 0) + 1) } return m.size + (m.get('key7') ?? 0) })
 if (want('map.int')) run('map.int', 1000000, (n) => { const m = new Map(); for (let i = 0; i < n; i++) m.set(i % 50000, i); return m.size })
 if (want('set.string')) run('set.string', 200000, (n) => { const s = new Set(); let hits = 0; for (let i = 0; i < n; i++) { const k = keys[(i * 7) % 5000]; if (s.has(k)) hits++; else s.add(k) } return hits })
+const letters = 'abcdefghijklmnopqrstuvwxyz'
+const vocab = []
+let wx = 7
+for (let i = 0; i < 3000; i++) {
+  wx = lcg(wx)
+  let w = ''
+  for (let c = 0, len = 2 + (wx % 11); c < len; c++) { wx = lcg(wx); w = w + letters[wx % 26] }
+  vocab.push(w)
+}
+const picks = []
+for (let i = 0; i < 100000; i++) { wx = lcg(wx); const r = wx % 3000; picks.push(vocab[Math.trunc((r * r) / 3000)]) }
+const textWords = picks.join(' ').split(' ')
+if (want('map.words')) run('map.words', textWords.length, (n) => { const m = new Map(); for (const w of textWords) m.set(w, (m.get(w) ?? 0) + 1); return m.size * 100000 + (m.get(vocab[0]) ?? 0) })
+const urls = range(0, 5000).map((i) => `https://example.com/catalog/items/${(i * 7919) % 100003}/details?lang=en`)
+if (want('map.urls')) run('map.urls', 200000, (n) => { const m = new Map(); for (let i = 0; i < n; i++) { const k = urls[i % 5000]; m.set(k, (m.get(k) ?? 0) + 1) } return m.size + (m.get(urls[7]) ?? 0) })
 
 const records = '[' + range(0, 1000).map((i) => `{"id":${i},"name":"user${i}","tags":["t${i % 7}","t${i % 11}"],"score":${(i * 7) % 1000},"ok":${i % 3 === 0}}`).join(',') + ']'
 if (want('json.parse')) run('json.parse', 50, (n) => { let t = 0; for (let i = 0; i < n; i++) t += JSON.parse(records).length; return t })
@@ -65,11 +81,24 @@ if (want('json.field')) run('json.field', 200, (n) => { let t = 0; for (let i = 
 const blob = Buffer.from('0123456789abcdef'.repeat(4096))
 if (want('sha256')) run('sha256', 50, (n) => { let t = 0; for (let i = 0; i < n; i++) t += createHash('sha256').update(blob).digest()[i % 32]; return t })
 if (want('hmacSha256')) run('hmacSha256', 20000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += createHmac('sha256', 'secret key').update(`message ${i}`).digest()[0]; return t })
+if (want('sha512')) run('sha512', 50, (n) => { let t = 0; for (let i = 0; i < n; i++) t += createHash('sha512').update(blob).digest()[i % 64]; return t })
+if (want('sha1')) run('sha1', 50, (n) => { let t = 0; for (let i = 0; i < n; i++) t += createHash('sha1').update(blob).digest()[i % 20]; return t })
+if (want('hmacSha512')) run('hmacSha512', 20000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += createHmac('sha512', 'secret key').update(`message ${i}`).digest()[0]; return t })
 if (want('base64')) run('base64', 100, (n) => { let t = 0; for (let i = 0; i < n; i++) { const e = blob.toString('base64'); t += e.length + Buffer.from(e, 'base64').length } return t })
+if (want('hex')) run('hex', 100, (n) => { let t = 0; for (let i = 0; i < n; i++) { const h = blob.toString('hex'); t += h.length + Buffer.from(h, 'hex').length } return t })
 
 const logText = range(0, 2000).map((i) => `2026-11-19 user${i % 97}@host${i % 13}.example.com GET /items/${(i * 31) % 10007} ${[200, 404][i % 2]}`).join('\n')
 const email = /[a-z0-9]+@[a-z0-9]+\.example\.com/g
 if (want('regex.findAll')) run('regex.findAll', 20, (n) => { let t = 0; for (let i = 0; i < n; i++) t += [...logText.matchAll(email)].length; return t })
+const addrs = range(0, 1000).map((i) => (i % 5 === 0 ? `user ${i}@example.com` : i % 7 === 0 ? `user${i}.example.com` : `user${i}@host${i % 13}.example.com`))
+const valid = /^[^@\s]+@[^@\s]+$/
+if (want('regex.validate')) run('regex.validate', 200000, (n) => { let t = 0; for (let i = 0; i < n; i++) if (valid.test(addrs[i % 1000])) t++; return t })
+const dates = /(\d{4})-(\d{2})-(\d{2})/g
+if (want('regex.replace')) run('regex.replace', 20, (n) => { let t = 0; for (let i = 0; i < n; i++) t += logText.replace(dates, '$3/$2/$1').length; return t })
+const gets = /get \/items\/\d+ 404/gi
+if (want('regex.icase')) run('regex.icase', 20, (n) => { let t = 0; for (let i = 0; i < n; i++) t += [...logText.matchAll(gets)].length; return t })
+const missing = /\/items\/\d+ 404/g
+if (want('regex.literal')) run('regex.literal', 20, (n) => { let t = 0; for (let i = 0; i < n; i++) t += [...logText.matchAll(missing)].length; return t })
 if (want('url.parse')) run('url.parse', 100000, (n) => { let t = 0; for (let i = 0; i < n; i++) { const u = new URL(`https://user@example.com:8080/a/b${i % 10}?x=1#f`); t += u.hostname.length + u.pathname.length } return t })
 const table = range(0, 2000).map((i) => `${i},name${i},${(i * 3) % 101},yes`).join('\n')
 // JavaScript has no CSV reader: the rows as a quote-free split (less work than a reader that handles quotes)

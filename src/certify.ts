@@ -168,7 +168,7 @@ export const certify = (program: Program): Finding[] => program.funcs.flatMap(ce
 /** A call that makes a new holder of a value (a copy, or with sharing one more count) that its caller must give up. */
 const makesHolder = (name: string) => /^(copy:|share:|__share_str$|__copy_(str|flat|arr|fn|task)\b)/.test(name)
 /** Library functions that take the holder of an argument over: it is theirs to give up. */
-const TAKES: Record<string, number[]> = { __raw_str_append: [0], __raw_str_append_bytes: [0] }
+const TAKES: Record<string, number[]> = { __raw_str_append: [0], __raw_str_append_bytes: [0], __raw_str_append_int: [0] }
 
 export interface Leak { fn: string; local: number; from: string }
 

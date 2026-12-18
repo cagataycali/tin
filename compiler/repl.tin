@@ -16,7 +16,7 @@ type ReplResult = { out: string, err: string, ok: bool }
 type Repl = { decls: ReplDecl[], stmts: string[], mark: string, dir: string }
 
 /// Host calls an entry may make: output, arithmetic, time, tasks and reading.
-fn replPure(): string[] => ["print", "write", "eprint", "panic", "float_to_str", "float_fixed", "parse_float", "parse_ok", "sin", "cos", "tan", "exp", "ln", "pow", "now", "wall_ms", "sleep", "duration_to_str", "spawn", "await_task", "task_done", "task_stop", "task_wait", "fuel", "json_decode", "env", "args", "fs_read", "fs_stat", "fs_list", "fs_info"]
+fn replPure(): string[] => ["print", "write", "eprint", "panic", "float_to_str", "float_fixed", "parse_float", "parse_ok", "bytes_encode", "bytes_decode", "sin", "cos", "tan", "exp", "ln", "pow", "digest", "now", "wall_ms", "sleep", "duration_to_str", "spawn", "await_task", "task_done", "task_stop", "task_wait", "fuel", "json_decode", "env", "args", "fs_read", "fs_stat", "fs_list", "fs_info"]
 
 fn replHelp(): string => join([
   ":help          this text",

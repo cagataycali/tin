@@ -264,9 +264,9 @@ fn main() {
 | `fn sha256(data: Bytes): Bytes` | The SHA-256 digest of the bytes (32 bytes). |
 | `fn hmacSha256(key: Bytes, message: Bytes): Bytes` | HMAC-SHA256 of the message under the key (RFC 2104): 32 bytes. |
 | `fn sha512(data: Bytes): Bytes` | The SHA-512 digest (64 bytes, FIPS 180-4). |
-| `fn pbkdf2Sha256(password: Bytes, salt: Bytes, iterations: int, length: int): Bytes` | PBKDF2-HMAC-SHA256 (RFC 8018): length bytes of key from a password and a salt after iterations rounds. |
 | `fn hmacSha512(key: Bytes, message: Bytes): Bytes` | HMAC-SHA512 of the message under the key (RFC 2104): 64 bytes. |
 | `fn sha1(data: Bytes): Bytes` | The SHA-1 digest (20 bytes). |
+| `fn pbkdf2Sha256(password: Bytes, salt: Bytes, iterations: int, length: int): Bytes` | PBKDF2-HMAC-SHA256 (RFC 8018): length bytes of key from a password and a salt after iterations rounds. |
 
 ### Secure random
 

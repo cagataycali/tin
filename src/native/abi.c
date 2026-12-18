@@ -107,6 +107,23 @@ u32 w2c_tinhost_random_fill(struct w2c_tinhost* h, u32 p, u32 n) {
   CHECK(h, p, n);
   return (u32)th_random_fill(mem(h) + p, n);
 }
+// ABI v1 (additive, HASH): a digest of the bytes at d (an HMAC under the key at k for those kinds) written at out
+// (src/native/digest.c, the CPU's SHA instructions); 0 for a kind it does not know, and the module's Tin code does it
+u32 w2c_tinhost_digest(struct w2c_tinhost* h, u32 kind, u32 k, u32 kn, u32 d, u32 dn, u32 out) {
+  int size = th_digest_size((int)kind);
+  if (!size || !ok(h, k, kn) || !ok(h, d, dn) || !ok(h, out, (u64)size)) return 0;
+  return (u32)th_digest((int)kind, mem(h) + k, kn, mem(h) + d, dn, mem(h) + out);
+}
+// byte encodings (ABI v1, additive): a leading part of the prelude's base64 / hex, by tinhost.c (NEON, SSSE3); none (0) when
+// either range is outside memory
+u32 w2c_tinhost_bytes_encode(struct w2c_tinhost* h, u32 kind, u32 src, u32 n, u32 dst) {
+  if (!ok(h, src, n) || !ok(h, dst, kind == 0 ? (u64)n / 3 * 4 : (u64)n * 2)) return 0;
+  return (u32)th_bytes_encode((int)kind, mem(h) + src, n, mem(h) + dst);
+}
+u32 w2c_tinhost_bytes_decode(struct w2c_tinhost* h, u32 kind, u32 src, u32 n, u32 dst) {
+  if (!ok(h, src, n) || !ok(h, dst, kind == 0 ? (u64)n / 4 * 3 : (u64)n / 2)) return 0;
+  return (u32)th_bytes_decode((int)kind, mem(h) + src, n, mem(h) + dst);
+}
 u32 w2c_tinhost_result_read(struct w2c_tinhost* h, u32 dst) {
   size_t n;
   const unsigned char* r = th_result(&n);
