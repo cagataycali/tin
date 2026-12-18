@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Run the same workload file with two local Tin checkouts. Alternate the order across
 // rounds, time a second copy of the new native executable as a noise check, and keep
-// every measurement. Usage: node bench/std/compare.mjs ../tin-before [rounds] [out.json] [after|before]
+// every measurement. Usage: node bench/std/compare.mjs ../tin-before [rounds] [out.json] [after|before] [main.tin|variants.tin]
 // Select before to repeat the original suite, whose smaller module can change native inlining.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,14 +10,15 @@ import { join, resolve } from 'node:path'
 import { checkedResults } from './check.mjs'
 import { machineLabel } from '../machine.mjs'
 
-const [base, count = '5', out, workload = 'after'] = process.argv.slice(2)
+const [base, count = '5', out, workload = 'after', fileName = 'main.tin'] = process.argv.slice(2)
 const rounds = Number(count)
 if (!base || !Number.isSafeInteger(rounds) || rounds < 3 || rounds % 2 !== 1) {
   throw new Error('give a baseline checkout and an odd number of rounds (at least 3)')
 }
 const root = join(import.meta.dirname, '..', '..')
 if (!['after', 'before'].includes(workload)) throw new Error('select the after or before workload')
-const program = join(workload === 'before' ? resolve(base) : root, 'bench/std/main.tin')
+if (!['main.tin', 'variants.tin'].includes(fileName)) throw new Error('select main.tin or variants.tin')
+const program = join(workload === 'before' ? resolve(base) : root, 'bench/std', fileName)
 const run = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', env: { ...process.env, ONLY: '' } }).trimEnd()
 const versions = { node: process.version, cc: run(root, process.env.CC || 'cc', ['--version']).split('\n')[0] }
 const machine = { cpu: cpus()[0]?.model, cores: cpus().length, platform: platform(), arch: arch(), release: release() }
@@ -81,8 +82,9 @@ try {
       if (samples.before.length === rounds && samples.after.length === rounds) counters[name] = samples
     }
   }
-  const method = `Times are ns/op, best of 3 per process. Speedups divide the baseline median by the new median. Control divides a second copy of the new native binary by the first. Both builds use the same main.tin from the ${workload} checkout. Optional native process counters include setup and all three timed iterations.`
-  const file = out || join(root, 'bench/results', `compare-std-${date.slice(0, 10)}-${machineLabel()}.json`)
+  const method = `Times are ns/op, best of 3 per process. Speedups divide the baseline median by the new median. Control divides a second copy of the new native binary by the first. Both builds use the same ${fileName} from the ${workload} checkout. Optional native process counters include setup and all three timed iterations.`
+  const suite = fileName === 'variants.tin' ? 'variants' : 'std'
+  const file = out || join(root, 'bench/results', `compare-${suite}-${date.slice(0, 10)}-${machineLabel()}.json`)
   writeFileSync(file, JSON.stringify({ date, versions, machine, rounds, load, method, results, counters }, null, 2) + '\n')
   console.log('wrote ' + file)
 } finally {

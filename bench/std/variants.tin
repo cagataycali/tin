@@ -1,0 +1,68 @@
+// Companion to main.tin for comparing two Tin compilers. Vary the key distribution,
+// fraction of escaped bytes and text length without changing the main benchmark's
+// module size. Keep setup out of the timed loop and read back the work.
+fn run(name: string, n: int, f: (int) => int) {
+  var best = 0.0
+  var check = 0
+  for r in 0..3 {
+    let t = now()
+    check = f(n)
+    let ms = (now() - t) / 1ms
+    if r == 0 || ms < best { best = ms }
+  }
+  print("{name}\t{best * 1000000.0 / float(n):.1}\t{check}")
+}
+
+// Count repeated events per ID. Each key appears twenty times. Reading every
+// key at the end catches lost entries when an index changes representation.
+fn events(name: string, ids: int[]) {
+  run(name, 1000000, (n) => {
+    var counts: Map<int, int> = newMap()
+    for i in 0..n {
+      let k = ids[i % ids.len]
+      counts.set(k, counts.get(k).or(0) + 1)
+    }
+    var sum = 0
+    for k in ids { sum += counts[k] }
+    sum + counts.len
+  })
+}
+
+fn uri(name: string, parts: string[]) {
+  run(name, 100000, (n) => {
+    var sum = 0
+    for i in 0..n {
+      let part = encodeUri(parts[i % parts.len])
+      sum += part.byteAt(i % part.len) + part.len
+    }
+    sum
+  })
+}
+
+fn main() {
+  let ids = range(0, 50000)
+  events("events.consecutive", ids.map(i => i - 1000))
+  events("events.strided", ids.map(i => i * 3 - 1000))
+  events("events.shuffled", ids.map(i => (i * 7919) % 50000 - 1000))
+  events("events.gap", ids.map(i => if i < 45000 { i } else { i + 1 }))
+  uri("uri.plain", ["tin-0.1.0_arm64", "~alice", "readme.txt"])
+  uri("uri.utf8", ["東京 / 100%", "Zoë + Çağatay", "🍎 #1?"])
+  let headers = ["Content-Type", "X-Request-ID", "Accept", "user-agent"]
+  run("lower.headers", 500000, (n) => {
+    var sum = 0
+    for i in 0..n {
+      let key = headers[i % headers.len].lower()
+      sum += key.byteAt(i % key.len)
+    }
+    sum
+  })
+  let labels = ["AZUL", "RÉSUMÉ", "ΑΘΗΝΑ", "СТАТУС"]
+  run("lower.labels", 100000, (n) => {
+    var sum = 0
+    for i in 0..n {
+      let key = labels[i % labels.len].lower()
+      sum += key.byteAt(i % key.len)
+    }
+    sum
+  })
+}
