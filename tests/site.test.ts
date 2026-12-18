@@ -461,7 +461,7 @@ test('the Bluetooth inbox on the home page prints a tell and answers only the as
   const section = /<section class="meshes"[\s\S]*?<\/section>/.exec(home(out))![0]
   const ref = readFileSync(join(root, 'docs/src/pages/ref/mesh.astro'), 'utf8')
   assert.match(text(section), /On macOS.*over Bluetooth/)
-  for (const id of ['bluetooth', 'inbox']) {
+  for (const id of ['bluetooth', 'inbox', 'programs']) {
     assert.ok(section.includes(`href="/docs/ref/mesh/#${id}"`))
     assert.ok(ref.includes(`id="${id}"`))
   }

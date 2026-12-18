@@ -56,6 +56,12 @@ The adapter receives the bare topic and gives out handles in the host's shared s
 For a Bluetooth `tell`, validate the wire ID and check for duplicates before returning an
 empty `turn` from `take`. This tells Tin that no answer is expected. Keep the caller's full
 `btm:` address in `from`. A Bluetooth `ask` keeps its 16-digit turn ID.
+An embedding can implement `MeshHost.replyPart(handle, turn, text)` on the same handle.
+It appends a text fragment and returns whether a preview was queued. Mode 2 of
+`mesh_answer` leaves the turn open. Mode 1 sends the full answer and mode 0 refuses it.
+A missing hook returns false. Route by the served handle, never by the peer's name.
+Zenoh sends numbered text chunks followed by `turn_end`. A Bluetooth host can implement
+the [private progress protocol](https://github.com/cagataycali/bluetooth-messaging/blob/main/agents/PROTOCOL.md#optional-streaming-answers).
 The Node CLI has no radio driver. For the [native macOS transport](design/mesh-bluetooth.md),
 build with `TIN_MESH_BLUETOOTH=1`. Recorded mesh results can include private messages.
 

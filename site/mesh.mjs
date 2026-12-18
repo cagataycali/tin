@@ -116,7 +116,9 @@ export function meshHtml(said, code, source) {
 <div><h3>Is the lab open?</h3>
 <p>A nearby agent can ask a question or leave a note. This program answers questions and prints notes. It stops after a minute of silence.</p>
 <p>Build it with Bluetooth enabled and choose which devices may write to the inbox. The same program can still use Zenoh on your network.</p>
-<p><a href="/docs/ref/mesh/#inbox">Build and try the inbox</a></p></div>
+<p><a href="/docs/ref/mesh/#inbox">Build and try the inbox</a></p>
+<p>Open Programs in Mesh to watch a Tin agent answer over Bluetooth, even through relays.
+<a href="/docs/ref/mesh/#programs">Run the streaming example</a></p></div>
 ${file('inbox')}
 </div>
 </details>

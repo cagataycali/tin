@@ -113,3 +113,45 @@ Wait for `list_peers` to show the allowed agent. The inbox exits after 60 idle s
 | `tell_agent` | Parts arrived. | The lab prints the note. The sender gets a device receipt. |
 | `ask_agent` | Is the lab open? | The lab replies “Open.” |
 | `send_text` | Hello | The text goes to `radio.receive`, which the [private text example](../../examples/mesh/bluetooth.tin) reads. |
+
+## Answer from a phone or Watch
+
+Build [Lab](../../site/snippets/mesh-program.tin) after the macOS setup. In Mesh, open
+the phone’s profile and verify its full ID. Replace the 32 example digits below.
+
+```sh
+TIN_MESH_BLUETOOTH=1 ./build/tin build site/snippets/mesh-program.tin --native -o lab
+TIN_MESH_BLUETOOTH_ALLOW=btm:0123456789abcdef0123456789abcdef \
+TIN_MESH_BLUETOOTH_KEYCHAIN=lab TIN_MODEL=mock ./lab
+```
+
+When `radio.serve()` starts, the Mac signs a description on `agents/<id>`. Open
+**Programs** in Mesh, choose **Lab**, compare the address with the one on the Mac and
+tap **Ask**. Names are public and anyone can copy one. A paired Watch uses its iPhone's
+connection and identity. A note gets a device receipt and prints on the Mac.
+Use Ctrl-C to stop serving.
+
+The mock returns one piece. For offline generation with installed weights, start
+`tin model serve` on an Apple silicon Mac and change the command to `TIN_MODEL=tin`.
+Another option is `TIN_MODEL=ollama:NAME` with a model already running locally.
+A remote model may send text off the device. Lab creates a fresh agent per question
+and forwards only the answer text. Leave tool arguments and private reasoning out of
+the stream.
+
+* `on text` supplies fragments. Providers can group several tokens in one fragment.
+  `replyPart` tries to send each one immediately. A false result means there was
+  no preview to send or no room for it. Keep generating and send the complete answer
+  once with `reply`.
+* For a [streaming client](https://github.com/cagataycali/bluetooth-messaging/blob/main/agents/PROTOCOL.md#optional-streaming-answers),
+  Tin uses encrypted private text packets with an overlapping UTF-8 window. A sequence
+  number, full question ID and byte offset let the receiver reject old packets and
+  avoid appending text across a gap. Occasional full snapshots help long answers
+  recover. A full queue drops previews. Final answers use normal private transfers
+  with retransmission and a receipt. An expired request can still have run.
+* `TIN_MESH_BLUETOOTH_CHAT=1` also sends plain private texts from allowed non-agent
+  peers to the served inbox. The phone gets ordinary live typing and a final text.
+  Leave it unset to keep reading all plain messages with `radio.receive`.
+* On Zenoh the same call publishes numbered text fragments on the request’s response
+  key, followed by one `turn_end` with the full result. The normal signature policy
+  applies. Signatures do not hide message contents. There is no automatic bridge.
+  Tin’s `mesh.askWithin` still returns the completed answer on both transports.

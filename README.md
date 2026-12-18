@@ -119,6 +119,11 @@ Follow the [macOS setup](docs/design/mesh-bluetooth.md#using-the-transport) to t
 one-way notifications from devices you allow. It checks `isTell()` to decide when to
 print a note and when to send an answer.
 
+To [talk to a Tin agent from Mesh](docs/design/mesh-bluetooth.md#answer-from-a-phone-or-watch),
+open **Programs** on a phone or paired Apple Watch and select the agent by ID. The
+[example](site/snippets/mesh-program.tin) sends each text fragment with `replyPart`
+and finishes with the full answer. A local model can answer without internet.
+
 ## Risky things need a yes
 
 Code that skips the person does not compile:
