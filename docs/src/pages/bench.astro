@@ -1,32 +1,63 @@
 ---
-// Benchmarks: the language programs in one table and the agent loop in its own under it. Every number is read from bench/results/latest.json at build time (lib/bench.ts).
+// All three views are real tables. Radio buttons change the comparison without loading a script.
 import Base from '../layouts/Base.astro'
 import Style from '../components/Style.astro'
-import { columns, table, notesFor, agentRows, m, when } from '../lib/bench'
-const rows = table()
+import { columns, sizeColumns, table, notesFor, agentRows, m, when, results, programs, filePrograms, built } from '../lib/bench'
+const views = [
+  { id: 'time', label: 'Whole process time in milliseconds', columns, rows: table() },
+  { id: 'memory', label: 'Peak resident memory in MiB', columns, rows: table(programs, 'rssMB') },
+  { id: 'size', label: 'Built file size in KiB', columns: sizeColumns, rows: table(filePrograms, 'fileBytes') },
+]
 const agent = agentRows()
+const memory = agentRows(programs, 'rssMB')
+const sizes = new Map(agentRows(filePrograms, 'fileBytes').map(row => [row.id, row] as const))
 const notes = notesFor()
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 ---
-<Base title="Benchmarks" description="The same programs in Tin, C, Rust, Zig, Go, Node, Bun, Deno and Python, timed side by side.">
+<Base title="Benchmarks" description="Compare runtime, peak memory and compiled file sizes for the same programs in Tin, C, Rust, Zig, Go, JavaScript and Python.">
   <Style slot="head" file="bench.css" />
-  <h1>Benchmarks</h1>
-  <p class="label">Milliseconds, lower is better. {m.cpu}, <span class="date">{when}</span>.</p>
-  <table class="bench" role="table">
-    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Program</th>{columns.map((c) => <th scope="col" role="columnheader">{c.name}</th>)}</tr></thead>
-    <tbody role="rowgroup">{rows.map((r) => (
-      <tr role="row"><th scope="row" role="rowheader">{r.name}{r.note > 0 && <sup><a href="#notes" aria-label={`note ${r.note}`}>{r.note}</a></sup>}</th>
-        {r.cells.map((c) => <><td role="cell" data-l={c.name} class={c.best ? 'best' : undefined}>{c.text}</td>{' '}</>)}
-      </tr>))}</tbody>
-  </table>
-  <ol class="notes" id="notes">{notes.map((n) => <li><code>{n.name}</code>: {n.text}</li>)}</ol>
-
-  <h2 id="agent">Agent loop</h2>
-  <p>Rust, Python and JavaScript have no agent construct, so their loops are written by hand, each around its own offline stand-in model (Node, Bun and Deno run the JavaScript one).</p>
-  <p>Native Tin is slower than all of them but Python. Its runtime does work they leave out: it checks tool input against the tool's types, sends the model an error for bad input or a panic in a tool, and counts tokens, stopping at a budget if one is set.</p>
-  <table class="agent-bench">
-    <thead><tr><th scope="col">Run on</th><th scope="col">Milliseconds</th></tr></thead>
-    <tbody>{agent.map((c) => <tr><th scope="row">{c.name}</th><td class={c.best ? 'best' : undefined}>{c.text}</td></tr>)}</tbody>
-  </table>
-  <p class="notes">Tin in the first table, and native Tin below it, is the executable <code>tin build --native</code> makes, startup included. <a href={`${base}/bench/method.txt`}>Method</a> · <a href={`${base}/bench/results.json`}>Raw results</a> · <a href={`${base}/bench/race/`}>Race it in your browser</a></p>
+  <div class="bench-board">
+    <div class="bench-intro">
+      <div>
+        <p class="label">{m.cpu} · {m.os} · <time datetime={when}>{when}</time></p>
+        <h1>Benchmarks</h1>
+      </div>
+      <a class="try-race" href={`${base}/bench/race/`}>Race it in your browser <span aria-hidden="true">→</span></a>
+    </div>
+    <p class="lede">The same programs, checked for identical output. Compare how long they take, how much memory they use and the size of the files you ship.</p>
+    <fieldset class="bench-controls">
+      <legend>Compare by</legend>
+      <label><input type="radio" name="metric" id="by-time" checked />Time</label>
+      <label><input type="radio" name="metric" id="by-memory" />Memory</label>
+      <label><input type="radio" name="metric" id="by-size" />File size</label>
+    </fieldset>
+    {views.map((view) => <div class={`bench-view ${view.id}`}>
+      {view.id === 'time' ? <p><strong>Milliseconds.</strong> Median of {results.method.runs} runs, including startup. The fastest time in each row is bold.</p>
+        : view.id === 'memory'
+        ? <p><strong>Peak memory in MiB.</strong> Highest resident memory across all runs, including the language runtime. The lowest peak is bold.</p>
+        : <p><strong>File size in KiB.</strong> Built {built}. The smallest native executable is bold. Wasm and WASI are Tin modules and need a separate host. Shared libraries and hosts are excluded.</p>}
+      <table class={view.id === 'time' ? 'bench' : undefined} role="table" aria-label={view.label}>
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Program</th>{view.columns.map((c) => <th scope="col" role="columnheader">{c.name}</th>)}</tr></thead>
+        <tbody role="rowgroup">{view.rows.map((r) => (
+          <tr role="row"><th scope="row" role="rowheader">{r.name}{r.note > 0 && <sup><a href="#notes" aria-label={`note ${r.note}`}>{r.note}</a></sup>}</th>
+            {r.cells.map((c) => <><td role="cell" data-l={c.name} class={c.best ? 'best' : undefined}>{c.text}</td>{' '}</>)}
+          </tr>))}</tbody>
+      </table>
+    </div>)}
+    <p class="notes">Tin is the native executable built with <code>tin build --native</code>. A dash means no comparable measurement was recorded.</p>
+    <ol class="notes" id="notes">{notes.map((n) => <li><code>{n.name}</code> {n.text}</li>)}</ol>
+    <div class="loop">
+      <div>
+        <h2 id="agent">Agent loop</h2>
+        <p>Rust, Python and JavaScript have no agent construct. Each uses a handwritten loop around an offline stand-in model. Node, Bun and Deno run the same JavaScript.</p>
+        <p>Native Tin is slower than all of them but Python. Tin also checks tool inputs against their types, reports bad inputs and panics to the model, and counts tokens against a budget.</p>
+        <p class="notes">Times include startup. File sizes come from the {built} build. Tin on Node loads the Wasm module.</p>
+      </div>
+      <table class="agent-bench">
+        <thead><tr><th scope="col">Run on</th><th scope="col">ms</th><th scope="col">MiB</th><th scope="col">KiB</th></tr></thead>
+        <tbody>{agent.map((c, i) => <tr><th scope="row">{c.name}</th>{[c, memory[i], sizes.get(c.id) ?? { text: '—', best: false }].map(v => <td class={v.best ? 'best' : undefined}>{v.text}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+    <p class="notes"><a href={`${base}/bench/method.txt`}>How we measure</a> · <a href={`${base}/bench/results.json`}>Time and memory data</a> · <a href={`${base}/bench/files.json`}>File sizes</a> · <a href={`${base}/bench/race/`}>Run the browser benchmarks</a></p>
+  </div>
 </Base>

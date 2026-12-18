@@ -417,7 +417,11 @@ comparison have separate stylesheets. Search brings its styles in `search.js`.
   2 px ink, 12 px corners, no ink cap); an agent or a model sits on the sky fill with ink text; what waits for a person
   has a tomato outline, a refusal a dashed one, an allowed outcome a green title; lines are muted, 2 px; capsules are
   pills in an ink ring; only motion is cobalt.
-- **Bench, compare, race**: the m.css table plate with Tin's column on the wash and the quickest in bold. The race's
+- **Bench, compare, race**: the time, memory and file size tables keep the same program order.
+  A keyboard-operated radio group switches views without JavaScript. Tin's native column sits on
+  the wash. The lowest comparable value uses bold type and `--ok`. Modules have their own columns
+  because they need a host. On narrow screens a program and its labelled results form one block.
+  The race's
   lanes sit on a plate and each bar grows on an ink-ringed track: Tin cobalt, JavaScript ink, Python mute. Never
   tomato.
 

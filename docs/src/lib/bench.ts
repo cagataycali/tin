@@ -1,10 +1,8 @@
-// Benchmark data for the site. Everything comes from bench/results/latest.json, written by `npm run bench`.
+// Benchmark data for the site. Until the next release includes file sizes, use the
+// files from the December 18 build. Its timings were noisy, so keep release times and RSS.
 // Nothing here is typed by hand: if the JSON changes, /bench and the race change with it.
-// Decisions: /bench/ is two tables. The first compares languages: every recorded program but `agent`, Tin's native
-// executable next to the other languages, whole-process medians, the quickest of each row marked whoever it is. The
-// second, directly under it, is `agent`: no other language there has an agent construct (their loops are written by
-// hand), so it is its own block, with every run that was measured. The method, memory, build times and averages live in
-// the results file and bench/README.md, which the page links.
+// Time is the whole process. Peak memory includes the runtime. File size counts only the
+// built file. The agent loop has its own table because the other implementations are handwritten.
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -14,9 +12,15 @@ export const root = existsSync(`${here}bench/results/latest.json`) ? here : `${p
 export const resultsText = readFileSync(root + 'bench/results/latest.json', 'utf8')
 export const results = JSON.parse(resultsText)
 
-export interface Stat { median: number; min: number; max: number; runs: number[]; rssMB?: number; spread?: number }
+export interface Stat { median: number; min: number; max: number; runs: number[]; rssMB?: number | null; fileBytes?: number; spread?: number }
 export interface Program { name: string; title: string; baseline?: boolean; noisy?: boolean; output: string; run: Record<string, Stat>; compile: Record<string, Stat> }
 export const programs: Program[] = results.programs
+export const builds = results.method.size ? results : JSON.parse(readFileSync(root + 'bench/results/footprint-2026-12-18-darwin-m5-pro.json', 'utf8'))
+export const filePrograms: Program[] = builds.programs
+export const built = builds.date.slice(0, 10)
+// The names, order and outputs must agree. A new or changed program needs a fresh run.
+if (programs.length !== filePrograms.length || programs.some((p, i) => p.name !== filePrograms[i].name || p.output !== filePrograms[i].output))
+  throw new Error('docs: rebuild the file size comparison for the current programs')
 
 /** the columns of the table, Tin first */
 export const columns = [
@@ -33,8 +37,8 @@ export const cell = (v: number) => (v >= 100 ? v.toFixed(0) : v.toFixed(1))
 export function notesFor(list: Program[] = programs): { name: string; text: string }[] {
   const has = (n: string) => list.some((p) => p.name === n)
   const notes: { name: string; text: string }[] = []
-  if (has('sort')) notes.push({ name: 'sort', text: `Tin sorts int[] by radix and the others compare${has('sortby') ? '; sortby is the same job with a comparison function in every language' : ''}.` })
-  for (const p of list.filter((p) => p.noisy)) notes.push({ name: p.name, text: 'Runs varied more than 15%; read with care.' })
+  if (has('sort')) notes.push({ name: 'sort', text: `Tin uses radix sort for int[]. The other implementations compare pairs${has('sortby') ? '. For a comparison function in every language, see sortby' : ''}.` })
+  for (const p of list.filter((p) => p.noisy)) notes.push({ name: p.name, text: 'Runs varied by more than 15%. Treat small differences with care.' })
   return notes
 }
 
@@ -46,27 +50,43 @@ export const agentRunners = [
   { id: 'tin-native', name: 'Tin, native' }, { id: 'tin', name: 'Tin on Node' }, { id: 'tin-wasi', name: 'Tin, WASI' },
   { id: 'rust', name: 'Rust' }, { id: 'rust-checked', name: 'Rust, overflow checks' }, { id: 'js', name: 'Node' }, { id: 'bun', name: 'Bun' }, { id: 'deno', name: 'Deno' }, { id: 'python', name: 'Python' },
 ]
-/** the agent block: every measured run of the agent program; one this list cannot name stops the build */
-export function agentRows(list: Program[] = programs): Cell[] {
+export type Metric = 'median' | 'rssMB' | 'fileBytes'
+export const sizeColumns = [
+  ...columns.filter(c => ['tin-native', 'c', 'rust', 'zig', 'go'].includes(c.id)), { id: 'tin', name: 'Wasm' }, { id: 'tin-wasi', name: 'WASI' },
+]
+
+/** RSS is recorded in MiB. File sizes are byte counts. Missing measurements stay blank,
+ * including when an entire metric is missing. Never mark a dash as a winner. */
+function cells(p: Program, runners: typeof columns, metric: Metric): Cell[] {
+  const value = (id: string) => p.run[id]?.[metric] ?? Infinity
+  const comparable = (id: string) => metric !== 'fileBytes' || (id !== 'tin' && id !== 'tin-wasi')
+  const best = Math.min(...runners.filter(r => comparable(r.id)).map(r => value(r.id)))
+  return runners.map(r => {
+    const n = value(r.id)
+    const text = !Number.isFinite(n) ? '—' : metric === 'median' ? cell(n)
+      : metric === 'rssMB' ? n.toFixed(1) : (n / 1024).toLocaleString('en-US', { maximumFractionDigits: 1 })
+    return { ...r, text, best: Number.isFinite(n) && comparable(r.id) && n === best }
+  })
+}
+
+/** Every measured run of the agent program. One this list cannot name stops the build. */
+export function agentRows(list: Program[] = programs, metric: Metric = 'median'): Cell[] {
   const p = list.find((p) => p.name === AGENT)
   if (!p) throw new Error('docs: the results have no agent program; the benchmark page shows it')
   const unnamed = Object.keys(p.run).filter((id) => !agentRunners.some((r) => r.id === id))
   if (unnamed.length) throw new Error(`docs: the agent block has no name for ${unnamed.join(', ')} (lib/bench.ts)`)
-  const best = Math.min(...Object.values(p.run).map((s) => s.median))
-  return agentRunners.filter((r) => p.run[r.id]).map((r) => ({ ...r, text: cell(p.run[r.id].median), best: p.run[r.id].median === best }))
+  return cells(p, agentRunners.filter(r => p.run[r.id]), metric)
 }
 
-/** every other recorded program, none left out; a language with no version of one has an empty cell */
-export function table(list: Program[] = programs): { name: string; note: number; cells: Cell[] }[] {
-  const notes = notesFor(list)
-  return list.filter((p) => p.name !== AGENT).map((p) => {
-    const best = Math.min(...columns.map((c) => p.run[c.id]?.median ?? Infinity))
-    return {
-      name: p.name,
-      note: notes.findIndex((n) => n.name === p.name) + 1,
-      cells: columns.map((c) => ({ ...c, text: p.run[c.id] ? cell(p.run[c.id].median) : '—', best: p.run[c.id]?.median === best })),
-    }
-  })
+/** Every other recorded program, including the cases with no equivalent in one language. */
+export function table(list: Program[] = programs, metric: Metric = 'median'): { name: string; note: number; cells: Cell[] }[] {
+  // The notes below all three tables describe the release run. Build timings are separate.
+  const notes = notesFor(metric === 'fileBytes' ? programs : list)
+  return list.filter(p => p.name !== AGENT).map(p => ({
+    name: p.name,
+    note: notes.findIndex(n => n.name === p.name) + 1,
+    cells: cells(p, metric === 'fileBytes' ? sizeColumns : columns, metric),
+  }))
 }
 
 export const m = results.machine

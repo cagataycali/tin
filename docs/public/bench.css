@@ -1,34 +1,65 @@
-/* /bench/ in Wind-up: one table (the plate of m.css), numbers in the text face, the quickest of each row in bold, Tin's
-   column on the wash. On a phone each program is a small block (its name, then the nine times in three columns) so
-   nothing scrolls sideways. The race's bars are ink and cobalt, never tomato. m.css tokens only. */
-.bench { font-variant-numeric: tabular-nums; }
-.bench th { white-space: nowrap; }
-.bench td { text-align: right; white-space: nowrap; }
-.bench thead th:not(:first-child) { text-align: right; }
-.bench td.best { font-weight: 800; }
-.bench th:nth-child(2), .bench td:nth-child(2) { background: var(--wash); padding-right: 8px; }
-.bench thead th:nth-child(2) { color: var(--fg); }
-@media (min-width: 720px) { .bench { width: min(var(--wide), 100vw - 48px); margin-left: 50%; transform: translateX(-50%); } }
-@media (max-width: 719px) {
-  .bench, .bench tbody { display: block; }
-  .bench thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .bench tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; padding: 12px; border-bottom: 1px solid var(--rule); }
-  .bench tr:last-child { border-bottom: 0; }
-  .bench tbody th { grid-column: 1 / -1; padding: 0 0 4px; border: 0; }
-  .bench td { display: flex; justify-content: space-between; gap: 4px; padding: 2px 0; border: 0; }
-  .bench td::before { content: attr(data-l); color: var(--mute); font-weight: 400; }
-  .bench td:nth-child(2) { padding: 2px 4px; margin: 0 -4px; border-radius: 4px; }
-}
-@media (max-width: 359px) { .bench td { font-size: 0.8125rem; } }
-.bench th:first-child, .agent-bench th:first-child { padding-left: 16px; }
-@media (min-width: 720px) { .bench td:last-child, .bench th:last-child { padding-right: 16px; } }
-.agent-bench { font-variant-numeric: tabular-nums; }
-.agent-bench th:last-child, .agent-bench td { text-align: right; white-space: nowrap; }
-.agent-bench td:last-child { padding-right: 16px; }
-.agent-bench td.best { font-weight: 800; }
-.date { white-space: nowrap; }
+/* Time, peak RSS and file size share the same program order. Native radio buttons
+   switch the tables without JS. Each row becomes a labelled block on a phone. */
+.col:has(> .bench-board) { max-width: var(--wide); padding-inline: 32px; }
+.bench-intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.bench-intro .label { color: var(--mute); margin-bottom: 12px; }
+.bench-intro h1 { font-size: clamp(2.5rem, 4.5vw, 3.5rem); letter-spacing: -.045em; margin: 0; }
+.try-race { font-weight: 700; padding-block: 8px; }
+.try-race span { color: var(--flux); }
+.bench-controls { display: flex; gap: 4px; width: fit-content; border: 1px solid var(--rule); padding: 4px; margin: 32px 0 12px; background: var(--panel); border-radius: var(--r); min-width: 0; }
+.bench-controls legend { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.bench-controls label { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; border-radius: var(--r-s); min-height: 44px; cursor: pointer; font-weight: 700; font-size: var(--s1); }
+.bench-controls input { margin: 0; accent-color: var(--fg); }
+.bench-controls label:hover { background: var(--wash); }
+.bench-controls label:has(:checked) { color: var(--on-fill); background: var(--sun); }
+.bench-controls label:has(:checked) input { accent-color: var(--on-fill); }
+.bench-controls label:has(:focus-visible) { outline: 3px solid var(--flux); outline-offset: 2px; }
+.bench-controls input:focus-visible { outline: 0; }
+.bench-board:has(#by-time:checked) .bench-view:not(.time),
+.bench-board:has(#by-memory:checked) .bench-view:not(.memory),
+.bench-board:has(#by-size:checked) .bench-view:not(.size) { display: none; }
+.bench-view p { font-size: var(--s1); color: var(--mute); }
+.col .bench-view p { max-width: none; }
+.bench-view p strong { color: var(--fg); }
+.bench-board table { font-variant-numeric: tabular-nums; border: 1px solid var(--rule); }
+.bench-board th, .bench-board td { padding: 8px 12px; }
+.bench-board thead th { color: var(--mute); border-bottom: 1px solid var(--rule); }
+.bench-board tbody tr:last-child th { border-bottom: 0; }
+.bench-board td, .bench-board thead th:not(:first-child) { white-space: nowrap; text-align: right; }
+.bench-board tbody tr:hover { background: var(--wash); }
+.bench-board td.best { font-weight: 800; color: var(--ok); }
+.bench-view th:nth-child(2), .bench-view td:nth-child(2) { background: var(--wash); }
+.bench-view thead th:nth-child(2) { color: var(--fg); }
+.bench-view th:first-child { white-space: nowrap; }
+.bench-board .loop { display: grid; grid-template-columns: 4fr 5fr; gap: 48px; align-items: start; margin-top: 48px; padding-top: 40px; border-top: 1px solid var(--rule); }
+.bench-board .loop h2 { margin: 0 0 16px; padding-top: 0; font-size: 2rem; }
+.bench-board .loop h2::before, .bench-board .loop h2::after { content: none; }
 .notes { font-size: var(--s1); color: var(--mute); }
 .notes a { color: inherit; }
+.date { white-space: nowrap; }
+@media (max-width: 960px) {
+  .bench-board th, .bench-board td { padding-inline: 8px; }
+  .bench-board .loop { grid-template-columns: 1fr; gap: 8px; }
+}
+@media (max-width: 840px) {
+  .col:has(> .bench-board) { padding-inline: 16px; }
+  .bench-view table, .bench-view tbody { display: block; }
+  .bench-view thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .bench-view tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 16px; padding: 12px; border-bottom: 1px solid var(--rule); }
+  .bench-view tr:last-child { border-bottom: 0; }
+  .bench-view tbody th { grid-column: 1 / -1; padding: 0 0 4px; border: 0; }
+  .bench-view td { display: flex; justify-content: space-between; gap: 4px; padding: 2px 0; border: 0; }
+  .bench-view td::before { content: attr(data-l); color: var(--mute); font-weight: 400; }
+  .bench-view td:nth-child(2) { padding: 2px 4px; margin: 0 -4px; border-radius: 4px; }
+}
+@media (max-width: 440px) {
+  .bench-controls { width: 100%; }
+  .bench-controls label { flex: auto; padding-inline: 4px; gap: 4px; }
+  .bench-board .agent-bench { font-size: .8125rem; }
+  .bench-board .agent-bench :is(th,td) { padding-inline: 4px; }
+  .bench-view tr { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; }
+  .bench-view th:first-child { white-space: normal; }
+}
 
 /* /bench/race/: pick a program, one sun Run, three lanes whose bars grow on an ink-ringed track */
 .race { margin: 24px 0; }

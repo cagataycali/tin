@@ -245,6 +245,23 @@ await check('benchmarks: every recorded program, the agent loop in its own table
     expect((await p.locator('table.agent-bench tbody tr:visible').count()) === Object.keys(agent.run).length, 'agent runs missing at ' + width)
     const over = await p.evaluate(() => Math.max(document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('table.bench, table.agent-bench')].map((t) => t.scrollWidth - t.clientWidth)))
     expect(over <= 0, `${over}px of sideways scroll at ${width}`)
+    const files = await (await p.request.get(new URL('files.json', p.url()).href)).json()
+    const first = results.programs.find(x => x.name !== 'agent')
+    const bytes = files.programs.find(x => x.name === first.name).bytes['tin-native']
+    const metrics = [
+      ['memory', first.run['tin-native'].rssMB.toFixed(1)],
+      ['size', (bytes / 1024).toLocaleString('en-US', { maximumFractionDigits: 1 })],
+      ['time', await p.locator('table.bench tbody td').first().innerText()],
+    ]
+    await p.locator('#by-time').focus()
+    for (const [id, text] of metrics) {
+      await p.keyboard.press('ArrowRight')
+      const view = p.locator('.bench-view.' + id)
+      expect(await view.isVisible() && await p.locator('.bench-view:visible').count() === 1, 'metric switch ' + id)
+      expect(await view.locator('tbody tr').count() === results.programs.length - 1, 'missing ' + id + ' row')
+      expect(await view.locator('tbody td').first().textContent() === text, 'wrong Tin value in ' + id)
+      expect(await view.evaluate(el => document.documentElement.scrollWidth <= innerWidth && el.scrollWidth <= el.clientWidth), id + ' overflow at ' + width)
+    }
     for (const f of ['method.txt', 'results.json']) expect((await p.request.get(new URL(f, p.url()).href)).ok(), f + ' does not open')
     await p.context().close()
   }

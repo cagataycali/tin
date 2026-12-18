@@ -1,9 +1,9 @@
 // The benchmark page (docs/src/lib/bench.ts, docs/src/pages/bench.astro): every recorded program is on it, whoever wins
-// the row, the agent loop in its own block with every measured run, and every number comes from bench/results/latest.json.
+// the row, the agent loop in its own block with every measured run, and every number comes from the results or the matching build report.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { agentRows, cell, columns, notesFor, programs, results, table } from '../docs/src/lib/bench.ts'
+import { agentRows, cell, columns, notesFor, programs, results, table, filePrograms, sizeColumns } from '../docs/src/lib/bench.ts'
 import type { Program } from '../docs/src/lib/bench.ts'
 
 const prog = (name: string, times: Record<string, number>, noisy?: boolean): Program => ({
@@ -44,7 +44,7 @@ test('the agent block shows every measured run of the agent program, under the t
   for (const r of rows) assert.equal(r.text, cell(agent.run[r.id].median), r.id)
   assert.throws(() => agentRows([prog('x', {})]), /no agent program/)
   assert.throws(() => agentRows([prog('agent', { 'tin-native': 1, cobol: 1 })]), /no name for cobol/)
-  assert.ok(page.indexOf('id="agent"') > page.indexOf('<table class="bench"'), 'the block is under the table')
+  assert.ok(page.includes('<table ') && page.indexOf('id="agent"') > page.indexOf('<table '), 'the block is under the table')
   assert.match(page, /agent\.map\(/)
   assert.doesNotMatch(page, /agent(Rows\(\))?\.(filter|slice)/)
 })
@@ -77,5 +77,31 @@ test('the rows that are not like for like, or noisy, say so', () => {
 
 test('the page types no measured number, and links the method and the raw results', () => {
   assert.doesNotMatch(page, /\b\d+(\.\d+)?\s?(ms\b|×)/)
-  for (const f of ['bench/method.txt', 'bench/results.json']) assert.ok(page.includes(f), f)
+  for (const f of ['bench/method.txt', 'bench/results.json', 'bench/files.json']) assert.ok(page.includes(f), f)
+})
+
+test('memory and file size keep every row and compare only native files for the smallest executable', () => {
+  const memory = table(programs, 'rssMB')
+  const sizes = table(filePrograms, 'fileBytes')
+  assert.deepEqual(memory.map(r => r.name), table().map(r => r.name))
+  assert.deepEqual(sizes.map(r => [r.name, r.note]), memory.map(r => [r.name, r.note]))
+  for (const r of sizes) {
+    const p = filePrograms.find(p => p.name === r.name)!
+    assert.deepEqual(r.cells.map(c => c.id), sizeColumns.map(c => c.id))
+    assert.ok((p.run['tin-native'].fileBytes ?? 0) > 0)
+    for (const c of r.cells) {
+      const bytes = p.run[c.id]?.fileBytes
+      assert.equal(c.text, bytes == null ? '—' : (bytes / 1024).toLocaleString('en-US', { maximumFractionDigits: 1 }))
+    }
+  }
+  const sample = prog('sample', { 'tin-native': 5, c: 8, tin: 2, js: 7 })
+  sample.run['tin-native'].fileBytes = 8192
+  sample.run.tin.fileBytes = 128
+  sample.run.c.fileBytes = 2048
+  sample.run['tin-native'].rssMB = 1.5
+  sample.run.c.rssMB = 2
+  sample.run.js.rssMB = null
+  assert.deepEqual(table([sample], 'fileBytes')[0].cells.filter(c => c.best).map(c => c.id), ['c'])
+  assert.deepEqual(table([sample], 'rssMB')[0].cells.filter(c => c.best).map(c => c.id), ['tin-native'])
+  assert.ok(table([prog('x', {})], 'rssMB')[0].cells.every(c => !c.best && c.text === '—'))
 })
