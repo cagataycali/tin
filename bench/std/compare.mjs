@@ -2,7 +2,7 @@
 // Run the same workload file with two local Tin checkouts. Alternate the order across
 // rounds, time a second copy of the new native executable as a noise check, and keep
 // every measurement. Usage: node bench/std/compare.mjs ../tin-before [rounds] [out.json]
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { arch, cpus, loadavg, platform, release, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -56,9 +56,31 @@ try {
     results[name] = { check: row.before0.check, native, tinRun, control, times }
     console.log(`${name}\t${native}x native\t${tinRun}x tin run\t${control}x control`)
   }
-  const method = 'Times are ns/op, best of 3 per process. Speedups divide the baseline median by the new median. Control divides a second copy of the new native binary by the first. Both builds use the same main.tin from the after checkout.'
+  // macOS reports process-wide hardware counters with time -l. Isolate the JSON and map
+  // workloads whose original estimates were in cycles and instructions, including startup.
+  const counters = {}
+  if (platform() === 'darwin') {
+    for (const name of ['json.parse', 'json.stringify', 'json.field', 'map.string', 'map.urls']) {
+      const samples = { before: [], after: [] }
+      for (let i = 0; i < rounds; i++) {
+        for (const tag of i % 2 ? ['after', 'before'] : ['before', 'after']) {
+          const r = spawnSync('/usr/bin/time', ['-l', join(scratch, tag)], {
+            cwd: root, encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', ONLY: name },
+          })
+          if (r.status !== 0) throw new Error(r.stderr || String(r.error))
+          const measured = checkedResults([[tag, r.stdout]])
+          if (measured[name]?.[tag].check !== results[name].check) throw new Error(name + ': counter run disagreed')
+          const instructions = Number(/(\d+)\s+instructions retired/.exec(r.stderr)?.[1])
+          const cycles = Number(/(\d+)\s+cycles elapsed/.exec(r.stderr)?.[1])
+          if (instructions && cycles) samples[tag].push({ instructions, cycles })
+        }
+      }
+      if (samples.before.length === rounds && samples.after.length === rounds) counters[name] = samples
+    }
+  }
+  const method = 'Times are ns/op, best of 3 per process. Speedups divide the baseline median by the new median. Control divides a second copy of the new native binary by the first. Both builds use the same main.tin from the after checkout. Optional native process counters include setup and all three timed iterations.'
   const file = out || join(root, 'bench/results', `compare-std-${date.slice(0, 10)}-${machineLabel()}.json`)
-  writeFileSync(file, JSON.stringify({ date, versions, machine, rounds, load, method, results }, null, 2) + '\n')
+  writeFileSync(file, JSON.stringify({ date, versions, machine, rounds, load, method, results, counters }, null, 2) + '\n')
   console.log('wrote ' + file)
 } finally {
   rmSync(scratch, { recursive: true, force: true })
