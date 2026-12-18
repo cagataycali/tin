@@ -2,7 +2,9 @@
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { lines } from './helpers.ts'
+import { lines, runTin } from './helpers.ts'
+
+const fixture = readFileSync(new URL('./fixtures/replace.tin', import.meta.url), 'utf8')
 
 test('string.replace counts non-overlapping matches and writes exactly the expected bytes', async () => {
   const cases: [string, string, string][] = [
@@ -29,10 +31,21 @@ test('string.replace counts non-overlapping matches and writes exactly the expec
   const hex = (s: string) => Buffer.from(s).toString('hex')
   const input = cases.flat().map(hex)
   let i = 0
-  const got = await lines(readFileSync(new URL('./fixtures/replace.tin', import.meta.url), 'utf8'), { input: async () => input[i++] ?? null })
+  const got = await lines(fixture, { input: async () => input[i++] ?? null })
   assert.equal(got.length, cases.length)
   for (const [j, [text, from, to]] of cases.entries()) {
     const expected = (from === '' ? [...text] : text.split(from)).join(to)
     assert.equal(got[j], hex(expected), JSON.stringify({ text, from, to }))
+  }
+})
+
+test('string.replace checks the growth and the final length before allocating', async () => {
+  // 65536 matches. At 32768 bytes each, adding the growth to the input length
+  // overflows int. One byte more and the growth itself already overflows.
+  for (const width of [32768, 32769]) {
+    const input = ['61'.repeat(65536), '61', '62'.repeat(width)]
+    const result = await runTin(fixture, { input: async () => input.shift() ?? null })
+    assert.equal(result.kind, 'panic')
+    assert.equal(result.error, 'integer overflow')
   }
 })
