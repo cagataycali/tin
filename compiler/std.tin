@@ -971,8 +971,8 @@ fn string.byteAt(s: string, i: int): int {
 /// ASCII panics, so a string is always valid UTF-8: positions count bytes; s.chars() walks characters.
 fn string.slice(s: string, from: int, to: int): string {
   let n = s.len
-  let a = max(0, min(from, n))
-  let b = max(a, min(to, n))
+  let a = if from < 0 { 0 } else if from > n { n } else { from }
+  let b = if to < a { a } else if to > n { n } else { to }
   if a == 0 && b == n { return s }
   let p = __ptr(s) + 4
   // A UTF-8 continuation starts with 10. Keep both checks and the small copy here so that
@@ -2166,7 +2166,20 @@ fn __map_reindex<K, V>(m: inout Map<K, V>, h: int) {
   m.__index = idx
 }
 
-fn __map_unhashed_set<K, V>(m: inout Map<K, V>, key: K, value: V, size: int) {
+fn __map_linear_set<K, V>(m: inout Map<K, V>, key: K, value: V) {
+  // a small map without an index is scanned; from 8 entries on it gets one
+  let at = __map_unhashed_find(m, key, 0)
+  if at >= 0 {
+    m.__vals[at] = value
+    return
+  }
+  m.__keys.push(key)
+  m.__vals.push(value)
+  if m.__keys.len >= 8 { __map_reindex(&m, 0) }
+}
+
+fn Map.set<K, V>(m: inout Map<K, V>, key: K, value: V) {
+  let size = m.__index.len
   if __int_keys(m.__keys) && size == 1 {
     let at = __sub_wrap(__hash_val(key), m.__index[0])
     let n = m.__keys.len
@@ -2179,21 +2192,8 @@ fn __map_unhashed_set<K, V>(m: inout Map<K, V>, key: K, value: V, size: int) {
     if at != n { __map_reindex(&m, 0) }
     return
   }
-  // a small map without an index is scanned; from 8 entries on it gets one
-  let at = __map_unhashed_find(m, key, size)
-  if at >= 0 {
-    m.__vals[at] = value
-    return
-  }
-  m.__keys.push(key)
-  m.__vals.push(value)
-  if m.__keys.len >= 8 { __map_reindex(&m, 0) }
-}
-
-fn Map.set<K, V>(m: inout Map<K, V>, key: K, value: V) {
-  let size = m.__index.len
-  if size <= 1 {
-    __map_unhashed_set(&m, key, value, size)
+  if size == 0 {
+    __map_linear_set(&m, key, value)
     return
   }
   // a map that had an index keeps it (also one that shrank through remove), so a new key goes into it
