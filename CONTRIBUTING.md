@@ -6,9 +6,13 @@ Bug reports, fixes and small features are welcome. For a larger change, open an 
 
 On macOS or Linux you need a C compiler (`cc`), `gzip`, `sha256sum` or `shasum`, and Node 24 or newer
 for the full suite (CI uses 26). Install Mbed TLS before building so the native compiler has HTTPS.
+The bootstrap itself needs no Node. The full golden suite runs JavaScript and Python examples
+through `node` and `python3` on PATH. Its offline replays link Mbed TLS, and the mesh examples
+link zenoh-c. The installation scripts use curl, tar, bzip2, make and unzip.
 
 ```sh
 sh scripts/install-native.sh  # wabt and Mbed TLS into ~/.tin: some tests of native builds fail without them
+sh scripts/install-native.sh zenoh   # static zenoh-c for the mesh examples
 sh bootstrap.sh               # build/tin, the compiler written in Tin, from the committed seed
 npm ci
 npm run typecheck             # strict check of the TypeScript compiler and runtime in src/
@@ -16,7 +20,7 @@ npm run typecheck             # strict check of the TypeScript compiler and runt
 build/tin run examples/01-hello.tin   # the native tin
 sh scripts/gen-check.sh       # compare the Tin generator's output with the checked-in compiler sources
 npm test                      # no keys, no model calls, no real mesh; builds build/tin first if it is missing
-sh tests/golden.sh            # the tests that need no Node
+sh tests/golden.sh            # compare native output with the recorded examples
 ```
 
 Some tests are skipped until their tools are installed: `wasmtime` for WASI and

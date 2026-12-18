@@ -1,5 +1,7 @@
 #!/bin/sh
-# The tests that need no Node: a native `tin` against recorded outputs.
+# Compare a native `tin` with recorded outputs. The runner is shell only. The full suite
+# exercises JS and Python interop (node and python3), HTTPS replays (Mbed TLS) and mesh
+# programs (zenoh-c). See CONTRIBUTING.md for setup.
 #
 #   sh tests/golden.sh [options]          every case in tests/golden/cases.tsv
 #     --tin <path>       the tin to test (default build/tin, from sh bootstrap.sh)

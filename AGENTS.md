@@ -327,7 +327,7 @@ messages on the real model in Chrome and writes `site/data/live-demo.json`, whos
 
 ```sh
 sh bootstrap.sh             # build/tin from a C compiler alone (no Node): bootstrap/w2c.c translates bootstrap/seed.wasm.gz, then a fixpoint check
-sh tests/golden.sh          # the tests without Node: tests/golden/cases.tsv against build/tin (--update rewrites tests/golden/ outputs)
+sh tests/golden.sh          # tests/golden/cases.tsv against build/tin (full suite needs node, python3, Mbed TLS and zenoh-c)
 sh bootstrap.sh seed        # rewrite the seed from these sources: when compiler/ starts using what the old seed cannot compile, and at releases
 npm ci                      # optional dependencies only; nothing to build
 ./bin/tin --help            # every command; tin run|repl|test|new|add|install|check|fix|fmt|tools|caps|mcp|lsp|doc|build|version
