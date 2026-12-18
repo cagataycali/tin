@@ -8,7 +8,9 @@ fn answer(box: mesh.Served, q: mesh.Ask) {
     }
   }
   let reply = helper(q.text)
-  box.reply(q, reply).unwrap()
+  if !box.reply(q, reply).or(false) {
+    print("Answer delivery unconfirmed")
+  }
 }
 
 fn main() {

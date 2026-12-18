@@ -11,6 +11,7 @@ import type { Duplex } from 'node:stream'
 import { compile } from '../src/compiler.ts'
 import { bundle } from '../src/modules.ts'
 import { instantiate, type RuntimeOptions } from '../src/runtime.ts'
+import { mockChat } from '../src/models.ts'
 import { memMesh } from '../src/mesh-host.ts'
 import { emptyTape } from '../src/tape.ts'
 import { dir, root, tin, skip, skipPeer, fakePeer, source, isolated, freePort } from './mesh-native-helpers.ts'
@@ -113,6 +114,31 @@ test('a one-way Bluetooth turn never calls the host to reply or refuse', async (
   }`, { mesh })
   assert.equal(inbox, 'false\nfalse\ntrue\n')
   assert.deepEqual(answers, [['0123456789abcdef', 'answer']])
+})
+
+function lab() {
+  return readFileSync(join(root, 'site/snippets/mesh-program.tin'), 'utf8')
+    .replace('import "std/mesh"', '').replace('while true {', 'for i in 0..2 {')
+}
+
+test('Lab keeps serving after a missing answer receipt without replaying the question', async () => {
+  const mesh = memMesh()
+  mesh.bluetooth = {
+    open: async () => id, serve: async () => 83, peers: async () => [], receive: async () => null,
+    send: async () => {}, ask: async () => '', put: async () => {}, subscribe: async () => 0,
+  }
+  const turns = ['0123456789abcdef', '123456789abcdef0']
+  const answers: string[] = []
+  let next = 0
+  mesh.take = async () => JSON.stringify({ from: id, turn: turns[next++], hop: 1, by: '', text: 'hi' })
+  mesh.replyPart = async () => false
+  mesh.answer = async (_, turn) => {
+    answers.push(turn)
+    if (turn === turns[0]) throw new Error('mesh: Bluetooth delivery was not confirmed in time')
+  }
+  const out = await run(lab(), { mesh, models: () => ({ model: 'mock', chat: mockChat }) })
+  assert.deepEqual(answers, turns)
+  assert.equal(out, id + '\nAnswer delivery unconfirmed\n')
 })
 
 test('a native Zenoh-only build refuses Bluetooth calls before opening a LAN session', { skip }, async () => {
@@ -251,9 +277,7 @@ test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn
       join(sim, 'lib/libbtm.a'), '-o', phone])
     // Run the documented program for exactly two turns. A local model fixture speaks
     // Ollama's protocol. It will not finish a response until the phone sees the pieces.
-    const src = readFileSync(join(root, 'site/snippets/mesh-program.tin'), 'utf8')
-      .replace('import "std/mesh"', '').replace('while true {', 'for i in 0..2 {')
-    const program = build('stream', src, sim)
+    const program = build('stream', lab(), sim)
     const client = peer('phone', env, phone)
     let streamed = 0
     const model = createServer(async (req, res) => {

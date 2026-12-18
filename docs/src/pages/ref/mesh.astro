@@ -155,6 +155,7 @@ into one text event. Only pass text meant for the recipient to <code>replyPart</
 A remote model may send the question off the device.</p>
 <p>Bluetooth sends previews privately through any relays. If a preview is lost, the next one may fill
 the gap. Always call <code>reply</code> with the complete answer. It waits for a delivery receipt.
+If the receipt never arrives, Lab reports the uncertainty and keeps serving. It does not repeat the question.
 On Zenoh, <code>replyPart</code> sends numbered text chunks and <code>reply</code> sends the final
 result. <code>mesh.askWithin</code> returns the final text on either transport.</p>
 <p>To accept ordinary private chat too, set <code>TIN_MESH_BLUETOOTH_CHAT=1</code> when starting Lab.

@@ -147,7 +147,8 @@ the stream.
   number, full question ID and byte offset let the receiver reject old packets and
   avoid appending text across a gap. Occasional full snapshots help long answers
   recover. A full queue drops previews. Final answers use normal private transfers
-  with retransmission and a receipt. An expired request can still have run.
+  with retransmission and a receipt. If delivery cannot be confirmed, Lab keeps
+  serving without repeating the question. An expired request can still have run.
 * `TIN_MESH_BLUETOOTH_CHAT=1` also sends plain private texts from allowed non-agent
   peers to the served inbox. The phone gets ordinary live typing and a final text.
   Leave it unset to keep reading all plain messages with `radio.receive`.
