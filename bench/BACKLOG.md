@@ -77,9 +77,9 @@ They count events by ID, encode short names and lowercase headers and Unicode la
 
 On the Mac the native event counter took 2.9 ns per consecutive key against 8.2 ns,
 7.0 ns per strided key against 8.1 ns and 7.1 ns per shuffled key against 7.9 ns.
-Under `tin run`, consecutive keys improved from 8.7 to 3.3 ns, but strided keys rose
-from 8.6 to 9.5 ns and shuffled keys from 8.7 to 9.4 ns. Next, profile these two
-cases in V8. Native short URI components went from 14.6 to 5.1 ns for plain ASCII
+Under the Node host, consecutive keys improved from 8.7 to 3.3 ns, but strided keys rose
+from 8.6 to 9.5 ns and shuffled keys from 8.7 to 9.4 ns.
+Native short URI components went from 14.6 to 5.1 ns for plain ASCII
 and 22.6 to 15.1 ns for UTF-8. Lowercasing short Unicode labels took 26.6 ns against 25.5 ns.
 
 Thor's first run showed a slowdown in append and interpolation. Individual samples
@@ -90,6 +90,25 @@ event counting when a gap appeared after 45,000 consecutive keys (5–8% longer)
 That case pays to build the whole index partway through. Short UTF-8 URI components
 were practically unchanged on Thor.
 
+### The first map changes what V8 optimises
+
+The [order experiment](experiments/map-order.mjs) runs one compiled module per
+revision in fresh Node processes. The same counter sees the same four key patterns.
+An environment variable swaps just the first two patterns. The control repeats the
+original order. Here are the medians in ns per update over 11 rounds on the Mac.
+
+| First pattern | [Previous strided](results/map-order-before-2026-12-18-darwin-m5-pro.json) | [New strided](results/map-order-after-2026-12-18-darwin-m5-pro.json) | Previous shuffled | New shuffled |
+|---|---:|---:|---:|---:|
+| Consecutive | 8.5 | 9.4 | 8.5 | 9.3 |
+| Strided | 8.9 | 8.9 | 8.7 | 8.8 |
+| Consecutive again | 8.5 | 9.4 | 8.6 | 9.3 |
+
+Node 26.13.0's inlining trace shows why the first pattern matters. When consecutive
+keys come first, V8 sees no calls to `__mix` from `__map_find` while optimising the
+loop. With strided keys first it inlines the hash. This explains a difference in
+generated code. The timing difference can have other causes too. Keep both orders
+in the next comparison, including the consecutive case (3.2–3.3 ns in the new build).
+
 ### How to repeat
 
 Use another checkout at `00a06b69` as `../tin-before`. For the original 34 workloads
@@ -99,6 +118,8 @@ use `9ea2a696` as `../tin-original`. The first command uses the original workloa
 node bench/std/compare.mjs ../tin-original 7 original.json before
 node bench/std/compare.mjs ../tin-before 7 expanded.json after
 node bench/std/compare.mjs ../tin-before 7 variants.json after variants.tin
+TRACE=1 node bench/experiments/map-order.mjs ../tin-before 11 > order-before.json
+TRACE=1 node bench/experiments/map-order.mjs . 11 > order-after.json
 ../tin-before/bin/tin build bench/std/main.tin --native --cross linux-arm64 -o before
 bin/tin build bench/std/main.tin --native --cross linux-arm64 -o after
 ```
