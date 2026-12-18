@@ -244,12 +244,33 @@ await check('benchmarks: every recorded program, the agent loop in its own table
   }
 })
 
-await check('benchmarks: the race finishes and every lane matches the native output', async () => {
+await check('benchmarks: changing the program clears the old result and every lane matches its own native output', async () => {
   const p = await page('bench/race/')
-  await p.click('#race-go')
-  await p.waitForFunction(() => !document.querySelector('#race-go').dataset.running, null, { timeout: 60000 })
-  const states = await p.$$eval('.lane:not([hidden]) .st', (e) => e.map((x) => x.textContent))
-  expect(states.length === 2 && states.every((s) => s.includes('same output')), 'race lanes: ' + states.join(' | '))
+  const programs = await p.$$eval('input[name=race-prog]', (inputs) => inputs.map((i) => i.value))
+  expect(programs.length > 1, 'the race needs multiple programs to switch between')
+  // Hold the wasm download so the Stop click never competes with a fast finish.
+  const wasm = '**/race/*.wasm'
+  await p.route(wasm, () => {}) // Stop terminates the worker and cancels its pending request
+  try {
+    await p.click('#race-go')
+    expect(await p.isDisabled('#race-seq'), 'race controls changed while workers were running')
+    await p.click('#race-go')
+    expect(await p.isEnabled('#race-seq'), 'Stop left the race controls disabled')
+  } finally {
+    await p.unroute(wasm)
+  }
+  for (const name of programs) {
+    await p.check(`input[name=race-prog][value="${name}"]`)
+    expect((await p.textContent('#race-out')) === '', name + ' still shows another program’s output')
+    const lanes = p.locator('.lane:not([hidden])')
+    expect((await lanes.locator('.t').allTextContents()).every((t) => t === '—'), name + ' kept old timings')
+    expect((await lanes.locator('.st').allTextContents()).every((t) => t === 'ready'), name + ' kept old results')
+    await p.click('#race-go')
+    await p.waitForFunction(() => !document.querySelector('#race-go').dataset.running, null, { timeout: 60000 })
+    const states = await lanes.locator('.st').allTextContents()
+    expect(states.length === 2 && states.every((s) => s.includes('same output')), name + ' lanes: ' + states.join(' | '))
+    expect((await p.textContent('#race-out')).trim(), name + ' printed nothing')
+  }
   expect(p.errors.length === 0, 'page error: ' + p.errors[0])
 })
 

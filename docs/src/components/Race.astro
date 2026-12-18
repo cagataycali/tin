@@ -52,6 +52,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
   const titles = JSON.parse(document.getElementById('race-titles')!.textContent!)
   const $ = (s: string) => document.querySelector(s) as HTMLElement
   const go = $('#race-go') as HTMLButtonElement, py = $('#race-py') as HTMLInputElement, seq = $('#race-seq') as HTMLInputElement
+  const controls = $('.race-controls') as HTMLFieldSetElement
   const fmt = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${Math.round(v)} ms`)
   const prog = () => (document.querySelector('input[name=race-prog]:checked') as HTMLInputElement).value
   const lane = (id: string) => document.querySelector(`.lane[data-lane=${id}]`) as HTMLElement
@@ -61,8 +62,12 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
     $('#race-what').textContent = titles[prog()]
     document.querySelectorAll<HTMLElement>('.race-src-set').forEach((e) => (e.hidden = e.dataset.src !== prog()))
   }
-  document.querySelectorAll('input[name=race-prog]').forEach((r) => r.addEventListener('change', showNative))
-  py.addEventListener('change', () => (lane('py').hidden = !py.checked))
+  controls.addEventListener('change', () => {
+    clearResults('ready')
+    go.textContent = 'Run'
+    lane('py').hidden = !py.checked
+    showNative()
+  })
   showNative()
 
   type State = { start?: number; ms?: number; done: boolean }
@@ -111,18 +116,35 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
     })
   }
 
+  function clearResults(status: 'ready' | 'waiting') {
+    cancelAnimationFrame(timer)
+    for (const k of Object.keys(states)) delete states[k]
+    document.querySelectorAll<HTMLElement>('.lane').forEach((l) => {
+      l.classList.remove('bad', 'running')
+      l.querySelector('.t')!.textContent = '—'
+      l.querySelector<HTMLElement>('.lane-bar')!.style.width = '0'
+      l.querySelector('.st')!.textContent = status
+    })
+    $('#race-out').textContent = ''
+  }
+
   go.addEventListener('click', async () => {
-    if (go.dataset.running) { workers.forEach((w) => w.terminate()); workers = []; cancelAnimationFrame(timer); for (const s of Object.values(states)) s.done = true; reset(); return }
+    if (go.dataset.running) {
+      for (const w of workers) { w.onmessage = null; w.terminate() }
+      clearResults('ready')
+      reset()
+      return
+    }
+    // Keep the program, sources and native baseline aligned with the workers until Stop or completion.
+    controls.disabled = true
+    clearResults('waiting')
     const name = prog()
     const ids = ['tin', 'js', ...(py.checked ? ['py'] : [])]
-    for (const k of Object.keys(states)) delete states[k]
-    document.querySelectorAll<HTMLElement>('.lane').forEach((l) => { l.classList.remove('bad', 'running'); l.querySelector('.t')!.textContent = '—'; (l.querySelector('.lane-bar') as HTMLElement).style.width = '0' ; l.querySelector('.st')!.textContent = 'waiting' })
     ids.forEach((id) => (states[id] = { done: false }))
-    $('#race-out').textContent = ''
     go.dataset.running = '1'; go.textContent = 'Stop'
     timer = requestAnimationFrame(paint)
     if (seq.checked) { for (const id of ids) await runOne(id, name) } else await Promise.all(ids.map((id) => runOne(id, name)))
     reset()
   })
-  function reset() { delete go.dataset.running; go.textContent = 'Run again'; workers = [] }
+  function reset() { controls.disabled = false; delete go.dataset.running; go.textContent = 'Run again'; workers = [] }
 </script>
