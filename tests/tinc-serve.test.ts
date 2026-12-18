@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { createServer as tcpServer } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
@@ -207,6 +207,40 @@ test('native tin serve rebuilds on a change, keeps the last build on an error, a
       assert.ok(Date.now() < end, 'the server outlived tin serve')
       await new Promise((r) => setTimeout(r, 100))
     }
+  } finally {
+    await s.stop()
+  }
+})
+
+test('native tin serve sees a correction saved before the failed compiler exits', { skip }, async () => {
+  const t = nativeTinc()
+  const d = mkdtempSync(join(tmpdir(), 'tin-reload-save-'))
+  const cache = join(d, 'cache')
+  const env = { ...t.env, PWD: d, TIN_CACHE: cache }
+  writeFileSync(join(d, 'main.tin'), 'server S grants [net.listen(8080)] { get "/" (req) => "one" }\n')
+  const first = start(t.exe, ['serve', '--port', String(await freePort())], d, env)
+  let exe: string
+  try {
+    await first.until(/Ctrl\+C stops\n/)
+    const run = join(cache, 'run')
+    const state = readdirSync(run).find((n) => n.endsWith('.state.exe'))!
+    exe = readFileSync(join(run, state), 'utf8').trim()
+  } finally {
+    await first.stop()
+  }
+  // Reuse the dev server with a compiler that makes the edit just before returning an error.
+  // The editor need not save again for the supervisor to see the corrected source.
+  const compiler = join(d, 'rebuild')
+  writeFileSync(compiler, `#!/bin/sh
+if grep -q corrected main.tin; then echo retried; else echo corrected > main.tin; fi
+exit 1
+`, { mode: 0o755 })
+  writeFileSync(join(d, 'watch'), 'main.tin\n')
+  const s = start(exe, [], d, { ...env, PORT: '0', TIN_SERVE_HOST: '127.0.0.1', TIN_SERVE_RELOAD: compiler, TIN_SERVE_STATE: 'watch' })
+  try {
+    await s.until(/listening on/)
+    writeFileSync(join(d, 'main.tin'), 'broken\n')
+    await s.until(/retried/, 5000)
   } finally {
     await s.stop()
   }
