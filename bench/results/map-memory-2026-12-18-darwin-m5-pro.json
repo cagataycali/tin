@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-18T05:44:26.920Z",
+  "node": "v26.13.0",
+  "versions": {
+    "before": "00a06b690e14b0814c32e9965d86a85a1d16249f",
+    "after": "169432f273e828be63558402cb7dc7f9d032711d"
+  },
+  "method": "Linear memory in bytes from WebAssembly.Memory.buffer.byteLength at the end of each program, one fresh instance each. Does not include Node or count live allocations.",
+  "results": {
+    "consecutive": {
+      "src": "fn main() {\n  var m: Map<int, int> = newMap()\n  for i in 0..50000 { m[(i * 1) % 50000 - 1000] = i }\n  var sum = 0\n  for i in 0..50000 { sum += m[(i * 1) % 50000 - 1000] }\n  print(\"{m.len} {sum}\")\n}",
+      "check": "50000 1249975000",
+      "before": 7340032,
+      "after": 2621440
+    },
+    "strided": {
+      "src": "fn main() {\n  var m: Map<int, int> = newMap()\n  for i in 0..50000 { m[i * 3 - 1000] = i }\n  var sum = 0\n  for i in 0..50000 { sum += m[i * 3 - 1000] }\n  print(\"{m.len} {sum}\")\n}",
+      "check": "50000 1249975000",
+      "before": 7340032,
+      "after": 7340032
+    },
+    "permuted": {
+      "src": "fn main() {\n  var m: Map<int, int> = newMap()\n  for i in 0..50000 { m[(i * 7919) % 50000 - 1000] = i }\n  var sum = 0\n  for i in 0..50000 { sum += m[(i * 7919) % 50000 - 1000] }\n  print(\"{m.len} {sum}\")\n}",
+      "check": "50000 1249975000",
+      "before": 7340032,
+      "after": 7340032
+    }
+  }
+}
