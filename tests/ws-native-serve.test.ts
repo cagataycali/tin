@@ -47,22 +47,39 @@ async function serveNative(example: string, env: Record<string, string> = {}) {
 test('native chat (examples/net/chat.tin): rooms, per-connection nick, HTTP announce from a request child, close announced', { skip, timeout: 120_000 }, async () => {
   const s = await serveNative('examples/net/chat.tin')
   try {
-    const u = (n: string) => `ws://127.0.0.1:${s.port}/room/lobby?nick=${n}`
-    const a = new WebSocket(u('ada')), b = new WebSocket(u('bob')), c = new WebSocket(`ws://127.0.0.1:${s.port}/room/other?nick=cy`)
     const got: Record<string, string[]> = { a: [], b: [], c: [] }
-    a.onmessage = (e) => got.a.push(String(e.data))
-    b.onmessage = (e) => got.b.push(String(e.data))
-    c.onmessage = (e) => got.c.push(String(e.data))
-    for (const w of [a, b, c]) await within(new Promise((r, j) => ((w.onopen = r), (w.onerror = () => j(new Error('a client could not connect'))))), 30_000, 'open')
-    await sleep(200)
+    // The assertions depend on join order. A second socket opened in parallel can already have
+    // fired its open event while the test is still waiting for the first one.
+    const joinRoom = async (room: string, nick: string, messages: string[]) => {
+      const w = new WebSocket(`ws://127.0.0.1:${s.port}/room/${room}?nick=${nick}`)
+      w.onmessage = (e) => messages.push(String(e.data))
+      const received = (count: number) => within(new Promise<void>((resolve, reject) => {
+        if (messages.length >= count) return resolve()
+        const check = () => {
+          if (messages.length < count) return
+          w.removeEventListener('message', check)
+          w.removeEventListener('error', failed)
+          resolve()
+        }
+        const failed = () => reject(new Error(`${nick} could not receive message ${count}`))
+        w.addEventListener('message', check)
+        w.addEventListener('error', failed)
+      }), 30_000, `${nick} message ${count}`)
+      await received(1)
+      return { w, received }
+    }
+    const { w: a, received: ada } = await joinRoom('lobby', 'ada', got.a)
+    const { w: b, received: bob } = await joinRoom('lobby', 'bob', got.b)
+    const { w: c } = await joinRoom('other', 'cy', got.c)
     a.send('hello')
+    await bob(2)
     b.send('/nick bobby')
-    await sleep(200)
+    await ada(3)
     const r = await fetch(`http://127.0.0.1:${s.port}/announce/lobby`, { method: 'POST', body: 'tea' })
     assert.equal(await r.text(), 'sent to 2', JSON.stringify(got))
-    await sleep(100)
+    await bob(4)
     b.close()
-    await sleep(300)
+    await ada(5)
     assert.deepEqual(got.a, ['ada joined', 'bob joined', 'bob is now bobby', '📣 tea', 'bobby left'])
     assert.deepEqual(got.b, ['bob joined', 'ada: hello', 'bob is now bobby', '📣 tea'])
     assert.deepEqual(got.c, ['cy joined'])
