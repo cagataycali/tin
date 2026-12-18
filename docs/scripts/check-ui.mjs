@@ -181,6 +181,12 @@ await check('playground: every error is underlined; hover shows types and docs; 
   const p = await page('play/#code=' + Buffer.from(code).toString('base64url'))
   await p.waitForFunction(() => document.querySelectorAll('#highlight .mark-error').length === 2, null, { timeout: 15000 })
   expect((await p.textContent('#status')).includes('(+1 more)'), 'status does not count the second error: ' + (await p.textContent('#status')))
+  const marks = await p.evaluate(() => {
+    const middle = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2 }
+    const errors = [...document.querySelectorAll('#highlight .mark-error')]
+    return [...document.querySelectorAll('#gutter .bad')].filter((el, i) => el.offsetHeight && Math.abs(middle(el) - middle(errors[i])) < 2).map((el) => el.textContent)
+  })
+  expect(marks.join() === '8,9', 'the line numbers beside the errors were ' + marks.join())
   // hover: find where `p` of `p.x` is drawn, and move the mouse there
   const at = async (needle, k) => p.evaluate(([needle, k]) => {
     const ta = document.querySelector('#source')
@@ -352,6 +358,78 @@ await check('playground: no keyboard trap (Esc then Tab leaves the editor; Tab a
   await p.focus('#source'); await p.keyboard.press('Escape'); await p.keyboard.press('Shift+Tab')
   expect(await p.evaluate(() => document.activeElement?.id !== 'source'), 'Esc then Shift+Tab stayed in the editor')
   expect(await p.evaluate(() => !!document.getElementById(document.querySelector('#source').getAttribute('aria-describedby'))?.textContent?.includes('Esc')), 'no visible hint for leaving the editor')
+})
+
+await check('manual: topic links switch programs, survive a reload and still work without scripts', async () => {
+  const p = await page('')
+  const menu = p.locator('.sampler .jump a')
+  const visible = p.locator('.sampler .card:visible')
+  expect(await menu.count() === 10, 'a program topic is missing')
+  await p.click('.sampler a[href="#build-robot"]')
+  expect(await visible.count() === 1 && await visible.getAttribute('id') === 'build-robot', 'Robots did not open its own program')
+  await p.keyboard.press('ArrowDown')
+  expect(await visible.getAttribute('id') === 'build-mesh' && p.url().endsWith('#build-mesh'), 'ArrowDown did not select the next program')
+  await p.reload()
+  expect(await visible.getAttribute('id') === 'build-mesh', 'the shared link lost the program')
+  expect(!p.errors.length, 'page error: ' + p.errors[0])
+  await p.context().close()
+
+  const q = await page('', { javaScriptEnabled: false, viewport: { width: 360, height: 800 } })
+  expect(await q.locator('.sampler .card:visible').count() === 10, 'a program is hidden without scripts')
+  await q.click('.sampler a[href="#build-robot"]')
+  expect(await q.isVisible('#build-robot pre') && q.url().endsWith('#build-robot'), 'the native link did not open the robot example')
+  await q.context().close()
+})
+
+await check('manual: the outline follows the heading, copies its address and opens on a phone without scripts', async () => {
+  const p = await page('learn/thinks/', { permissions: ['clipboard-read', 'clipboard-write'] })
+  const outline = p.locator('.reader .jump')
+  await outline.locator('a[href="#typed"]').click()
+  await outline.locator('a[href="#typed"][aria-current="location"]').waitFor({ timeout: 3000 })
+  await outline.locator('button').click()
+  await p.waitForFunction(() => document.querySelector('.copy-section')?.textContent === 'Link copied', null, { timeout: 3000 })
+  expect((await p.evaluate(() => navigator.clipboard.readText())) === p.url(), 'the copied section link did not match the address')
+  await p.locator('#real').evaluate((e) => e.scrollIntoView())
+  await outline.locator('a[href="#real"][aria-current="location"]').waitFor({ timeout: 3000 })
+  expect(!p.errors.length, 'page error: ' + p.errors[0])
+  await p.context().close()
+
+  for (const javaScriptEnabled of [false, true]) {
+    const q = await page('ref/language/', { javaScriptEnabled, viewport: { width: 375, height: 780 } })
+    await q.click('.index-m summary')
+    await q.click('.index-m a[href="#types"]')
+    await q.waitForURL('**/ref/language/#types')
+    const box = await q.locator('#types').boundingBox()
+    expect(box && box.y >= 64 && box.y < 160, 'the phone contents missed the heading')
+    if (javaScriptEnabled) expect(!(await q.isVisible('.index-m ol')), 'the phone contents stayed open')
+    await q.context().close()
+  }
+})
+
+await check('search: typing during a slow index download keeps the query, and suggested topics open results', async () => {
+  const p = await page('ref/')
+  const wait = Promise.withResolvers()
+  await p.route('**/search.json', async (route) => { await wait.promise; await route.continue() })
+  try {
+    await p.click('[data-manual-search]')
+    await p.fill('dialog.find input', 'guarded')
+  } finally {
+    wait.resolve()
+  }
+  await p.waitForSelector('#search-results li', { timeout: 5000 })
+  expect(!p.errors.length && (await p.inputValue('dialog.find input')) === 'guarded', 'typing while loading: ' + p.errors[0])
+  await p.fill('dialog.find input', 'agent a')
+  const total = Number((await p.textContent('#search-status')).match(/of (\d+)/)?.[1])
+  expect(total > await p.locator('#search-results li').count(), 'a common query should initially offer the best matches')
+  await p.getByRole('button', { name: 'Show all', exact: true }).click()
+  expect(total === await p.locator('#search-results li').count(), 'some sections are unreachable')
+  expect(await p.locator('#search-results .sr-text mark').count() > 0 && !/ark>/.test(await p.textContent('#search-results')), 'a second term corrupted the highlight')
+  await p.fill('dialog.find input', '')
+  await p.getByRole('button', { name: 'sortBy', exact: true }).click()
+  expect((await p.textContent('#search-results')).includes('sortBy'), 'no results for the selected topic')
+  await p.click('dialog.find .sr-dismiss')
+  expect(await p.evaluate(() => document.activeElement === document.querySelector('[data-manual-search]')), 'closing lost keyboard focus')
+  await p.context().close()
 })
 
 await check('search: ⌘K opens it, results come from every part of the site, ↓ and Enter open a section, Esc closes', async () => {

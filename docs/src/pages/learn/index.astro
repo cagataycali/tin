@@ -7,19 +7,24 @@ import LearnProgress from '../../components/LearnProgress.astro'
 import Canny from '../../components/Canny.astro'
 import { partTone, toneOf } from '../../components/learn-tones'
 ---
-<Base title="Learn Tin" current="learn" description="Learn Tin in short chapters. Tin is a programming language for agents and the robots they move.">
+<Base title="Learn Tin" current="learn" wide description="Learn Tin in short chapters. Tin is a programming language for agents and the robots they move.">
   <Style slot="head" file="book.css" />
   <div class="book-head">
     <div>
+      <p class="folio"><a href="../">The Tin manual</a> / {learnChapters.filter((c) => c.written).length} chapters</p>
       <h1>Learn Tin</h1>
-      <p><a href="../how/">How Tin works</a>, in pictures.</p>
+      <p class="lede">Start with <a href="basics/">Hello, Tin</a> or see <a href="../how/">how Tin works</a> in pictures.</p>
     </div>
-    <div class="book-art dots"><Canny pose="yes" size={120} /></div>
+    <div class="book-art"><Canny pose="yes" size={160} /></div>
   </div>
-  <p class="progress" hidden><span class="p-count"></span> · <a class="p-next" href="#"></a> · <button type="button" class="p-reset">Reset</button></p>
+  <p class="progress" hidden><span class="p-count"></span><span class="p-bar" aria-hidden="true"><i></i></span><a class="p-next" href="#"></a><button type="button" class="p-reset">Reset</button></p>
   {parts.map((p) => (
     <section class={`part t-${partTone[p.id] ?? 'tin'}`} aria-labelledby={`part-${p.id}`}>
-      {parts.length > 1 ? <><h2 id={`part-${p.id}`}>{p.id}. {p.title}</h2><p class="part-blurb">{p.blurb}</p></> : <h2 id={`part-${p.id}`} class="vh">Chapters</h2>}
+      <div>
+        <p class="folio">Part {String(p.id).padStart(2, '0')}</p>
+        <h2 id={`part-${p.id}`}>{p.title}</h2>
+        <p class="part-blurb">{p.blurb}</p>
+      </div>
       <ol class="chapters">
         {learnChapters.map((ch, i) => ({ ch, i })).filter(({ ch }) => ch.part === p.id).map(({ ch, i }) => (
           <li class:list={[`t-${toneOf(ch.slug)}`, { soon: !ch.written }]}>

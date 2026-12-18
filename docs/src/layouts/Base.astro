@@ -64,6 +64,10 @@ const siteOrigin = new URL(Astro.site!).origin
       const sb = document.querySelector('.site-nav .find'); sb.hidden = false
       let ld; const go = () => (ld ??= import(`${sbase}/search.js`)).then(() => tinSearch.open(sbase))
       sb.onclick = go
+      for (const b of document.querySelectorAll('[data-manual-search]')) {
+        b.hidden = false
+        b.onclick = go
+      }
       addEventListener('keydown', (e) => {
         const t = e.target, typing = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)
         if ((e.key === 'k' || e.key === 'K') && (e.metaKey || e.ctrlKey) || (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); go() }

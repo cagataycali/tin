@@ -1,0 +1,47 @@
+/* Installation steps, the model menu and the 404 page. */
+/* Installation steps follow the guide from one command to the next. */
+.track pre { border: 1px solid var(--rule); }
+.track kbd { border-width: 1px; box-shadow: none; }
+.track { list-style: none; padding: 0; margin: 48px 0 0; counter-reset: step; }
+.track > li { counter-increment: step; position: relative; padding: 0 0 48px 56px; margin: 0; }
+.track > li::before { content: counter(step, decimal-leading-zero); position: absolute; left: 0; top: 0; width: 32px; color: var(--mute); font: 600 1rem/1.6 var(--mono); text-align: center; }
+.track > li::after { content: ""; position: absolute; left: 16px; top: 40px; bottom: 8px; border-left: 1px solid var(--rule); }
+.track > li:last-child::after { display: none; }
+.col .track h2 { margin: 4px 0 16px; padding: 0; font-size: 1.5rem; font-variation-settings: "CASL" .4; letter-spacing: -.035em; }
+.col .track h2::before, .col .track h2::after { content: none; }
+.track .stuck { font-size: var(--s1); color: var(--mute); }
+#next { margin-top: 16px; }
+
+/* Keep Copy clear of the command, even when it wraps on a phone. */
+.copyable { position: relative; margin: 0 0 16px; }
+.copyable pre { margin: 0; padding-right: 88px; }
+.copy { position: absolute; top: 8px; right: 8px; min-height: 32px; padding: 0 12px; border: 1px solid var(--ink-line); border-radius: var(--r-s); background: var(--bg); color: var(--fg); font-size: var(--s1); font-weight: 700; }
+.copy:hover { border-color: var(--flux); color: var(--flux); }
+@media (max-width: 480px) {
+  .track > li { padding-left: 0; }
+  .col .track h2 { padding-left: 36px; }
+  .track > li::after { display: none; }
+  .copyable pre { padding-right: 16px; padding-top: 48px; }
+}
+/* what a command printed hangs under it */
+.copyable:has(+ pre.out) { margin-bottom: 0; }
+.copyable:has(+ pre.out) pre { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.copyable + pre.out { border-top: 1px dashed var(--ink-line); border-radius: 0 0 var(--r) var(--r); }
+
+/* the model menu inside a program (components/ModelCode.astro): it reads as the string, and looks like a control */
+.model-select { font: inherit; max-width: 100%; min-height: 28px; padding: 0 4px; border: 2px solid var(--ink-line); border-radius: var(--r-s); background: var(--panel); color: var(--c-s); cursor: pointer; vertical-align: baseline; }
+.model-select:hover { box-shadow: var(--lift-s); }
+.model-custom { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; font-size: var(--s1); }
+.model-custom[hidden] { display: none; }
+.model-custom label { display: flex; align-items: center; gap: 8px; }
+.model-custom label span { min-width: 5rem; }
+.model-custom input { min-height: 44px; min-width: 0; padding: 0 12px; border: 2px solid var(--mute); border-radius: var(--r-s); background: var(--panel); color: var(--fg); font: var(--s1) var(--mono); }
+.model-custom input:hover { border-color: var(--flux); }
+.model-custom [name=base] { width: 18rem; max-width: 100%; }
+.model-need { margin: 0 0 8px; }
+@media (max-width: 480px) { .model-custom label { width: 100%; } .model-custom input { flex: 1; } }
+/* a long model string on a phone: the menu and its arrow stay on the screen */
+@media (max-width: 480px) { .model-select { max-width: calc(100vw - 9rem); text-overflow: ellipsis; } }
+
+/* 404: the empty can, then where to go */
+.lost-art { display: grid; place-items: center; width: 176px; height: 176px; margin-bottom: 24px; border-radius: 50%; }

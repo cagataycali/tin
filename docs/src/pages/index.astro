@@ -1,5 +1,5 @@
 ---
-// The docs home: what Tin is, what you can build with it (lib/build-cards.ts: nine cards, each a scene, a program and
+// The docs home: what Tin is, what you can build with it (lib/build-cards.ts: ten examples, each a scene, a program and
 // what it printed), one program in depth, where to go next. Every program and output is made by the real compiler and
 // runtime while this page is built, or recorded from a real run and labelled so. Claim only what a visitor can run or
 // check today. The cards' scenes move only for readers who have not asked for less, and one Stop motion stops them all.
@@ -17,7 +17,8 @@ import Tests from '../components/cards/Tests.astro'
 import { buildCards } from '../lib/build-cards'
 import { OPEN_SOURCE } from '../../../site/chrome.mjs'
 import Style from '../components/Style.astro'
-import Canny from '../components/Canny.astro'
+import ManualArt from '../components/ManualArt.astro'
+import { version } from '../lib/build'
 import { highlight } from '../lib/highlight'
 import { compile, CompileError } from '../../../src/compiler.ts'
 import { instantiate } from '../../../src/runtime.ts'
@@ -55,58 +56,145 @@ const shell = (s: string) => s.split('\n').map((l) => `<span class="p">$ </span>
 <Base title="Docs" wide description="Tin is a programming language for agents and the robots they move.">
   <Style slot="head" file="start.css" />
   <div class="home">
-  <div class="home-col">
-  <div class="hero">
-    <h1 class="home-h1"><span class="vh">Tin docs: </span>Tin is a programming language for agents and the robots they move.</h1>
-    <p class="next"><a class="go" href="start/">Get started</a> <a class="pill" href="how/">How it works</a> <a class="pill" href="play/">Playground</a></p>
-    <div class="hero-art dots"><Canny pose="wait" size={144} /></div>
-  </div>
-  <p class="lede home-lede">Agents, tools and robots are syntax. The compiler checks what a model can reach, and the same file runs in a terminal, a browser, natively and under WASI.</p>
-  </div>
-
-  <section class="build" aria-labelledby="build">
-    <div class="build-head">
-      <h2 id="build">What you can build</h2>
-      <label class="build-stop"><input type="checkbox" /> Stop motion</label>
+    <div class="cover">
+      <div class="cover-text">
+        <p class="folio">Language guide <span aria-hidden="true">/</span> v{version}</p>
+        <h1>The Tin manual</h1>
+        <p class="lede">Tin is a programming language for agents and the robots they move. Write your first program, give an agent a tool and decide what it can do.</p>
+        <p class="cover-links">
+          <a class="go" href="start/">Get started <span aria-hidden="true">→</span></a>
+          <a href="play/">Open the playground</a>
+        </p>
+      </div>
+      <ManualArt />
     </div>
-    <p class="build-line">Each is a whole program. It compiled while this page was built, and under it is what it printed.</p>
-    <ul class="cards">
-      {cards.map((c) => {
-        const Scene = scenes[c.id]
-        return (
-          <li class:list={['card', `t-${c.tone}`]} id={`build-${c.id}`}>
-            <div class="scene"><Scene /></div>
-            <p class="kind"><span class:list={['sticker', `t-${c.tone}`]}>{c.kind}</span></p>
-            <h3><a href={c.href}>{c.title}</a></h3>
-            <p class="card-line">{c.line}</p>
-            <pre tabindex="0" class:list={[{ sh: c.shell }]} aria-label={c.shell ? 'commands' : `${c.id}.tin`}><code set:html={c.shell ? shell(c.code) : highlight(c.code)} /></pre>
-            {c.out && <pre tabindex="0" class="out" aria-label={c.out.label}><code set:html={outHtml(c.out)} /></pre>}
-            <a class="more" href={c.href}>{c.more}</a>
-          </li>
-        )
-      })}
-    </ul>
-  </section>
 
-  <div class="home-col">
-  <h2 id="example">One program, three outcomes</h2>
-  <pre tabindex="0" aria-label="teller.tin"><code set:html={highlight(src)} /></pre>
-  <p class="said"><span class="sticker">Yes</span></p>
-  <pre tabindex="0" class="out"><code>{said.yes}</code></pre>
-  <p class="said"><span class="sticker t-tin">No</span></p>
-  <pre tabindex="0" class="out"><code>{said.no}</code></pre>
-  <p class="said"><span class="sticker t-heat">Skip the person</span></p>
-  <pre tabindex="0" class="out err" aria-label="compiler error"><code>{refusal}</code></pre>
-  <p class="run-it"><a class="pill" href={`play/#code=${enc(src + '\n')}`}>Run it</a></p>
+    <nav class="routes" aria-label="Read the manual">
+      <a href="learn/">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <path fill="var(--sky)" d="M3 6q7-2 13 2 6-4 13-2v19q-7-2-13 2-6-4-13-2z"/>
+          <path d="M16 8v19m-9-15 5 1m-5 4 5 1m13-6-5 1m5 4-5 1"/>
+        </svg>
+        <span class="route-label">Learn Tin</span>
+        <span class="route-line">Build a to-do list from scratch, one short chapter at a time.</span>
+      </a>
+      <a href="ref/">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <path fill="var(--mint)" d="M9 4h16v24H9q-3 0-3-4V8q0-4 3-4z"/>
+          <path d="M10 4v24m5-18h6m-6 5h4"/>
+          <path fill="var(--bg)" d="M25 8h3v5h-3m0 4h3v5h-3"/>
+        </svg>
+        <span class="route-label">Reference</span>
+        <span class="route-line">Look up syntax, the standard library and commands.</span>
+      </a>
+      <a href="examples/">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="3" y="5" width="26" height="22" rx="4" fill="var(--bubble)"/>
+          <path fill="var(--bg)" d="m13 11 8 5-8 5z"/>
+        </svg>
+        <span class="route-label">Examples</span>
+        <span class="route-line">Run and edit working programs in your browser.</span>
+      </a>
+    </nav>
 
-  <ul class="doors">
-    <li><a class="riv" href="learn/">Learn</a></li>
-    <li><a class="riv" href="ref/">Reference</a></li>
-    <li><a class="riv" href="examples/">Examples</a></li>
-    <li><a class="riv" href="model/">The Tin model</a></li>
-    {OPEN_SOURCE && <li><a class="riv" href="editors/">Editors</a></li>}
-  </ul>
-  <p class="m">License: Apache 2.0.</p>
+    <section class="build" aria-labelledby="build">
+      <div class="build-head">
+        <h2 id="build">What you can build</h2>
+        <label class="build-stop"><input type="checkbox" /> Stop motion</label>
+      </div>
+      <p class="build-line">Each program compiled when we built this page. The labels tell you where the output came from.</p>
+      <div class="sampler">
+        <nav class="jump" aria-label="Program topics">
+          {cards.map((c, i) => <a href={`#build-${c.id}`}><span aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>{c.kind}</a>)}
+        </nav>
+        <div class="cards">
+          {cards.map((c) => {
+            const Scene = scenes[c.id]
+            return (
+              <article class:list={['card', `t-${c.tone}`]} id={`build-${c.id}`}>
+                <div class="card-text">
+                  <h3><a href={c.href}>{c.title}</a></h3>
+                  <p class="card-line">{c.line}</p>
+                  <div class="scene"><Scene /></div>
+                  <a class="more" href={c.href}>{c.more} <span aria-hidden="true">→</span></a>
+                </div>
+                <div class="sample">
+                  <pre tabindex="0" class:list={[{ sh: c.shell }]} aria-label={c.shell ? 'commands' : `${c.id}.tin`}><code set:html={c.shell ? shell(c.code) : highlight(c.code)} /></pre>
+                  {c.out && <pre tabindex="0" class="out" aria-label={c.out.label}><code set:html={outHtml(c.out)} /></pre>}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      </div>
+    </section>
+
+    <section class="outcomes" aria-labelledby="example">
+      <h2 id="example">One program, three outcomes</h2>
+      <p class="build-line">The compiler checks what a model can reach. A call to a <code>guarded</code> tool needs a person’s approval.</p>
+      <div class="teller">
+        <div>
+          <p class="folio">teller.tin</p>
+          <pre tabindex="0" aria-label="teller.tin"><code set:html={highlight(src)} /></pre>
+          <p class="run-it"><a href={`play/#code=${enc(src + '\n')}`}>Try it in the playground <span aria-hidden="true">→</span></a></p>
+        </div>
+        <div class="answers">
+          <h3>Yes</h3>
+          <pre tabindex="0" class="out"><code>{said.yes}</code></pre>
+          <h3>No</h3>
+          <pre tabindex="0" class="out"><code>{said.no}</code></pre>
+          <h3>Skip the person</h3>
+          <pre tabindex="0" class="out err" aria-label="compiler error"><code>{refusal}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <nav class="read-more" aria-label="More in the manual">
+      <a href="how/">How it works</a>
+      <a href="model/">The Tin model</a>
+      {OPEN_SOURCE && <a href="editors/">Editors</a>}
+      <span>Apache 2.0</span>
+    </nav>
+    <p class="m">The same Tin file runs in a terminal, a browser, natively and under WASI.</p>
   </div>
-  </div>
+  <script is:inline>
+    // Each topic is a plain link to a code sample. With JS, keep one sample open, including on a shared link.
+    const sampler = document.querySelector('.sampler')
+    const topics = [...sampler.querySelectorAll('.jump a')]
+    const samples = [...sampler.querySelectorAll('.card')]
+    const showSample = (index) => {
+      topics.forEach((a, i) => {
+        if (i === index) a.setAttribute('aria-current', 'true')
+        else a.removeAttribute('aria-current')
+        samples[i].hidden = i !== index
+      })
+    }
+    const fromHash = (event) => {
+      const target = document.getElementById(location.hash.slice(1))
+      const index = samples.findIndex(s => target && s.contains(target))
+      if (index < 0) return
+      showSample(index)
+      // Search can link to a previously hidden heading on this same page.
+      if (event) target.scrollIntoView()
+    }
+    showSample(0)
+    fromHash()
+    addEventListener('hashchange', fromHash)
+    topics.forEach((a, i) => {
+      a.addEventListener('click', (e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        history.replaceState(history.state, '', a.hash)
+        showSample(i)
+      })
+      a.addEventListener('keydown', (e) => {
+        const dir = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+        if (!dir) return
+        e.preventDefault()
+        const next = topics[(i + dir + topics.length) % topics.length]
+        next.focus()
+        next.click()
+      })
+    })
+  </script>
 </Base>

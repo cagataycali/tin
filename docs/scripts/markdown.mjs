@@ -19,9 +19,10 @@ const strip = (s) => decode(s.replace(/<[^>]+>/g, ''))
 export const prune = (html) => html
     // a diagram (components/diagrams) is its title and description in words
     .replace(/<svg class="dg-w"[^>]*>\s*<title[^>]*>([\s\S]*?)<\/title>\s*<desc[^>]*>([\s\S]*?)<\/desc>[\s\S]*?<\/svg>/g, '<p>Diagram: $1. $2</p>')
-    .replace(/<label class="dg-stop">[\s\S]*?<\/label>/g, '')
+    .replace(/<label class="(?:dg-stop|build-stop)">[\s\S]*?<\/label>/g, '')
     .replace(/<script\b[\s\S]*?<\/script>/g, '').replace(/<style\b[\s\S]*?<\/style>/g, '').replace(/<svg\b[\s\S]*?<\/svg>/g, '')
-    .replace(/<button\b[\s\S]*?<\/button>/g, '').replace(/<aside class="page-tools"[\s\S]*?<\/aside>/g, '').replace(/<nav class="(pager|jump)"[\s\S]*?<\/nav>/g, '')
+    .replace(/<button\b[\s\S]*?<\/button>/g, '').replace(/<aside class="page-tools"[\s\S]*?<\/aside>/g, '').replace(/<nav class="(pager|jump|index)"[\s\S]*?<\/nav>/g, '')
+    .replace(/<details class="index-m"[\s\S]*?<\/details>/g, '')
     .replace(/<p class="progress"[^>]*>[\s\S]*?<\/p>/g, '')
 export function toMarkdown(html, pageUrl) {
   let h = prune(html)
@@ -58,6 +59,7 @@ export function toMarkdown(html, pageUrl) {
       .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/g, (_, c) => keep(tick(strip(c))))
       // Astro minifies the gaps between separate terms, controls and labels. Restore them outside code.
       .replace(/<\/(?:dt|label|option)>/g, ' ').replace(/<\/span>\s*(?=<span\b)/g, ' ')
+      .replace(/<\/a>\s*(?=<a\b)/g, '</a> ')
       .replace(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g, (_, href, t) => { const text = strip(t).trim(); if (!text) return ''; const u = href.startsWith('#') ? href : new URL(href, pageUrl).href; return keep(`[${text}](${u})`) })
       .replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/g, '**$2**').replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/g, '*$2*')
       .replace(/<br\s*\/?>/g, '\n')

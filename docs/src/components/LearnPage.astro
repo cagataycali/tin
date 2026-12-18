@@ -1,31 +1,36 @@
 ---
-// A Learn chapter: the title, short sections with snippets (Learn.astro) and tasks (Task.astro) that run in the page,
-// then the previous and next chapter. The chapter's toy colour (learn-tones.ts) marks its number sticker and the dots of
-// its section heads.
+// Every chapter yields its own outline from the rendered headings. The reader keeps both margins independent
+// of the runnable snippets, and the page, its sections and its neighbours all work without JavaScript.
 import Base from '../layouts/Base.astro'
 import Style from './Style.astro'
 import LearnRun from './LearnRun.astro'
 import LearnProgress from './LearnProgress.astro'
 import RunPlay from './RunPlay.astro'
-import { neighbours } from '../lib/learn'
+import Reader from './Reader.astro'
+import { neighbours, learnChapters } from '../lib/learn'
 import { toneOf } from './learn-tones'
 interface Props { slug: string }
 const { slug } = Astro.props
 const { chapter, number, prev, next } = neighbours(slug)
 if (!chapter) throw new Error(`learn: no chapter '${slug}' in lib/learn.ts`)
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const body = await Astro.slots.render('default')
+const sections: [string, string][] = [...body.matchAll(/<h2 id="([^"]+)"[^>]*>([^<]+)<\/h2>/g)].map(([, id, label]) => [id, label])
 ---
-<Base title={chapter.title} current="learn">
+<Base title={chapter.title} current="learn" wide>
   <Style slot="head" file="chapter.css" />
-  <article class={`chapter t-${toneOf(slug)}`}>
-    <p class="where"><span class={`sticker t-${toneOf(slug)}`}>Chapter {number}</span></p>
-    <h1>{chapter.title}</h1>
-    <slot />
-  </article>
-  <nav class="pager" aria-label="Previous and next chapter">
-    {prev ? <a class="pill" rel="prev" href={`${base}/learn/${prev.slug}/`}>← {prev.title}</a> : <a class="pill" href={`${base}/learn/`}>← All chapters</a>}
-    {next ? <a class="pill" rel="next" href={`${base}/learn/${next.slug}/`}>{next.title} →</a> : <a class="pill" href={`${base}/play/`}>The playground →</a>}
-  </nav>
+  <Reader book="learn" slug={slug} sections={sections}>
+    <article class={`chapter t-${toneOf(slug)}`}>
+      <p class="folio chapter-count">Chapter {number} of {learnChapters.filter((c) => c.written).length}</p>
+      <h1>{chapter.title}</h1>
+      <p class="lede" set:html={chapter.lead} />
+      <Fragment set:html={body} />
+    </article>
+    <nav class="pager" aria-label="Previous and next chapter">
+      {prev ? <a rel="prev" href={`${base}/learn/${prev.slug}/`}>← {prev.title}</a> : <a href={`${base}/learn/`}>← All chapters</a>}
+      {next ? <a rel="next" href={`${base}/learn/${next.slug}/`}>{next.title} →</a> : <a href={`${base}/play/`}>The playground →</a>}
+    </nav>
+  </Reader>
   <LearnRun />
   <RunPlay />
   <LearnProgress mode="chapter" slug={slug} />

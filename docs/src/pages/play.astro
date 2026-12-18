@@ -10,7 +10,7 @@ import { VOICE_CHOICES } from '../lib/voice-panel'
 // The first program is in the static HTML, highlighted, so the editor paints with the page: on a slow phone it was
 // blank until the script ran, and it is the largest thing on screen.
 const startSrc = examples.find((e) => e.name === start)!.src
-const startLines = startSrc.split('\n').length - (startSrc.endsWith('\n') ? 1 : 0)
+const startLines = startSrc.split('\n').length
 const plain = (h: string) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 const gallery = featured.map(([name, label]) => ({ name, label, what: plain(summary(name)) }))
 ---
@@ -126,6 +126,10 @@ const gallery = featured.map(([name, label]) => ({ name, label, what: plain(summ
 
   <div class="panes">
     <div class="pane">
+      <div class="editor-head">
+        <label for="source">playground.tin</label>
+        <span aria-hidden="true">Run with ⌘ + Enter or Ctrl + Enter</span>
+      </div>
       <div class="editor" id="editor">
         <pre class="gutter" id="gutter" aria-hidden="true" set:html={Array.from({ length: startLines }, (_, i) => `<span>${i + 1}</span>`).join('')} />
         <div class="stack">

@@ -1,9 +1,4 @@
-/* T3 Chapter in Wind-up: the chapter's sticker and section dots in its toy colour, snippets (file · command · Run · Edit
-   · Playground, the code, what it printed past the dashed cut), tasks on pressed plates, the pager. m.css tokens only;
-   Run and Edit are in run.css, pills and folds in docs.css. */
-.chapter h2 { --dot: var(--tone); }
-.where { margin: 0 0 16px; font-size: var(--s1); color: var(--mute); line-height: 1.6; }
-.where a { color: var(--mute); }
+/* Chapter snippets and exercises. The page and section navigation live in reader.css. */
 .goal { font-size: var(--s3); line-height: 1.45; margin-bottom: 32px; }
 .goal strong { font-weight: 600; }
 .tip { padding: 12px 16px; background: var(--wash); border-radius: var(--r); color: var(--mute); }
@@ -22,8 +17,8 @@ figure.ex .note { font-size: var(--s1); color: var(--mute); margin: 8px 0 0; }
 details.whole { margin: 12px 0; }
 .exname { overflow-wrap: anywhere; }
 
-/* a task: a pressed plate (ink outline, hard shadow); the answer box and the solution sit inside it */
-section.task { margin: 48px 0; padding: 24px; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); }
+/* Keep the task and the answer together. */
+section.task { margin: 48px 0; padding: 24px; background: var(--panel); border: 1px solid var(--rule); border-radius: var(--r); }
 section.task h3 { margin-top: 0; }
 @media (max-width: 480px) { section.task { padding: 16px; } }
 .tried-badge { display: inline-block; margin-left: 12px; padding: 0 8px; border: var(--edge); border-radius: var(--r-s); background: var(--tin); color: var(--fg); font-size: var(--s1); font-weight: 800; font-variation-settings: "CASL" 1; line-height: 1.6; letter-spacing: 0; vertical-align: middle; transform: rotate(-2deg); }

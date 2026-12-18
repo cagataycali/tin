@@ -1,129 +1,108 @@
-/* The docs home (/docs/) and Start (/start/) in Wind-up. m.css tokens only; buttons, Canny and stickers from docs.css.
-   Home: the claim, one sun button and two pills, Canny with the y/N? sign; the program and its three outcomes, each
-   under a sticker; the doors as riveted plates. Start: four numbered steps on a track, the commands and what they print. */
-
-/* docs home: the claim, then the buttons with Canny beside them (at every width; it shrinks on a phone) */
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "h h" "b c"; align-items: end; column-gap: 24px; margin-bottom: 16px; }
-.hero h1 { grid-area: h; margin-bottom: 24px; }
-.home-h1 { font-size: clamp(2.25rem, 3vw + 1.25rem, 3.25rem); }
-.hero .next { grid-area: b; align-self: center; margin: 0; }
-.hero-art { grid-area: c; display: grid; place-items: center; width: 160px; height: 160px; border-radius: 50%; }
-.hero-art .canny { width: 128px; height: 128px; }
-@media (max-width: 600px) { .hero-art { width: 112px; height: 112px; } .hero-art .canny { width: 96px; height: 96px; } }
-@media (max-width: 359px) { .hero { column-gap: 8px; } .hero-art { width: 88px; height: 88px; } .hero-art .canny { width: 80px; height: 80px; } }
-.next { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-
-/* the program and what it does: each outcome under its sticker */
-.said { margin: 24px 0 8px; line-height: 1; }
-.said .sticker { transform: rotate(-2deg); }
-.said + pre { margin-bottom: 0; }
-.run-it { margin: 32px 0 0; }
-
-/* the doors: riveted plates with a hard shadow; the arrow is a small round key */
-.doors { list-style: none; padding: 0; margin: 64px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-.doors li, .doors li + li { margin: 0; }
-.doors a { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 88px; padding: 24px 20px 20px 24px; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); color: var(--fg); font-size: var(--s3); font-weight: 800; font-variation-settings: "CASL" 1; letter-spacing: -.01em; text-decoration: none; }
-.doors a::after { content: "→" / ""; position: static; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: var(--edge); border-radius: 50%; background: var(--bg); font-size: var(--s2); }
-.doors a:hover { color: var(--fg); box-shadow: 5px 5px 0 var(--ink-line); }
-@media (prefers-reduced-motion: no-preference) {
-  .doors a { transition: transform .2s var(--spring), box-shadow .2s var(--spring); }
-  .doors a:hover { transform: translate(-1px, -1px); }
-  .doors a:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink-line); }
-}
-@media (max-width: 480px) { .doors { grid-template-columns: 1fr; gap: 16px; margin: 48px 0; } .doors a { min-height: 72px; } }
-
-/* Start: the steps. Each number is a sun dot in an ink ring, on a dashed track down to the next */
-.track { list-style: none; padding: 0; margin: 48px 0 0; counter-reset: step; }
-.track > li { counter-increment: step; position: relative; padding: 0 0 48px 56px; margin: 0; }
-.track > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border: var(--edge); border-radius: 50%; background: var(--sun); color: var(--on-fill); font-weight: 800; font-variation-settings: "CASL" 1; display: grid; place-items: center; box-shadow: var(--lift-s); }
-.track > li::after { content: ""; position: absolute; left: 17px; top: 48px; bottom: 8px; border-left: 2px dashed var(--ink-line); }
-.track > li:last-child::after { display: none; }
-.col .track h2 { margin: 4px 0 16px; padding: 0; font-size: var(--s3); }
-.col .track h2::before, .col .track h2::after { content: none; }
-.track .time { margin: 0 0 16px; font-size: var(--s1); color: var(--mute); }
-.track .stuck { font-size: var(--s1); color: var(--mute); }
-.total { font-size: var(--s1); color: var(--mute); }
-.total span { white-space: nowrap; }
-#next { margin-top: 16px; }
-
-/* one-tap copy: a small outlined pill in the corner of the block */
-.copyable { position: relative; margin: 0 0 16px; }
-.copyable pre { margin: 0; padding-right: 88px; }
-.copy { position: absolute; top: 10px; right: 10px; min-height: 28px; padding: 0 12px; border: var(--edge); border-radius: 999px; background: var(--bg); color: var(--fg); font-size: var(--s1); font-weight: 700; }
-.copy:hover { box-shadow: var(--lift-s); }
-@media (max-width: 480px) {
-  .total span { display: block; }
-  .total .sep { display: none; }
-  .track > li { padding-left: 0; }
-  .track > li::before { position: static; display: inline-grid; margin: 0 0 8px; }
-  .track > li::after { display: none; }
-  .copyable pre { padding-right: 16px; padding-top: 48px; }
-}
-/* what a command printed hangs under it */
-.copyable:has(+ pre.out) { margin-bottom: 0; }
-.copyable:has(+ pre.out) pre { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.copyable + pre.out { border-top-style: dashed; border-radius: 0 0 var(--r) var(--r); }
-
-/* the model menu inside a program (components/ModelCode.astro): it reads as the string, and looks like a control */
-.model-select { font: inherit; max-width: 100%; min-height: 28px; padding: 0 4px; border: 2px solid var(--ink-line); border-radius: var(--r-s); background: var(--panel); color: var(--c-s); cursor: pointer; vertical-align: baseline; }
-.model-select:hover { box-shadow: var(--lift-s); }
-.model-custom { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; font-size: var(--s1); }
-.model-custom[hidden] { display: none; }
-.model-custom label { display: flex; align-items: center; gap: 8px; }
-.model-custom label span { min-width: 5rem; }
-.model-custom input { min-height: 44px; min-width: 0; padding: 0 12px; border: 2px solid var(--mute); border-radius: var(--r-s); background: var(--panel); color: var(--fg); font: var(--s1) var(--mono); }
-.model-custom input:hover { border-color: var(--flux); }
-.model-custom [name=base] { width: 18rem; max-width: 100%; }
-.model-need { margin: 0 0 8px; }
-@media (max-width: 480px) { .model-custom label { width: 100%; } .model-custom input { flex: 1; } }
-/* a long model string on a phone: the menu and its arrow stay on the screen */
-@media (max-width: 480px) { .model-select { max-width: calc(100vw - 9rem); text-overflow: ellipsis; } }
-
-/* 404: the empty can, then where to go */
-.lost-art { display: grid; place-items: center; width: 176px; height: 176px; margin-bottom: 24px; border-radius: 50%; }
-
-
-/* the docs home is a wide page: the claim, the one program and the doors keep the reading column; the cards take the
-   page's width (three across, then two, then one) */
+/* The cover of the manual. All programs are visible until the topic links become interactive. */
 body.wide main.col:has(> .home) { max-width: var(--wide); }
-.home-col { max-width: calc(var(--col) - 48px); margin-inline: auto; }
-.home-lede { margin: 8px 0 0; }
+.cover { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 40px; align-items: center; padding-block: 24px 64px; }
+.cover h1 { font-size: clamp(3rem, 6vw, 4.75rem); line-height: 1.03; letter-spacing: -.055em; font-variation-settings: "CASL" .5; margin: 0 0 20px; }
+.cover .lede { font-size: clamp(1.0625rem, 1.7vw, 1.25rem); max-width: 28em; line-height: 1.55; margin-bottom: 28px; }
+.cover .folio { margin-bottom: 20px; }
+.cover .folio span { color: var(--ink-line); margin-inline: 8px; }
+.manual-art { width: 100%; height: auto; max-width: 420px; justify-self: center; }
+.cover-links, .read-more { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 28px; margin: 0; }
+.cover-links .go { gap: 12px; }
+.cover-links a:not(.go), .card .more, .read-more a, .run-it a { font-weight: 600; font-size: 1rem; text-underline-offset: .28em; }
+.cover-links a:not(.go) { display: inline-flex; align-items: center; min-height: 44px; }
 
-/* What you can build: a plate per program. Its scene sits on the wash at the top, behind a hairline, like a toy in its
-   box's window; then the sticker, the name, one line, the program and what it printed hanging under it */
-.build { margin: 80px 0 72px; }
-.build-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
-.build-head h2 { margin: 0; }
-.build-line { margin: 12px 0 0; color: var(--mute); max-width: 44em; }
+/* Three routes through the same material, set like a short table of contents. */
+.routes { display: grid; grid-template-columns: repeat(3, 1fr); border-block: 1px solid var(--rule); padding-block: 32px; }
+.routes a { display: grid; grid-template-columns: 32px 1fr; gap: 8px 12px; align-content: start; align-items: center; text-decoration: none; padding-inline: 36px; }
+.routes a:first-child { padding-left: 0; }
+.routes a:last-child { padding-right: 0; }
+.routes a + a { border-left: 1px solid var(--rule); }
+.routes svg { width: 32px; height: 32px; fill: none; stroke: var(--on-fill); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.routes svg > :first-child { stroke: var(--ink-line); }
+.route-label { font-size: 1.375rem; font-weight: 750; letter-spacing: -.03em; font-variation-settings: "CASL" .4; line-height: 1.2; }
+.route-label::after { content: " →" / ""; color: var(--mute); font-size: 1rem; }
+.routes a:hover .route-label::after { color: var(--flux); }
+.route-line { grid-column: 2; color: var(--mute); font-size: 1rem; line-height: 1.5; max-width: 28ch; }
+
+/* Topics beside the illustration and sample on a large screen, above them on a phone. */
+.build { margin-block: 72px 80px; }
+.build-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.col .home h2 { font-size: clamp(1.875rem, 3vw, 2.5rem); padding: 0; margin: 0; letter-spacing: -.04em; font-variation-settings: "CASL" .45; }
+.col .home h2::before, .col .home h2::after { content: none; }
+.home .build-line { color: var(--mute); margin: 12px 0 36px; max-width: 36em; }
 .build-stop { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .build-stop { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; font-size: var(--s1); color: var(--mute); cursor: pointer; }
+  .build-stop { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--s1); color: var(--mute); cursor: pointer; }
 }
 .build:has(.build-stop input:checked) .dg svg * { animation: none; }
-.cards { list-style: none; padding: 0; margin: 32px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
-@media (max-width: 860px) { .cards { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
-.cards > li, .cards > li + li { margin: 0; }
-.card { display: flex; flex-direction: column; min-width: 0; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); overflow: hidden; }
-.card .scene { padding: 20px 20px 16px; background: var(--wash); border-bottom: 2px solid var(--rule); }
-.card .scene .dg svg { max-width: 420px; margin: 0 auto; }
-.card .kind { margin: 20px 20px 0; line-height: 1; }
-.card h3 { margin: 12px 20px 0; font-size: var(--s3); line-height: 1.2; letter-spacing: -.01em; }
-.card h3 a { color: var(--fg); text-decoration: none; }
-.card h3 a:hover { color: var(--flux); text-decoration: underline; text-underline-offset: 3px; }
-.card-line { margin: 8px 20px 16px; color: var(--mute); font-size: var(--s1); line-height: 1.5; }
-.card pre { margin: 0 20px; font-size: 12.5px; line-height: 1.55; box-shadow: none; }
-.card pre:not(.out):last-of-type { margin-bottom: 0; }
-.card pre.out { margin-bottom: 0; font-size: 12px; }
-.card .out-label { color: var(--mute); font-family: var(--sans); font-size: 12px; font-weight: 700; }
-.card pre.sh .p { color: var(--mute); user-select: none; }
-.card .more { align-self: flex-start; margin: auto 20px 20px; padding-top: 16px; font-weight: 700; font-size: var(--s1); }
-.card .more::after { content: " →" / ""; }
-/* the scenes' warnings in the bold face, and the lit can of the mesh scene (its toy fills are Figure.astro's) */
+.sampler { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 40px; }
+.sampler .jump { align-self: start; position: sticky; top: 84px; }
+.sampler .jump a { display: flex; gap: 16px; align-items: center; font-size: 1rem; min-height: 40px; text-decoration: none; color: var(--mute); border-left: 1px solid var(--rule); padding-inline: 16px 8px; }
+.sampler .jump a span { font: .8125rem var(--mono); }
+.sampler .jump a:hover, .sampler .jump a[aria-current] { color: var(--fg); background: var(--panel); }
+.sampler .jump a[aria-current] { font-weight: 700; box-shadow: inset 3px 0 var(--sun); }
+.cards { list-style: none; margin: 0; padding: 0; }
+.col .card { max-width: none; display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 32px; margin: 0 0 48px; }
+.card[hidden] { display: none; }
+.card h3 { font-variation-settings: "CASL" .35; font-size: clamp(1.375rem, 2vw, 1.625rem); line-height: 1.2; margin: 4px 0 12px; letter-spacing: -.025em; }
+.card h3 a { text-decoration: none; }
+.card-line { font-size: 1rem; color: var(--mute); margin: 0; }
+.scene { margin: 24px 0; }
+.scene .dg svg { max-width: 340px; margin-inline: auto; }
+.card pre { margin: 0; }
+.card pre.sh .p { user-select: none; color: var(--mute); }
+.card .out-label { color: var(--mute); font: 600 .8125rem/1.5 var(--sans); }
 .card .dg text.warm { fill: var(--acc); font-weight: 800; font-variation-settings: "CASL" 1; }
 .card .dg ellipse.on { fill: var(--flux); fill-opacity: .16; stroke: var(--flux); stroke-width: 3; }
 .card .dg path.on { fill: var(--flux); fill-opacity: .16; }
-@media (max-width: 480px) {
-  .card .kind, .card h3, .card-line { margin-left: 16px; margin-right: 16px; }
-  .card pre { margin: 0 16px; }
-  .card .more { margin: auto 16px 16px; }
+.outcomes { border-top: 1px solid var(--rule); padding-top: 56px; }
+.teller { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
+.teller .folio, .answers h3 { font: 600 .9rem/1.55 var(--mono); margin: 0 0 12px; }
+.answers pre { margin-bottom: 24px; }
+.read-more { border-top: 1px solid var(--rule); padding-top: 28px; margin: 56px 0 12px; }
+.read-more span { margin-left: auto; color: var(--mute); font-size: var(--s1); }
+
+@media (max-width: 1060px) {
+  .routes a { padding-inline: 24px; }
+  .sampler { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .sampler .jump { position: static; display: flex; flex-wrap: wrap; gap: 4px; }
+  .sampler .jump a { border-left: 0; min-height: 36px; padding-inline: 12px; }
+  .sampler .jump a[aria-current] { box-shadow: inset 0 -3px var(--sun); }
+  .sampler .jump a span { display: none; }
+}
+@media (max-width: 780px) {
+  .cover { grid-template-columns: minmax(0, 1fr) 32%; gap: 16px; padding: 0 0 44px; }
+  .cover h1 { font-size: clamp(2.25rem, 6.6vw, 3.25rem); }
+  .routes a { padding-inline: 16px; }
+  .route-line { grid-column: span 2; }
+  .route-label { font-size: 1.125rem; }
+  .teller { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .col .card { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .card-text { display: grid; grid-template-columns: minmax(0, 1fr) 40%; align-items: center; gap: 12px 16px; }
+  .card-text h3 { margin: 0; }
+  .scene { grid-area: 1 / 2 / 4; margin: 0; }
+}
+@media (max-width: 680px) {
+  .cover { display: flex; flex-direction: column; align-items: start; gap: 20px; padding-bottom: 24px; }
+  .cover h1 { font-size: clamp(2.25rem, 10.5vw, 3.125rem); margin-bottom: 16px; }
+  .cover .folio { margin-bottom: 16px; }
+  .cover .lede { margin-bottom: 20px; }
+  .cover-links { gap: 8px 16px; }
+  .cover-links a:not(.go) { font-size: .9375rem; }
+  .manual-art { width: 220px; max-width: 85%; align-self: center; }
+  .routes { grid-template-columns: minmax(0, 1fr); padding: 0; }
+  .routes a { padding: 20px 0; gap: 4px 16px; }
+  .routes a + a { border: 0; border-top: 1px solid var(--rule); }
+  .route-line { grid-column: 2; max-width: none; font-size: .9375rem; }
+  .route-label { font-size: 1.25rem; }
+  .route-label::after { float: right; }
+  .build { margin-block: 48px; }
+  .build-head { gap: 4px 12px; }
+  .home .build-line { margin: 12px 0 20px; }
+  .sampler .jump a { min-height: 36px; font-size: .9375rem; padding-inline: 8px; }
+  .card-text { display: block; }
+  .card h3 { margin-bottom: 8px; }
+  .scene { margin-block: 16px; }
+  .outcomes { padding-top: 40px; }
+  .read-more span { margin: 0; }
 }

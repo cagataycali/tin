@@ -46,3 +46,15 @@
 :is(details.fold, details.whole, section.task details, details.race-src) > summary:hover { box-shadow: var(--lift-s); }
 :is(details.fold, details.whole, section.task details, details.race-src)[open] > summary { margin-bottom: 12px; }
 @media (prefers-reduced-motion: no-preference) { :is(details.fold, details.whole, section.task details, details.race-src) > summary::before { transition: transform .2s var(--spring); } }
+
+/* The manual's type, shared by the cover, contents, installation, chapters and reference. */
+.folio { font: 600 .75rem/1.5 var(--mono); text-transform: uppercase; letter-spacing: .095em; margin: 0 0 16px; color: var(--mute); }
+.col :is(.reading,.book-head,.opening) h1 { font-size: clamp(2.5rem, 4.5vw, 3.5rem); letter-spacing: -.045em; font-variation-settings: "CASL" .5; }
+.col :is(.reading,.part,.how) h2 { border-top: 1px solid var(--rule); padding-top: 32px; margin-top: 48px; letter-spacing: -.035em; font-variation-settings: "CASL" .4; }
+.col :is(.reading,.part,.how) h2::before, .col :is(.reading,.part,.how) h2::after { content: none; }
+.col .reading h3 { font-variation-settings: "CASL" .3; letter-spacing: -.02em; }
+.col :is(.home,.reading) pre { border-width: 1px; border-color: var(--rule); }
+.col :is(.home,.reading) pre:has(+ pre.out) { border-bottom: 0; }
+.col :is(.home,.reading) pre+pre.out { border-top-style: dashed; border-top-color: var(--ink-line); }
+:is(.opening,.book-head) .folio a { color: inherit; text-decoration: none; }
+:is(.opening,.book-head) .folio a:hover { color: var(--flux); }

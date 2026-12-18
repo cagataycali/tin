@@ -1,48 +1,35 @@
 ---
-// T4 Reference topic: an index of the reference on the left (≥ 1100 px; the current page's sections under it),
-// one reading column on the right. Below 1100 px the index is one <details> line above the title. Dense and scannable:
-// no cards. Where you are is a sun pill (public/topic.css); on a sub-page (one module of the standard library) its
-// parent is an outlined one.
+// The reference and its module pages share the same reader. A module keeps its parent in the index.
 import Base from './Base.astro'
 import Style from '../components/Style.astro'
+import Reader from '../components/Reader.astro'
 import RunPlay from '../components/RunPlay.astro'
 import LearnRun from '../components/LearnRun.astro'
 import { refPages } from '../lib/ref'
-// title/lead/crumb: a sub-page of a reference page (one module of the standard library) keeps its parent's place in the index
 interface Props { slug: string; sections: [id: string, title: string][]; title?: string; lead?: string; crumb?: [string, string] }
 const { slug, sections, crumb } = Astro.props
 const parent = refPages.find((p) => p.slug === slug)!
+const position = refPages.indexOf(parent)
+const previous = refPages[position - 1], next = refPages[position + 1]
 const page = { ...parent, title: Astro.props.title ?? parent.title, lead: Astro.props.lead ?? parent.lead }
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 ---
 <Base title={page.title} current="ref" wide>
   <Style slot="head" file="topic.css" />
-  <div class="topic">
-    <nav class="index" aria-label="Reference">
-      <p><a href={`${base}/ref/`}>Reference</a></p>
-      <ul>
-        {refPages.map((p) => (
-          <li>
-            <a href={`${base}/ref/${p.slug}/`} aria-current={p.slug === slug && !crumb ? 'page' : undefined} class={p.slug === slug && crumb ? 'here' : undefined}>{p.title}</a>
-            {p.slug === slug && sections.length > 0 && (
-              <ul>{sections.map(([id, title]) => <li><a href={`#${id}`}>{title}</a></li>)}</ul>
-            )}
-          </li>
-        ))}
-      </ul>
-    </nav>
-    <article>
-      <details class="index-m">
-        <summary>{crumb ? <>{crumb[0]} · </> : 'Reference · '}{page.title}</summary>
-        <ul>{refPages.map((p) => <li><a href={`${base}/ref/${p.slug}/`} aria-current={p.slug === slug && !crumb ? 'page' : undefined} class={p.slug === slug && crumb ? 'here' : undefined}>{p.title}</a></li>)}</ul>
-        {sections.length > 0 && <><p class="m">On this page</p><ul>{sections.map(([id, title]) => <li><a href={`#${id}`}>{title}</a></li>)}</ul></>}
-      </details>
-      {crumb && <p class="where"><a href={`${base}${crumb[1]}`}>{crumb[0]}</a></p>}
+  <Reader book="ref" slug={slug} sections={sections} subpage={!!crumb}>
+    <article class="topic">
+      <p class="folio">{crumb ? <a href={`${base}${crumb[1]}`}>← {crumb[0]}</a> : <>Topic {position + 1} of {refPages.length}</>}</p>
       <h1>{page.title}</h1>
       <p class="lede" set:html={page.lead} />
       <slot />
     </article>
-  </div>
+    {!crumb && (
+      <nav class="pager" aria-label="Previous and next topic">
+        {previous ? <a rel="prev" href={`${base}/ref/${previous.slug}/`}>← {previous.title}</a> : <a href={`${base}/ref/`}>← All topics</a>}
+        {next ? <a rel="next" href={`${base}/ref/${next.slug}/`}>{next.title} →</a> : <a href={`${base}/ref/`}>All topics →</a>}
+      </nav>
+    )}
+  </Reader>
   <LearnRun />
   <RunPlay />
 </Base>

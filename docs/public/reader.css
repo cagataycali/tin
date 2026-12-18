@@ -1,0 +1,79 @@
+/* The manual's reading column stays at most 41rem. Two independent margins carry page and section links. */
+body.wide main.col:has(.reader) { max-width: var(--wide); }
+.reader { display: grid; grid-template-columns: minmax(0, 1fr); }
+.reading { width: 100%; max-width: 41rem; min-width: 0; margin-inline: auto; }
+.reader .index, .reader .jump { display: none; }
+.reader :is(.index,.index-m,.jump) { font-size: var(--s1); line-height: 1.45; }
+.reader :is(.index,.index-m,.jump) ol { list-style: none; padding: 0; margin: 0; }
+.reader :is(.index,.index-m,.jump) li { margin: 0; }
+.reader :is(.index,.index-m,.jump) .folio { display: block; margin-bottom: 12px; color: var(--fg); text-decoration: none; }
+.reader :is(.index,.index-m,.jump) a { text-decoration: none; }
+.reader :is(.index,.index-m,.jump) ol a { display: flex; align-items: center; gap: 12px; color: var(--mute); min-height: 36px; padding-block: 4px; overflow-wrap: anywhere; }
+.reader :is(.index,.index-m) ol a span { color: var(--mute); font: .75rem/1.4 var(--mono); }
+.reader :is(.index,.index-m) ol a[aria-current] { color: var(--fg); font-weight: 700; }
+.reader :is(.index,.index-m) ol a[aria-current] span { color: var(--fg); }
+.manual-link, .copy-section { font-size: .8125rem; color: var(--mute); text-align: left; margin-top: 16px; padding-top: 16px; width: 100%; border-top: 1px solid var(--rule); }
+.manual-link { display: block; }
+.reader :is(.index,.index-m,.jump) :is(a,button):hover { color: var(--flux); }
+.reader nav a:focus-visible, .reader nav button:focus-visible { outline-offset: -2px; }
+.reader .jump ol a { min-height: 32px; padding-left: 16px; border-left: 1px solid var(--rule); }
+.reader .jump ol a[aria-current] { color: var(--fg); box-shadow: inset 2px 0 var(--flux); font-weight: 650; }
+.index-m { margin: 0 0 32px; }
+.index-m summary { display: flex; align-items: center; gap: 12px; min-height: 44px; border-block: 1px solid var(--rule); font-weight: 650; cursor: pointer; list-style: none; }
+.index-m summary::-webkit-details-marker { display: none; }
+.index-m summary span { margin-left: auto; color: var(--mute); font-weight: 500; }
+.index-m summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid; border-bottom: 2px solid; transform: translateY(-2px) rotate(45deg); margin-right: 4px; }
+.index-m[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.index-m > div { padding: 16px; background: var(--panel); border-bottom: 1px solid var(--rule); }
+.reader .index-m ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); column-gap: 16px; }
+.reader .index-m ol a { min-height: 40px; }
+.reader .index-m ol + p { margin-top: 20px; }
+
+@media (min-width: 1120px) {
+  .reader { grid-template-columns: 12rem minmax(0, 1fr) 11rem; gap: 40px; }
+  .reader .index, .reader .jump { display: block; position: sticky; top: 96px; max-height: calc(100vh - 116px); overflow-y: auto; align-self: start; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+  .index-m { display: none; }
+  .reader .index ol a { padding-inline: 12px 4px; border-left: 1px solid var(--rule); }
+  .reader .index ol a[aria-current] { background: var(--panel); box-shadow: inset 3px 0 var(--sun); }
+}
+@media (max-width: 1119px) {
+  body.wide main.col:has(.reader) { padding-top: 20px; }
+}
+
+/* Prose, code and step labels meet at the same edge. Only a refusal has a heavy rule. */
+.reading article { font-size: clamp(var(--s2), 1rem + .15vw, 1.125rem); line-height: 1.68; }
+.reading article > p:not(.folio, .lede) { margin-bottom: 20px; }
+.reading :is(p,li,dd) code { font-size: .875em; }
+.reading :is(p,li,dd) pre code { font-size: inherit; }
+.reading h1 { margin-bottom: 20px; }
+.reading h2 { font-size: clamp(1.5rem, 3vw, 1.875rem); }
+.reading h3 { font-size: 1.1875rem; }
+.reading .folio > a { color: inherit; text-decoration: none; }
+.reading .folio > a:hover { color: var(--flux); }
+.reading .dg { background: var(--wash); border: 1px solid var(--rule); padding: 20px; margin: 24px 0; }
+.reading figure.ex figcaption > :first-child { font: 600 var(--s1)/1.5 var(--mono); }
+.reading figure.ex figcaption { column-gap: 16px; }
+.reading .learn-actions .model-pick, .reading .learn-actions button { border: 1px solid var(--ink-line); border-radius: var(--r-s); box-shadow: none; font-variation-settings: "CASL" .15; }
+.reading .learn-actions .learn-run { border-color: var(--ink-line); }
+.reading .learn-actions button:hover { box-shadow: none; transform: none; }
+.reading .learn-actions button:hover:not(.learn-run) { color: var(--flux); }
+.reading .learn-actions .learn-run:hover { text-decoration: underline; text-underline-offset: .15em; }
+.reading :is(details.fold, details.whole, section.task details) > summary { border: 1px solid var(--rule); min-height: 36px; }
+.reading :is(details.fold, details.whole, section.task details) > summary:hover { color: var(--flux); border-color: var(--ink-line); box-shadow: none; }
+.reading .pager { border-top: 1px solid var(--rule); padding-top: 20px; margin-top: 56px; }
+.reading .pager::before { content: none; }
+.reading .pager a { min-height: 40px; display: inline-flex; align-items: center; color: var(--mute); text-decoration: none; }
+.reading .pager a:hover { color: var(--flux); }
+.reading .pager a:last-child { margin-left: auto; font-weight: 700; color: var(--fg); }
+.reading .pager a:last-child:hover { color: var(--flux); }
+@media (max-width: 480px) {
+  .reading .dg { padding: 12px; }
+  .reading .pager { font-size: var(--s1); }
+}
+/* A chapter's toy colour only marks its number. The surrounding text keeps the contrast of ink. */
+.chapter-count { display: flex; align-items: center; gap: 8px; }
+.chapter-count::before { content: ""; width: 12px; height: 12px; background: var(--tone); border: var(--edge); border-radius: 50%; }
+.reading .lede { font-size: clamp(1.125rem, 1.5vw, 1.25rem); line-height: 1.5; max-width: 32em; }
+.reading .out-label, .reading .learn-live:not(:empty) { border-inline: 1px solid var(--rule); border-top-width: 1px; }
+.reading pre:has(+ .out-label, + .learn-live:not(:empty)) { border-bottom: 0; }
+.reading .out-label + pre.out, .reading .learn-live + pre.out { border-top: 0; }

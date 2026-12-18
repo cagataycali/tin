@@ -25,8 +25,12 @@ const out = { hello: await run('hello.tin'), agent: await run('agent.tin', withM
 const note = namedTinGap(() => undefined, TIN_START.slice(4), `model: "${TIN_START}"`, { platform: 'darwin', arch: 'arm64', hubDir: '/nonexistent', hasCommand: () => true })!
 ---
 <Base title="Start" current="start" description="Install Tin, run a program, write your first agent.">
-  <Style slot="head" file="start.css" />
-  <h1>Start</h1>
+  <Style slot="head" file="install.css" />
+  <div class="opening">
+    <p class="folio"><a href="../">The Tin manual</a> / Setup</p>
+    <h1>Start</h1>
+    <p class="lede">Install Tin, run a program and write your first agent. To try it first, open the <a href="../play/">playground</a>.</p>
+  </div>
 
   <ol class="track">
     <li id="terminal">

@@ -1,0 +1,124 @@
+---
+// The spine of a chapter or reference topic. Both the book index and this page's headings are plain links.
+// On a narrow screen, a native disclosure takes the place of the two sticky margins.
+import { learnChapters } from '../lib/learn'
+import { refPages } from '../lib/ref'
+import Style from './Style.astro'
+interface Props {
+  book: 'learn' | 'ref'
+  slug: string
+  sections: [string, string][]
+  subpage?: boolean
+}
+const { book, slug, sections, subpage } = Astro.props
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const index = `${base}/${book}/`
+const pages = book === 'learn' ? learnChapters.filter((c) => c.written) : refPages
+const label = book === 'learn' ? 'Learn Tin' : 'Reference'
+const current = (name: string) => name === slug ? (subpage ? 'true' : 'page') : undefined
+const outline = [['main', 'Overview'], ...sections]
+---
+<Style file="reader.css" />
+<div class="reader">
+  <nav class="index" aria-label={label}>
+    <a class="folio" href={index}>{label}</a>
+    <ol>
+      {pages.map((p, i) => (
+        <li><a href={`${index}${p.slug}/`} aria-current={current(p.slug)}>
+          {book === 'learn' && <span aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>}
+          {p.title}
+        </a></li>
+      ))}
+    </ol>
+    <a class="manual-link" href={`${base}/`}>← The Tin manual</a>
+  </nav>
+  <div class="reading">
+    <details class="index-m">
+      <summary>{label}<span>Contents</span></summary>
+      <div>
+        <a class="folio" href={index}>{label}</a>
+        <ol>{pages.map((p) => <li><a href={`${index}${p.slug}/`} aria-current={current(p.slug)}>{p.title}</a></li>)}</ol>
+        <p class="folio">On this page</p>
+        <ol>{outline.map(([id, title]) => <li><a href={`#${id}`}>{title}</a></li>)}</ol>
+        <a class="manual-link" href={`${base}/`}>← The Tin manual</a>
+      </div>
+    </details>
+    <slot />
+  </div>
+  <nav class="jump" aria-label="On this page">
+    <p class="folio">On this page</p>
+    <ol>{outline.map(([id, title]) => <li><a href={`#${id}`}>{title}</a></li>)}</ol>
+    <button type="button" class="copy-section" hidden aria-live="polite">Copy section link</button>
+  </nav>
+</div>
+
+<script>
+  const reader = document.querySelector('.reader')!
+  const menu = reader.querySelector('details')!
+  menu.addEventListener('click', (event) => {
+    if ((event.target as Element).closest('a[href^="#"]')) menu.open = false
+  })
+  menu.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && menu.open) {
+      menu.open = false
+      menu.querySelector('summary')!.focus()
+    }
+  })
+
+  const outline = reader.querySelector('.jump')!
+  const links = [...outline.querySelectorAll('a')]
+  const headings = links.map((a) => document.getElementById(a.hash.slice(1)))
+  const copy = outline.querySelector('button')!
+  let active: HTMLAnchorElement | undefined
+  let pending = false
+  function locate() {
+    pending = false
+    let section = 0
+    // The last section can be too short ever to reach the top edge.
+    const end = scrollY > 0 && Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight
+    for (let i = 1; i < headings.length; i++) {
+      const h = headings[i]
+      if (h && (h.getBoundingClientRect().top <= 104 || end)) section = i
+    }
+    if (end) {
+      const clicked = links.findIndex((a) => a.hash === location.hash)
+      if (clicked > 0 && (headings[clicked]?.getBoundingClientRect().top ?? 0) >= 79) section = clicked
+    }
+    const selected = links[section]
+    if (active === selected) return
+    active?.removeAttribute('aria-current')
+    active = selected
+    active.setAttribute('aria-current', 'location')
+    copy.textContent = 'Copy section link'
+    // Keep the active entry in a long index visible without scrolling the page or stealing focus.
+    if (!outline.matches(':focus-within')) {
+      const row = active.getBoundingClientRect(), box = outline.getBoundingClientRect()
+      if (row.top < box.top || row.bottom > box.bottom) outline.scrollTop += row.top - box.top - box.height / 2
+    }
+  }
+  function update() {
+    if (!pending) requestAnimationFrame(locate)
+    pending = true
+  }
+  locate()
+  addEventListener('scroll', update, { passive: true })
+  addEventListener('resize', update)
+  addEventListener('hashchange', update)
+  addEventListener('pageshow', update)
+  new ResizeObserver(update).observe(reader.querySelector('.reading')!)
+
+  if (navigator.clipboard?.writeText) {
+    copy.hidden = false
+    let reset: number
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(active!.href)
+        copy.textContent = 'Link copied'
+      } catch {
+        copy.textContent = 'Could not copy'
+      }
+      clearTimeout(reset)
+      reset = window.setTimeout(() => { copy.textContent = 'Copy section link' }, 2000)
+    })
+  }
+</script>

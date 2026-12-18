@@ -354,69 +354,63 @@ sun button.
 
 ## Components: docs
 
-The docs' own parts, on top of the generic ones: `docs/public/docs.css` on every docs page (after m.css, from
-`docs/src/layouts/Base.astro`), then one sheet per kind of page (`start.css`, `book.css`, `chapter.css`, `run.css`,
-`topic.css`, `play.css`, `live.css`, `bench.css`, `compare.css`); search brings its own rules in `search.js`. Canny is
-drawn at build by `docs/src/components/Canny.astro`. The toys go in the doors, the indexes, the buttons, the empty states
-and the playground; reading pages stay code-first, and their code and tables never get a shadow.
+A reader should be able to start a program from the cover, find a single declaration or read a chapter from
+beginning to end. The cover and the indexes use the width of the page. The longer the text, the quieter the
+surroundings. Keep a steady left edge through the chapter title, diagram, file name, code, output and question.
 
-- **Pill** (`a.pill`, `button.pill`): the second button. An outlined pill on `--panel`, CASL 1 weight 800,
-  44 px, `--lift-s`; it presses like the sun one. The sun `.go` stays the one primary of a screen: Get started on the
-  docs home, Learn at the end of Start, Run in the playground and the race, Allow once in the approval dialog.
-- **Pager**: previous and next as two pills under a track.
-- **Fold sticker** (`details.fold`, the whole file, a task's solution, the race's sources): the summary is a small
-  `--wash` sticker in an ink outline; its tab turns a quarter when the fold is open.
-- **Rivets** (`.riv`) on the doors of the docs home. **Halftone** (`.dots`): the printed-tin dots, 8% `--fg`, behind
-  Canny only.
-- **Tones** (`.t-sky`, `.t-sun`, `.t-mint`, `.t-bubble`, `.t-heat`, `.t-tin`): set `--tone` and the ink printed on it
-  (`--tone-ink`: `--on-fill`, `--on-heat` on tomato, or `--fg` on the metal), for stickers and dots only.
-- **Docs home**: a wide page whose words keep the reading column. The claim; Get started (sun) with How it works and
-  Playground (pills) beside Canny `wait` on the halftone; one line of what Tin is. Then **What you can build**: ten
-  cards, two across (one below 860 px), each a plate with `--lift` whose top is a scene on the wash behind a hairline (a
-  toy in its box's window, `docs/src/components/cards/`), then the section's sticker, the name (a link), one muted line,
-  the whole program and what it printed hanging under it, labelled where it came from ("mock output", "after a yes",
-  "recorded from gpt-6.3-astra"), and a link to the chapter. One Stop motion at the head stops every scene. Then the
-  one program and its three outcomes, each under a sticker (Yes on sun, No on tin, Skip the person on tomato); Run it
-  is a pill; the doors are riveted plates with `--lift` and a round arrow key.
-- **Card scene** (`components/cards/*.astro`): a bare diagram (Figure `bare`: one drawing, no plate, no caption), 320 ×
-  132, in the diagrams' vocabulary; a toy fill (robots sun, the mesh sage, servers rose) sits inside its ink outline. It
-  tells one small story in five seconds or so, then rests; its still frame tells the whole story.
-- **Book index** (`ol.chapters`: Learn, Reference, Examples): one plate with `--lift` per part, rows split by
-  hairlines. A row's number sits in a 32 px dot in the chapter's colour (`docs/src/components/learn-tones.ts`: agents
-  sky, robots sun, the mesh mint, shipping bubble, approvals tomato, the rest tin) that tips on hover; a part's section
-  head takes the part's colour. Learn's head has Canny `yes`.
-- **Chapter**: a "Chapter N" sticker in the chapter's colour over the title; its section heads' dots in that colour. It
-  opens with its idea in one picture (a diagram: Hello, Ask, AgentLoop, Ships, Coder, Policy, Mesh, Tasks, Talk), before
-  the first program.
-- **Snippet** (`figure.ex`, `figure.tin`): the file (bold) and the command (muted), then Run (a small sun pill), Edit
-  (an outlined pill) and Playground (a link). The output hangs past the dashed cut; a label over it ("mock output",
-  "recorded from …") is the top of the output's own plate, and a reply streams inside the same plate; a refusal keeps
-  its tomato band.
-- **Question** (`.learn-ask` in a page, `.ask` in the live frame): what waits for a person, in the flow of the page.
-  A plate under a tomato band, Canny `wait` (56 px) beside the question, No (outlined, first, in focus) and Yes (sun).
-- **Task** (`section.task`): a pressed plate (`--lift`); Check is a sun pill; the open solution is pressed into the
-  plate on the wash; tried and solved are stickers.
-- **Reference index**: the links are pills; where you are is a sun pill in an ink ring, as in the top line, and a
-  sub-page's parent is an outlined pill; the page's sections hang from a dashed rule. Below 1100 px the index is a
-  quiet pill that opens a plate.
-- **Reference tables** (`EntryTable`, `ApiTable`, every table of a reference page): the m.css plate with its head on
-  the wash; code in a cell has no chip. **Symbol tags** (`ul.sym-index`): each name a small tag in a `--rule` outline.
-- **Anchor sticker** (`a.anchor`): a small `#` sticker after the heading, shown on hover and focus (faint on touch
-  screens), not read out.
-- **Playground**: a workbench. The sun Run (outlined while it says Stop), the example picker (a field, ringed in
-  `--mute`) and More (a quiet pill),
-  a status dot in an ink ring (tin while idle, green when it compiles, tomato when it does not; the words say which).
-  The program and what it did are plates with `--lift`; the output's tabs are pills and the one shown is a sun sticker,
-  like the top line's door; the output sits on the wash and takes the tomato band when a run ends in an error; Canny
-  `sleep` naps in its corner until the first run. Hover cards and completions are small plates.
+`docs/src/layouts/Base.astro` loads `docs/public/docs.css` after `m.css`. It supplies the small uppercase mono
+folios, display type and section rules. The cover uses `start.css`, the installation guide `install.css` and the
+three tables of contents `book.css`. Learn and Reference share `components/Reader.astro` and `reader.css`.
+Their own sheets are `chapter.css`, `topic.css` and `run.css`. The playground, live frame, benchmarks and
+comparison have separate stylesheets. Search brings its styles in `search.js`.
+
+- **Cover.** Pair the title and one clear first step with Canny reading the open book
+  (`components/ManualArt.astro`). The book, index and play symbols below lead to Learn, Reference and Examples.
+  Keep these three routes in a single ruled band. On a phone, stack the links in reading order with the art
+  between the opening text and the links.
+- **Programs.** The ten numbered links in `.sampler` are fragment links. Without JavaScript the programs follow
+  each other down the page. With it, the selected link shows one illustration, the real source, its labelled
+  output and a path to the chapter. The arrow keys change programs. A shared link opens the selected example.
+  Keep the three outcomes of `teller.tin` together so readers can compare what follows a yes, a no and a
+  missing approval.
+- **Scenes.** Each `components/cards/*.astro` drawing is a bare 320 × 132 figure. A toy fill sits inside its ink
+  outline. Tell the story in about five seconds and come to rest. The still frame should carry the same meaning.
+  Stop motion pauses all ten drawings. Leave the setting out when reduced motion is already on.
+- **Installation.** A column of mono step numbers and one thin rule guide the reader from one command to the
+  next. Keep Copy clear of wrapped commands on phones. Put a command and its output together across a dashed cut.
+- **Contents.** In Learn, each part gets its own margin beside a short list of chapters, with Canny at the top
+  of the page. Each chapter number has one spot colour, set by `components/learn-tones.ts`. Show the progress
+  count and a link to continue once a reader has started. In Reference and Examples, set the numbered entries
+  in two columns wherever space permits. Use a short, specific description under each title.
+- **Reader.** The central column is at most 41rem wide. Set body text at 17–18 px with 1.68 line height and
+  a measure of at most 36em. Keep the measure when the side navigation folds away. At 1120 px and above the
+  left margin lists chapters or topics, with the current page marked in sun. The right margin lists headings
+  and follows the reader with a cobalt rule. Copy section link takes the address of the current heading.
+  On smaller screens a single native Contents disclosure holds both lists. Keep these links usable without
+  scripts. Previous and next are plain text links below a hairline.
+- **Snippets.** In `figure.ex` and `figure.tin`, the file name and command are mono. Keep Run (sun) and Edit
+  close to the program. Learn offers the Playground link during editing. Source and result share a single
+  outline. Mark the origin of mock and recorded output. A live reply streams into the output area. A refusal
+  has a tomato rule.
+- **Questions and tasks.** A question waiting for a person has a tomato band and Canny holding up a sign.
+  No comes first and gets focus. In `section.task` keep Check, its feedback, and the folded solution together.
+  A turned triangle marks an open solution, long table or source listing.
+- **Reference.** Give tables one quiet outline and a header on the wash. Avoid background chips on code in
+  cells. The index of symbols uses short mono links. A heading link shows a small # on hover or keyboard
+  focus, faintly visible on touch screens.
+- **Playground.** The sun Run button sits with the example picker, compiler status and More. The editor and
+  output have aligned headings and quiet outlines. Show line numbers alongside the source, with a tomato mark
+  beside each error. Keep the line numbers, highlighted code and text input on the same baseline. Underline
+  the selected output tab in sun. Canny sleeps in the output corner until the first run.
 - **Approval dialog** (`#approve-dialog`; the input dialog the same, without Canny): a plate with `--lift`. A tomato
   band holds the question in `--on-heat`, the tool's name as a small ink-ringed tag and Canny `wait` in a round badge; the call's
   arguments sit on the wash; Deny (outlined, in focus) and Allow once (sun). It pops in with the spring.
 - **Live frame** (/docs/live/): the program and the run as two plates with `--lift`; the message and the model choice
   are quiet controls, Run is sun, the trace sits on the wash in its own plate; a yes/no question is the Question above.
-- **Search**: a plate with `--lift`, the query in CASL 1, results as rows (the kind as a small outlined tag, the title,
-  one line with the matches underlined); the best one carries an `Enter` key cap. Nothing found is Canny `empty`
-  (64 px, a template in `Base.astro`) and one line.
+- **Search.** The field, Close button and count stay in place as results scroll. Offer suggested terms on an
+  empty query. Underline matches in context. Each result names the part of the manual and the heading it opens.
+  The first result carries an Enter hint. Show all reaches every match when the first list is abbreviated.
+  Keep the search field usable while the index loads and return focus to the opener on dismissal.
 - **Empty states**: the 404 is Canny `empty` on the halftone over "This can is empty."; search and the playground as
   above.
 - **Diagrams** (`Figure.astro`, `Box.astro`): the figure is a plate on the wash; a box is a small plate (`--panel`,

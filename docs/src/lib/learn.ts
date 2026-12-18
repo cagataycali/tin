@@ -16,15 +16,15 @@ export const parts: Part[] = [
 const c = (slug: string, part: number, title: string, lead: string, written = false): LearnChapter => ({ slug, part, title, lead, written })
 
 export const learnChapters: LearnChapter[] = [
-  c('basics', 1, 'Hello, Tin', 'Print, lists, types.', true),
-  c('thinks', 1, 'It thinks', 'Ask a model.', true),
-  c('tools', 1, 'It uses tools', 'Say yes first.', true),
-  c('ships', 1, 'It ships', 'Test and deploy.', true),
-  c('coder', 2, 'Build a coding agent', 'A shell and a memory.', true),
-  c('moves', 3, 'It moves', 'A simulated robot arm.', true),
-  c('talks', 3, 'Agents talk', 'Find, ask, publish.', true),
-  c('concurrency', 3, 'Many at once', 'Tasks and time limits.', true),
-  c('voice', 3, 'It speaks', 'A voice agent.', true),
+  c('basics', 1, 'Hello, Tin', 'Print your first message, put jobs in a list and give each job a type.', true),
+  c('thinks', 1, 'It thinks', 'Ask a model which job to do next and get a typed reply.', true),
+  c('tools', 1, 'It uses tools', 'Let a model use a tool and ask for approval before removing a job.', true),
+  c('ships', 1, 'It ships', 'Test the program, serve it locally and put it online.', true),
+  c('coder', 2, 'Build a coding agent', 'Give an agent a shell, memory and a package you can reuse.', true),
+  c('moves', 3, 'It moves', 'Move a simulated robot arm and set limits on what it can do.', true),
+  c('talks', 3, 'Agents talk', 'Connect agents over a network and exchange signed messages.', true),
+  c('concurrency', 3, 'Many at once', 'Start several tasks, wait for answers and stop a slow task.', true),
+  c('voice', 3, 'It speaks', 'Talk to a voice agent and handle events as they arrive.', true),
 ]
 
 /** Older chapters that no longer have a page. lib/moved.ts sends each one to the page that covers it. */

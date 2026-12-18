@@ -14,10 +14,16 @@ const tiles: [name: string, title: string, line: string][] = [
 ]
 for (const [name] of tiles) example(name) // a missing file fails the build
 ---
-<Base title="Examples" description="Twelve Tin programs you can run in your browser.">
+<Base title="Examples" wide description="Twelve Tin programs you can run in your browser.">
   <Style slot="head" file="book.css" />
-  <h1>Examples</h1>
-  <ol class="chapters">
+  <div class="book-head">
+    <div>
+      <p class="folio"><a href="../">The Tin manual</a> / {tiles.length} programs</p>
+      <h1>Examples</h1>
+      <p class="lede">Pick a program to open it in the playground. Each runs in your browser without a key.</p>
+    </div>
+  </div>
+  <ol class="chapters directory">
     {tiles.map(([name, title, line], i) => (
       <li><a href={`${base}/play/#ex=${encodeURIComponent(name)}`}><span class="num">{i + 1}</span><span><span class="t">{title}</span><span class="lead">{line}</span></span></a></li>
     ))}

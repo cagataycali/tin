@@ -1,5 +1,5 @@
-/* The playground in Wind-up, a toy workbench (m.css tokens): the sun Run button and the status, then two plates: the
-   program, and what it did under sticker tabs. A question that waits for a person is a dialog under a tomato band, with
+/* The playground in Wind-up, a toy workbench (m.css tokens): the sun Run button and the status, then two panes: the
+   program, and what it did under tabs. A question that waits for a person is a dialog under a tomato band, with
    Canny holding up its y/N? sign. Everything else (examples, sharing, approval mode, your own key) is behind one More. */
 /* editor and output side by side need the wide column */
 body.wide main.col { max-width: var(--wide); }
@@ -7,7 +7,7 @@ body.wide main.col { max-width: var(--wide); }
 .bar .run { min-width: 7rem; font-size: var(--s2); }
 .bar .run[data-running] { background: var(--panel); color: var(--fg); }
 .bar .pick { display: flex; align-items: center; gap: 8px; color: var(--mute); font-weight: 700; }
-.bar select { min-height: 44px; max-width: 100%; padding: 0 12px; border: 2px solid var(--mute); border-radius: 999px; background: var(--panel); color: var(--fg); font: inherit; font-weight: 400; cursor: pointer; }
+.bar select { min-height: 44px; max-width: 100%; padding: 0 12px; border: 1px solid var(--mute); border-radius: var(--r-s); background: var(--panel); color: var(--fg); font: inherit; font-weight: 400; cursor: pointer; }
 .bar select:hover { border-color: var(--flux); }
 /* the status: a dot in an ink ring (metal while idle, green when it compiles, tomato when it does not) and the words */
 .status { position: relative; min-width: 0; flex: 1; padding-left: 20px; font-family: var(--mono); color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -17,7 +17,7 @@ body.wide main.col { max-width: var(--wide); }
 .status[data-state="error"] { color: var(--acc); }
 .status[data-state="error"]::before { background: var(--heat); }
 #more { margin: 0 0 0 auto; }
-#more > summary { min-height: 44px; display: flex; align-items: center; padding: 0 16px; border: 2px solid var(--rule); border-radius: 999px; background: var(--panel); color: var(--fg); font-weight: 700; cursor: pointer; list-style: none; }
+#more > summary { min-height: 44px; display: flex; align-items: center; padding: 0 16px; border: 1px solid var(--ink-line); border-radius: var(--r-s); background: var(--panel); color: var(--fg); font-weight: 700; cursor: pointer; list-style: none; }
 #more > summary:hover { border-color: var(--ink-line); }
 #more > summary::-webkit-details-marker { display: none; }
 #more[open] { flex-basis: 100%; order: 10; margin-left: 0; }
@@ -36,19 +36,29 @@ body.wide main.col { max-width: var(--wide); }
 :is(.more, .fixbar, .voice) button:not([role=tab]) { min-height: 40px; padding: 0 16px; border: var(--edge); border-radius: 999px; background: var(--panel); color: var(--fg); font-weight: 700; font-variation-settings: "CASL" 1; }
 :is(.more, .fixbar, .voice) button:not([role=tab]):hover { box-shadow: var(--lift-s); }
 
-/* editor and output: two plates side by side from 860 px, stacked below */
-.panes { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 0 32px; }
+/* editor and output: two panes side by side from 860 px, stacked below */
+.panes { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 0 24px; }
 @media (max-width: 860px) { .panes { grid-template-columns: 1fr; gap: 24px; } }
 .pane { display: flex; flex-direction: column; min-height: 32rem; height: calc(100vh - 13rem); min-width: 0; }
 @media (max-width: 860px) { .pane { height: auto; min-height: 0; } .pane:first-child .editor { height: auto; min-height: 12rem; max-height: 50vh; flex: none; } .pane:last-child { min-height: 14rem; } }
 
-/* the program: a plate with a hard shadow. A transparent textarea over a highlighted <pre> with identical metrics; the
-   line-number gutter stays in the DOM for the script's error marks but is not shown */
-.editor { flex: 1; overflow: auto; display: flex; align-items: flex-start; background: var(--panel); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); }
+/* Keep both panes on the same baseline. The textarea, highlighted code and line numbers use identical metrics. */
+.editor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--rule); background: var(--panel); border-radius: var(--r) var(--r) 0 0; padding: 0 20px; min-height: 46px; }
+.editor-head label { font: 600 var(--s1) var(--mono); cursor: text; }
+.editor-head span { color: var(--mute); font-size: .8125rem; }
+@media (max-width: 600px) { .editor-head span { display: none; } }
+.editor { flex: 1; overflow: auto; display: flex; align-items: flex-start; background: var(--panel); border: 1px solid var(--rule); border-top: 0; border-radius: 0 0 var(--r) var(--r); }
 .editor:focus-within { outline: 3px solid var(--flux); outline-offset: 2px; }
 #source:focus-visible { outline: none; }
 .editor pre, .editor textarea { margin: 0; border: 0; border-radius: 0; padding: 16px 20px; font: var(--s1)/1.6 var(--mono); font-variation-settings: "MONO" 1, "CASL" .5; tab-size: 2; white-space: pre; overflow-wrap: normal; box-sizing: border-box; letter-spacing: 0; }
-.editor .gutter { display: none; }
+.editor .gutter { flex: none; min-height: 100%; color: var(--mute); min-width: 3rem; padding-inline: 12px; text-align: right; border-right: 1px solid var(--rule); user-select: none; }
+.editor .gutter span { display: block; }
+.editor .gutter .bad { color: var(--acc); font-weight: 700; border-left: 3px solid var(--heat); margin-left: -12px; }
+@media (max-width: 600px) {
+  .editor .gutter { min-width: 2rem; padding-inline: 8px; }
+  .editor .gutter .bad { margin-left: -8px; }
+  .editor .stack :is(pre, textarea) { padding-inline: 12px; }
+}
 .editor .stack { position: relative; flex: 1; min-width: max-content; min-height: 100%; }
 .editor .stack pre { background: transparent; pointer-events: none; min-height: 100%; overflow: visible; }
 .editor pre code { font: inherit; }
@@ -58,15 +68,21 @@ body.wide main.col { max-width: var(--wide); }
 .fixbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 16px 0 0; font-size: var(--s1); }
 .fixbar[hidden] { display: none; }
 
-/* what it did: the second plate. Its tabs are pills; the one shown is a sun sticker in an ink ring, as in the top line */
-.pane:has(> .tabs) { background: var(--wash); border: var(--edge); border-radius: var(--r); box-shadow: var(--lift); }
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 8px; background: var(--panel); border-bottom: 2px solid var(--ink-line); border-radius: 10px 10px 0 0; font-size: var(--s1); }
-.tabs button { position: relative; z-index: 0; min-height: 32px; padding: 0 12px; border-radius: 999px; white-space: nowrap; color: var(--mute); font-weight: 700; }
-.tabs button:hover { color: var(--flux); text-decoration: underline wavy; text-underline-offset: .2em; }
-.tabs button[aria-selected="true"] { color: var(--on-fill); font-weight: 800; font-variation-settings: "CASL" 1; text-decoration: none; }
-.tabs button[aria-selected="true"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border: var(--edge); border-radius: inherit; background: var(--sun); }
+/* The active output tab carries the same rule as the current page in the site header. */
+.pane:has(> .tabs) { container: output / inline-size; background: var(--panel); border: 1px solid var(--rule); border-radius: var(--r); }
+.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding-inline: 20px; border-bottom: 1px solid var(--rule); font-size: var(--s1); }
+.tabs button { min-height: 44px; white-space: nowrap; color: var(--mute); font-weight: 600; }
+.tabs button:hover { color: var(--flux); }
+.tabs button[aria-selected="true"] { color: var(--fg); box-shadow: inset 0 -3px var(--sun); }
+@container output (max-width: 26rem) {
+  .tabs { padding-inline: 12px; gap: 0 12px; font-size: .8125rem; justify-content: space-between; }
+}
+@container output (max-width: 22rem) {
+  .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs button { white-space: normal; }
+}
 .model-load { margin: 0; padding: 8px 16px 0; font-size: var(--s1); }
-.view { flex: 1; overflow: auto; background: var(--wash); border-radius: 0 0 10px 10px; padding: 0 20px; }
+.view { flex: 1; overflow: auto; background: var(--panel); border-radius: 0 0 10px 10px; padding: 0 20px; }
 /* a run that ended in an error: the refusal's tomato band across the top of the output */
 .view:has(> pre:not([hidden]) #output .out-error) { box-shadow: inset 0 var(--line) 0 var(--heat); }
 .view pre { background: none; border: 0; border-radius: 0; min-height: 100%; margin: 0; padding: 16px 0; font: var(--s1)/1.6 var(--mono); font-variation-settings: "MONO" 1, "CASL" .5; white-space: pre-wrap; word-break: break-word; }
@@ -131,9 +147,9 @@ dialog.gallery { width: min(46rem, calc(100vw - 32px)); max-width: none; max-hei
 dialog.gallery[open] { display: flex; flex-direction: column; }
 .g-head { display: flex; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 2px solid var(--ink-line); }
 .g-head h2 { margin: 0; font-size: var(--s2); }
-.g-head input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; font: var(--s2) var(--sans); border: 2px solid var(--mute); border-radius: 999px; background: var(--bg); color: var(--fg); }
+.g-head input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; font: var(--s2) var(--sans); border: 1px solid var(--mute); border-radius: var(--r-s); background: var(--bg); color: var(--fg); }
 .g-head input:focus-visible { border-color: var(--flux); }
-.g-close { min-height: 32px; padding: 0 12px; border: 2px solid var(--rule); border-radius: 999px; color: var(--mute); font-size: var(--s1); font-weight: 700; }
+.g-close { min-height: 32px; padding: 0 12px; border: 1px solid var(--ink-line); border-radius: var(--r-s); color: var(--mute); font-size: var(--s1); font-weight: 700; }
 .g-close:hover { border-color: var(--ink-line); color: var(--fg); }
 .g-list { list-style: none; margin: 0; padding: 8px 12px; overflow-y: auto; }
 .g-list li { margin: 0; }
