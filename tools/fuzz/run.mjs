@@ -1,10 +1,10 @@
 // Differential fuzzer: one random program, four ways — tin run (JS host), --native, --target wasi (wasmtime),
 // and tinc (the self-hosted compiler: same bytes as tin build, else its WASI build is run too).
 //   node tools/fuzz/run.mjs <fromSeed> <count> [--gen 1|2|3] [--sort] [--tinc path] [--out dir] [--no-native]
-// Prints one line per mismatch; writes each mismatching program + every leg's output to <out>/seed-N/.
+// Exit 1 on differences and save each mismatching program with every differing leg in <out>/gG-seed-N/.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { generate as gen1 } from './gen.mjs'
 import { generate2 } from './gen2.mjs'
 import { generate3 } from './gen3.mjs'
@@ -13,8 +13,9 @@ const root = join(import.meta.dirname, '../..')
 const tin = join(root, 'bin/tin')
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d }
 const from = Number(process.argv[2] ?? 1), count = Number(process.argv[3] ?? 10)
-const tinc = arg('--tinc', '/tmp/tin-fuzz/tinc')
-const out = arg('--out', '/tmp/tin-fuzz/out')
+const compiler = arg('--tinc', '/tmp/tin-fuzz/tinc')
+const tinc = compiler.includes('/') ? resolve(compiler) : compiler
+const out = resolve(arg('--out', '/tmp/tin-fuzz/out'))
 const native = !process.argv.includes('--no-native')
 const generate = { 1: gen1, 2: generate2, 3: generate3 }[arg('--gen', '1')]
 const work = join(out, 'work'); mkdirSync(work, { recursive: true })
@@ -31,7 +32,7 @@ const norm = (r) => {
   for (const [re, words] of TRAPS) if (r.status === 134 && re.test(r.err)) return { status: 1, out: r.out, err: words, mapped: true }
   return { status: r.status, out: r.out, err: (r.err.split('\n').find((l) => /panic|error/i.test(l)) ?? '').replace(/\s*(at|-->) .*$/, '').trim() }
 }
-// --sort: compare stdout as a multiset of lines (for task programs, where finding 2 makes the order differ)
+// --sort tolerates tied timers with FUZZ_SLEEP=1. Otherwise compare the order too.
 const SORT = process.argv.includes('--sort')
 const key = (r) => JSON.stringify([r.status === 0 ? 0 : 'fail', SORT ? r.out.split('\n').sort().join('\n') : r.out, r.status === 0 ? '' : r.err])
 
@@ -72,3 +73,4 @@ for (let seed = from; seed < from + count; seed++) {
   }
 }
 console.log(`fuzz ${from}..${from + count - 1}: ${checked} programs ran, ${rejected} rejected by check, ${mism} mismatching; ${panics} panicked (compared too), tinc same bytes ${tincSame}, tinc unsupported ${tincUnsup}`)
+if (mism) process.exitCode = 1
