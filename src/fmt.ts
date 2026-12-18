@@ -248,8 +248,8 @@ export function layout(src: string): string {
     const cont =
       (first.kind === 'op' && CONT_START.has(first.text) && !(first.text === '|' && stack.length === 0 && prevEnd === undefined)) ||
       (prevEnd !== undefined && prevEnd.kind === 'op' && CONT_END.has(prevEnd.text))
-    const chained = prevCont && first.kind === 'word' && first.text === 'else' && stack.length === prevDepth
-    const isCont = (cont || chained) && !(first.kind === 'op' && CLOSE.has(first.text))
+    const chained: boolean = prevCont && first.kind === 'word' && first.text === 'else' && stack.length === prevDepth
+    const isCont: boolean = (cont || chained) && !(first.kind === 'op' && CLOSE.has(first.text))
     if (isCont) level++
     // rebuild the line
     let text = ''

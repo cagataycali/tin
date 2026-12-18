@@ -125,8 +125,8 @@ export function serverRoutes(c: Checker, decl: ServerDecl): { finish(): void } {
       decl.routes.forEach((r, i) => {
         const fn = fns[i]
         const rt = fn.ret
-        if (rt.k === 'task' || rt.k === 'fn' || (rt as { k: string }).k === 'agent') throw err(`a handler cannot return a ${typeStr(rt)}: return a string, a Response, or a value that becomes JSON`, r.span)
-        meta.routes.push({ method: r.method, path: r.path, params: r.params, export: fn.exportName!, ret: c.typeId(rt.k === 'never' ? { k: 'void' } as typeof rt : rt, r.span), ...(fn.params.length ? { req: c.typeId(fn.params[0], r.span) } : {}) })
+        if (rt.k === 'task' || rt.k === 'fn' || rt.k === 'agent') throw err(`a handler cannot return a ${typeStr(rt)}: return a string, a Response, or a value that becomes JSON`, r.span)
+        meta.routes.push({ method: r.method, path: r.path, params: r.params, export: fn.exportName!, ret: c.typeId(rt.k === 'never' ? { k: 'void' } : rt, r.span), ...(fn.params.length ? { req: c.typeId(fn.params[0], r.span) } : {}) })
       })
     },
   }

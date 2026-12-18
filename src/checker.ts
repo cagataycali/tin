@@ -187,7 +187,7 @@ const SHARE = (globalThis as any).process?.env?.TIN_SHARE !== '0'
 const SHARE_START = Number((globalThis as any).process?.env?.TIN_SHARE_START) | 0 || 1
 const isOwnedT = (t: Type) => isAggregate(t) || t.k === 'string' || t.k === 'enum' || t.k === 'fn' || t.k === 'agent' || t.k === 'task'
 /** \`resource type X\`: copies share one block (a holder count at offset 0); the last holder frees it. */
-const isResource = (t: Type | undefined): t is StructType => !!t && t.k === 'struct' && !!t.decl.resource
+const isResource = (t: Type | undefined): t is StructType & { decl: { resource: true } } => !!t && t.k === 'struct' && !!t.decl.resource
 
 const INT_OPS: Record<string, string> = {
   '+': 'i32.add', '-': 'i32.sub', '*': 'i32.mul', '/': 'i32.div_s', '%': 'i32.rem_s',
@@ -783,6 +783,8 @@ export class Checker {
     return d
   }
 
+  instType(decl: TypeDecl & { def: { k: 'struct' } }, args: Type[]): StructType
+  instType(decl: TypeDecl, args: Type[]): StructType | EnumType
   instType(decl: TypeDecl, args: Type[]): StructType | EnumType {
     const tuple = decl.name.startsWith('()')
     const name = tuple ? `(${args.map(typeStr).join(', ')})` : decl.name + (args.length ? `<${args.map(typeStr).join(', ')}>` : '')
@@ -1235,7 +1237,7 @@ export class Checker {
   /** A type standing for the parameter \`p\` of \`d\`: no fields, and the methods of its bounds. */
   opaque(p: string, d: FnDecl): StructType {
     const span = d.span
-    const decl: TypeDecl = { k: 'type', name: p, typeParams: [], def: { k: 'struct', fields: [] }, prelude: false, span }
+    const decl = { k: 'type', name: p, typeParams: [], def: { k: 'struct', fields: [] }, prelude: false, span } satisfies TypeDecl
     this.types.set(p, decl)
     this.typeCache.delete(p)
     const t = this.instType(decl, [])
@@ -1978,13 +1980,13 @@ export class Checker {
     const ad = this.inNs(this.agents, e.name)
     if (ad) return call(this.agentGetter(ad), [])
     if (this.modules.has(e.name)) this.err(`'${e.name}' is a module; use one of its names: ${e.name}.name`, e.span)
-    const td = this.inNs(this.types, e.name)
-    if (td && td.def.k !== 'struct') {
-      const vs = td.def.variants
+    const def = this.inNs(this.types, e.name)?.def
+    if (def && def.k !== 'struct') {
+      const vs = def.variants
       const v0 = vs[0] ? (vs[0].fields.length ? `${vs[0].name}(...)` : vs[0].name) : ''
       this.err(`'${e.name}' is a sum type, not a value — use one of its variants: ${vs.map((v) => v.name).join(', ')}`, e.span, v0 ? [`a variant is a ${e.name} value on its own: \`let x = ${v0}\``] : [])
     }
-    if (td) this.err(`'${e.name}' is a type, not a value — build one with ${e.name} { ... }`, e.span, td.def.fields.length ? [`a ${e.name} value lists every field: \`${e.name} { ${td.def.fields.map((f) => `${f.name}: ...`).join(', ')} }\``] : [])
+    if (def) this.err(`'${e.name}' is a type, not a value — build one with ${e.name} { ... }`, e.span, def.fields.length ? [`a ${e.name} value lists every field: \`${e.name} { ${def.fields.map((f) => `${f.name}: ...`).join(', ')} }\``] : [])
     const known: Record<string, string> = { null: 'Tin has no null: use Option<T> (Some(x) / None); when nothing else says the type, write it: `let x: Option<int> = None`', undefined: 'Tin has no undefined: use Option<T>', console: 'use print(...)', nil: 'Tin has no nil: use Option<T>', print: WRAP_BUILTIN, eprint: WRAP_BUILTIN }
     const none = ['null', 'undefined', 'nil'].includes(e.name) ? { span: e.span, text: 'None', label: 'use None' } : undefined
     this.err(`unknown name '${e.name}'`, e.span, known[e.name] ? [known[e.name]] : this.suggest(e.name, true), none ?? (known[e.name] ? undefined : this.suggestFix(e.name, e.span, true)))
@@ -2270,7 +2272,7 @@ export class Checker {
         text = call(this.prelude('__float_fixed'), [v, int(spec.precision)])
       } else if (t.k === 'string' && spec.type !== '?') {
         // {s:.5}: at most 5 characters
-        text = fmt('__fmt_trunc', v.k === 'str' ? v : this.copyVal(v), [int(spec.precision)])
+        text = fmt('__fmt_trunc', this.copyVal(v), [int(spec.precision)])
       } else {
         this.err(`precision (.${spec.precision}) is for floats and strings, found ${typeStr(t)}`, where, t.k === 'int' ? ['an int has no decimals: {n} or {float(n):.2}'] : [])
       }
@@ -5650,7 +5652,7 @@ export class Checker {
         const dir = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '.'
         const path = dir === '.' ? lit : `${dir}/${lit}`
         const got = this.readFile ? this.readFile(dir, lit) : 'files are not available to this compiler (the playground has none)'
-        let bytes = new Uint8Array()
+        let bytes: Uint8Array = new Uint8Array()
         let sha = ''
         if (typeof got === 'string') this.err(`${name}("${lit}"): cannot read ${path}: ${got}`, a.span)
         else if (!(got.real === got.dirReal || got.real.startsWith(got.dirReal + '/'))) this.err(`${name}("${lit}"): ${path} is a link to a file outside the source\u2019s directory`, a.span)

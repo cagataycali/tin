@@ -209,10 +209,10 @@ export class Parser {
   decl(): Decl {
     const start = this.tok
     const doc = start.doc
-    if (this.tok.kind === 'ident' && this.tok.text === 'import' && this.peek().kind === 'str') {
+    if (start.kind === 'ident' && start.text === 'import' && this.peek().kind === 'str') {
       this.fail('importing Tin files needs the tin command line (`tin run main.tin`); here a program is one file')
     }
-    if (this.tok.kind === 'ident' && this.tok.text === 'import' && this.peek().kind === 'ident') {
+    if (start.kind === 'ident' && start.text === 'import' && this.peek().kind === 'ident') {
       this.p++
       const lang = this.ident('a language: js, mcp or py')
       // js: an ES module; mcp: a command that starts an MCP server; py: a Python module

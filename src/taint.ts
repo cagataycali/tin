@@ -1158,7 +1158,7 @@ function checkNetTaint(prog: Program): void {
   SOURCES = NET_SOURCES
   requestMode = true
   try {
-    const passes: [string[], Set<string>, boolean?][] = [
+    const passes: [Iterable<string>, Set<string>, boolean?][] = [
       [['js_call', 'proc_run', 'proc_run2', 'proc_spawn', 'proc_write'], SANITIZERS_FOR.extern],
       [URL_SINKS, SANITIZERS_FOR.fetch],
       [URL_SINKS, new Set(), true],
