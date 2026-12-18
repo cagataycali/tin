@@ -4,13 +4,14 @@
 // A full run (no --only) writes bench/results/std-<date>-<machine>.json and the table between the BENCH:STD markers in
 // bench/README.md.
 // Every workload prints its nanoseconds per operation (best of 3 inside the process) and a check of the work; a row
-// whose checks differ between lanes is refused (✗), not compared. One machine, one run: differences under ~10% are noise.
+// with a missing measurement or unequal checks stops the run before anything is written. One machine, one run: differences under ~10% are noise.
 // The Tin it names is the commit, +dirty when anything outside bench/ differs from it (the benchmark itself may).
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir, cpus, platform, arch, loadavg } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkedResults } from './check.mjs'
 import { machineLabel } from '../machine.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -22,34 +23,28 @@ const which = (cmd) => { const r = spawnSync('sh', ['-c', `command -v ${cmd}`], 
 const dir = mkdtempSync(join(tmpdir(), 'tin-std-'))
 const exe = join(dir, 'std')
 const b = spawnSync(process.execPath, [tin, 'build', join(here, 'main.tin'), '--native', '-o', exe], { encoding: 'utf8' })
+if (b.status !== 0) throw new Error('bench/std: native build failed: ' + (b.stderr || b.error || b.signal))
 const lanes = [
-  ['Tin native', b.status === 0 ? [exe, []] : undefined],
+  ['Tin native', [exe, []]],
   ['tin run', [process.execPath, [tin, 'run', join(here, 'main.tin')]]],
   ['Node', [process.execPath, [join(here, 'main.mjs')]]],
   ['Bun', which('bun') ? [which('bun'), [join(here, 'main.mjs')]] : undefined],
 ].filter(([, c]) => c)
-if (b.status !== 0) console.error(`bench/std: no native lane (${b.stderr.trim().split('\n')[0]})`)
-const results = {}
-for (const [lane, [cmd, a]] of lanes) {
+const results = checkedResults(lanes.map(([lane, [cmd, a]]) => {
   const r = spawnSync(cmd, a, { env, encoding: 'utf8', maxBuffer: 1 << 24 })
-  if (r.status !== 0) { console.error(`${lane}: exit ${r.status}\n${r.stderr.slice(-500)}`); continue }
-  for (const line of r.stdout.trim().split('\n')) {
-    const [name, ns, check] = line.split('\t')
-    ;(results[name] ??= {})[lane] = { ns: Number(ns), check }
-  }
-}
+  if (r.status !== 0) throw new Error(`${lane}: exit ${r.status}\n${r.stderr?.slice(-500) || r.error || r.signal}`)
+  return [lane, r.stdout]
+}))
 const names = Object.keys(results)
 const fmt = (ns) => (ns >= 1e6 ? `${(ns / 1e6).toFixed(2)} ms` : ns >= 1e3 ? `${(ns / 1e3).toFixed(1)} µs` : `${ns.toFixed(ns < 10 ? 1 : 0)} ns`)
 const head = ['workload', ...lanes.map(([l]) => l), 'native vs best JS']
 const rows = [head, head.map(() => '---')]
 for (const n of names) {
   const r = results[n]
-  const checks = new Set(Object.values(r).map((x) => x.check))
-  const same = checks.size === 1
   const js = ['Node', 'Bun'].map((l) => r[l]?.ns).filter((x) => x !== undefined)
   const best = js.length ? Math.min(...js) : undefined
   const nat = r['Tin native']?.ns
-  rows.push([n, ...lanes.map(([l]) => (r[l] ? fmt(r[l].ns) : '—')), !same ? `✗ checks differ: ${[...checks].join(' / ')}` : nat !== undefined && best ? `${(nat / best).toFixed(2)}×` : '—'])
+  rows.push([n, ...lanes.map(([l]) => fmt(r[l].ns)), `${(nat / best).toFixed(2)}×`])
 }
 console.log(rows.map((r) => `| ${r.join(' | ')} |`).join('\n'))
 const git = (a) => spawnSync('git', a, { cwd: root, encoding: 'utf8' }).stdout.trim()
