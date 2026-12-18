@@ -249,6 +249,12 @@ fn main() {
     for i in 0..n { t += hmacSha256(key, "message {i}".bytes()).at(0) }
     t
   }) }
+  if want("hmacSha256.64KiB") { run("hmacSha256.64KiB", 50, (n) => {
+    let key = "secret key".bytes()
+    var t = 0
+    for i in 0..n { t += hmacSha256(key, blob).at(i % 32) }
+    t
+  }) }
   if want("sha512") { run("sha512", 50, (n) => {
     var t = 0
     for i in 0..n { t += sha512(blob).at(i % 64) }

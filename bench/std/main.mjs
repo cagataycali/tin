@@ -81,6 +81,12 @@ if (want('json.field')) run('json.field', 200, (n) => { let t = 0; for (let i = 
 const blob = Buffer.from('0123456789abcdef'.repeat(4096))
 if (want('sha256')) run('sha256', 50, (n) => { let t = 0; for (let i = 0; i < n; i++) t += createHash('sha256').update(blob).digest()[i % 32]; return t })
 if (want('hmacSha256')) run('hmacSha256', 20000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += createHmac('sha256', 'secret key').update(`message ${i}`).digest()[0]; return t })
+if (want('hmacSha256.64KiB')) run('hmacSha256.64KiB', 50, (n) => {
+  const key = Buffer.from('secret key')
+  let t = 0
+  for (let i = 0; i < n; i++) t += createHmac('sha256', key).update(blob).digest()[i % 32]
+  return t
+})
 if (want('sha512')) run('sha512', 50, (n) => { let t = 0; for (let i = 0; i < n; i++) t += createHash('sha512').update(blob).digest()[i % 64]; return t })
 if (want('sha1')) run('sha1', 50, (n) => { let t = 0; for (let i = 0; i < n; i++) t += createHash('sha1').update(blob).digest()[i % 20]; return t })
 if (want('hmacSha512')) run('hmacSha512', 20000, (n) => { let t = 0; for (let i = 0; i < n; i++) t += createHmac('sha512', 'secret key').update(`message ${i}`).digest()[0]; return t })
