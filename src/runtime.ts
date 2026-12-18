@@ -2570,6 +2570,10 @@ export async function instantiate(wasm: Uint8Array | WebAssembly.Module, opts: R
       const task = tasks.get(taskPtr)
       if (task) stopTree(task)
     },
+    task_in_time: (ptr: number, ms: number) => {
+      const ran = firstRuns.get(ptr)
+      return ran === undefined || !(ran > ms) ? 1 : 0
+    },
     task_wait: suspending('within', (taskPtr: number, ms: number) => {
       const left = ms - (firstRuns.get(taskPtr) ?? 0)
       if (left < 0 && firstRuns.has(taskPtr)) return 0

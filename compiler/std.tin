@@ -5550,7 +5550,10 @@ fn sleep(time: Duration) {
 /// otherwise the task is stopped, along with everything it started, and the answer is None.
 /// The time a task ran before spawn returned counts too, so work that never pauses and takes longer is None.
 fn within<T>(t: Task<T>, limit: Duration): Option<T> {
-  if __host_task_wait(__ptr(t), limit) {
+  // A JSPI host can yield on a suspending import even when it returns immediately.
+  // A finished task needs only the synchronous deadline check.
+  let ok = if t.done() { __host_task_in_time(__ptr(t), limit) } else { __host_task_wait(__ptr(t), limit) }
+  if ok {
     if t.stopped() { return None }
     return Some(await t)
   }

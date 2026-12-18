@@ -620,13 +620,23 @@ pub extern "C" fn tin_await_task(rec: i32) {
     suspend(Wait::Task(rec))
 }
 
+fn task_limit(ms: f64) -> u64 {
+    if ms > 0.0 { (ms * 1e6) as u64 } else { 0 }
+}
+
+/// A completed task needs no wait. Its initial work inside spawn still counts.
+#[no_mangle]
+pub extern "C" fn tin_task_in_time(rec: i32, ms: f64) -> i32 {
+    (first_run(rec) <= task_limit(ms)) as i32
+}
+
 /// t.within(ms): true when the task is done in time.
 #[no_mangle]
 pub extern "C" fn tin_task_wait(rec: i32, ms: f64) -> i32 {
     if let Some(a) = resumed() {
         return a;
     }
-    let limit = if ms > 0.0 { (ms * 1e6) as u64 } else { 0 };
+    let limit = task_limit(ms);
     let ran = first_run(rec);
     if ran > limit {
         return 0;

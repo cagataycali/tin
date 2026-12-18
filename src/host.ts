@@ -76,6 +76,8 @@ export const HOST: Record<string, HostFn> = {
   // the same call for `import js` externs: a separate name so capabilities can tell them apart
   js_call: { params: ['int', 'int'], ret: 'int', suspends: true },
   fuel: { params: [], ret: 'void' },
+  // The first, uninterrupted part of a finished task still counts against within's limit.
+  task_in_time: { params: ['int', 'duration'], ret: 'bool' },
   task_wait: { params: ['int', 'duration'], ret: 'bool', suspends: true },
   // io
   fetch: { params: ['string'], ret: 'string', suspends: true },

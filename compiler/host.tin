@@ -41,6 +41,7 @@ fn hostSig(name: string): Option<HostSig> => match name {
   "extern_call" => Some(HostSig { params: ["int", "int"], ret: "int", suspends: true })
   "js_call" => Some(HostSig { params: ["int", "int"], ret: "int", suspends: true })
   "fuel" => Some(HostSig { params: [], ret: "void", suspends: false })
+  "task_in_time" => Some(HostSig { params: ["int", "duration"], ret: "bool", suspends: false })
   "task_wait" => Some(HostSig { params: ["int", "duration"], ret: "bool", suspends: true })
   "fetch" => Some(HostSig { params: ["string"], ret: "string", suspends: true })
   "span_start" => Some(HostSig { params: ["string"], ret: "int", suspends: false })

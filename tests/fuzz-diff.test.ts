@@ -37,3 +37,19 @@ test('await on a finished task does not let a sibling run first', async () => {
   const src = 'fn leaf(): int => 1\nfn waits(): int {\n  let h = spawn leaf()\n  let x = await h\n  print("waits done")\n  x\n}\nfn plain(): int {\n  print("plain done")\n  2\n}\nfn parent(): int {\n  spawn waits()\n  spawn plain()\n  0\n}\nfn main() {\n  print(await spawn parent())\n}\n'
   assert.deepEqual(await lines(src), ['waits done', 'plain done', '0'])
 })
+
+test('within on a finished task preserves the order of sibling tasks', async () => {
+  const src = `
+fn leaf(): int => 1
+fn waits() {
+  let h = spawn leaf()
+  print(h.within(2s))
+  print(h.within(2s))
+}
+fn sibling() { print("sibling") }
+fn main() {
+  spawn waits()
+  spawn sibling()
+}`
+  assert.deepEqual(await lines(src), ['Some(1)', 'Some(1)', 'sibling'])
+})
