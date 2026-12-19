@@ -1008,10 +1008,16 @@ async function main(argv: string[]): Promise<number> {
   }
   if (cmd === 'build' && flags.has('--native')) {
     const out = outFile ?? basename(file).replace(/\.tin$/, '')
+    const hasRobotOpen = parseModule(compiled.wasm).imports.some((i) => i.name === 'robot_open')
+    const unsupportedWorld = hasRobotOpen ? /\bworld\s*:\s*(feetech|py)\b/.exec(ran.src)?.[1] : undefined
+    if (unsupportedWorld) {
+      console.error(`${file}: --target wasi and --native do not support world: ${unsupportedWorld} yet; use \`tin run\``)
+      return 1
+    }
     try {
       // robots in a MuJoCo world: their verified files go to ~/.tin/robots/<id>/, where the executable loads them. A
       // program whose robots are in the built-in world or devices on the mesh links no MuJoCo (compiler/tinc.tin the same)
-      const robots = parseModule(compiled.wasm).imports.some((i) => i.name === 'robot_open') && /\bworld\s*:\s*mujoco\b/.test(ran.src)
+      const robots = hasRobotOpen && /\bworld\s*:\s*mujoco\b/.test(ran.src)
       if (robots) {
         const { materializeRobots } = await import('./robot-mujoco-node.ts')
         const { robotAssets } = await import('./robot-assets-load.ts')

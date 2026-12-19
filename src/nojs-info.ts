@@ -18,6 +18,7 @@ export const NO_JS_GAPS: NoJsGap[] = [
   { what: 'voice agents on gemini-live:', where: 'native' },
   { what: 'voice agents on bedrock-sonic:', where: 'native', why: 'Nova Sonic streams both ways over HTTP/2 with every event signed, which only the Node host speaks' },
   { what: 'robot worlds other than the built-in kinematic one (MuJoCo)', where: 'wasi' },
+  { what: 'robot worlds feetech and py', where: 'both' },
   { what: 'learned robot policies other than onnx("<file>.onnx") with a literal path and onnx("holosoma") (microduck, hub, remote, agidiy, cosmos, lerobot)', where: 'both' },
   { what: 'robot camera images (arm.camera, arm.look)', where: 'both' },
   { what: 'wsConnect (a WebSocket client)', where: 'wasi', why: 'wasi:http 0.2 has no connection upgrade' },

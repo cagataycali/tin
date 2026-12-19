@@ -264,3 +264,27 @@ test('calibration: a LeRobot file maps counts over the reference\'s hardware lim
   const b = tinRun(`robot Arm = so101 { world: feetech, port: "emulator", calibration: "${join(dir, 'bad.json')}" }\nfn main() {\n  let o = Arm().observe()\n}\n`)
   assert.match(b.err, /Arm: cannot open the feetech world: feetech on emulator: calibration .*bad\.json: joint 'elbow_flex' has range_max=9000 \(allowed 0\.\.4095\)/)
 })
+
+test('feetech is refused by --native builds and handed off to Node by native tinc run', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tin-ft-native-'))
+  const file = join(dir, 'p.tin')
+  writeFileSync(file, HEAD + 'fn main() {\n  let o = Arm().observe()\n  print(o.at("gripper").rad())\n}\n')
+  const jsBuild = spawnSync(process.execPath, [tinBin, 'build', file, '--native', '-o', join(dir, 'out')], { encoding: 'utf8' })
+  assert.equal(jsBuild.status, 1)
+  assert.match(jsBuild.stderr, /--target wasi and --native do not support world: feetech yet; use `tin run`/)
+
+  const nativeBin = process.env.TIN_SUITE_COMPILER
+  if (nativeBin && existsSync(nativeBin)) {
+    const natBuild = spawnSync(nativeBin, ['build', file, '--native', '-o', join(dir, 'out2')], { encoding: 'utf8' })
+    assert.equal(natBuild.status, 1)
+    assert.match(natBuild.stderr, /--target wasi and --native do not support world: feetech yet; use `tin run`/)
+
+    const noNode = spawnSync(nativeBin, ['run', '--yes', file], { encoding: 'utf8', env: { ...process.env, TIN_NODE_TIN: '' } })
+    assert.notEqual(noNode.status, 0)
+    assert.match(noNode.stderr, /world: feetech:.*needs Node 24/)
+
+    const handedOff = spawnSync(nativeBin, ['run', '--yes', file], { encoding: 'utf8', env: { ...process.env, TIN_NODE_TIN: tinBin } })
+    assert.equal(handedOff.status, 0, handedOff.stderr)
+    assert.match(handedOff.stdout.trim(), /^-?\d+(\.\d+)?$/)
+  }
+})
