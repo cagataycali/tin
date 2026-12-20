@@ -1420,6 +1420,11 @@ fn emitBuild(file: string, out: string, wasm: int[], flavor: string, native: boo
   // only a build that goes on says so, as src/cli.ts does after linking
   sayNoEndpoints(ck)
   if !native { return writeWasi(out, linked) }
+  // world: feetech and world: py run only under the Node host; refuse them before building so `tin run` hands over
+  if ck.hosts.contains("robot_open") && namesWorldIn(ck.src, ["feetech", "py"]) {
+    let w = if namesWorldIn(ck.src, ["feetech"]) { "feetech" } else { "py" }
+    return Err(Stop { msg: "{file}: --target wasi and --native do not support world: {w} yet; use `tin run`", code: 1 })
+  }
   // robots in a MuJoCo world (src/cli.ts): one whose robots are in the built-in world or on the mesh links no MuJoCo
   let robots = ck.hosts.contains("robot_open") && namesWorldIn(ck.src, ["mujoco"])
   let sqlite = ck.hosts.contains("sqlite_open")
