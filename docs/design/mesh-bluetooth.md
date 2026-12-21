@@ -15,7 +15,7 @@ never forward into each other. A missing radio, invalid address or failed delive
 There is no retry on the LAN. A device receipt confirms a private text. Only an agent answer
 from the requested ID with the active turn ID completes an ask.
 
-Use [Bluetooth Messaging 0.2.0](https://github.com/cagataycali/bluetooth-messaging/tree/ada650054fe304f6c38c41190cc441c518764b25)
+Use [Bluetooth Messaging 0.2.0](https://github.com/cagataycali/bluetooth-messaging/tree/84aec96ceb80a1866ba26dee2be985416c3610b8)
 for the C99 wire protocol, discovery, routing, signing, encrypted sessions and retransmission.
 The first radio driver uses its Swift CoreBluetooth transport on macOS. Keep the core and radio
 separate so offline tests can exchange actual frames without scanning or advertising.
@@ -103,7 +103,7 @@ TIN_MESH_BLUETOOTH_ALLOW=btm:0123456789abcdef0123456789abcdef \
 TIN_MESH_BLUETOOTH_KEYCHAIN=lab-inbox ./inbox
 ```
 
-With the [Bluetooth Messaging MCP server](https://github.com/cagataycali/bluetooth-messaging/blob/ada650054fe304f6c38c41190cc441c518764b25/docs/MCP.md#use-bluetooth)
+With the [Bluetooth Messaging MCP server](https://github.com/cagataycali/bluetooth-messaging/blob/84aec96ceb80a1866ba26dee2be985416c3610b8/docs/MCP.md#use-bluetooth)
 in Bluetooth mode, get the caller ID from `mesh_status`. Verify the lab’s printed address and
 use the 32 hex digits after `btm:` for the server’s `--allow` and the tools’ `to` argument.
 Wait for `list_peers` to show the allowed agent. The inbox exits after 60 idle seconds.
