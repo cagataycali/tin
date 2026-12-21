@@ -32,7 +32,7 @@ contains, that its builds contain, or that it downloads.
 | [wabt](https://github.com/WebAssembly/wabt) (wasm2c and its C runtime) | `--native` | Apache-2.0 |
 | [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) | HTTPS and mesh signatures in native programs | Apache-2.0 or GPL-2.0-or-later |
 | [SQLite](https://sqlite.org) | `std/sqlite` in native programs | public domain |
-| [Bluetooth Messaging 0.2.0](https://github.com/cagataycali/bluetooth-messaging/tree/ada650054fe304f6c38c41190cc441c518764b25), including Monocypher | optional Bluetooth transport for native `std/mesh` | MIT, Monocypher BSD-2-Clause or CC0 |
+| [Bluetooth Messaging 0.2.0](https://github.com/cagataycali/bluetooth-messaging/tree/84aec96ceb80a1866ba26dee2be985416c3610b8), including Monocypher | optional Bluetooth transport for native `std/mesh` | MIT, Monocypher BSD-2-Clause or CC0 |
 | [zenoh-c](https://github.com/eclipse-zenoh/zenoh-c) 1.10.1, the release build (it contains [Zenoh](https://github.com/eclipse-zenoh/zenoh) and the Rust crates they depend on, under their own licenses) | `std/mesh` in native programs | EPL-2.0 or Apache-2.0 |
 | [MuJoCo](https://github.com/google-deepmind/mujoco) and `@mujoco/mujoco` | robots | Apache-2.0 |
 | MuJoCo Menagerie models and meshes | robots | per model, as above |

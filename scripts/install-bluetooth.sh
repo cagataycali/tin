@@ -2,7 +2,7 @@
 # Build the pinned Bluetooth Messaging core and the CoreBluetooth radio for std/mesh. No package scripts run.
 # TIN_BTM_SOURCE can point to an existing clone. Only the named Git objects are compiled, never working files.
 set -eu
-rev=ada650054fe304f6c38c41190cc441c518764b25
+rev=84aec96ceb80a1866ba26dee2be985416c3610b8
 native=$(cd "$(dirname "$0")/../src/native" && pwd)
 [ "$(uname -s)" = Darwin ] || { echo 'The Bluetooth radio uses macOS CoreBluetooth.' >&2; exit 1; }
 arch=$(uname -m)
