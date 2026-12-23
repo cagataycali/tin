@@ -52,11 +52,11 @@ static int tcp_new(void) {
 static void tcp_errno(TcpS* t, int e) {
   const char* h = t->host;
   int p = t->port;
-  if (e == ECONNREFUSED) snprintf(t->err, sizeof t->err, "connection refused by %s:%d", h, p);
+  if (e == ECONNREFUSED) snprintf(t->err, sizeof t->err, "connection refused by %.180s:%d", h, p);
   else if (e == EADDRINUSE) snprintf(t->err, sizeof t->err, "port %d is already in use", p);
   else if (e == EACCES) snprintf(t->err, sizeof t->err, "not allowed to listen on port %d", p);
-  else if (e == ECONNRESET) snprintf(t->err, sizeof t->err, "%s:%d reset the connection", h, p);
-  else if (e == EPIPE) snprintf(t->err, sizeof t->err, "%s:%d closed the connection", h, p);
+  else if (e == ECONNRESET) snprintf(t->err, sizeof t->err, "%.180s:%d reset the connection", h, p);
+  else if (e == EPIPE) snprintf(t->err, sizeof t->err, "%.180s:%d closed the connection", h, p);
   else if (e == ETIMEDOUT) snprintf(t->err, sizeof t->err, "timed out");
   else snprintf(t->err, sizeof t->err, "%s", strerror(e));
 }
@@ -91,7 +91,7 @@ int th_tcp_connect(const char* host, size_t hn, int port, int ms) {
   char ps[16];
   snprintf(ps, sizeof ps, "%d", port);
   if (getaddrinfo(t->host, ps, &hints, &res) != 0 || !res) {
-    snprintf(t->err, sizeof t->err, "cannot resolve host '%s'", t->host);
+    snprintf(t->err, sizeof t->err, "cannot resolve host '%.180s'", t->host);
     return -h;
   }
   t->fd = socket(res->ai_family, SOCK_STREAM, 0);
@@ -122,7 +122,7 @@ int th_tcp_listen(const char* addr, size_t an, int port) {
   char ps[16];
   snprintf(ps, sizeof ps, "%d", port);
   if (getaddrinfo(t->host, ps, &hints, &res) != 0 || !res) {
-    snprintf(t->err, sizeof t->err, "'%s' is not an address to listen on (a number like 127.0.0.1, 0.0.0.0 or ::)", t->host);
+    snprintf(t->err, sizeof t->err, "'%.180s' is not an address to listen on (a number like 127.0.0.1, 0.0.0.0 or ::)", t->host);
     return -h;
   }
   t->fd = socket(res->ai_family, SOCK_STREAM, 0);
@@ -228,7 +228,7 @@ int th_tcp_try(int kind, int h, int arg) {
         tcp_remote_of(t);
         return h;
       }
-      if (th_clock_mono_ns() >= t->deadline) { snprintf(t->err, sizeof t->err, "connecting to %s:%d timed out", t->host, t->port); return -h; }
+      if (th_clock_mono_ns() >= t->deadline) { snprintf(t->err, sizeof t->err, "connecting to %.200s:%d timed out", t->host, t->port); return -h; }
       return TCP_LATER;
     }
     case TCP_ACCEPT: {
@@ -352,7 +352,7 @@ int th_udp_bind(const char* addr, size_t an, int port) {
   char ps[16];
   snprintf(ps, sizeof ps, "%d", port);
   if (getaddrinfo(u->host, ps, &hints, &res) != 0 || !res) {
-    snprintf(u->err, sizeof u->err, "'%s' is not an address to listen on (a number like 127.0.0.1, 0.0.0.0 or ::)", u->host);
+    snprintf(u->err, sizeof u->err, "'%.180s' is not an address to listen on (a number like 127.0.0.1, 0.0.0.0 or ::)", u->host);
     return -h;
   }
   u->fd = socket(res->ai_family, SOCK_DGRAM, 0);
@@ -388,7 +388,7 @@ int th_udp_send(int h, const char* host, size_t hn, int port, const unsigned cha
   getsockname(u->fd, (struct sockaddr*)&ss, &sl);
   hints.ai_family = ss.ss_family, hints.ai_socktype = SOCK_DGRAM;
   if (getaddrinfo(hs, ps, &hints, &res) != 0 || !res) {
-    snprintf(u->err, sizeof u->err, "cannot resolve host '%s'", hs);
+    snprintf(u->err, sizeof u->err, "cannot resolve host '%.200s'", hs);
     return -1;
   }
   ssize_t w = sendto(u->fd, d, n, 0, res->ai_addr, res->ai_addrlen);

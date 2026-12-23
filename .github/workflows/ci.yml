@@ -12,7 +12,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     env:
       TIN_MESH_SCOUTING: 'off'   # no test joins a real mesh
     steps:
@@ -39,8 +39,8 @@ jobs:
       - run: sh tests/golden.sh --filter tests/expected/01-hello.out   # require the installed launcher to run a program
       - run: sh tests/golden.sh --jobs 4   # examples, learn chapters, safety programs, approval
         timeout-minutes: 20
-      - run: npm test
-        timeout-minutes: 30
+      - run: npm test   # about 2,700 tests, many of which compile native programs: over 30 minutes on 4 cores
+        timeout-minutes: 60
       - run: npm run site:build   # the tin.ad landing (site/)
       - run: node cloud/build.mjs   # the tin.ad Worker's generated runtime + console CSS
       - run: npm --prefix docs ci --no-audit --no-fund

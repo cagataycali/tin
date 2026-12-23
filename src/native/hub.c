@@ -695,6 +695,16 @@ static void hub_publish(void) {
   __atomic_store_n(&hub_shared->at, next, __ATOMIC_RELEASE);
 }
 
+/** The address of a unix socket; -1 when the path does not fit (cut, it would name another socket). */
+static int hub_addr(struct sockaddr_un* a, const char* path) {
+  size_t n = strlen(path);
+  memset(a, 0, sizeof *a);
+  a->sun_family = AF_UNIX;
+  if (n >= sizeof a->sun_path) { errno = ENAMETOOLONG; return -1; }
+  memcpy(a->sun_path, path, n + 1);
+  return 0;
+}
+
 static int hub_connect(void) {
   char where[256];
   if (hub_in_worker && hub_shared) snprintf(where, sizeof where, "%s", hub_shared->path[__atomic_load_n(&hub_shared->at, __ATOMIC_ACQUIRE)]);
@@ -702,10 +712,8 @@ static int hub_connect(void) {
   if (!where[0]) return -1;
   int s = socket(AF_UNIX, SOCK_STREAM, 0);
   if (s < 0) return -1;
-  struct sockaddr_un a = {0};
-  a.sun_family = AF_UNIX;
-  snprintf(a.sun_path, sizeof a.sun_path, "%s", where);
-  if (connect(s, (struct sockaddr*)&a, sizeof a) < 0) { close(s); return -1; }
+  struct sockaddr_un a;
+  if (hub_addr(&a, where) < 0 || connect(s, (struct sockaddr*)&a, sizeof a) < 0) { close(s); return -1; }
   return s;
 }
 
@@ -860,10 +868,8 @@ static int hub_fork(int client_fd) {
   char path[256];
   snprintf(path, sizeof path, "%s/hub.sock", dir);
   int l = socket(AF_UNIX, SOCK_STREAM, 0);
-  struct sockaddr_un a = {0};
-  a.sun_family = AF_UNIX;
-  snprintf(a.sun_path, sizeof a.sun_path, "%s", path);
-  if (l < 0 || bind(l, (struct sockaddr*)&a, sizeof a) < 0 || listen(l, 512) < 0) { fprintf(stderr, "cannot listen for the WebSocket hub: %s\n", strerror(errno)); return -1; }
+  struct sockaddr_un a;
+  if (l < 0 || hub_addr(&a, path) < 0 || bind(l, (struct sockaddr*)&a, sizeof a) < 0 || listen(l, 512) < 0) { fprintf(stderr, "cannot listen for the WebSocket hub: %s\n", strerror(errno)); return -1; }
   // a dead hub's socket goes now; a retired one's stays until that hub exits (request children forked before this
   // still hand off to it), children forked from now on reach the new one
   if (hub_path[0] && hub_pid > 0 && kill(hub_pid, 0) < 0 && errno == ESRCH) hub_unlink(hub_path);
@@ -894,7 +900,9 @@ static int hub_fork(int client_fd) {
 
 static void hub_unlink(const char* path) {
   char p[256];
-  snprintf(p, sizeof p, "%s", path);
+  size_t n = strlen(path);
+  if (n >= sizeof p) return;
+  memcpy(p, path, n + 1);
   unlink(p);
   char* slash = strrchr(p, '/');
   if (slash) { *slash = 0; rmdir(p); }
@@ -913,10 +921,8 @@ static void hub_sweep(void) {
     if (stat(dir, &st) != 0 || st.st_uid != getuid()) continue;
     snprintf(sock, sizeof sock, "%s/hub.sock", dir);
     int s = socket(AF_UNIX, SOCK_STREAM, 0);
-    struct sockaddr_un a = {0};
-    a.sun_family = AF_UNIX;
-    snprintf(a.sun_path, sizeof a.sun_path, "%s", sock);
-    int live = s >= 0 && connect(s, (struct sockaddr*)&a, sizeof a) == 0;
+    struct sockaddr_un a;
+    int live = s >= 0 && hub_addr(&a, sock) == 0 && connect(s, (struct sockaddr*)&a, sizeof a) == 0;
     if (s >= 0) close(s);
     if (!live) { unlink(sock); rmdir(dir); }
   }
