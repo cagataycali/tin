@@ -108,12 +108,12 @@ device protocol, both ways: `world: mesh` drives a device there, `mesh: "lab/arm
 
 ## Bluetooth and Zenoh
 
-On macOS, a native Tin program can use [Bluetooth Messaging](docs/design/mesh-bluetooth.md)
+On macOS and Linux, a native Tin program can use [Bluetooth Messaging](docs/design/mesh-bluetooth.md)
 alongside Zenoh. After `mesh.bluetooth("Workshop")`, `mesh.peers()` lists peers on both
 transports. Send a private message to a `btm:` address, ask an agent, or publish JSON to a
 Bluetooth topic. Robot commands stay on Zenoh.
 
-Follow the [macOS setup](docs/design/mesh-bluetooth.md#using-the-transport) to try
+Follow the [setup](docs/design/mesh-bluetooth.md#using-the-transport) to try
 [private text with a delivery receipt](examples/mesh/bluetooth.tin) or the
 [Bluetooth agent inbox](docs/design/mesh-bluetooth.md#try-the-agent-inbox). The inbox accepts questions and
 one-way notifications from devices you allow. It checks `isTell()` to decide when to

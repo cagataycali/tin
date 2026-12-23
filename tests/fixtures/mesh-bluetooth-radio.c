@@ -1,4 +1,4 @@
-// Test-only replacement for mesh_radio.swift. fd 3 is a private duplex stream to the other test program.
+// Test-only replacement for mesh_radio.swift and mesh_radio_bluez.c. fd 3 is a private duplex stream to the other test program.
 // Each record is a length and one GATT frame. Both ends run the real protocol, with no radio or persistent keys.
 #include <btm.h>
 #include "mesh_radio.h"

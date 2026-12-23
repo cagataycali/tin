@@ -17,7 +17,8 @@ from the requested ID with the active turn ID completes an ask.
 
 Use [Bluetooth Messaging 0.2.0](https://github.com/cagataycali/bluetooth-messaging/tree/84aec96ceb80a1866ba26dee2be985416c3610b8)
 for the C99 wire protocol, discovery, routing, signing, encrypted sessions and retransmission.
-The first radio driver uses its Swift CoreBluetooth transport on macOS. Keep the core and radio
+The radio driver is its Swift CoreBluetooth transport on macOS, and on Linux
+`src/native/mesh_radio_bluez.c`, which talks to BlueZ over D-Bus. Keep the core and radio
 separate so offline tests can exchange actual frames without scanning or advertising.
 
 ## Integration plan
@@ -38,8 +39,10 @@ separate so offline tests can exchange actual frames without scanning or adverti
 
 ## Using the transport
 
-On macOS 13 or newer with Xcode and Git, run these commands from the Tin checkout on each Mac.
-The first two install the native toolchain, Mbed TLS and Zenoh. The third builds Bluetooth Messaging.
+You need macOS 13 or newer with Xcode, or Linux with BlueZ, a C compiler and the headers of
+libsystemd (`libsystemd-dev` on Debian and Ubuntu, `systemd-devel` on Fedora). With Git, run these
+commands from the Tin checkout on each computer. The first two install the native toolchain,
+Mbed TLS and Zenoh. The third builds Bluetooth Messaging.
 
 ```sh
 sh scripts/install-native.sh
@@ -51,28 +54,31 @@ TIN_MESH_BLUETOOTH=1 ./build/tin build examples/mesh/bluetooth.tin --native -o n
 
 The last installer fetches the pinned revision. To use an existing clone, set
 `TIN_BTM_SOURCE` to its directory for that step. The compiler looks for the resulting
-libraries in `~/.tin/btm-0.2.0/macos-<arch>`. Set `TIN_BTM` to an installed library
-directory to select it explicitly. Ordinary Zenoh builds omit CoreBluetooth and its usage
-description. With Node 24 or later and the project's dependencies installed, you can skip
+libraries in `~/.tin/btm-0.2.0/macos-<arch>` or `linux-<arch>`. Set `TIN_BTM` to an installed library
+directory to select it explicitly. Ordinary Zenoh builds omit CoreBluetooth, its usage
+description and libsystemd. `--cross` builds have no Bluetooth radio. With Node 24 or later and the project's dependencies installed, you can skip
 `sh bootstrap.sh` and use `./bin/tin build` with the same settings.
 For `build/tin serve` and native server builds, also set
 `TIN_WASM2C="$HOME/.tin/wabt-1.0.42/bin/wasm2c"`. The bundled bootstrap converter
 omits the `tin_heap` global that server workers need.
 
-Run `./nearby` on one Mac. Copy its full address, including `btm:`. While it waits,
-run the following command on a second Mac in range, replacing the example address.
+Run `./nearby` on one computer. Copy its full address, including `btm:`. While it waits,
+run the following command on a second one in range, replacing the example address.
 
 ```sh
 ./nearby btm:0123456789abcdef0123456789abcdef "hello"
 ```
 
-Allow Bluetooth access when prompted. The first Mac prints the sender and text, and
+On a Mac, allow Bluetooth access when prompted. The first computer prints the sender and text, and
 the second reports the receipt. Use `radio.peers()` for a Bluetooth snapshot without
 starting Zenoh. A direct neighbour has zero relay hops. A new peer's `agent` flag may
 take a few seconds to appear.
 
 * Each process starts with a fresh identity. Set `TIN_MESH_BLUETOOTH_KEYCHAIN` to a
-  stable, program-specific name to reuse an identity on this Mac.
+  stable, program-specific name to reuse an identity on this computer. macOS keeps the
+  private key in the Keychain. Linux keeps it in
+  `~/.config/bluetooth-messaging/tin.mesh.<name>`, 32 bytes that only you can read.
+  A file that others can read is refused.
 * `TIN_MESH_BLUETOOTH_RELAY=1` lets the core forward Bluetooth packets for other
   devices. Public topics carry up to 320 bytes of JSON. Private text and agent
   messages take up to 16 KiB each, including any agent envelope.
@@ -87,15 +93,37 @@ take a few seconds to appear.
   open. Only one incoming ask can be open at a time. Asks and tells share the
   duplicate check and the limit of ten per sender per minute. Tin's mesh limits
   also apply. A device receipt alone does not mean the program took the message.
-* `TIN_MESH_SCOUTING=off` disables the real radio, including Keychain access.
+* `TIN_MESH_SCOUTING=off` disables the real radio, including access to the private key.
   `tests/mesh-bluetooth.test.ts` replaces only the radio with a private stream
   for tests of the real protocol. The production driver has no simulated mode.
+  `tests/mesh-bluez.test.ts` runs the Linux driver itself against a stand-in for
+  `bluetoothd` on a private bus.
+
+## On Linux
+
+The driver needs `bluetoothd` and a Bluetooth adapter. It switches the adapter on when the program
+starts, and joins again by itself after `bluetoothd` restarts or the adapter comes back. If somebody
+switches Bluetooth off, it stays off until they switch it on.
+
+* **One incoming connection at a time.** BlueZ cannot send a notification to just one of several
+  connected devices. The program opens connections to all others itself.
+* **One program per peer.** BlueZ lets one program use a peer's connection. Two Bluetooth
+  Messaging programs on one computer take peers away from each other.
+* **"This user may not use Bluetooth".** Some distributions allow it only to the group `bluetooth`:
+  `sudo usermod -aG bluetooth $USER`, then log in again.
+* **An Android phone hangs up after a few seconds.** With `Experimental = true` in
+  `/etc/bluetooth/main.conf`, the media control plugin of BlueZ reads the phone's player, which needs
+  pairing. Nobody answers the pairing request and the phone ends the connection. Remove that
+  setting, or start `bluetoothd` with `--noplugin=mcp`.
+* **`bluetoothd` before 5.84 crashes when a program uses `AcquireNotify`.** A peer that refuses the
+  subscription or leaves before it is confirmed makes BlueZ use freed memory about 30 seconds later.
+  This driver uses `StartNotify` and does not cause it, but other programs on the computer can.
 
 ## Try the agent inbox
 
 The [lab inbox](../../site/snippets/mesh-inbox.tin) answers questions and prints one-way
-notes. After the macOS setup above, build it and run it with a verified caller ID in place
-of the example. The Keychain name lets the lab keep its address when you restart it.
+notes. After the setup above, build it and run it with a verified caller ID in place
+of the example. The name in `TIN_MESH_BLUETOOTH_KEYCHAIN` lets the lab keep its address when you restart it.
 
 ```sh
 TIN_MESH_BLUETOOTH=1 ./build/tin build site/snippets/mesh-inbox.tin --native -o inbox
@@ -116,7 +144,7 @@ Wait for `list_peers` to show the allowed agent. The inbox exits after 60 idle s
 
 ## Answer from a phone or Watch
 
-Build [Lab](../../site/snippets/mesh-program.tin) after the macOS setup. In Mesh, open
+Build [Lab](../../site/snippets/mesh-program.tin) after the setup above. In Mesh, open
 the phone’s profile and verify its full ID. Replace the 32 example digits below.
 
 ```sh
@@ -125,10 +153,10 @@ TIN_MESH_BLUETOOTH_ALLOW=btm:0123456789abcdef0123456789abcdef \
 TIN_MESH_BLUETOOTH_KEYCHAIN=lab TIN_MODEL=mock ./lab
 ```
 
-When `radio.serve()` starts, the Mac signs a description on `agents/<id>`. Open
-**Programs** in Mesh, choose **Lab**, compare the address with the one on the Mac and
+When `radio.serve()` starts, the computer signs a description on `agents/<id>`. Open
+**Programs** in Mesh, choose **Lab**, compare the address with the one on the computer and
 tap **Ask**. Names are public and anyone can copy one. A paired Watch uses its iPhone's
-connection and identity. A note gets a device receipt and prints on the Mac.
+connection and identity. A note gets a device receipt and prints on the computer.
 Use Ctrl-C to stop serving.
 
 The mock returns one piece. For offline generation with installed weights, start

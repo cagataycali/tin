@@ -154,10 +154,15 @@ fn findBluetooth(): string {
   let e = nvEnv("TIN_BTM")
   if e != "" { return e }
   if nvEnv("TIN_MESH_BLUETOOTH") != "1" { return "" }
-  nvJoin(nvHome(), ".tin/btm-0.2.0/macos-" + nvPlatform().1)
+  let pl = nvPlatform()
+  nvJoin(nvHome(), ".tin/btm-0.2.0/" + pl.0 + "-" + pl.1)
 }
 
-fn bluetoothLibs(d: string): string[] => [nvJoin(d, "lib/libtinradio.a"), nvJoin(d, "lib/libbtm.a"), "-framework", "CoreBluetooth", "-Wl,-L/usr/lib/swift", "-Wl,-sectcreate,__TEXT,__info_plist," + nvJoin(d, "bluetooth.plist")]
+fn bluetoothLibs(d: string): string[] {
+  let own = [nvJoin(d, "lib/libtinradio.a"), nvJoin(d, "lib/libbtm.a")]
+  let system = if nvPlatform().0 == "macos" { ["-framework", "CoreBluetooth", "-Wl,-L/usr/lib/swift", "-Wl,-sectcreate,__TEXT,__info_plist," + nvJoin(d, "bluetooth.plist")] } else { ["-lsystemd"] }
+  own.concat(system)
+}
 
 fn MUJOCO(): string => "4.0.1"
 fn mujocoLibs(): string[] => ["ccd", "qhullstatic_r", "tinyobjloader", "tinyxml2", "miniz"]
@@ -303,7 +308,7 @@ fn buildNative(linked: int[], out: string, opts: NativeOpts): Result<bool, strin
   let bt = if o.mesh { findBluetooth() } else { "" }
   if bt != "" {
     for f in ["include/btm.h", "lib/libbtm.a", "lib/libtinradio.a", "bluetooth.plist"] {
-      if !darwin || !exists(nvJoin(bt, f)) { return Err("Bluetooth Messaging needs macOS and the native library: sh scripts/install-native.sh bluetooth") }
+      if o.cross != "" || ((darwin || f != "bluetooth.plist") && !exists(nvJoin(bt, f))) { return Err("Bluetooth Messaging needs macOS or Linux (not --cross) and the native library: sh scripts/install-native.sh bluetooth") }
     }
   }
   let zenoh = if o.mesh { findZenoh(o.cross) } else { "" }

@@ -12,6 +12,13 @@ extern void tin_radio_stop(void* radio);
 #define BT_HANDLE (SUBS_MAX + 1)
 #define BT_MIME "application/x-btm-agent+json"
 #define BT_NEEDS_OPEN "mesh: call mesh.bluetooth(name) before using Bluetooth Messaging"
+#ifdef __APPLE__
+#define BT_DENIED "mesh: allow Bluetooth access in System Settings"
+#define BT_NO_IDENTITY "mesh: cannot load the Bluetooth identity from Keychain"
+#else
+#define BT_DENIED "mesh: this user may not use Bluetooth (bluetoothd refused; try the bluetooth group)"
+#define BT_NO_IDENTITY "mesh: cannot load the Bluetooth identity from ~/.config/bluetooth-messaging (a file of 32 bytes that only you can read)"
+#endif
 static btm_node* bt_node;
 static void* bt_radio;
 static char bt_id[33], bt_name[BTM_NAME_MAX + 1];
@@ -53,7 +60,12 @@ static BtRx bt_rx[BTM_MAX_RX];
 static void bt_random(void* user, uint8_t* bytes, size_t len) {
   (void)user;
   // BTM's random callback has no error return. Never continue a handshake with missing entropy.
+#ifdef __APPLE__
   arc4random_buf(bytes, len);
+#else
+  for (size_t n; len; bytes += n, len -= n)
+    if (getentropy(bytes, n = len < 256 ? len : 256)) abort();
+#endif
 }
 static uint32_t bt_now(void* user) { (void)user; return (uint32_t)(now_ns() / 1000000); }
 static int bt_hex(const char* text, size_t n) {
@@ -506,7 +518,7 @@ static const char* bt_error(void) {
   if (!bt_node) return BT_NEEDS_OPEN;
   if (!bt_status) return "mesh: Bluetooth is still starting";
   if (bt_status == -1) return "mesh: Bluetooth is off";
-  if (bt_status == -2) return "mesh: allow Bluetooth access in System Settings";
+  if (bt_status == -2) return BT_DENIED;
   if (bt_status < 0) return "mesh: Bluetooth is not supported on this device";
   return NULL;
 }
@@ -543,6 +555,9 @@ static void bt_open(Op* o, const char* name, size_t n) {
   cfg.unix_time = (uint32_t)time(NULL);
   const char* relay = getenv("TIN_MESH_BLUETOOTH_RELAY");
   if (relay && !strcmp(relay, "1")) cfg.caps = BTM_CAP_RELAY;
+#ifdef __linux__
+  cfg.caps |= BTM_CAP_DIALS;  // BlueZ accepts one connection at a time (mesh_radio_bluez.c)
+#endif
   memcpy(bt_name, name, n);
   bt_name[n] = 0;
   cfg.name = bt_name;
@@ -550,12 +565,16 @@ static void bt_open(Op* o, const char* name, size_t n) {
   int r = tin_radio_seed(cfg.seed);
   tin_bt_lock();
   if (r) {
-    fail_with(o, r == -1 ? "mesh: Bluetooth disabled by TIN_MESH_SCOUTING=off" : "mesh: cannot load the Bluetooth identity from Keychain");
+    fail_with(o, r == -1 ? "mesh: Bluetooth disabled by TIN_MESH_SCOUTING=off" : BT_NO_IDENTITY);
     return;
   }
   bt_node = malloc(btm_node_size());
   int failed = !bt_node || btm_init(bt_node, &cfg) || btm_subscribe(bt_node, "**");
+#ifdef __APPLE__
   memset_s(cfg.seed, sizeof cfg.seed, 0, sizeof cfg.seed);
+#else
+  explicit_bzero(cfg.seed, sizeof cfg.seed);
+#endif
   if (failed) {
     if (bt_node) btm_wipe(bt_node);
     free(bt_node);

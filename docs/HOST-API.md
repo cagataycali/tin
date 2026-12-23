@@ -62,7 +62,7 @@ It appends a text fragment and returns whether a preview was queued. Mode 2 of
 A missing hook returns false. Route by the served handle, never by the peer's name.
 Zenoh sends numbered text chunks followed by `turn_end`. A Bluetooth host can implement
 the [private progress protocol](https://github.com/cagataycali/bluetooth-messaging/blob/main/agents/PROTOCOL.md#optional-streaming-answers).
-The Node CLI has no radio driver. For the [native macOS transport](design/mesh-bluetooth.md),
+The Node CLI has no radio driver. For the [native macOS and Linux transport](design/mesh-bluetooth.md),
 build with `TIN_MESH_BLUETOOTH=1`. Recorded mesh results can include private messages.
 
 ## Models

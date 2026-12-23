@@ -155,8 +155,8 @@ test('a native Zenoh-only build refuses Bluetooth calls before opening a LAN ses
   assert.equal(out.match(/needs a native build with TIN_MESH_BLUETOOTH=1/g)?.length, 4, out)
 })
 
-const lib = join(homedir(), '.tin', 'btm-0.2.0', 'macos-' + process.arch)
-const skipRadio = skip || process.platform !== 'darwin' || (!existsSync(join(lib, 'lib/libtinradio.a')) && 'sh scripts/install-native.sh bluetooth')
+const lib = join(homedir(), '.tin', 'btm-0.2.0', (process.platform === 'darwin' ? 'macos-' : process.platform + '-') + process.arch)
+const skipRadio = skip || !['darwin', 'linux'].includes(process.platform) || (!existsSync(join(lib, 'lib/libtinradio.a')) && 'sh scripts/install-native.sh bluetooth')
 const pair = `fn main() {
   let b = mesh.bluetooth("Tin").unwrap()
   print(b.id)
@@ -222,7 +222,7 @@ test('native Bluetooth discovery, fragmented text, receipt, topic and agent turn
   const sim = join(dir, 'btm')
   mkdirSync(join(sim, 'lib'), { recursive: true })
   mkdirSync(join(sim, 'include'))
-  for (const f of ['include/btm.h', 'bluetooth.plist', 'lib/libbtm.a']) copyFileSync(join(lib, f), join(sim, f))
+  for (const f of ['include/btm.h', 'lib/libbtm.a', ...(process.platform === 'darwin' ? ['bluetooth.plist'] : [])]) copyFileSync(join(lib, f), join(sim, f))
   const radio = join(sim, 'radio.o')
   execFileSync('cc', ['-c', '-I' + join(sim, 'include'), '-I' + join(root, 'src/native'), join(root, 'tests/fixtures/mesh-bluetooth-radio.c'), '-o', radio])
   execFileSync('ar', ['rcs', join(sim, 'lib/libtinradio.a'), radio])

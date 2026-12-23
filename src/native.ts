@@ -55,10 +55,10 @@ export function findZenoh(cross?: string): string | undefined {
 }
 
 /** The optional Bluetooth Messaging library. The opt-in is a build setting so ordinary mesh
- * programs carry no radio driver or macOS Bluetooth usage description. */
+ * programs carry no radio driver, macOS Bluetooth usage description or Linux libsystemd (BlueZ is reached over D-Bus). */
 export function findBluetooth(): string {
   return process.env.TIN_BTM || (process.env.TIN_MESH_BLUETOOTH === '1'
-    ? join(homedir(), '.tin', 'btm-0.2.0', `macos-${process.arch}`) : '')
+    ? join(homedir(), '.tin', 'btm-0.2.0', `${process.platform === 'darwin' ? 'macos' : process.platform}-${process.arch}`) : '')
 }
 
 /** MuJoCo (static, for `world: mujoco` robots): $TIN_MUJOCO, else ~/.tin/mujoco-<version>/<os>-<arch> from scripts/install-native.sh mujoco. */
@@ -199,8 +199,8 @@ install it with: curl -fsSL https://tin.ad/cli/install-native.sh | sh -s sqlite 
 or point TIN_SQLITE at a directory with include/sqlite3.h and lib/libsqlite3.a`)
   // std/mesh: zenoh-c, linked statically (src/native/mesh.c answers tinhost.mesh_*)
   const bt = opts.mesh ? findBluetooth() : ''
-  if (bt && (!darwin || !['include/btm.h', 'lib/libbtm.a', 'lib/libtinradio.a', 'bluetooth.plist'].every((f) => existsSync(join(bt, f)))))
-    throw new NativeBuildError('Bluetooth Messaging needs macOS and the native library: sh scripts/install-native.sh bluetooth')
+  if (bt && (opts.cross || !['include/btm.h', 'lib/libbtm.a', 'lib/libtinradio.a', ...(darwin ? ['bluetooth.plist'] : [])].every((f) => existsSync(join(bt, f)))))
+    throw new NativeBuildError('Bluetooth Messaging needs macOS or Linux (not --cross) and the native library: sh scripts/install-native.sh bluetooth')
   const zenoh = opts.mesh ? findZenoh(opts.cross) : undefined
   if (opts.mesh && !zenoh)
     throw new NativeBuildError(`this program uses std/mesh, so --native links zenoh-c ${ZENOH} statically, which was not found${opts.cross ? ` for ${opts.cross}` : ''}.
@@ -231,7 +231,7 @@ or point TIN_ZENOH at a directory with include/zenoh.h and lib/libzenohc.a`)
       `-I${hostDir}`, join(hostDir, 'tinhost.c'), join(hostDir, 'robot.c'), join(hostDir, 'sqlite.c'), join(hostDir, 'mesh.c'),
       // the library is Rust: on macOS it needs two frameworks, on Linux an unwinder (zig's own when crossing) and glibc's parts
       ...(zenoh ? ['-DTIN_MESH', `-I${join(zenoh, 'include')}`, ...['mesh_json.c', 'mesh_gate.c', 'mesh_identity.c', 'mesh_nd.c'].map((f) => join(hostDir, f)), join(zenoh, 'lib', 'libzenohc.a'), ...(darwin ? ['-framework', 'Foundation', '-framework', 'Security'] : opts.cross ? ['-lunwind'] : ['-lgcc_s', '-lutil', '-lrt', '-ldl'])] : []),
-      ...(bt ? ['-DTIN_BTM', `-I${join(bt, 'include')}`, join(bt, 'lib/libtinradio.a'), join(bt, 'lib/libbtm.a'), '-framework', 'CoreBluetooth', '-Wl,-L/usr/lib/swift', `-Wl,-sectcreate,__TEXT,__info_plist,${join(bt, 'bluetooth.plist')}`] : []),
+      ...(bt ? ['-DTIN_BTM', `-I${join(bt, 'include')}`, join(bt, 'lib/libtinradio.a'), join(bt, 'lib/libbtm.a'), ...(darwin ? ['-framework', 'CoreBluetooth', '-Wl,-L/usr/lib/swift', `-Wl,-sectcreate,__TEXT,__info_plist,${join(bt, 'bluetooth.plist')}`] : ['-lsystemd'])] : []),
       ...(sqlite ? ['-DTIN_SQLITE', `-I${join(sqlite, 'include')}`, join(hostDir, 'tinsql.c'), join(sqlite, 'lib', 'libsqlite3.a')] : []),
       // the mesh decoders register themselves from static constructors, so the whole archive goes in
       ...(mujoco ? ['-DTIN_MUJOCO', '-DMJ_STATIC', `-I${join(mujoco, 'include')}`, darwin ? `-Wl,-force_load,${join(mujoco, 'lib', 'libmujoco.a')}` : `-Wl,--whole-archive,${join(mujoco, 'lib', 'libmujoco.a')},--no-whole-archive`, ...MUJOCO_LIBS.map((l) => join(mujoco, 'lib', `lib${l}.a`)), darwin ? '-lc++' : '-lstdc++'] : []),

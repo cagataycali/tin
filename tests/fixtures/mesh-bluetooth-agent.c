@@ -16,7 +16,11 @@ void tin_bt_state(int status) { (void)status; }
 uint32_t tin_bt_tick(void) { btm_tick(node); return 0; }
 
 static void random_bytes(void* user, uint8_t* data, size_t size) { arc4random_buf(data, size); }
-static uint32_t now(void* user) { return (uint32_t)(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000); }
+static uint32_t now(void* user) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (uint32_t)(t.tv_sec * 1000 + t.tv_nsec / 1000000);
+}
 
 // A question, then a burst while the program holds it open. Repeat the first tell
 // with a new transport transfer but the same agent ID. The ninth distinct tell is over capacity.

@@ -12,7 +12,7 @@
 # Re-running is safe: finished steps are skipped. Needs curl, tar and a C compiler (cc); Mbed TLS (tls, all) also needs
 # bzip2 and make. Missing tools are named before anything is downloaded.
 #   sh scripts/install-native.sh sqlite     # SQLite for `import "std/sqlite"` (not part of `all`)
-#   sh scripts/install-native.sh bluetooth  # Bluetooth Messaging on macOS (in a Tin checkout, after zenoh and tls)
+#   sh scripts/install-native.sh bluetooth  # Bluetooth Messaging on macOS and Linux (in a Tin checkout, after zenoh and tls)
 #   sh scripts/install-native.sh zenoh      # zenoh-c for `import "std/mesh"` (not part of `all`; `tls` too)
 #   TIN_ZENOH_TARGET=linux-x64-musl sh scripts/install-native.sh zenoh   # for `tin build --native --cross linux-x64`
 #   sh scripts/install-native.sh mujoco     # MuJoCo for `robot R = id { world: mujoco }` (not part of `all`)

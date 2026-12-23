@@ -17,7 +17,11 @@ static btm_id tin;
 static uint32_t transfer;
 
 static void random_bytes(void* user, uint8_t* data, size_t size) { arc4random_buf(data, size); }
-static uint32_t now(void* user) { return (uint32_t)(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000); }
+static uint32_t now(void* user) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (uint32_t)(t.tv_sec * 1000 + t.tv_nsec / 1000000);
+}
 
 static void event(void* user, const btm_event* e) {
   if (user != nodes[0]) {

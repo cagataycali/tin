@@ -33,6 +33,7 @@ jobs:
       - run: npm --prefix editors/tree-sitter-tin ci --no-audit --no-fund   # the pinned tree-sitter CLI, so tests/tree-sitter.test.ts runs instead of skipping
       - run: sh scripts/install-native.sh   # wabt (wasm2c) + Mbed TLS into ~/.tin, checksum-pinned, for tests/native*.test.ts (tin build --native)
       - run: sh scripts/install-native.sh zenoh   # mesh examples in the golden suite
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libsystemd-dev dbus-daemon && sh scripts/install-native.sh bluetooth   # tests/mesh-bluetooth.test.ts and mesh-bluez.test.ts (no radio needed)
       - run: sh bootstrap.sh   # build/tin and build/tinc.wasm from the committed seed with cc alone
       - run: sh scripts/gen-check.sh   # the Tin generator must reproduce the committed compiler sources
       - run: sh tests/golden.sh --filter tests/expected/01-hello.out   # require the installed launcher to run a program
