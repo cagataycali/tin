@@ -47,6 +47,8 @@ typedef struct {
   unsigned char* q; size_t q_off, q_n, q_cap;           // whole messages: [op][length, 4 bytes LE][bytes]
   unsigned char* cur; size_t cur_n;                     // what the last recv took (th_wsc_data)
   int got_close, sent_close, ended;  // the server's close came / ours went / no more frames will be read
+  size_t out_msg;   // where the last message ends in out (after it: pongs and our close)
+  int lost;         // the connection broke before all of a message was written
   char* err;        // why it failed; NULL while fine and after a normal close
 } Wsc;
 
@@ -159,12 +161,13 @@ static int wsc_flush(Wsc* w) {
   while (w->fd >= 0 && w->out_off < w->out_n) {
     int r = wsc_write(w, w->out + w->out_off, w->out_n - w->out_off);
     if (r == 0) break;
-    if (r < 0) return -1;
+    if (r < 0) return w->lost |= w->out_off < w->out_msg, -1;
     w->out_off += (size_t)r;
   }
-  if (w->out_off == w->out_n) w->out_off = w->out_n = 0;
+  if (w->out_off == w->out_n) w->out_off = w->out_n = w->out_msg = 0;
   else if (w->out_off > (1u << 16) && w->out_off * 2 > w->out_n) {
     memmove(w->out, w->out + w->out_off, w->out_n - w->out_off);
+    w->out_msg -= w->out_off < w->out_msg ? w->out_off : w->out_msg;
     w->out_n -= w->out_off, w->out_off = 0;
   }
   return 0;
@@ -580,7 +583,9 @@ int th_wsc_open(const char* u, size_t un, const char* hd, size_t hn, int ms) {
 int th_wsc_send(int h, int op, const unsigned char* d, size_t n) {
   Wsc* w = wsc_get(h);
   if (!w || w->phase != W_OPEN || w->ended || w->sent_close || w->fd < 0) return -1;
-  return wsc_frame_out(w, op == 2 ? 2 : 1, d, n);
+  if (wsc_frame_out(w, op == 2 ? 2 : 1, d, n) < 0) return -1;
+  w->out_msg = w->out_n;
+  return 0;
 }
 
 int th_wsc_data(int h) {
@@ -630,7 +635,8 @@ static int wsc_try(int kind, int h) {
     case WSC_OPEN: return wsc_step(w, h);
     case WSC_SEND:
       wsc_pump(w);
-      if (w->err && w->out_n == 0 && w->fd < 0) return -1;
+      // the server's close may have come in the meantime: that is for recv to say, what went out went out
+      if (w->lost) return -1;
       return w->out_n - w->out_off > WSC_SEND_MAX && w->fd >= 0 ? TCP_LATER : 0;
     case WSC_RECV: {
       wsc_pump(w);

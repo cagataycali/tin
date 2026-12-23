@@ -282,6 +282,44 @@ test('native wsConnect over wss:// trusts SSL_CERT_FILE, refuses an untrusted ce
   }
 })
 
+test('native send: a message that went out is Ok, also when the server has closed before send returns', { skip, timeout: 120_000 }, async () => {
+  // the close has to be there when send looks: this build waits 50 ms after each write to a socket
+  const late = join(dir, 'late.h'), cc = join(dir, 'cc-late')
+  writeFileSync(late, `#include <sys/types.h>
+#include <sys/socket.h>
+#include <unistd.h>
+static inline ssize_t late_send(int fd, const void* p, size_t n, int flags) { ssize_t k = send(fd, p, n, flags); usleep(50000); return k; }
+#define send late_send
+`)
+  writeFileSync(cc, `#!/bin/sh\nexec cc -include '${late}' "$@"\n`, { mode: 0o755 })
+  const s = await listen()
+  try {
+    const url = `ws://127.0.0.1:${s.port}/echo`
+    const f = join(dir, 'late.tin'), exe = join(dir, 'late')
+    writeFileSync(f, `fn main() {
+  for word in ["two then 4000", "close4000", "bye"] {
+    let w = wsConnect("${url}", []).unwrap()
+    print(w.send(word))
+    var n = 0
+    for m in w { n += 1 }
+    print("{n} then {w.error()}")
+    print(w.send("late"))
+  }
+}
+`)
+    const b = spawnSync(tin, ['build', f, '--native', '-o', exe], { encoding: 'utf8', env: { ...process.env, CC: cc } })
+    assert.equal(b.status, 0, b.stderr)
+    const r = await run(exe, [])
+    assert.equal(r.stdout, [
+      'Ok(13)', `2 then Some("${url}: closed with 4000 (done)")`, `Err("${url}: closed with 4000 (done)")`,
+      'Ok(9)', `0 then Some("${url}: closed with 4000 (bye!)")`, `Err("${url}: closed with 4000 (bye!)")`,
+      'Ok(3)', '0 then None', 'Err("the WebSocket is closed")', '',
+    ].join('\n'), r.stderr)
+  } finally {
+    s.close()
+  }
+})
+
 test('native wsConnect: a server that breaks the protocol, refuses, or answers the wrong key is named', { skip, timeout: 120_000 }, async () => {
   const s = await listen()
   try {

@@ -235,7 +235,8 @@ test('the hardware watchdog holds the arm on its own thread while the program is
   const hold = a.log.findIndex(([, w]) => w === 'hold')
   assert.ok(hold > 0, a.log.join('\n'))
   const quiet = a.log[hold][0] - a.log[hold - 1][0]
-  assert.ok(quiet >= 100 && quiet < 100 + 20 + 40, `held ${quiet} ms after the last write`)
+  // (the thread's timer counts whole milliseconds, so it can be up to 1 ms early)
+  assert.ok(quiet >= 99 && quiet < 100 + 20 + 40, `held ${quiet} ms after the last write`)
   assert.match(a.err, /tin: feetech: watchdog: no command for [\d.]+ms \(timeout 100\.0ms\), the arm was held/)
   // a policy that never returns: the program is killed, the arm was held long before
   const b = tinRun(HEAD + 'fn main() {\n  var arm = Arm()\n  arm.watchdog(100ms)\n  let r = arm.run(policy(o => { if o.t > 40ms { var x = 0\n while true { x = 1 - x } }; Some(Pose { shoulder_pan: 0.1rad }) }), 500ms, 50Hz)\n  print(r.steps)\n}\n', 2500)
