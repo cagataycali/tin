@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 const tin = join(import.meta.dirname, '..', 'bin', 'tin')
 const run = (args: string[], cwd: string) => {
-  const r = spawnSync(process.execPath, [tin, ...args], { cwd, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } })
+  const r = spawnSync(process.execPath, [tin, ...args], { cwd, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', CI: '' } }) // (under CI no snapshot is written)
   return { status: r.status, out: r.stdout.replace(/ \(\d+(\.\d+)? ms\)/g, ''), err: r.stderr }
 }
 

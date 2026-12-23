@@ -231,7 +231,8 @@ test('slow consumer, onSlow drop: a client that never reads is skipped; memory s
     }
     // 40 × 50 × 16 KiB = 32 MiB published; the slow client holds at most maxBuffered (1 MiB) in the server
     assert.equal(fastGot, 2000)
-    assert.ok(queued < 2000 + 200, `queued ${queued}: the slow client was skipped`)
+    // and the kernel some more, which counts as queued: Linux lets one connection's two buffers grow to about 10 MiB
+    assert.ok(queued < 2000 + (process.platform === 'linux' ? 1000 : 200), `queued ${queued}: the slow client was skipped`)
     assert.ok(s.handler.wsHub().buffered(1) <= 1048576, `slow client's queue ${s.handler.wsHub().buffered(1)}`)
     // (memory of a server in its own process: tests/ws-fanout.test.ts; here the clients share the process)
     void rss0
