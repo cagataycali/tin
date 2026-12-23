@@ -1729,7 +1729,7 @@ fn buildWasiServer(j: Joined, file: string, out: string, ck0: Ck, voiceless: int
       Ok(t) => t.replace("__host_approve_call(", "__tin_srv_approve(").replace("\{ return (\"Tool call not approved. Do not retry it; continue without it.\", true) }", "\{ return (__tin_appr_not(), true) }")
       Err(why) => return Err(Stop { msg: "{file}: {label}: {why}; use `tin run`", code: 1 })
     }
-    var exports = ["__tin_agent_init", "__raw_conv_drop", "__raw_conv_abandon", "__tin_otel"]
+    var exports = ["__tin_agent_init", "__tin_agent_opts", "__raw_conv_drop", "__raw_conv_abandon", "__tin_otel"]
     var hosts = ck.hosts
     if voiceOn {
       if !hosts.contains("voice_new") { hosts.push("voice_new") }

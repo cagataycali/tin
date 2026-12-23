@@ -515,5 +515,5 @@ export function compileWasiServer(src: string, file: string, options: CompileOpt
   const exports = voice ? voiceExports([...imports, 'voice_new']) : []
   noJsLast.serve = extra
   noJsLast.source = agents
-  return compile(src, file, { ...options, resumable, serve: true, wasiServe: extra, approveVia: APPROVE_VIA, noJsAgents: true, catchPanics, extraSource: agents, extraExports: ['__tin_agent_init', '__raw_conv_drop', '__raw_conv_abandon', '__tin_otel', ...exports] })
+  return compile(src, file, { ...options, resumable, serve: true, wasiServe: extra, approveVia: APPROVE_VIA, noJsAgents: true, catchPanics, extraSource: agents, extraExports: ['__tin_agent_init', '__tin_agent_opts', '__raw_conv_drop', '__raw_conv_abandon', '__tin_otel', ...exports] })
 }

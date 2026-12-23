@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -120,5 +121,53 @@ test('a native server refuses smuggling-shaped and malformed heads with 400, and
     assert.match(twice, /^HTTP\/1\.1 200 OK[\s\S]*POST k1 hello/)
   } finally {
     p.kill()
+  }
+})
+
+test("a native server's agents send their request options: over POST, from a route and from A.with", { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tin-native-serve-'))
+  const file = join(dir, 'app.tin'), exe = join(dir, 'app')
+  writeFileSync(file, `agent A {
+  model: "ollama:offline"
+  temperature: 0.25
+  body: { keep_alive: "7m" }
+}
+agent Plain { model: "ollama:offline" }
+server S grants [net.listen(8080), model, env] {
+  post "/ask" (req) => A(req.body)
+  post "/with" (req) => A.with { temperature: 0.75 }(req.body)
+  agents: [A, Plain]
+}
+`)
+  const b = spawnSync(join(root, 'bin/tin'), ['build', file, '--native', '-o', exe], { encoding: 'utf8' })
+  assert.equal(b.status, 0, b.stderr)
+  const got: { options?: { temperature?: number }; keep_alive?: string }[] = []
+  const model = createHttpServer(async (req, res) => {
+    let text = ''
+    for await (const c of req) text += c
+    got.push(JSON.parse(text))
+    res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+    res.end(JSON.stringify({ model: 'offline', message: { role: 'assistant', content: 'hi' }, done: true }) + '\n')
+  })
+  await new Promise<void>((ready) => model.listen(0, '127.0.0.1', ready))
+  const port = await freePort()
+  const p = spawn(exe, ['--port', String(port)], { env: { ...process.env, OLLAMA_HOST: `http://127.0.0.1:${(model.address() as { port: number }).port}` }, stdio: ['ignore', 'pipe', 'pipe'] })
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let log = ''
+      p.stderr.on('data', (d) => ((log += d), /listening on/.test(log) && resolve()))
+      p.on('exit', () => reject(new Error(`the server exited: ${log}`)))
+    })
+    for (const path of ['/agents/A', '/ask', '/with', '/agents/Plain']) {
+      const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', body: 'hello' })
+      const text = await r.text()
+      assert.equal(r.status, 200, `${path}: ${text}`)
+      assert.match(text, /hi/, path)
+    }
+    assert.deepEqual(got.map((g) => [g.options?.temperature, g.keep_alive]), [[0.25, '7m'], [0.25, '7m'], [0.75, '7m'], [undefined, undefined]])
+  } finally {
+    p.kill()
+    model.close()
+    model.closeAllConnections()
   }
 })
