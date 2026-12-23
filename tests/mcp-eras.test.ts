@@ -67,7 +67,12 @@ function tinMcp(src: string, args: string[] = [], env: Record<string, string> = 
   let stderr = ''
   child.stderr.on('data', (d) => (stderr += d))
   const p = peer(child.stdin, child.stdout)
-  return { ...p, stderr: () => stderr, close: () => (child.stdin.end(), child.kill()) }
+  /** Waits for a line on stderr: it is a pipe of its own, so it can arrive after the answer that was written later. */
+  const said = async (what: RegExp) => {
+    for (let i = 0; i < 500 && !what.test(stderr); i++) await new Promise((r) => setTimeout(r, 10))
+    assert.match(stderr, what)
+  }
+  return { ...p, stderr: () => stderr, said, close: () => (child.stdin.end(), child.kill()) }
 }
 
 /** serveMcp in this process over two pipes, approving guarded tools as tin mcp does when the client can be asked. */
@@ -210,7 +215,7 @@ test('modern tin mcp: a guarded tool asks by input_required; accept runs it, dec
     // no elicitation capability: denied, as tin mcp always did, with the same line on stderr
     s.send({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'drop', arguments: { id: 10 }, ...meta() } })
     assert.equal((await s.next((m) => m.id === 10)).result.isError, true)
-    assert.match(s.stderr(), /denied drop: nobody to ask/)
+    await s.said(/denied drop: nobody to ask/)
     assert.equal(s.stderr().match(/dropping/g)?.length, 1, 'only the accepted call ran')
   } finally {
     s.close()
