@@ -10,6 +10,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { existsSync, mkdtempSync, rmSync, utimesSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
 import { findZenoh } from '../src/native.ts'
@@ -277,6 +278,10 @@ test('presence: a server is one peer with one id across hundreds of requests on 
       senders.add(c.sender_id)
       f.put(`tiny/response/${c.sender_id}/${c.turn_id}`, { type: 'turn_end', responder_id: peer, turn_id: c.turn_id, result: `pong ${c.command}` })
     })
+    // a native server clears the directory of a dead one when it starts, not that of one that starts beside it
+    const dead = mkdtempSync('/tmp/tin-mesh-'), starting = mkdtempSync('/tmp/tin-mesh-')
+    const hourAgo = Date.now() / 1000 - 3600
+    utimesSync(dead, hourAgo, hourAgo)
     const port = await freePort()
     const server = serve(how, 'srv-presence', PRESENCE, port, isolated(await freePort(), f.port, { TIN_SERVE_PROCS: '4' }))
     try {
@@ -291,7 +296,9 @@ test('presence: a server is one peer with one id across hundreds of requests on 
       assert.deepEqual([...senders], [...beating], how)
       assert.ok(beats.length >= 2, `${how}: ${beats.length} heartbeats`)
       ids[how] = beating.size
+      assert.deepEqual([existsSync(dead), existsSync(starting)], [how === 'tin serve', true], how)
     } finally {
+      for (const d of [dead, starting]) rmSync(d, { recursive: true, force: true })
       await stop(server)
       await f.close()
     }

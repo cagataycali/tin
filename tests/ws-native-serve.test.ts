@@ -3,7 +3,7 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, utimesSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -44,6 +44,21 @@ async function serveNative(example: string, env: Record<string, string> = {}) {
   const killAll = () => { child.kill(); spawnSync('pkill', ['-f', exe]) }
   return { port, exe, pid: child.pid!, out: () => out, kill: killAll, closed }
 }
+
+test('a starting server clears the hub directory of a dead one, not that of one that starts beside it', { skip }, async () => {
+  const dead = mkdtempSync('/tmp/tin-hub-'), starting = mkdtempSync('/tmp/tin-hub-')
+  const hourAgo = Date.now() / 1000 - 3600
+  utimesSync(dead, hourAgo, hourAgo)
+  try {
+    const s = await serveNative('examples/net/echo-ws.tin')
+    s.kill()
+    await within(s.closed, 30_000, 'the server and its hub exit')
+    assert.equal(existsSync(dead), false, 'the dead server\'s directory is gone')
+    assert.equal(existsSync(starting), true, 'the starting server keeps its directory')
+  } finally {
+    for (const d of [dead, starting]) rmSync(d, { recursive: true, force: true })
+  }
+})
 
 test('an idle WebSocket hub exits when the server disappears', { skip }, async () => {
   const s = await serveNative('examples/net/echo-ws.tin')

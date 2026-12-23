@@ -710,17 +710,18 @@ static void ipc_unlink(void) {
   if (slash) { *slash = 0; rmdir(ipc_path); *slash = '/'; }
 }
 
-/** Mesh directories of servers that were killed: ours whose socket nobody answers. */
+/** Mesh directories of servers that were killed: ours whose socket nobody answers. A server that starts at this moment
+ *  does not answer yet, so a directory of the last minute stays. */
 static void ipc_sweep(void) {
   DIR* d = opendir("/tmp");
   if (!d) return;
   struct dirent* e;
   while ((e = readdir(d))) {
-    if (strncmp(e->d_name, "tin-mesh-", 9) != 0) continue;
+    if (strncmp(e->d_name, "tin-mesh-", 9) != 0 || strlen(e->d_name) != 9 + 6) continue;
     char dir[300], sock[320];
     snprintf(dir, sizeof dir, "/tmp/%s", e->d_name);
     struct stat st;
-    if (stat(dir, &st) != 0 || st.st_uid != getuid()) continue;
+    if (stat(dir, &st) != 0 || st.st_uid != getuid() || time(NULL) - st.st_mtime < 60) continue;
     snprintf(sock, sizeof sock, "%s/mesh.sock", dir);
     int s = socket(AF_UNIX, SOCK_STREAM, 0);
     struct sockaddr_un a = {0};

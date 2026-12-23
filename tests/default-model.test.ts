@@ -40,7 +40,7 @@ test('BEST F18: on an Apple-silicon Mac without the downloaded build, or without
   assert.deepEqual(notes, ['note: why'])
   assert.notEqual(missing('tin')?.model, 'mock', 'a named tin model still tries the server')
 
-  const hub = mkdtempSync(join(tmpdir(), 'tin-hub-'))
+  const hub = mkdtempSync(join(tmpdir(), 'tin-model-hub-'))
   assert.match(localModelGap(env({}), { hubDir: hub, hasCommand: () => true }) ?? '', /isn't downloaded yet \(tin model pull: about 1\.75 GB\)/)
   const snap = join(hub, 'models--cagataydev--tin-2b-v3-4bit', 'snapshots', 'abc')
   mkdirSync(snap, { recursive: true })

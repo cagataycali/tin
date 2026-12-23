@@ -15,7 +15,7 @@ import { closeCode, frame, fuzzStreams, rawClient } from './ws-helpers.ts'
 const root = join(import.meta.dirname, '..')
 const cc = process.env.CC ?? 'cc'
 const hasCc = spawnSync(cc, ['--version'], { stdio: 'ignore' }).status === 0
-const dir = mkdtempSync(join(tmpdir(), 'tin-hub-'))
+const dir = mkdtempSync(join(tmpdir(), 'tin-th-hub-'))
 const bin = join(dir, 'th-hub')
 
 function build() {

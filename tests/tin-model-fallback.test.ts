@@ -13,7 +13,7 @@ import { namedTinGap, nodeModels, plainTinSize } from '../src/providers.ts'
 
 const tin = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin/tin')
 const env = (vars: Record<string, string>) => (k: string) => vars[k]
-const emptyHub = () => mkdtempSync(join(tmpdir(), 'tin-hub-'))
+const emptyHub = () => mkdtempSync(join(tmpdir(), 'tin-model-hub-'))
 const withBuild = () => {
   const hub = emptyHub()
   const snap = join(hub, 'models--cagataydev--tin-2b-v3-4bit', 'snapshots', 'abc')
