@@ -124,7 +124,7 @@ test('a native server refuses smuggling-shaped and malformed heads with 400, and
   }
 })
 
-test("a native server's agents send their request options: over POST, from a route and from A.with", { skip }, async () => {
+test("a native server's agents send their request options, and a question that fails is a 500 with the reason", { skip }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'tin-native-serve-'))
   const file = join(dir, 'app.tin'), exe = join(dir, 'app')
   writeFileSync(file, `agent A {
@@ -133,10 +133,14 @@ test("a native server's agents send their request options: over POST, from a rou
   body: { keep_alive: "7m" }
 }
 agent Plain { model: "ollama:offline" }
+agent Wrong {
+  model: "ollama:offline"
+  effort: low
+}
 server S grants [net.listen(8080), model, env] {
   post "/ask" (req) => A(req.body)
   post "/with" (req) => A.with { temperature: 0.75 }(req.body)
-  agents: [A, Plain]
+  agents: [A, Plain, Wrong]
 }
 `)
   const b = spawnSync(join(root, 'bin/tin'), ['build', file, '--native', '-o', exe], { encoding: 'utf8' })
@@ -163,6 +167,22 @@ server S grants [net.listen(8080), model, env] {
       const text = await r.text()
       assert.equal(r.status, 200, `${path}: ${text}`)
       assert.match(text, /hi/, path)
+    }
+    // a question that fails is the request's 500 with the reason, never an empty 204: an option this provider does not
+    // have, then a model that cannot be reached
+    const failed = async (path: string) => {
+      const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', body: 'hello' })
+      return [r.status, r.headers.get('content-type'), (await r.json() as { error: string }).error] as const
+    }
+    const [status, type, why] = await failed('/agents/Wrong')
+    assert.deepEqual([status, type], [500, 'application/json; charset=utf-8'])
+    assert.match(why, /^panic: Wrong: ollama has no 'effort' option/)
+    model.close()
+    model.closeAllConnections()
+    for (const path of ['/agents/A', '/ask']) {
+      const [status, , why] = await failed(path)
+      assert.equal(status, 500)
+      assert.match(why, /^panic: A: model call failed: could not reach ollama/, path)
     }
     assert.deepEqual(got.map((g) => [g.options?.temperature, g.keep_alive]), [[0.25, '7m'], [0.25, '7m'], [0.75, '7m'], [undefined, undefined]])
   } finally {

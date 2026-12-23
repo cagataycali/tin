@@ -866,8 +866,11 @@ pub extern "C" fn tin_serve_done(_answer: i32) {}
 mod agents;
 mod otel;
 
-/// A runtime error with no Tin panic behind it: the message, exit 1.
+/// A runtime error with no Tin panic behind it (also a question to an agent that failed): the message, exit 1.
 pub(crate) fn fatal(msg: &[u8]) -> ! {
+    // a server's request: answer 500 first, as a panic does. Without it the caller gets an empty 204
+    #[cfg(any(feature = "serve", feature = "abiserve"))]
+    host::serve_panic(msg);
     write_all(2, b"\npanic: ");
     write_all(2, msg);
     write_all(2, b"\n");
