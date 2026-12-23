@@ -155,6 +155,7 @@ test('a worker retired after a stack overflow gives its other kept connections b
     assert.equal((await b.request('/')).body, 'ok')
     const deep = await a.request('/deep')
     assert.equal(deep.status, 500)
+    assert.match(deep.body, /stack overflow \(infinite recursion\?\)/)
     for (let i = 0; i < 5; i++) assert.equal((await b.request('/')).body, 'ok', `request ${i} after the overflow`)
   } finally {
     a.end()

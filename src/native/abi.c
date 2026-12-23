@@ -364,6 +364,45 @@ static const char* describe(wasm_rt_trap_t t) {
   }
 }
 
+// Tin recursion runs on the C stack: Tin code gets a thread with a big one (reserved, not committed)
+#define BIG_STACK ((size_t)512 << 20)
+static char* stack_top;  // of that thread; NULL: there is none, and Tin runs on the process's own stack
+static void* big_thread(void* fn) {
+  stack_top = __builtin_frame_address(0);
+  return ((void* (*)(void*))fn)(NULL);
+}
+static void on_big_stack(void* (*fn)(void*)) {
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setstacksize(&attr, BIG_STACK);
+  pthread_t thread;
+  if (pthread_create(&thread, &attr, big_thread, (void*)fn) != 0) fn(NULL);
+  else pthread_join(thread, NULL);
+}
+
+#if WASM_RT_STACK_EXHAUSTION_HANDLER && !WASM_RT_MERGED_OOB_AND_EXHAUSTION_TRAPS
+// The runtime's own handler goes by the signal's code: SEGV_ACCERR is an access out of bounds, anything else a stack
+// overflow. But the guard pages below a thread's stack give SEGV_ACCERR as well (seen on Linux on arm64). Where it
+// happened is certain: in the big stack or just below it, or not.
+static void on_fault(int sig, siginfo_t* si, void* context) {
+  (void)sig, (void)context;
+  uintptr_t at = (uintptr_t)si->si_addr, top = (uintptr_t)stack_top;
+  int overflow = top ? at < top && top - at <= BIG_STACK + ((size_t)1 << 20) : si->si_code != SEGV_ACCERR;
+  wasm_rt_trap(overflow ? WASM_RT_TRAP_EXHAUSTION : WASM_RT_TRAP_OOB);
+}
+static void catch_faults(void) {
+  struct sigaction sa;
+  memset(&sa, 0, sizeof sa);
+  sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+  sigemptyset(&sa.sa_mask);
+  sa.sa_sigaction = on_fault;
+  sigaction(SIGSEGV, &sa, NULL);
+  sigaction(SIGBUS, &sa, NULL);
+}
+#else
+static void catch_faults(void) {}
+#endif
+
 #ifdef TIN_SERVE
 static int g_req;
 // src/native/wasm-rt-mem.c: a worker's memory, recycled between requests
@@ -430,16 +469,6 @@ static void* run(void* arg) {
   return NULL;
 }
 
-// Tin recursion runs on the C stack: give it room (reserved, not committed)
-static void run_big_stack(void) {
-  pthread_attr_t attr;
-  pthread_attr_init(&attr);
-  pthread_attr_setstacksize(&attr, (size_t)512 << 20);
-  pthread_t thread;
-  if (pthread_create(&thread, &attr, run, NULL) != 0) run(NULL);
-  else pthread_join(thread, NULL);
-}
-
 #ifdef TIN_SERVE
 // The server runs on one big stack from the start (serve_thread): the supervisor, and every worker forked from it,
 // whose requests run right there, with no thread to start per request
@@ -474,12 +503,7 @@ static void* serve_thread(void* arg) {
   return NULL;
 }
 static int serve_big_stack(void) {
-  pthread_attr_t attr;
-  pthread_attr_init(&attr);
-  pthread_attr_setstacksize(&attr, (size_t)512 << 20);
-  pthread_t thread;
-  if (pthread_create(&thread, &attr, serve_thread, NULL) != 0) serve_thread(NULL);
-  else pthread_join(thread, NULL);
+  on_big_stack(serve_thread);
   return serve_status;
 }
 #endif
@@ -494,14 +518,7 @@ static void* run_hub(void* arg) {
   else fprintf(stderr, "WebSocket hub: runtime error: %s\n", describe(trap));
   return NULL;
 }
-static void hub(void) {
-  pthread_attr_t attr;
-  pthread_attr_init(&attr);
-  pthread_attr_setstacksize(&attr, (size_t)512 << 20);
-  pthread_t thread;
-  if (pthread_create(&thread, &attr, run_hub, NULL) != 0) run_hub(NULL);
-  else pthread_join(thread, NULL);
-}
+static void hub(void) { on_big_stack(run_hub); }
 #endif
 
 #if defined(TIN_CEILING) && defined(__APPLE__)
@@ -714,6 +731,7 @@ int main(int argc, char** argv) {
   tin_ceiling();
 #endif
   wasm_rt_init();
+  catch_faults();
 #ifdef TIN_SERVE
   // a server takes --port N (or --port=N); it wins over $PORT, as with tin serve
   for (int i = 1; i < argc; i++) {
@@ -741,7 +759,7 @@ int main(int argc, char** argv) {
 #endif
   return serve_big_stack();
 #else
-  run_big_stack();
+  on_big_stack(run);
   fflush(NULL);
   th_mesh_shutdown();
   return status;

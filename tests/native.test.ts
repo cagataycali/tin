@@ -73,6 +73,28 @@ test('panics and traps: same words and exit code as tin run', { skip }, () => {
   })
 })
 
+// Both reach the program as the same signal (Linux on arm64 even gives both the same code); abi.c on_fault tells them
+// apart by the address. No Tin program should reach past its memory, so the compiler this test uses puts such an access
+// into the C. On macOS wasm2c's runtime has one trap for the two.
+test('an access past the end of memory is not called a stack overflow', { skip: skip || (process.platform === 'darwin' ? 'one trap for both on macOS' : false) }, () => {
+  const cc = join(dir, 'cc-past-the-end')
+  writeFileSync(cc, `#!/bin/sh
+for a; do
+  case $a in
+    */tin.c) sed 's/^void w2c_tin_0x5Fstart(w2c_tin\\* instance) {$/& ((volatile u8*)instance->w2c_memory.data)[0xf0000000u] = 1;/' "$a" > "$a.new" && mv "$a.new" "$a" ;;
+  esac
+done
+exec cc "$@"
+`, { mode: 0o755 })
+  const f = join(dir, 'past.tin'), out = join(dir, 'past')
+  writeFileSync(f, 'fn main() { print("hi") }\n')
+  const b = run(tin, ['build', f, '--native', '-o', out], { env: { CC: cc } })
+  assert.equal(b.status, 0, b.stderr)
+  const r = run(out, [])
+  assert.equal(r.stderr, '\nruntime error: memory access out of bounds\n')
+  assert.equal(r.status, 1)
+})
+
 test('a panic past frameless helpers (pure math, sqrt) has tin run\'s backtrace, word for word', { skip }, () => {
   // half, sq and root can never panic, so they push no shadow-stack frame (codegen.ts btId pruning); pick and deep can
   const src = 'fn half(x: float): float => x / 2.0\nfn sq(x: float): float => x * x\nfn root(x: float): float => sqrt(x)\nfn pick(xs: int[], i: int): int => xs[i]\nfn deep(n: int, xs: int[]): int => if n == 0 { pick(xs, int(root(sq(half(10.0))))) } else { deep(n - 1, xs) }\nfn main() {\n  print("{root(sq(half(3.0)))}")\n  print("{deep(3, [1, 2])}")\n}\n'
