@@ -289,3 +289,25 @@ test('feetech is refused by --native builds and handed off to Node by native tin
     assert.match(handedOff.stdout.trim(), /^-?\d+(\.\d+)?$/)
   }
 })
+
+import { lineSetup } from '../src/robot-feetech-tty.ts'
+
+test('the line: stty sets the speed; above 230400 baud on macOS, where it fails, a raw stty then IOSSIOSPEED', () => {
+  const raw = ['raw', '-echo', 'clocal', 'cread']
+  const [plain, mac] = lineSetup(1_000_000, 'darwin')
+  assert.deepEqual(plain, [['stty', ['1000000', ...raw]]])
+  assert.deepEqual(mac.map(([cmd]) => cmd), ['stty', '/usr/bin/perl'])
+  assert.deepEqual(mac[0][1], raw)
+  assert.equal(mac[1][1].at(-1), '1000000')
+  assert.match(mac[1][1][1], /ioctl\(STDIN, 0x80085402,/)
+  assert.deepEqual(lineSetup(115_200, 'darwin'), [[['stty', ['115200', ...raw]]]])
+  assert.deepEqual(lineSetup(230_400, 'darwin'), [[['stty', ['230400', ...raw]]]])
+  assert.deepEqual(lineSetup(1_000_000, 'linux'), [[['stty', ['1000000', ...raw]]]])
+})
+
+test('macOS: the IOSSIOSPEED call reaches ioctl and names the failure on a stdin that is no serial port', { skip: process.platform !== 'darwin' && 'macOS only' }, () => {
+  const [, [, [cmd, args]]] = lineSetup(1_000_000, 'darwin')
+  const r = spawnSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /^IOSSIOSPEED: \S/)
+})
